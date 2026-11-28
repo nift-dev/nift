@@ -120,7 +120,10 @@ def check_row(row):
   if mode != '0' and (row['name'] == WRITE_BYTES_REFUSAL or row['name'] in REFUSALS):
    if row['name'] == WRITE_BYTES_REFUSAL:
     diagnostic=actual['stderr'].splitlines()[0]
-    assert diagnostic.startswith('error: <ORACLE_ROOT>/case.f:1:30: not compiled for the VM (host-handle-flow): '), actual
+    # D-166 / package reconciliation: write_bytes is now a bytes-only stream
+    # native, so the field-receiver refusal keeps the same pre-execution shape
+    # under the more specific builtin-receiver reason.
+    assert diagnostic.startswith('error: <ORACLE_ROOT>/case.f:1:30: not compiled for the VM (builtin-receiver:write_bytes): '), actual
    else:
     pin=REFUSALS[row['name']]
     assert hashlib.sha256(row['source'].encode()).hexdigest() == pin['source_sha256'], row['name']

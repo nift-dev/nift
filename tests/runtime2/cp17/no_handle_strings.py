@@ -22,6 +22,10 @@ ALLOWED = {
     ('src/rt/render.cpp', 11, 'return std::string("\\x1fnift:callable:") + (function.is_lambda'):
         'callable tag, not a handle: `nift eval --json` of a function keeps legacy\'s tag string '
         '(rt::callable_marker, eval_result.cpp; b4-dispatch.md review L1, carried for an owner decision)',
+    ('src/rt/natives/bytes_methods.cpp', 123,
+     'if (text.rfind("\\x1fnift:", 0) == 0) return fail(error, "unknown value or malformed expression: ");'):
+        'detects a legacy tagged string as malformed input; it does not create or pass a handle '
+        '(str_encode, package write_bytes reconciliation D-166)',
 }
 
 

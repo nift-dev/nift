@@ -189,3 +189,7 @@ tests/runtime2/save_safety.py	justified	the summary counts the NOT-RUN fixtures 
 scripts/ci_freebsd.sh	justified	FreeBSD regression aggregate; individual entries and exit codes are reported separately	[ "$nr" -gt 0 ] && echo "- NOT RUN on FreeBSD ($nr, NOT a pass):$notrun"
 scripts/ci_freebsd.sh	justified	FreeBSD regression aggregate; individual entries and exit codes are reported separately	[ -n "$notverified" ] && echo "- not verified on this host (exit 77, NOT a pass):$notverified"
 tests/runtime2/platform_subset.py	justified	FreeBSD subset aggregate, including zero counts; individual outcomes and exit codes determine the verdict	print("FreeBSD outcomes: PASS %d, FAIL %d, NOT RUN %d, EXCLUDED %d, BLOCKED %d" %
+tests/runtime2/vm_modules.py	justified	fixture source text, never a skip of a required assertion	"m.f": 'struct(Box) { private fn(skip(value)) { print(value); return value == "skip" }\n'
+tests/runtime2/vm_modules.py	justified	fixture source text, never a skip of a required assertion	'else { print("skip") }\n}\n}\n}\nexport(Box)\n',
+tests/runtime2/vm_modules.py	justified	fixture source text, never a skip of a required assertion	'if(skip) { print("skip") }\n'
+tests/runtime2/vm_package_json.py	justified	fixture source text, never a skip of a required assertion	print("SKIP package process JSON shell fixture on Windows")
