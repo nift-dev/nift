@@ -199,6 +199,11 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     const bool unproved_index = object_kinds == 0 || (object_kinds & (kKindUnknown | kKindNull)) != 0;
     const bool dynamic_index = (plan_.linked && plan_.linked->locate(node.begin).module > 0) ||
         ((local_value_index || non_ident_index) && unproved_index);
+    // A known-null receiver has no location to index: legacy's reached error is
+    // admitted only for the literal-string print form above. Anything with an
+    // effectful key must refuse before running (v49 selector parity).
+    if (object_kinds == kKindNull && !null_script_index && !null_call)
+        return fail(node, "type:index");
     if (!dynamic_index && !(array && !(key_kinds & ~kKindNumber)) && !bytes && !object && !bad_boolean_key &&
         !bad_bytes_key && !null_call && !null_script_index && !unknown_defers(object_kinds | key_kinds))
         return fail(node, "type:index");

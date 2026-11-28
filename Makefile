@@ -2102,12 +2102,21 @@ $(TEST_DIR)/pic/%.o: %.c $(TEST_DIR)/obj-config/pic.flags
 # member with the same basename, so an engine object such as
 # src/rt/handles/types.o would otherwise silently overwrite libffi's types.o
 # (ffi_type_* definitions) and break static consumers.
+ifeq ($(OS),Windows_NT)
+# The Windows command line cannot carry the full archive member list.
+AR_LIBNIFT_RSP = $(file >$@.rsp,$(C_ABI_CORE) $@.ffi/ffi_*.o)
+AR_LIBNIFT_CMD = ar rcs $@ @$@.rsp
+else
+AR_LIBNIFT_RSP =
+AR_LIBNIFT_CMD = ar rcs $@ $(C_ABI_CORE) $@.ffi/ffi_*.o
+endif
 libnift_c.a: $(C_ABI_CORE) $(LIBFFI_A)
 	@bash scripts/build/check-config.sh --sets $(TEST_DIR) $(filter %.o,$^)
 	@bash scripts/build/check-symbol-refs.sh tests/abi/restricted-symbol-refs.txt $(C_ABI_CORE)
 	rm -rf $@ $@.ffi && mkdir -p $@.ffi
 	cd $@.ffi && ar x $(abspath $(LIBFFI_A)) && for m in *.o; do mv "$$m" "ffi_$$m"; done
-	ar rcs $@ $(C_ABI_CORE) $@.ffi/ffi_*.o
+	$(AR_LIBNIFT_RSP)
+	$(AR_LIBNIFT_CMD)
 	rm -rf $@.ffi
 
 # Tooling checkpoint (component 6, docs/runtime-2/checkpoints/tooling.md): on
