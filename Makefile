@@ -293,7 +293,7 @@ RT_VALUE_HEADERS := $(wildcard src/rt/*.h src/rt/natives/*.h src/rt/natives/*.in
 # CP16 host built-ins: VM natives call HostCall, and the shared helpers they
 # reuse live outside src/rt. Added here so every RT unit that links the native
 # table has the same symbols as nift itself.
-RT_VALUE_SOURCES += $(sort $(wildcard src/rt/host/*.cpp) $(wildcard src/rt/handles/*.cpp)) src/ParserHelpers.cpp src/ParserHostHelpers.cpp src/Process.cpp src/FileSystem.cpp src/PackageTransaction.cpp src/JsonFile.cpp
+RT_VALUE_SOURCES += $(sort $(wildcard src/rt/host/*.cpp) $(wildcard src/rt/handles/*.cpp)) src/ParserHelpers.cpp src/ParserHostHelpers.cpp src/ParserParameterEscaping.cpp src/Process.cpp src/FileSystem.cpp src/PackageTransaction.cpp src/JsonFile.cpp
 RT_VALUE_DEPS := $(RT_VALUE_SOURCES) $(RT_VALUE_HEADERS) src/RuntimeValue.cpp src/RuntimeValue.h
 RT_VALUE_UNIT := $(TEST_DIR)/rt/value-unit$(EXEEXT)
 RT_VALUE_PROPERTY := $(TEST_DIR)/rt/value-property$(EXEEXT)
@@ -4402,8 +4402,8 @@ RT_BUILTINS_BENCH := $(TEST_DIR)/rt/builtins-bench$(EXEEXT)
 # (a CP23 co-location; no production effect). Test-only stubs (tests/rt/parallel_isolation_stubs.cpp,
 # production's behaviour without a parallel runtime) stand in for them, so parallel_task.o and the
 # VM are excluded too; test-rt-parallel-isolation-stubs fails if the stubs drift from production.
-RT_ISOLATION_FORBIDDEN := src/RuntimeValue.o src/rt/legacy_bridge.o src/rt/render.o \
-	src/rt/parallel_task.o src/rt/vm.o
+RT_ISOLATION_FORBIDDEN := src/RuntimeValue.o src/rt/legacy_bridge.o \
+	src/rt/natives/host_stream_handles.o src/rt/parallel_task.o src/rt/vm.o
 RT_ISOLATION_STUBS_OBJ := $(TEST_DIR)/rt/host-handle-native-stubs.o
 $(RT_ISOLATION_STUBS_OBJ): $(RT_ISOLATION_STUBS) $(RT_VALUE_HEADERS)
 	mkdir -p "$(TEST_DIR)/rt"

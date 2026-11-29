@@ -242,7 +242,8 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     fb_->set_offset(site(node));
     const std::size_t at = fb_->emit(OpCode::GetIndex, dst, object_reg, key);
     const std::size_t note_index = fb_->note(at, location.empty() ? std::string(text(chain)) : std::move(location));
-    if (print_index && loop_region() && ast_.at(node.a).kind == NodeKind::Ident)
+    if (print_index && loop_region() && ast_.at(node.a).kind == NodeKind::Ident &&
+        !(kinds(node.a) & kKindBytes))
         fb_->mark_textual_index(note_index);
     fb_->release_to(mark);
     return true;

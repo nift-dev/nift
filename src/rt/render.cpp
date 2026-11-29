@@ -1,10 +1,10 @@
 #include "rt/render.h"
 #include "rt/heap.h"
 
-#include "RuntimeValue.h"
 #include "rt/string.h"
 
 #include <charconv>
+#include <cmath>
 
 namespace nift::rt {
 std::string callable_marker(const FunctionObject& function) {
@@ -31,7 +31,20 @@ bool append_rendered(const Value& value, std::string& out) {
             out.append(buffer, static_cast<std::size_t>(result.ptr - buffer));
             return true;
         }
-        case Kind::Double: out += nift::RuntimeValue(value.as_double()).dump(0); return true;
+        case Kind::Double: {
+            // Jsonic++ format_number (legacy RuntimeValue::dump), duplicated
+            // here so the VM renderer stays outside the legacy value bridge.
+            const double d = value.as_double();
+            char buffer[64];
+            std::to_chars_result converted{buffer, std::errc()};
+            if (std::floor(d) == d && d >= -9223372036854775808.0 && d < 9223372036854775808.0)
+                converted = std::to_chars(buffer, buffer + sizeof buffer, static_cast<long long>(d));
+            else
+                converted = std::to_chars(buffer, buffer + sizeof buffer, d, std::chars_format::general);
+            if (converted.ec != std::errc()) { out += '0'; return true; }
+            out.append(buffer, static_cast<std::size_t>(converted.ptr - buffer));
+            return true;
+        }
         case Kind::Decimal: {
             // Exact numbers beyond int64 (only -INT64_MIN reaches the VM):
             // legacy prints its StrNumber spelling, 9223372036854775808

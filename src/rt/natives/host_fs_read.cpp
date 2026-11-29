@@ -4,7 +4,7 @@
 
 #include "rt/natives/host_fs_internal.h"
 #include "rt/natives/json_methods.h"
-#include "ParserHelpers.h"
+#include "ParserParameterEscaping.h"
 
 namespace nift::rt::natives {
 using namespace host_fs_detail;

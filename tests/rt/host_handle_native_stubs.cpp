@@ -59,6 +59,7 @@ NIFT_HANDLE_STUB(stream_read_all_bytes)
 NIFT_HANDLE_STUB(stream_extract_string)
 NIFT_HANDLE_STUB(stream_write)
 NIFT_HANDLE_STUB(stream_write_line)
+NIFT_HANDLE_STUB(stream_write_bytes)
 NIFT_HANDLE_STUB(stream_flush)
 NIFT_HANDLE_STUB(stream_eof)
 
