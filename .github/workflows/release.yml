@@ -141,7 +141,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils python mingw-w64-ucrt-x86_64-gcc
       - name: Resolve version
         id: version
         shell: bash

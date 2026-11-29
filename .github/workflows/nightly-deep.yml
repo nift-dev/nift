@@ -166,6 +166,6 @@ jobs:
           set -euo pipefail
           expected="$(grep -m1 -oE 'v[0-9]+\.[0-9]+\.[0-9]+' ReleaseNotes.md | tr -d v)"
           python3 scripts/check_version_consistency.py --expected "$expected"
-          NIFT_BIN="$PWD/nift" NIFT_EXPECT_VERSION="$expected" \
+          NIFT_VM=0 NIFT_BIN="$PWD/nift" NIFT_EXPECT_VERSION="$expected" \
             NIFT_EMBED_PREFIX="$PWD/dist/embed-prefix" \
             bash nift-regression-suite/run-contract.sh
