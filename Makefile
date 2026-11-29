@@ -2103,8 +2103,10 @@ $(TEST_DIR)/pic/%.o: %.c $(TEST_DIR)/obj-config/pic.flags
 # src/rt/handles/types.o would otherwise silently overwrite libffi's types.o
 # (ffi_type_* definitions) and break static consumers.
 ifeq ($(OS),Windows_NT)
-# The Windows command line cannot carry the full archive member list.
-AR_LIBNIFT_RSP = $(file >$@.rsp,$(C_ABI_CORE) $@.ffi/ffi_*.o)
+# The Windows command line cannot carry the full archive member list. Write the
+# core objects with make's file function (no shell limit), then expand the ffi
+# wildcard in the shell (a literal wildcard is invalid inside an ar @file).
+AR_LIBNIFT_RSP = $(file >$@.rsp,$(C_ABI_CORE)) for f in $@.ffi/ffi_*.o; do printf '%s\n' "$$f" >> $@.rsp; done
 AR_LIBNIFT_CMD = ar rcs $@ @$@.rsp
 else
 AR_LIBNIFT_RSP =
