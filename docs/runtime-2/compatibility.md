@@ -4,7 +4,7 @@ Must not change unless a decision in `decisions.md` approves it.
 
 | Surface | Rule |
 | --- | --- |
-| C ABI 1.3 (`include/nift/c_abi.h`) | Symbols and signatures unchanged; additions bump the minor version |
+| C ABI 1.4 (`include/nift/c_abi.h`) | Additive Runtime 2.0 program APIs (`nift_program_*`); existing 1.3 symbols, signatures and layouts unchanged |
 | `nift::Value` / `nift::Engine` C++ API | Source compatible |
 | CLI commands and flags | Unchanged; new flags allowed |
 | `.nift/` project files and page-info | Readable by new code; new fields optional and versioned; old metadata triggers at most one rebuild |

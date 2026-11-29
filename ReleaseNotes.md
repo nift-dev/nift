@@ -3,7 +3,7 @@
 ## v4.13.0 — Runtime 2.0
 
 Runtime 2.0 is the headline feature of Nift v4.13.0. See the
-[v4.13.0 draft release notes](docs/evidence/release-4.13.0/release-notes-4.13.0.md).
+[v4.13.0 release notes](docs/evidence/release-4.13.0/release-notes-4.13.0.md).
 
 ## v4.12.0 — historical release
 
