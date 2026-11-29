@@ -5,26 +5,10 @@
 #include "rt/structs.h"
 #include "rt/builtin_bind.h"
 
-#include <algorithm>
 #include <optional>
 #include <vector>
 
 namespace nift::rt::detail {
-// A fresh result assembled from values cannot forward or mutate a formal.
-static bool method_returns_value_object(const Ast& ast, const Node& body) {
-    if (body.count != 1) return false;
-    const Node& stmt = ast.at(ast.list(body)[0]);
-    if (stmt.kind != NodeKind::Return || stmt.a == kNoNode) return false;
-    const Node& object = ast.at(stmt.a);
-    if (object.kind != NodeKind::Object) return false;
-    const auto* props = ast.list(object);
-    return std::all_of(props, props + object.count, [&](NodeId id) {
-        const auto& value = ast.at(ast.at(id).b);
-        return value.kind == NodeKind::Ident || value.kind == NodeKind::Number || value.kind == NodeKind::True ||
-               value.kind == NodeKind::False || value.kind == NodeKind::Null ||
-               (value.kind == NodeKind::String && value.count == 0);
-    });
-}
 // Legacy splits these boolean chains at || before negating each
 // method result. Match the same short-circuit even when a method has effects.
 bool UnitCompiler::boolean_method_condition(NodeId id) const {
@@ -82,8 +66,6 @@ bool UnitCompiler::struct_call(const Node& node, int s, const StructMethodInfo& 
     else if (!receiver_value(receiver, base)) return false;
     ++call_args_;
     const NodeId saved_path = path_arg_, saved_chain = path_chain_;
-    const bool value_only = !session_ && plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
-                            method_returns_value_object(ast_, ast_.at(fn.b));
     const auto packed_mark = fb_->top();
     const auto append_spread = [&](std::uint16_t array, std::uint16_t source) {
         const auto mark = fb_->top();

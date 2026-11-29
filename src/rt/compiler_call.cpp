@@ -40,7 +40,6 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     if (fn == plan_.index.end() && name == "inject" && package_json_source(node))  // rt-lint: allow-string-compare
         return builtin_call(node, natives::builtin_spec(natives::BuiltinId::ProcessInjectJson), kNoNode, dst);
     const bool is_native = fn == plan_.index.end() && lookup_native(name, native);
-    // CP14: a free built-in; a user function/binding of that name is reserved (D-009#3).
     const natives::BuiltinSpec* builtin = fn == plan_.index.end() && !is_native ? bind_function(name) : nullptr;
     if (fn == plan_.index.end() && !is_native && !builtin) return thread_call(node, name, dst);  // or refused
     const std::uint16_t arity =
@@ -96,7 +95,8 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     } restore{*this, saved_textual};
     if (const int r = builtin ? coro_call(node, name, builtin, dst) : -1; r >= 0) return r == 1;  // CP22
     if (builtin) return builtin_call(node, *builtin, kNoNode, dst);
-    if (!operand_window(base, node.count)) return false; if (!is_native) ++call_args_;
+    if (!operand_window(base, node.count)) return false;
+    if (!is_native) ++call_args_;
     const NodeId saved_path = path_arg_, saved_chain = path_chain_;
     const Node* const saved_print = print_arg_;
     const Node* const saved_print_span = call_arg_span_;
