@@ -213,6 +213,9 @@ MAKE_TARGETS = [
 # NOTE; a required skip listed here for this platform and entry is an EXPECTED SKIP; any other skip makes the entry
 # PARTIAL (an unexpected skip), never PASS. docs/runtime-2/platform-subsets.md lists these.
 EXPECTED_SKIPS = {
+    ("windows", "vm_package_json"): [
+        (r"^SKIP package process JSON shell fixture on Windows$",
+         "the JSON backend fixture drives a POSIX shell script; Windows executes the same admission contract through vm_package_process")],
     ("macos", "file_copy_move_freedom"): [
         (r"^SKIP cross-device move \(/dev/shm missing or on the same filesystem\)$",
          "Darwin has no /dev/shm: the cross-device move cases need a second (tmpfs) filesystem")],
