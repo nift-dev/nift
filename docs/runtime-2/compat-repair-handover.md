@@ -3,16 +3,18 @@
 ## State
 
 - Worktree: `/home/nick/Repositories/nift/runtime2-diff-cert`
-- Accepted repair: `297855444ff1f159d2a7205aa4449f651247dbf3`
-  (`setenv()` computed arguments only).
+- Accepted repairs:
+  - `29785544` setenv computed argument.
+  - `497708a3` eager replace/validate arguments plus v410 pins.
+  - `a1026d56` computed substr/range/slice with safe literal proofs.
 - Published release `v4.13.0` remains untouched.
 - No release candidate, tag or public benchmark update has been made.
 
 ## R1 status
 
-- `setenv()`: accepted for statically-string argument 0; eager argument window.
-- Still refused/general work required: `move`, `replace`, `substr`, `range`,
-  `validate`, `slice`, `get()` defaults, and any additional registry entries.
+- `setenv`, `replace`, `validate`: accepted eager computed arguments.
+- `substr`, `range`, `slice`: accepted only with a proven safe first/stop literal; otherwise refused.
+- Still refused: `move`, `get()` defaults, and any additional registry entries.
 - Error wording need not match legacy; successful behavior, order, side effects,
   exactly-once evaluation and safe error propagation must match.
 
