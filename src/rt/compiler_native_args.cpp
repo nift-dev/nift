@@ -101,7 +101,12 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
     const auto literal_write = write_literal_argument(ast_, node, spec);
     if (literal_write != kNoNode) return fail(ast_.at(literal_write), "host-literal-arg");
     // W2 / W4: legacy validates lazily and may never evaluate later arguments.
-    if (spec.may_fail)
+    // setenv is admitted when argument 0 is proved string; its legacy path
+    // then evaluates argument 1 once. Runtime 2.0 may report a more precise
+    // underlying argument error than legacy's generic setenv diagnostic.
+    const bool eager_setenv = spec.id == natives::BuiltinId::HostSetenv && node.count == 2 &&
+                              kinds(args[0]) != 0 && (kinds(args[0]) & ~kKindString) == 0;
+    if (spec.may_fail && !eager_setenv)
         for (std::uint32_t k = 1; k < node.count; ++k)
             if (!unobservable_argument(args[k]))
                 return fail(ast_.at(args[k]), spec.id == natives::BuiltinId::ObjGet

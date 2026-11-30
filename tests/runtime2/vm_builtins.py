@@ -187,6 +187,8 @@ SUPPORTED = {
 # array element) is integer negation, refused in loop code
 # (context:negative-zero, CP12 #11; pinned in UNSUPPORTED).
 SUPPORTED_TOP = [
+    ("setenv-computed-arg", 'setenv("NIFT_VM_R1_PROBE", "a" + "b")\nprint(getenv("NIFT_VM_R1_PROBE"))\n'),
+    ("setenv-computed-side-effect", 'fn(g()) { print("g"); return "a" + "b" }\nsetenv("NIFT_VM_R1_PROBE2", g())\nprint(getenv("NIFT_VM_R1_PROBE2"))\n'),
     # Reconciled: length() of an object in loop code counts members in both
     # engines; the old context:object-length refusal was a VM limitation.
     ("q3-object-length-loop", 'o := {"a": 1}\ni := 0\nwhile (i < 1) { i += 1\nprint(o.length()) }\n'),
@@ -284,6 +286,8 @@ UNSUPPORTED = [
     ("w2-range", 'fn(f()) { print("f")\nreturn 3 }\nr := range(0, f())\nprint(r.size())\n',
      "builtin-lazy-args:range"),
     ("w2-replace-expr", 's := "abc"\nt := "b"\nprint(s.replace("a", t + "x"))\n', "builtin-lazy-args:replace"),
+    ("r1-setenv-nonstring-first", 'fn(g()) { print("g"); return "v" }\nsetenv(1, g())\n', "builtin-lazy-args:setenv"),
+    ("r1-setenv-faulting-value", 'setenv(1, 1 / 0)\n', "builtin-lazy-args:setenv"),
     # W4 get default.
     ("w4-get-default", 'fn(f()) { print("f")\nreturn 1 }\no := {"a": 1}\nprint(o.get("a", f()))\n',
      "builtin-default:get"),
