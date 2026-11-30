@@ -106,7 +106,9 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
     // underlying argument error than legacy's generic setenv diagnostic.
     const bool eager_setenv = spec.id == natives::BuiltinId::HostSetenv && node.count == 2 &&
                               kinds(args[0]) != 0 && (kinds(args[0]) & ~kKindString) == 0;
-    if (spec.may_fail && !eager_setenv)
+    const bool eager_all_args = spec.id == natives::BuiltinId::StrReplace ||
+                                spec.id == natives::BuiltinId::FnValidate;
+    if (spec.may_fail && !eager_setenv && !eager_all_args)
         for (std::uint32_t k = 1; k < node.count; ++k)
             if (!unobservable_argument(args[k]))
                 return fail(ast_.at(args[k]), spec.id == natives::BuiltinId::ObjGet

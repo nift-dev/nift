@@ -29,8 +29,8 @@ WRITE_BYTES_REFUSAL = 'mutate-write_bytes(bytes([0,255,65]))'
 with (Path(__file__).resolve().parent/'data/v410-file-buffer-d172.tsv').open(newline='') as pins:
  pin_rows = list(csv.DictReader(pins,delimiter='\t'))
 D172 = {pin['case']:pin for pin in pin_rows}
-assert len(D172) == len(pin_rows) == 32
-assert sorted(pin['kind'] for pin in pin_rows) == ['flow'] * 6 + ['nesting'] * 26
+assert len(D172) == len(pin_rows) == 31
+assert sorted(pin['kind'] for pin in pin_rows) == ['flow'] * 5 + ['nesting'] * 26
 with (Path(__file__).resolve().parent/'data/v410-file-buffer-d173.tsv').open(newline='') as pins:
  pin_rows = list(csv.DictReader(pins,delimiter='\t'))
 D173 = {pin['case']:pin for pin in pin_rows}
@@ -99,14 +99,10 @@ def check_replace_boundaries():
    path.write_text('f:=file("data");fn(id(x)){return x};print('+'"x".replace("x",'*depth+'"y"'+')'*(depth+1)+'\n')
    assert run_case(root,path,'0') == expected
    result=run_case(root,path,'require')
-   if depth == 1:
+   if depth <= 20:
     assert result == expected, result
    else:
-    diagnostic = (
-     'error: <ORACLE_ROOT>/case.f:1:59: not compiled for the VM (builtin-lazy-args:replace): '
-     'lazily evaluated arguments of `replace()` is not supported by the Runtime 2.0 VM yet'
-     if depth < 21 else D174['stack-method-argument-40']['diagnostic'])
-    check_refusal(result,expected,diagnostic)
+    check_refusal(result,expected,D174['stack-method-argument-40']['diagnostic'])
   print('PASS nested replace boundaries and precomputed replacement',flush=True)
 
 def check_row(row):
