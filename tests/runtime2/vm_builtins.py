@@ -190,6 +190,9 @@ SUPPORTED_TOP = [
     ("setenv-computed-arg", 'setenv("NIFT_VM_R1_PROBE", "a" + "b")\nprint(getenv("NIFT_VM_R1_PROBE"))\n'),
     ("setenv-computed-side-effect", 'fn(g()) { print("g"); return "a" + "b" }\nsetenv("NIFT_VM_R1_PROBE2", g())\nprint(getenv("NIFT_VM_R1_PROBE2"))\n'),
     ("r1-replace-computed", 's := "abc"\nt := "b"\nprint(s.replace("a", t + "x"))\n'),
+    ("r1-substr-computed", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(1, f()))\n'),
+    ("r1-range-computed", 'fn(f()) { print("f"); return 3 }\nr := range(0, f())\nprint(r.size())\n'),
+    ("r1-slice-computed", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(1, f()).stringify())\n'),
     ("r1-validate-computed", 'fn(f()) { print("f"); return 1 }\nprint(validate({"type": "number"}, f()))\n'),
     # Reconciled: length() of an object in loop code counts members in both
     # engines; the old context:object-length refusal was a VM limitation.
@@ -285,9 +288,14 @@ UNSUPPORTED = [
     # W2 lazy later arguments (Q11).
     ("r1-setenv-nonstring-first", 'fn(g()) { print("g"); return "v" }\nsetenv(1, g())\n', "builtin-lazy-args:setenv"),
     ("r1-setenv-faulting-value", 'setenv(1, 1 / 0)\n', "builtin-lazy-args:setenv"),
-    ("r1-substr-computed", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(1, f()))\n', "builtin-lazy-args:substr"),
-    ("r1-range-computed", 'fn(f()) { print("f"); return 3 }\nr := range(0, f())\nprint(r.size())\n', "builtin-lazy-args:range"),
-    ("r1-slice-computed", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(1, f()).stringify())\n', "builtin-lazy-args:slice"),
+    ("r1-substr-nonnumeric-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr("x", f()))\n', "builtin-lazy-args:substr"),
+    ("r1-range-nonnumeric-first", 'fn(f()) { print("f"); return 3 }\nr := range("x", f())\nprint(r.size())\n', "builtin-lazy-args:range"),
+    ("r1-slice-nonnumeric-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice("x", f()).stringify())\n', "builtin-lazy-args:slice"),
+    ("r1-substr-negative-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(-1, f()))\n', "builtin-lazy-args:substr"),
+    ("r1-substr-fractional-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(1.5, f()))\n', "builtin-lazy-args:substr"),
+    ("r1-slice-negative-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(-1, f()).stringify())\n', "builtin-lazy-args:slice"),
+    ("r1-range-fractional-first", 'fn(f()) { print("f"); return 3 }\nr := range(1.5, f())\nprint(r.size())\n', "builtin-lazy-args:range"),
+    ("r1-range-invalid-stop", 'fn(f()) { print("F"); return 3 }\nr := range(0, "x", f())\nprint(r.size())\n', "builtin-lazy-args:range"),
     # W4 get default.
     ("w4-get-default", 'fn(f()) { print("f")\nreturn 1 }\no := {"a": 1}\nprint(o.get("a", f()))\n',
      "builtin-default:get"),

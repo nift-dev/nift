@@ -27,8 +27,11 @@ bool literal_octets(const Ast& ast, const Node& array) {
     return true;
 }
 } // namespace
-
-// A String kind alone does not rule out a legacy tagged value.
+bool nonnegative_integer_literal(const Ast& ast, const Node& node) {
+    if (node.kind != NodeKind::Number) return false;
+    const auto text = ast.text(node);
+    return !text.empty() && text.find_first_not_of("0123456789") == std::string_view::npos;
+}
 bool plain_readonly_arity_string(const Ast& ast, const Node& receiver, const Binding* binding) {
     const Node* source = &receiver;
     if (binding) {
@@ -45,7 +48,6 @@ bool plain_readonly_arity_string(const Ast& ast, const Node& receiver, const Bin
            decode_string_literal(ast.text(*source), value) &&
            value.is(Kind::String) && !nift::runtime_reserved_handle_string(string_view_of(value));
 }
-
 bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::BuiltinSpec& spec, NodeId receiver) {
     const NodeId* args = ast_.list(node);
     if (spec.id == natives::BuiltinId::FnMinify &&
@@ -108,7 +110,13 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
                               kinds(args[0]) != 0 && (kinds(args[0]) & ~kKindString) == 0;
     const bool eager_all_args = spec.id == natives::BuiltinId::StrReplace ||
                                 spec.id == natives::BuiltinId::FnValidate;
-    if (spec.may_fail && !eager_setenv && !eager_all_args)
+    const bool eager_numeric_first = node.count >= 2 && nonnegative_integer_literal(ast_, ast_.at(args[0])) &&
+                                     (spec.id == natives::BuiltinId::StrSubstr ||
+                                      spec.id == natives::BuiltinId::ArrSlice ||
+                                      spec.id == natives::BuiltinId::BytesSlice ||
+                                      (spec.id == natives::BuiltinId::FnRange &&
+                                       (node.count == 2 || nonnegative_integer_literal(ast_, ast_.at(args[1])))));
+    if (spec.may_fail && !eager_setenv && !eager_all_args && !eager_numeric_first)
         for (std::uint32_t k = 1; k < node.count; ++k)
             if (!unobservable_argument(args[k]))
                 return fail(ast_.at(args[k]), spec.id == natives::BuiltinId::ObjGet
@@ -282,7 +290,6 @@ bool UnitCompiler::unobservable_argument(NodeId id) {
     bool is_constant = false;
     return constant_of(node, value, is_constant) && is_constant;
 }
-
 bool UnitCompiler::numeric_diagnostic_tree(const Node& node) {
     if (session_ || loop_reachable()) return false;
     // In a pure operator tree, report a failing operand before its parent.
@@ -360,7 +367,6 @@ const Node* direct_null_index_call(const Ast& ast, NodeId root, NodeId indexed) 
     }
     return nullptr;
 }
-
 // CP14: a call of a built-in over a fresh window (receiver, arguments), D-018.
 bool UnitCompiler::builtin_call(const Node& node, const natives::BuiltinSpec& spec, NodeId receiver,
                                 std::uint16_t dst, bool dynamic) {
