@@ -157,9 +157,9 @@ jobs:
           set -euo pipefail
           git init nift-regression-suite
           git -C nift-regression-suite remote add origin https://github.com/nift-dev/nift-regression-suite.git
-          git -C nift-regression-suite fetch --depth=1 --no-tags origin 6da99128a5ea053551fe952a4994a390a38d0258
+          git -C nift-regression-suite fetch --depth=1 --no-tags origin 2f2c8c687b1414c17d74b314a33bfafbe7f38cb2
           git -C nift-regression-suite checkout --detach FETCH_HEAD
-          test "$(git -C nift-regression-suite rev-parse HEAD)" = 6da99128a5ea053551fe952a4994a390a38d0258
+          test "$(git -C nift-regression-suite rev-parse HEAD)" = 2f2c8c687b1414c17d74b314a33bfafbe7f38cb2
       - name: Run independent contract with embedding consumers enabled
         shell: bash
         run: |
