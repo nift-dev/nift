@@ -7,7 +7,15 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The executable and Snap recipe declare `4.12.0`. The v4.12.0 release is in preparation on `main` at `7f7e487c47a87e871dfef53345e2b71288008bff`: prepared filesystem entry pipeline (P4), Linux single-snapshot statx metadata, prepared iterations shrink-safety repair and removal of the experimental `__p4_oracle` builtin are landed and certified (CI green, NRS 94/94, PRS 12/12). No tag or publication yet; `STOP for review` before tagging. The v4.11.0 release below remains the most recent published release:
+The executable and Snap recipe declare `4.13.0`. The v4.13.0 GitHub release is
+published at <https://github.com/nift-dev/nift/releases/tag/v4.13.0> from
+`a703876c1b56434b8295413997321bb055c225d5`; annotated tag object
+`882c464a899e534aadab44c527b924cca39d238e` peels to that commit. Release
+workflow run #77 (`46331968575`) passed publication and all three public-installer
+smoke lanes; the non-publishing rehearsal (#76, `46329581985`) and Deep guards
+(`46329578763`) passed before tagging. Exact archive hashes and package-manager
+state are in `docs/evidence/release-4.13.0/release-verification.md`. The v4.12.0,
+v4.11.0 and earlier entries below remain historical records:
 
 The authorized GitHub v4.11.0
 release is published and verified at immutable annotated tag target

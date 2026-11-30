@@ -20,11 +20,15 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.12.0` (release in preparation).
+- Current executable identity: `Nift v4.13.0` (published release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main` in this checkout.
-- Current project phase: **v4.12.0 release in preparation; stop for review before tagging**.
+- Current branch: `main`.
+- Current project phase: **v4.13.0 released and verified; stop for next direction**.
+  Immutable v4.13.0 targets `a703876c1b56434b8295413997321bb055c225d5`; annotated
+  tag object `882c464a899e534aadab44c527b924cca39d238e`. Release workflow #77
+  passed, including all three public-installer smoke lanes. See
+  `docs/evidence/release-4.13.0/release-verification.md`.
   Immutable v4.11.0 targets `c8d9c266518d115e4f289c5c6a2b94ddd7ee9968`;
   annotated tag object `aca0cc8bfe5b0b906b300d6f92ad1ef9bb23b9e2`.
   Release workflow #38049463374 and all public installer lanes passed. Exactly
