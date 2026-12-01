@@ -135,9 +135,9 @@ NATIVE_PROBES = {
     "FnValidate": ("Argument", ('V := [1]\nR := validate({"type": "array"}, V)\nprint(same(R, V))\n', ["true"])),
     "FnCopy": ("Fresh", fresh("copy(X)")),
     "FnDeepcopy": ("Fresh", fresh("deepcopy(X)")),
-    "HostOpenBytes": ("Refused", refused('open_bytes("b.txt")')),
     "HostStat": ("Fresh", fresh_of_value('stat(".")')),
-    "HostLs": ("Fresh", fresh_of_value('ls(".")')),
+    "HostLs": ("Fresh", fresh_of_value('native::ls(".")')),
+    "FnMinify": ("Fresh", fresh_of_value('minify("x", "js")')),
     "HostEnv": ("Fresh", fresh_of_value("env()")),
     "HostSecureRandomBytes": ("Refused", refused("secure_random_bytes(2)")),
     "MapGet": ("Element", element('X.get("k")', 'X := map()\nE := [1]\nX.set("k", E)\n')),
@@ -166,6 +166,10 @@ def natives():
         if not line.startswith("NIFT_RT_BUILTIN("):
             continue
         fields = [f.strip() for f in line[len("NIFT_RT_BUILTIN("):].split(",")]
+        # Internal compiler operator entries ("<process-...>") have no source
+        # spelling and cannot be probed by a script.
+        if fields[1].strip('"').startswith("<"):
+            continue
         if re.search(r"\b(kAny|kArray|kObject)\b", fields[5]):
             out.append(fields[0])
     return out

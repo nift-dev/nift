@@ -17,11 +17,11 @@ assert that peak RSS stays within baseline + limit + slack (the coordinator's
 D-077 #3 (owner 2026-11-12 04:25): the test contract distinguishes approved refusals from read-limit
 failures, case by case (docs/runtime-2/host-deps-test-contract.md has the table of the 24):
   - a case of a capability whose VM refusal is an owner decision (DEFERRED below: run()/cmd(), D-065 #2;
-    open_bytes() and read(), named deferrals by D-078 #2, earlier approved for implementation) runs its original program and assertions on the legacy channel (NIFT_VM=0, the
-    supported path that keeps the capability: the read-limit invariant), and a refusal contract under the
-    VM default: exit 1 before any part runs, the exact documented diagnostic at the callee's position. A
-    refusal-contract pass is not evidence that the capability works on the VM; the summary counts it as
-    deferred;
+    read(), a named deferral by D-078 #2, earlier approved for implementation) runs its original program and
+    assertions on the legacy channel (NIFT_VM=0, the supported path that keeps the capability: the read-limit
+    invariant), and a refusal contract under the VM default: exit 1 before any part runs, the exact documented
+    diagnostic at the callee's position. A refusal-contract pass is not evidence that the capability works on
+    the VM; the summary counts it as deferred;
   - D-150 approves the VM refusal only for the /dev/zero stream read_val case.
     Its fatal limit and RSS checks run under explicit legacy execution;
   - a case that cannot run here is NOT RUN (exit 2 when nothing failed), never a pass.
@@ -54,8 +54,6 @@ failures = []
 not_run = []
 # D-077 #3: reason -> (decision, the documented refusal text, the callee token the diagnostic points at)
 DEFERRED = {
-    "builtin-bytes:open_bytes": ("D-078 #2: named deferral; VM support after the first certification (approved for implementation before)",
-                                 "bytes values with `open_bytes()` is not supported by the Runtime 2.0 VM yet", "open_bytes("),
     "callable:read": ("D-078 #2: named deferral; VM support after the first certification (approved for implementation before)",
                       "the call `read()` is not supported by the Runtime 2.0 VM yet", "read("),
     "callable:run": ("R2: literal-program run() executes on the VM; run() with a computed executable stays deferred",
@@ -318,8 +316,7 @@ def cases(work, address_space, rss_bound):
         check("%s: empty file" % op, proc.returncode == 0 and proc.stdout.strip() == "0", proc.stdout + proc.stderr)
         exceed("%s one byte over" % op, op, 'x := %s' % (expr % (work / "over.bin")), work, address_space, rss_bound, small)
     whole_reads("open", 'open("%s").length()')
-    # D-077 #3: open_bytes() is refused by the VM default (builtin-bytes:open_bytes, D-078 #2).
-    deferred("builtin-bytes:open_bytes", lambda: whole_reads("open_bytes", 'open_bytes("%s").length()'))
+    whole_reads("open_bytes", 'open_bytes("%s").length()')
     proc = run('f := file("%s")\nf.open("r")\nprint(f.read_all().length())\nf.close()\n' % (work / "exact.bin"), work, limit=small)
     check("file().open: exact limit", proc.returncode == 0 and proc.stdout.strip() == str(small), proc.stdout + proc.stderr)
     exceed("file().open one byte over", "open", 'f := file("%s")\nf.open("r")' % (work / "over.bin"), work, address_space, rss_bound, small)
@@ -356,8 +353,8 @@ def cases(work, address_space, rss_bound):
     # --- character devices: never reach EOF / report size 0 -----------------
     for device in (zero, full):
         exceed("open(%s)" % device, "open", 'x := open("%s")' % device, work, address_space, rss_bound)
-        deferred("builtin-bytes:open_bytes", lambda: exceed("open_bytes(%s)" % device, "open_bytes",
-                                                            'x := open_bytes("%s")' % device, work, address_space, rss_bound))
+        exceed("open_bytes(%s)" % device, "open_bytes",
+               'x := open_bytes("%s")' % device, work, address_space, rss_bound)
         exceed("cat(%s)" % device, "cat", 'native::cat("%s")' % device, work, address_space, rss_bound)
         exceed("file(%s).open(r)" % device, "open", 'f := file("%s")\nf.open("r")' % device, work, address_space, rss_bound)
         # Q-H8: "w" still reads the existing content first; now bounded.
@@ -569,10 +566,8 @@ def fifo_cases(work, address_space, rss_bound):
     exceed("FIFO: one byte over", "open", 'x := open("%s")' % fifo, work, address_space, rss_bound, small)
     thread.join(10)
     thread = writer(0, forever=True)
-    # D-077 #3: open_bytes() is refused by the VM default (builtin-bytes:open_bytes, D-078 #2). The refusal contract
-    # never opens the FIFO (no part of the program runs), so only the legacy run needs a writer.
-    deferred("builtin-bytes:open_bytes", lambda: exceed("FIFO whose writer never stops (open_bytes)", "open_bytes",
-                                                        'x := open_bytes("%s")' % fifo, work, address_space, rss_bound))
+    exceed("FIFO whose writer never stops (open_bytes)", "open_bytes",
+           'x := open_bytes("%s")' % fifo, work, address_space, rss_bound)
     thread.join(10)
     thread = writer(0, forever=True)
     exceed("FIFO whose writer never stops (ifstream read_all)", "read_all", 's := ifstream("%s")\nx := s.read_all()' % fifo,
@@ -592,9 +587,6 @@ def default_limit(work):
         pass
     name = "default limit: open_bytes(/dev/zero) stops at 1073741824 bytes"
     script = 'x := open_bytes("/dev/zero")\n'
-    # D-077 #3: open_bytes() is refused by the VM default (builtin-bytes:open_bytes, D-078 #2): the refusal contract
-    # needs no memory; the invariant runs on the legacy channel, and only where 4 GiB are available.
-    refusal_contract(name, "builtin-bytes:open_bytes", run(script, work, limit=None), script)
     if available < 4 * (1 << 30):
         not_run_case(LEGACY_CHANNEL + name, "MemAvailable %d MiB < 4096" % (available // MiB))
         return
@@ -602,6 +594,10 @@ def default_limit(work):
     gib = 1 << 30
 
     def legacy():
+        # The VM keeps a 9/17 headroom cap for unknown-size inputs, so its
+        # default 1 GiB budget stops before a 1 GiB buffer; explicit limits
+        # (the device and FIFO cases above) prove the VM path. The default
+        # read-limit invariant itself runs on the legacy channel, as before.
         proc = run(script, work, limit=None, address_space=vm_peak + gib * 3 // 2 + SLACK, timeout=300)
         check(name, limit_error(proc, "open_bytes", gib), (proc.stdout + proc.stderr)[-300:])
     legacy_channel(legacy)

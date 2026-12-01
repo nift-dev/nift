@@ -20,6 +20,7 @@ Status host_touch(const Context&, const Value* args, std::uint32_t argc, Value& 
 Status host_mkdir(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status host_remove(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status host_cp(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
+Status host_copy(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status host_mv(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status host_which(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 

@@ -106,7 +106,6 @@ def main():
         stdin_over.write_bytes(b"s" * (SMALL + 1) + b"\n")
         head = shutil.which("head")
         programs = {
-            "builtin-bytes:open_bytes": 'x := open_bytes("%s")\nprint("AFTER")\n' % over,
             "callable:read": 'x := read()\nprint("AFTER")\n',
             "callable:run": 'r := run("" + "%s", "-c", "%d", "/dev/zero")\nprint("AFTER")\n' % (head, SMALL + 1),
             "callable:cmd": 'r := cmd("%s", "-c", "%d", "/dev/zero").run()\nprint("AFTER")\n' % (head, SMALL + 1),
@@ -130,7 +129,7 @@ def main():
                     contract_fails("executed", reason, on_legacy(legacy_run), script))
         # 2. supported-path invariants, one byte over SMALL; the limit "removed" by raising it past the input.
         invariants = [
-            ("open_bytes", 'x := open_bytes("%s")\nprint("AFTER")\n' % over, True, None),
+            ("open_bytes", 'x := open_bytes("%s")\nprint("AFTER")\n' % over, False, None),
             ("read", 'x := read()\nprint("AFTER")\n', True, stdin_over),
             ("run", programs["callable:run"], True, None),
             ("run", programs["callable:cmd"], True, None),

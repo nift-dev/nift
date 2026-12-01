@@ -44,11 +44,12 @@ constexpr NativeFn kFunctions[] = {
     host_open, host_open_bytes, host_cat, host_sha256_file,
     host_exists, host_is_file, host_is_dir, host_stat,
     host_ls, host_pwd, host_cd, host_touch, host_mkdir, host_mkdir, host_remove, host_remove,
-    host_cp, host_mv, host_mv, host_which,
+    host_cp, host_copy, host_mv, host_mv, host_which,
     host_getenv, host_env, host_setenv, host_unsetenv, host_os, host_arch, host_platform,
     host_hardware_concurrency, host_epoch, host_sleep, host_secure_random_bytes,
     handle_file, handle_ifstream, handle_ofstream, handle_close,
-    file_open, file_close, file_read, file_read_all, file_read_line, file_write, file_write_line, file_flush,
+    file_open, file_close, file_read, file_read_all, file_read_line, file_read_bytes, file_read_all_bytes,
+    file_cat, file_write, file_write_line, file_flush,
     file_save, file_revert, file_path, file_exists, file_modified, file_tell, file_seek, file_eof, file_copy,
     file_move, file_remove,
     stream_close, stream_read, stream_read_all, stream_read_line, stream_write, stream_write_line, stream_write_bytes,
@@ -217,7 +218,7 @@ std::string_view recoverable_code(BuiltinId id) {
         case BuiltinId::HostTouch: case BuiltinId::HostMkdir: case BuiltinId::HostMakeDir:
             return "io.create_failed";
         case BuiltinId::HostRemove: case BuiltinId::HostRm: return "io.remove_failed";
-        case BuiltinId::HostCp: return "io.copy_failed";
+        case BuiltinId::HostCp: case BuiltinId::HostCopy: return "io.copy_failed";
         case BuiltinId::HostMv: case BuiltinId::HostMove: return "io.move_failed";
         case BuiltinId::FileOpen: case BuiltinId::FileSave: return "io.open_failed";
         case BuiltinId::FileCopy: return "io.copy_failed";

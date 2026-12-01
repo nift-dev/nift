@@ -179,7 +179,8 @@ TyRef function_result(const Ast& ast, const Node& n, const std::vector<TyRef>& v
     const std::string_view name = ast.text(ast.at(n.a));
     NativeInfo native{};
     if (lookup_native(name, native)) return kinds_ty(kKindNull);
-    if (const natives::BuiltinSpec* spec = bind_function(name)) return builtin_result(ast, *spec, nullptr, values, n);
+    if (const natives::BuiltinSpec* spec = bind_function(name, n.count))
+        return builtin_result(ast, *spec, nullptr, values, n);
     return any_ty();
 }
 

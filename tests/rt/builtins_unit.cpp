@@ -83,16 +83,23 @@ void table() {
         CHECK(spec.fn != nullptr);
         CHECK(spec.min_args <= spec.max_args);
         CHECK(spec.guard > 0);
-        CHECK(seen.insert({static_cast<int>(spec.receiver), std::string(spec.name)}).second);
-        CHECK(find_builtin(spec.receiver, spec.name) == &spec);
+        // copy() has two built-ins: the one-argument value copy (FnCopy, the
+        // name-keyed lookup result) and the two-or-more host copy (HostCopy,
+        // selected by arity in the compiler). Every other name is unique.
+        CHECK(seen.insert({static_cast<int>(spec.receiver), std::string(spec.name)}).second ||
+              spec.id == BuiltinId::HostCopy);
+        if (spec.id == BuiltinId::HostCopy)
+            CHECK(find_builtin(spec.receiver, spec.name) != nullptr &&
+                  find_builtin(spec.receiver, spec.name)->id == BuiltinId::FnCopy);
+        else
+            CHECK(find_builtin(spec.receiver, spec.name) == &spec);
     }
     CHECK(find_builtin(Receiver::String, "size") == nullptr);   // legacy: unsupported for strings
     CHECK(find_builtin(Receiver::Array, "index_of") == nullptr);  // arrays spell it indexOf
     CHECK(find_builtin(Receiver::Object, "length") == nullptr);   // context-dependent in legacy (refused)
-    // builtin_list.inc: 89 CP14/CP15 built-ins, 31 CP16 Host built-ins, 31 CP17 W13 file/stream
-    // handle built-ins, 19 CP23 shared-concurrency built-ins, 16 D-063 collection built-ins and
-    // 3 managed stream operations added under D-149 and the D-158 minifier.
-    CHECK(builtin_count() == 190);
+    // Every built-in in builtin_list.inc, in table order (the sections are
+    // pinned by builtins_diff.cpp's static asserts and the Host set check).
+    CHECK(builtin_count() == 211);
     CHECK(!host_builtin(BuiltinId::FnMinify));
     CHECK(host_builtin(BuiltinId::StreamReadBytes));
     CHECK(host_builtin(BuiltinId::StreamReadAllBytes));

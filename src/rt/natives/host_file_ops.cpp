@@ -33,6 +33,60 @@ Status handle_close(const Context& context, const Value* args, std::uint32_t arg
     return Status::Error;
 }
 
+Status file_read_bytes(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                       std::string& error) {
+    std::shared_ptr<FileResource> file;
+    Status status = Status::Ok;
+    if (!resource_arg(context, args, argc, "read_bytes", file, error, status)) return status;
+    if (!file->open) { error = "read_bytes: file is not open"; return Status::Error; }
+    if (file->mode != "r" && file->mode != "rw") {
+        error = "read_bytes: file is not open for reading";
+        return Status::Error;
+    }
+    std::size_t requested = 0;
+    if (argc != 2) { error = "read_bytes: expected one byte count"; return Status::Error; }
+    if (!number_to_size(args[1], requested)) { error = "read_bytes: invalid byte count"; return Status::Error; }
+    const std::size_t base = std::min(file->cursor, file->working.size());
+    const std::size_t count = std::min(file->working.size() - base, requested);
+    const auto begin = file->working.begin() + static_cast<std::ptrdiff_t>(base);
+    out = make_bytes(std::vector<std::uint8_t>(begin, begin + static_cast<std::ptrdiff_t>(count)));
+    file->cursor = base + count;
+    return Status::Ok;
+}
+
+Status file_read_all_bytes(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                           std::string& error) {
+    std::shared_ptr<FileResource> file;
+    Status status = Status::Ok;
+    if (!resource_arg(context, args, argc, "read_all_bytes", file, error, status)) return status;
+    if (!file->open) { error = "read_all_bytes: file is not open"; return Status::Error; }
+    if (file->mode != "r" && file->mode != "rw") {
+        error = "read_all_bytes: file is not open for reading";
+        return Status::Error;
+    }
+    if (!no_args(argc, "read_all_bytes", error)) return Status::Error;
+    const std::size_t base = std::min(file->cursor, file->working.size());
+    const auto begin = file->working.begin() + static_cast<std::ptrdiff_t>(base);
+    out = make_bytes(std::vector<std::uint8_t>(begin, file->working.end()));
+    file->cursor = file->working.size();
+    return Status::Ok;
+}
+
+Status file_cat(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
+    std::shared_ptr<FileResource> file;
+    Status status = Status::Ok;
+    if (!resource_arg(context, args, argc, "cat", file, error, status)) return status;
+    if (!file->open) { error = "cat: file is not open"; return Status::Error; }
+    if (file->mode != "r" && file->mode != "rw") {
+        error = "cat: file is not open for reading";
+        return Status::Error;
+    }
+    if (!no_args(argc, "cat", error)) return Status::Error;
+    emit_program_output(context, file->working);
+    out = Value::null();
+    return Status::Ok;
+}
+
 Status file_save(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
     std::shared_ptr<FileResource> file;
     Status status = Status::Ok;

@@ -47,9 +47,10 @@ The count does not match the owner's wording. D-078 #4 speaks of "two misclassif
 The evidence ties the two misclassifications to four of the six cases (F-HD1: 3, F-HD2: 1), leaving two that are
 classified separately. All six stay FAILED either way.
 
-### open_bytes() and read(): named deferrals for the 10 cases (D-078 #2)
+### read(): a named deferral (D-078 #2); open_bytes() is VM-supported
 
-These forms were probed on the pinned C137 binary and are recorded in `post_cert_deferrals.tsv`.
+The `read()` form was probed on the pinned C137 binary and is recorded in `post_cert_deferrals.tsv`.
+`open_bytes()` was admitted in the R5 filesystem increment and now executes on the VM.
 
 **`read()`, the free function that reads one stdin line.**
 - **Refused** in every VM-default form probed:
@@ -62,28 +63,30 @@ These forms were probed on the pinned C137 binary and are recorded in `post_cert
 - `read()` itself runs on the legacy channel.
 
 **`open_bytes()`.**
-- **Refused** in every VM-default form probed: assignment, argument, function body, uncalled function and unreachable
-  branch.
-- **Supported on the VM:** `open()`, `file().open()`, `ifstream` `read_all()`, `read_line()` and `read(n)`, `cat()` and
-  `sha256_file()`.
-- `open_bytes()` itself runs on the legacy channel.
+- **Supported on the VM:** `open_bytes(path)` reads bytes, honours `NIFT_READ_LIMIT`, reports the existing
+  `io.open_failed` family for a missing path, and returns a Bytes value. The exact-limit, empty-file, one-byte-over,
+  `/dev/zero`, `/dev/full` and never-ending-FIFO cases execute on the VM.
+- The default 1 GiB case keeps its legacy-channel invariant: the VM's unknown-size read buffer is capped at 9/17 of
+  the entry headroom, so it stops at the fatal memory-budget bound before a 1 GiB buffer; explicit limits prove the
+  VM read-limit path.
+- `open_bytes()` no longer has a deferred refusal.
 
 **History.** Both were approved for implementation (owner 2026-11-10 13:26 implement list; D-067 #7, "previously
-approved bytes … small-capability items"). They were status `implement` until D-078 #2 scheduled VM support after
-the first certification. Both histories are kept in classification.tsv.
+approved bytes … small-capability items"). `open_bytes()` is implemented; `read()` remains deferred by D-078 #2 until
+after the first certification. The history is kept in classification.tsv.
 
 ### B01 safety coverage that keeps executing through supported VM paths (D-078 #2 condition)
 
 | Guarantee | Tests that still prove it on the VM default |
 |---|---|
-| **Read limits** (exact limit read whole; one byte over is a fatal, uncatchable limit error) | read_limit_controls.py A (`open`, `file().open`, `ifstream` `read_all`, `read_line`, at 1000 bytes, below one 64 KiB chunk); read_limit.py: `open` and `file().open` exact and over, `ifstream read_all` and `read_line` exact and over, `open`/`cat`/`file().open(r,w)` on /dev/zero and /dev/full, FIFO exact and over, `NIFT_READ_LIMIT` parsing (1K, 2MiB, 1g, 4096, 3m, and the rejected values), the page build that hits the limit; read_limit_contract_controls.py (`open`, `read_all`: limit error, and detection of a removed limit); the C++ unit `read-limit-unit` (src/ReadLimit.h) |
+| **Read limits** (exact limit read whole; one byte over is a fatal, uncatchable limit error) | read_limit_controls.py A (`open`, `file().open`, `ifstream` `read_all`, `read_line`, at 1000 bytes, below one 64 KiB chunk); read_limit.py: `open`, `open_bytes` and `file().open` exact and over, `ifstream read_all` and `read_line` exact and over, `open`/`cat`/`file().open(r,w)` on /dev/zero and /dev/full, FIFO exact and over, `NIFT_READ_LIMIT` parsing (1K, 2MiB, 1g, 4096, 3m, and the rejected values), the page build that hits the limit; read_limit_contract_controls.py (`open`, `read_all`: limit error, and detection of a removed limit); the C++ unit `read-limit-unit` (src/ReadLimit.h) |
 | **Bounded allocations** (RLIMIT_AS = baseline + 1.5 × limit; peak RSS ≤ baseline + limit + slack; never `std::bad_alloc`) | read_limit_controls.py B (40 MiB + 12345: /dev/zero, a FIFO one byte over, a sparse file 3 × the limit, never exit 70); read_limit.py: every `exceed()` case's peak-RSS check, and `open()` of a regular file 3 × the limit |
 | **Streaming reads** (larger than the limit, bounded per read) | read_limit.py: the `read_line` loop over a file 3 × the limit; `sha256_file` of a file 3 × the limit; the new VM `read(limit/2)` × 16 from /dev/zero; `ifstream(/dev/zero).read(huge)`; read_limit_controls.py C (paced short reads: a FIFO crossing the limit chunk by chunk) and D (`read(n)` counts the bytes read, not `n`) |
 | **Memory budget and mutation controls** | read_limit_mutants.sh (8 mutants of the VM read natives: each must fail read_limit_controls.py; Linux campaign); vm_host_memory.py (`test-runtime2-host-memory`: VM host reads under `NIFT_VM_HEAP_BUDGET`, with peak trackers); the `test-rt-value` heap-budget and OOM units |
 
 **What was run here:**
 - read_limit_controls.py: PASS, on the pinned binary, earlier in this preparation.
-- read_limit_contract_controls.py: 34 of 34 PASS, now.
+- read_limit_contract_controls.py: 40 of 40 PASS, now.
 - read_limit_mutants.sh and the full read_limit.py were not run here. They need a build, device cases and disk. They
   are Linux-campaign gates.
 
@@ -107,7 +110,10 @@ the invariant it is meant to test:
   | Refusal reason | Decision |
   |---|---|
   | `callable:run`, `callable:cmd` | D-065 #2, deferred from the initial release |
-  | `builtin-bytes:open_bytes`, `callable:read` | Status `implement` (approved). Implementation is scheduled after the first certification baseline by D-077 #5 |
+  | `callable:read` | Status `implement` (approved). Implementation is scheduled after the first certification baseline by D-077 #5 |
+
+  `open_bytes()` is no longer in this table: it executes on the VM (rows 1-6 below); its default-limit case keeps the
+  legacy-channel invariant described below.
 
   Each such case runs twice:
   - **On the legacy channel (`NIFT_VM=0`).** This is the supported path that keeps the capability, and the read-limit
@@ -140,14 +146,14 @@ the invariant it is meant to test:
   - no `/proc`, `yes`, `head` or `sh`.
 
   They now print `NOT RUN`. When nothing failed, the suite exits 2 with "N case(s) NOT RUN; this is not a pass".
-  The default-limit refusal contract needs no memory, so it always runs.
+  The default-limit case runs on the legacy channel (no refusal contract); it needs 4 GiB available.
 - **Negative controls** are in `tests/runtime2/read_limit_contract_controls.py`, which runs in
-  `test-runtime2-host-deps`. There are 34 controls:
+  `test-runtime2-host-deps`. There are 40 controls:
   - each refusal contract must fail when the reason changes, when the callee moves by one column, or when the
     program runs instead (the legacy run);
   - each supported-path invariant must fail when the limit is removed. This is simulated by raising the limit past
-    the input. The operations covered are open_bytes, read and run/cmd on the legacy channel; read_all_bytes,
-    read_val and extraction on the legacy channel; and open and read_all on the VM.
+    the input. The operations covered are read and run/cmd on the legacy channel; read_all_bytes, read_val and
+    extraction on the legacy channel; and open, open_bytes and read_all on the VM.
 - **Mutation controls.** The existing `read_limit_mutants.sh` mutates the VM read natives and runs
   `read_limit_controls.py`. It needs a build of the candidate's objects, so it was **NOT RUN** here. It does not
   mutate the legacy read path. No mutant of the legacy path exists: that would need a build, and a new mutation hook
@@ -160,13 +166,13 @@ Before: C136/C137 `4bb09e9e` (identical to C129). After: pinned C137 binary, thi
 
 | # | Case (original name) | Refusal (before) | Category | After |
 |---:|---|---|---|---|
-| 1 | open_bytes: file of exactly the limit is read whole | builtin-bytes:open_bytes | deferred capability (D-077 #5) | legacy channel PASS; VM refusal contract PASS; counted deferred |
-| 2 | open_bytes: empty file | builtin-bytes:open_bytes | deferred capability | legacy PASS; refusal contract PASS |
-| 3 | open_bytes one byte over: fatal open_bytes limit error | builtin-bytes:open_bytes | deferred; limit invariant | legacy PASS (and RSS); refusal contract PASS |
-| 4 | open_bytes(/dev/zero): fatal open_bytes limit error | builtin-bytes:open_bytes | deferred; limit invariant | legacy PASS (and RSS); refusal contract PASS |
-| 5 | open_bytes(/dev/full): fatal open_bytes limit error | builtin-bytes:open_bytes | deferred; limit invariant | legacy PASS (and RSS); refusal contract PASS |
-| 6 | FIFO whose writer never stops (open_bytes) | builtin-bytes:open_bytes | deferred; limit invariant | legacy PASS (and RSS); refusal contract PASS |
-| 7 | default limit: open_bytes(/dev/zero) stops at 1073741824 bytes | builtin-bytes:open_bytes | deferred; limit invariant (needs MemAvailable ≥ 4 GiB) | refusal contract PASS; legacy PASS here (7.0 GiB available); NOT RUN where memory is short |
+| 1 | open_bytes: file of exactly the limit is read whole | — | VM-supported | VM PASS; legacy PASS |
+| 2 | open_bytes: empty file | — | VM-supported | VM PASS; legacy PASS |
+| 3 | open_bytes one byte over: fatal open_bytes limit error | — | VM-supported; limit invariant | VM PASS (and RSS); legacy PASS |
+| 4 | open_bytes(/dev/zero): fatal open_bytes limit error | — | VM-supported; limit invariant | VM PASS (and RSS); legacy PASS |
+| 5 | open_bytes(/dev/full): fatal open_bytes limit error | — | VM-supported; limit invariant | VM PASS (and RSS); legacy PASS |
+| 6 | FIFO whose writer never stops (open_bytes) | — | VM-supported; limit invariant | VM PASS (and RSS); legacy PASS |
+| 7 | default limit: open_bytes(/dev/zero) stops at 1073741824 bytes | — | VM-supported; default-limit invariant (needs MemAvailable ≥ 4 GiB) | legacy-channel PASS here (7.0 GiB available); explicit VM limits covered by rows 1-6; NOT RUN where memory is short |
 | 8 | read_line: line of exactly the limit | type:length | **unapproved refusal** (PENDING-OWNER) | **stays FAILED**; added: VM-supported equivalent (printed, measured) PASS; legacy channel PASS |
 | 9 | ifstream(/dev/zero).read_all_bytes | host-handle-flow | **unapproved refusal** | **stays FAILED**; legacy channel PASS (and RSS) |
 | 10 | ifstream(/dev/zero).read_bytes(huge) | host-handle-flow | **unapproved refusal** | **stays FAILED**; legacy channel PASS (and RSS) |
@@ -186,8 +192,10 @@ Before: C136/C137 `4bb09e9e` (identical to C129). After: pinned C137 binary, thi
 | 24 | stderr capture of an endless producer | callable:run | deferred; capture bound | legacy PASS; refusal contract PASS |
 
 **Totals:**
-- 18 deferred-capability cases: refusal contracts PASS, legacy-channel invariants PASS. Counted as deferred:
-  open_bytes 7, run 6, cmd 2, read 3.
+- 11 deferred-capability cases: refusal contracts PASS, legacy-channel invariants PASS. Counted as deferred:
+  run 6, cmd 2, read 3.
+- 7 open_bytes cases: **VM-supported** (rows 1-6 execute there; row 7 keeps its default-limit invariant on the
+  legacy channel). Not counted as deferred.
 - 6 unapproved refusals: **still FAILED**. These are `host-handle-flow` 4, `statement:Command` 1 and `type:length` 1.
 - 0 NOT RUN on this host.
 
@@ -200,7 +208,7 @@ that is not seen on the corpora.
   `"w"` mode, to keep this sandbox's devices safe. The result was 142 PASS and 8 FAIL: the 6 above, plus the two
   guarded `file(/dev/zero|/dev/full).open(w)` cases. Those two are not in the 24, and C136 passes them.
 - `read_limit_controls.py`: all passed.
-- `read_limit_contract_controls.py`: 34 of 34.
+- `read_limit_contract_controls.py`: 40 of 40.
 
 ## Notes for the reviewer and the owner
 
@@ -234,18 +242,18 @@ that is not seen on the corpora.
   - **Against the weekend/r2 baseline** the FAIL set is 6 instead of 24, so certify's `report_class` (equal
     fingerprints required) gives **FAILED-NEW**, not FAILED-BASELINE, until the 6 are ruled on. That is the honest
     result.
-- **The `implement` status of `builtin-bytes:open_bytes` and `callable:read` is a judgement call.** They are not
-  individually named deferrals; they are treated as deferred under D-077 #5 ("All other approved feature
-  implementation remains deferred until after the first certification baseline"). If the owner rules otherwise,
-  their 10 cases return to FAILED: replace their `deferred(...)` wrappers with the original VM-default cases plus
-  `legacy_channel(...)`, as is already done for the unapproved group. That is a small test change.
+- **The `implement` status of `callable:read` is a judgement call.** It is not an individually named deferral; it is
+  treated as deferred under D-077 #5 ("All other approved feature implementation remains deferred until after the
+  first certification baseline"). If the owner rules otherwise, its 3 cases return to FAILED: replace their
+  `deferred(...)` wrappers with the original VM-default cases plus `legacy_channel(...)`, as is already done for the
+  unapproved group. That is a small test change. `open_bytes()` is implemented and no longer covered by this note.
 
 ## Open owner questions (review conditions)
 
-- **C3.** An explicit owner line deferring `open_bytes()` and `read()` by name until after the first certification,
-  or their 10 cases revert to FAILED (see the previous note).
-- **C5.** How the 18 refusal-contract cases are reported as APPROVED DEFERRAL. certify has no such class: once the 6
+- **C3.** An explicit owner line deferring `read()` by name until after the first certification, or its 3 cases
+  revert to FAILED (see the previous note).
+- **C5.** How the 11 refusal-contract cases are reported as APPROVED DEFERRAL. certify has no such class: once the 6
   unapproved refusals are resolved, the gate classifies PASSED. The certification report must therefore take the
   deferral count from read_limit.py's `DEFERRED capabilities, checked only as VM refusal contracts …` line (per
-  reason: open_bytes 7, run 6, cmd 2, read 3) and from the inventory, and list them under "named deferred
-  capabilities", never under passing functionality. The proposed rule is in certification-r2-plan.md, section 3.
+  reason: run 6, cmd 2, read 3) and from the inventory, and list them under "named deferred capabilities", never
+  under passing functionality. The proposed rule is in certification-r2-plan.md, section 3.

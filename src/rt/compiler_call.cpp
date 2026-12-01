@@ -40,7 +40,7 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     if (fn == plan_.index.end() && name == "inject" && package_json_source(node))  // rt-lint: allow-string-compare
         return builtin_call(node, natives::builtin_spec(natives::BuiltinId::ProcessInjectJson), kNoNode, dst);
     const bool is_native = fn == plan_.index.end() && lookup_native(name, native);
-    const natives::BuiltinSpec* builtin = fn == plan_.index.end() && !is_native ? bind_function(name) : nullptr;
+    const auto* builtin = fn == plan_.index.end() && !is_native ? bind_function(name, node.count) : nullptr;
     if (fn == plan_.index.end() && !is_native && !builtin) return thread_call(node, name, dst);  // or refused
     const std::uint16_t arity =
         builtin ? 0 : is_native ? native.arity : ast_.at(plan_.functions[fn->second - 1]).count;

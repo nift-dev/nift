@@ -56,6 +56,14 @@ SUPPORTED = [
     ("rm", 'native::touch("gone.txt"); native::rm("gone.txt"); print(exists("gone.txt"))'),
     ("remove", 'native::touch("gone2.txt"); remove("gone2.txt"); print(exists("gone2.txt"))'),
     ("cp", 'native::cp("text.txt", "copy.txt"); print(open("copy.txt"))'),
+    ("copy", 'copy("text.txt", "copy.txt"); print(open("copy.txt"))'),
+    ("copy_multi", 'native::mkdir("cdest"); copy("text.txt", "bin.dat", "cdest"); '
+                   'print(exists("cdest/text.txt")); print(exists("cdest/bin.dat"))'),
+    ("copy_array", 'native::mkdir("adest"); copy(["text.txt", "bin.dat"], "adest"); '
+                   'print(exists("adest/text.txt")); print(exists("adest/bin.dat"))'),
+    ("copy_glob", 'native::mkdir("gdest"); copy("sub/*.txt", "gdest"); '
+                  'print(exists("gdest/inner.txt")); print(exists("gdest/z.txt")); print(exists("gdest/a.txt"))'),
+    ("copy_value", 'a := [1, 2]; b := copy(a); b.push(3); print(a.length()); print(b.length())'),
     ("mv", 'native::mv("text.txt", "moved.txt"); print(open("moved.txt"))'),
     ("move", 'move("text.txt", "moved.txt"); print(open("moved.txt"))'),
     ("which", 'print(which("ls")); print(which("nope-not-a-command"))'),
@@ -92,6 +100,17 @@ ERRORS = [
     ("cp_missing", 'native::cp("missing.txt", "out.txt")'),
     ("cp_unmatched_before_invalid_destination", 'native::cp("*.missing", 7)'),
     ("mv_unmatched_before_invalid_destination", 'native::mv("*.missing", 7)'),
+    ("copy_invalid_destination", 'copy("text.txt", 7)'),
+    ("copy_invalid_destination_array", 'd := ["out.txt", 7]; copy("text.txt", d)'),
+    ("copy_missing", 'copy("missing.txt", "out.txt")'),
+    ("copy_unmatched_glob", 'copy("*.missing", "out.txt")'),
+    ("copy_destination_must_be_one_path", 'd := ["out1.txt", "out2.txt"]; copy("text.txt", d)'),
+    ("copy_multiple_sources_need_directory", 'copy("text.txt", "bin.dat", "out.txt")'),
+    ("open_bytes_missing", 'print(open_bytes("missing.txt"))'),
+    ("file_bytes_unopened", 'f := file("text.txt"); print(f.read_bytes(1))'),
+    ("file_bytes_write_mode", 'f := file("text.txt"); f.open("w"); print(f.read_all_bytes())'),
+    ("file_cat_unopened", 'f := file("text.txt"); f.cat()'),
+    ("file_cat_write_mode", 'f := file("text.txt"); f.open("w"); f.cat()'),
     ("cd_missing", 'cd("missing-dir")'),
     ("sleep_negative", 'sleep(-1)'),
 ]
@@ -102,6 +121,8 @@ UNSUPPORTED = [
     ("run_computed", 'program := "echo"\nr := run(program)', "callable:run"),
     ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
     ("read_val_dynamic", 'f := file("text.txt"); f.open("r"); print(f.read_val())', "host-handle-flow"),
+    ("copy_computed_later", 'fn(dest()) { return "out.txt" }\ncopy("text.txt", dest())', "builtin-lazy-args:copy"),
+    ("cp_computed_later", 'fn(dest()) { return "out.txt" }\nnative::cp("text.txt", dest())', "builtin-lazy-args:cp"),
 ]
 
 

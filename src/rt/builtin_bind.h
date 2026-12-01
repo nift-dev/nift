@@ -65,7 +65,9 @@ struct SessionMethodCandidate {
 bool session_method_candidates(KindSet, std::string_view, std::vector<SessionMethodCandidate>&);
 
 // A free built-in function (`range`, `min`, `html_escape`, `type`, ...), or null.
-const natives::BuiltinSpec* bind_function(std::string_view name);
+// `argc` disambiguates copy(): one argument is the value copy, two or
+// more the host filesystem copy (cp).
+const natives::BuiltinSpec* bind_function(std::string_view name, std::uint32_t argc = 0);
 
 // True when `name` is a method that only reads its receiver for every
 // receiver it is bound on (alias analysis, W5): all CP14 methods.

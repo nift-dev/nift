@@ -40,12 +40,14 @@ BuiltinEffect builtin_effect(natives::BuiltinId id) {
     case I::HostOpen: case I::HostOpenBytes: case I::HostCat: case I::HostSha256File: case I::HostExists:
     case I::HostIsFile: case I::HostIsDir: case I::HostStat: case I::HostLs: case I::HostPwd: case I::HostCd:
     case I::HostTouch: case I::HostMkdir: case I::HostMakeDir: case I::HostRemove: case I::HostRm: case I::HostCp:
+    case I::HostCopy:
     case I::HostMv: case I::HostMove: case I::HostWhich: case I::HostGetenv: case I::HostEnv: case I::HostSetenv:
     case I::HostUnsetenv: case I::HostOs: case I::HostArch: case I::HostPlatform: case I::HostHardwareConcurrency:
     case I::ProcessCheck: case I::ProcessRun: case I::ProcessRunStdout: case I::ProcessInjectJson:
     case I::HostEpoch: case I::HostSleep: case I::HostSecureRandomBytes: case I::HandleFile: case I::HandleIfstream:
     case I::HandleOfstream: case I::HandleClose: case I::FileOpen: case I::FileClose: case I::FileRead:
-    case I::FileReadAll: case I::FileReadLine: case I::FileWrite: case I::FileWriteLine: case I::FileFlush:
+    case I::FileReadAll: case I::FileReadLine: case I::FileReadBytes: case I::FileReadAllBytes:
+    case I::FileCat: case I::FileWrite: case I::FileWriteLine: case I::FileFlush:
     case I::FileSave: case I::FileRevert: case I::FilePath: case I::FileExists: case I::FileModified:
     case I::FileTell: case I::FileSeek: case I::FileEof: case I::FileCopy: case I::FileMove: case I::FileRemove:
     case I::StreamClose: case I::StreamRead: case I::StreamReadAll: case I::StreamReadLine: case I::StreamWrite:

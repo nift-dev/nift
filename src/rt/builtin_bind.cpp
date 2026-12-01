@@ -101,7 +101,7 @@ bool session_method_candidates(KindSet kinds, std::string_view name, std::vector
 
 // L6 (D-075 #2): `native::<name>` binds only the seven natives; in VM-default execution the unqualified seven bind
 // no built-in (a user function, or the `native-unqualified` refusal). Every name-based analysis goes through here.
-const BuiltinSpec* bind_function(std::string_view name) {
+const BuiltinSpec* bind_function(std::string_view name, std::uint32_t argc) {
     if (const std::string_view qualified = native_qualified(name); !qualified.empty()) {
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 1)  // test-only: the qualifier accepts any built-in name
         if (!native_function_name(qualified)) return nullptr;
@@ -111,7 +111,12 @@ const BuiltinSpec* bind_function(std::string_view name) {
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 2)  // test-only: the unqualified seven stay bound
     if (native_function_name(name)) return nullptr;
 #endif
-    return natives::find_builtin(Receiver::None, name);
+    const BuiltinSpec* spec = natives::find_builtin(Receiver::None, name);
+    // Legacy copy(): one argument is the value copy, two or more are the host
+    // filesystem copy (the same native as cp).
+    if (spec && spec->id == natives::BuiltinId::FnCopy && argc >= 2)
+        return &natives::builtin_spec(natives::BuiltinId::HostCopy);
+    return spec;
 }
 
 bool pure_method_name(std::string_view name) { return first_method(name) != nullptr; }
@@ -124,8 +129,10 @@ bool boolean_method_name(std::string_view name) {
 bool presentation_builtin(const BuiltinSpec& spec) { return spec.receiver == Receiver::Any; }
 
 bool bytes_builtin(const BuiltinSpec& spec) {
-    // The constructor and managed stream reads may produce Bytes.
-    if (spec.id == natives::BuiltinId::FnBytes || stream_bytes_builtin(spec)) return false;
+    // The constructor, open_bytes and managed file/stream reads may produce Bytes.
+    if (spec.id == natives::BuiltinId::FnBytes || spec.id == natives::BuiltinId::HostOpenBytes ||
+        spec.id == natives::BuiltinId::FileReadBytes || spec.id == natives::BuiltinId::FileReadAllBytes ||
+        stream_bytes_builtin(spec)) return false;
     return (spec.rule == natives::ResultRule::Fixed && (spec.result & natives::kBytes) != 0) ||
            spec.receiver == Receiver::Bytes;
 }

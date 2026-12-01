@@ -21,6 +21,17 @@ CASES = [
     ("local_file", 'f := file("p"); f.open("r"); x := f.read_all(); f.close(); print(x)\n', "vm"),
     ("file_write_save", 'f := file("w"); f.open("w"); f.write("x"); f.save(); f.close(); print("ok")\n', "vm"),
     ("file_read_line", 'f := file("p"); f.open("r"); print(f.read_line()); f.close()\n', "vm"),
+    ("file_read_bytes", 'f := file("p"); f.open("r"); a := f.read_bytes(3); f.seek(0); b := f.read_all_bytes(); '
+                        'f.close(); print(a.length()); print(sha256(a)); print(b.length()); print(sha256(b))\n', "vm"),
+    ("file_read_bytes_zero", 'f := file("p"); f.open("r"); a := f.read_bytes(0); b := f.read_bytes(100); '
+                             'print(a.length()); print(b.length()); print(f.eof()); f.close()\n', "vm"),
+    ("file_read_all_bytes_rw", 'f := file("p"); f.open("rw"); x := f.read_all_bytes(); f.close(); '
+                               'print(x.length()); print(sha256(x))\n', "vm"),
+    ("file_read_bytes_seek_eof", 'f := file("p"); f.open("r"); print(f.eof()); f.seek(4); '
+                                 'print(f.read_bytes(1).length()); print(f.eof()); '
+                                 'print(f.read_all_bytes().length()); f.close()\n', "vm"),
+    ("file_cat", 'f := file("p"); f.open("r"); print("before"); f.cat(); print("after"); f.close()\n', "vm"),
+    ("file_cat_after_read", 'f := file("p"); f.open("r"); x := f.read_bytes(4); f.cat(); f.close()\n', "vm"),
     ("file_local_reassign", 'f := file("a"); f = file("b"); f.open("r"); print(f.read_all()); f.close()\n', "vm"),
     ("ifstream", 's := ifstream("p"); print(s.read_line()); close(s)\n', "vm"),
     ("ofstream", 'o := ofstream("o"); o.write("y"); close(o); print(open("o"))\n', "vm"),

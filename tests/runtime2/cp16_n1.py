@@ -5,8 +5,8 @@ Legacy is the oracle: a try/catch around open/cat/sha256_file/open_bytes prints
 the caught code. The VM has no try/catch before CP13B, so the VM half runs the
 call uncaught and reads the code from fresh NIFT_VM_STATS.
 
-Portable: missing-path open failures for all four natives, the open_bytes VM
-refusal, and the N1 HostCall sink/reset/classification unit. Linux-only:
+Portable: missing-path open failures for all four natives, and the N1 HostCall
+sink/reset/classification unit. Linux-only:
 post-open read failure (/proc/self/mem). Unavailable Linux cases are reported
 as SKIP, never PASS.
 
@@ -23,10 +23,10 @@ import tempfile
 from pathlib import Path
 
 CASES = [
-    ("open", 'open({path})', True),
-    ("cat", 'native::cat({path})', True),
-    ("sha256_file", 'sha256_file({path})', True),
-    ("open_bytes", 'open_bytes({path})', False),  # VM refuses builtin-bytes on this baseline
+    ("open", 'open({path})'),
+    ("cat", 'native::cat({path})'),
+    ("sha256_file", 'sha256_file({path})'),
+    ("open_bytes", 'open_bytes({path})'),
 ]
 READ = ("read-failure", "/proc/self/mem", "io.read_failed", "input failure")
 OPEN = ("open-failure", "@MISSING@", "io.open_failed", "cannot open path")
@@ -94,7 +94,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="cp16-n1-") as folder:
         root = Path(folder)
         missing = root / "missing-n1-file"
-        for name, call, vm_supported in CASES:
+        for name, call in CASES:
             kinds = [OPEN] + ([READ] if LINUX_READ else [])
             for kind, path, want_code, want_text in kinds:
                 real_path = str(missing) if path == "@MISSING@" else path
@@ -129,16 +129,6 @@ def main():
                     continue
                 if proc.returncode < 0 or proc.returncode > 128:
                     f.add("harness", f"{name}/{kind}: VM signal/unexpected exit {proc.returncode}")
-                    continue
-                if not vm_supported:
-                    if (proc.returncode != 1 or st is None or st.get("outcome") != "require-error"
-                            or st.get("reason") != "builtin-bytes:open_bytes"
-                            or st.get("vm_executions") != 0 or st.get("legacy_executions") != 0
-                            or proc.stdout != "" or "not compiled for the VM" not in proc.stderr):
-                        f.add("other", f"{name}/{kind}: VM refusal not exact: {st}")
-                    else:
-                        print(f"ok   {name}/{kind}: legacy {want_code}; VM refused builtin-bytes "
-                              "(native-level code covered by host-native-unit)")
                     continue
                 if proc.returncode != 1 or proc.stdout != "" or "error:" not in proc.stderr:
                     f.add("harness", f"{name}/{kind}: VM exit/stdout/stderr {proc.returncode} "
@@ -175,6 +165,7 @@ def main():
             ("open", "io.open_failed", "io.read_failed"),
             ("cat", "io.open_failed", "io.read_failed"),
             ("sha256_file", "io.open_failed", "io.read_failed"),
+            ("open_bytes", "io.open_failed", "io.read_failed"),
         }
         got = {(m["native"], m["actual"], m["expected"]) for m in f.read_mismatches}
         result = {
@@ -196,7 +187,7 @@ def main():
             print(f"FAIL N1 mutant predicate: {len(f.harness)} harness, {len(f.legacy)} legacy, "
                   f"{len(f.open_codes)} open-code, {len(f.other)} other failure(s)")
             return 1
-        if len(f.read_mismatches) != 3 or got != exact:
+        if len(f.read_mismatches) != 4 or got != exact:
             print(f"FAIL N1 mutant predicate: read-code transitions {sorted(got)}, "
                   f"want exactly {sorted(exact)}")
             return 1

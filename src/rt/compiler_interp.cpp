@@ -227,7 +227,7 @@ KindSet UnitCompiler::interpolation_kind_impl(NodeId id, std::unordered_set<std:
                     if (kinds_.bindings.count(node.a)) return kinds(node_id(node));
                     return interpolation_function_kind(fn->second - 1u, active);
                 }
-                const natives::BuiltinSpec* spec = bind_function(name);
+                const natives::BuiltinSpec* spec = bind_function(name, node.count);
                 if (spec) return native_result_kinds(*spec);
                 return kKindUnknown;  // print, user callable value, unknown
             }

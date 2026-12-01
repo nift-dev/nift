@@ -29,7 +29,7 @@ LIST = os.path.join(ROOT, "src", "rt", "natives", "builtin_list.inc")
 HEADER = os.path.join(ROOT, "src", "rt", "natives", "builtin.h")
 CLASSIFICATION = os.path.join(ROOT, "src", "rt", "module_host_order.cpp")
 EFFECTFUL = {"open", "open_bytes", "cat", "sha256_file", "exists", "is_file", "is_dir", "stat", "ls", "pwd", "cd",
-             "touch", "mkdir", "make_dir", "remove", "rm", "cp", "mv", "which", "getenv", "env", "setenv",
+             "touch", "mkdir", "make_dir", "remove", "rm", "cp", "copy", "mv", "which", "getenv", "env", "setenv",
              "unsetenv", "os", "arch", "platform", "hardware_concurrency", "epoch", "sleep", "secure_random_bytes",
              "file", "ifstream", "ofstream", "read", "read_all", "read_line", "write", "write_line", "run", "cmd"}
 MUTANT_LINE = 'NIFT_RT_BUILTIN(FnUnclassifiedProbe, "unclassified_probe", None, 0, 0, kNull, Fixed, false, 60)\n'
@@ -77,9 +77,15 @@ def check(list_path):
     if host != block:
         problems.append("Host class differs from natives::host_builtin(): extra %s, missing %s" %
                         (sorted(host - block), sorted(block - host)))
+    host_names = {name for i, name, receiver in ids if classes.get(i) == ["Host"]}
     for i, name, receiver in ids:
         c = classes.get(i, [])
         if (name in EFFECTFUL or receiver in ("File", "Stream")) and c and c != ["Host"]:
+            # copy() is deliberately two built-ins with one name: the pure
+            # one-argument value copy (FnCopy) and the Host two-or-more copy
+            # (HostCopy). The name is satisfied by its Host member.
+            if receiver not in ("File", "Stream") and name in EFFECTFUL and name in host_names:
+                continue
             problems.append("effectful built-in not classified Host: %s (%s, %s) is %s" % (i, name, receiver, c))
         if i.startswith(("Shared", "Mutex", "Atomic")) and c == ["Pure"]:
             problems.append("synchronisation built-in classified Pure: %s" % i)

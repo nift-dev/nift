@@ -60,7 +60,7 @@ if vm and MODE in ("wrong_code", "bad_diag") and "/proc/self/mem" in source:
             with open(stats, "w") as fh: fh.write(json.dumps(data) + "\n")
     sys.stdout.buffer.write(proc.stdout)
     if MODE == "bad_diag":
-        sys.stderr.write("WRONG DIAGNOSTIC\n")
+        sys.stderr.write("error: WRONG DIAGNOSTIC\n")
     else:
         sys.stderr.buffer.write(proc.stderr)
     sys.exit(proc.returncode)
@@ -175,6 +175,7 @@ def main():
                 ("open", "io.open_failed", "io.read_failed"),
                 ("cat", "io.open_failed", "io.read_failed"),
                 ("sha256_file", "io.open_failed", "io.read_failed"),
+                ("open_bytes", "io.open_failed", "io.read_failed"),
             }
             result = invoke(fakes["mutant"], "--expect-mutant")
             line = next((l for l in result.stdout.splitlines() if l.startswith("MUTANT-RESULT ")), "")
@@ -191,7 +192,7 @@ def main():
                 print(f"FAIL control simulated-mutant: wrong structured result\n{result.stdout[-1500:]}")
                 failures += 1
             else:
-                print("ok   control simulated-mutant: exact three read-code mismatches accepted")
+                print("ok   control simulated-mutant: exact four read-code mismatches accepted")
         else:
             print("SKIP control simulated-mutant: Linux read-failure fixture unavailable")
     print(f"{'PASS' if failures == 0 else 'FAIL'} N1 harness controls: {checks} checks, "

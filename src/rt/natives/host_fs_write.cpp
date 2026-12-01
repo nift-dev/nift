@@ -110,6 +110,10 @@ Status host_cp(const Context& context, const Value* args, std::uint32_t argc, Va
     return Status::Ok;
 }
 
+Status host_copy(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
+    return host_cp(context, args, argc, out, error);
+}
+
 Status host_mv(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
     if (argc < 2) return fail(error, "move: expected source(s) and destination");
     std::vector<fs::path> sources;
