@@ -4,14 +4,23 @@
 A = CP19 gap, B = explicit policy/invalid-input refusal, C = inherited debt.
 The owner/reviewer can challenge the classification without changing raw runs.
 """
-import argparse, json, os, subprocess, tempfile
+import argparse, json, os, subprocess, sys, tempfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tty_session import run_tty
 
 p = argparse.ArgumentParser()
 p.add_argument('--nift', required=True)
 p.add_argument('--base', required=True)
 p.add_argument('--out', type=Path, required=True)
-p.add_argument('--resolved', action='append', default=[], help='A-gap corrected by this candidate; preserve original classification')
+# B5 corrected these A gaps before this checkpoint; keep their original
+# classification in the record and require legacy parity for them.
+DEFAULT_RESOLVED = ['array-kind', 'builtin-bytes', 'capture-kind', 'lambda-alias',
+                    'named-order', 'nested-kind', 'replacement-loop-capture',
+                    'struct-explicit-field-shadow', 'struct-replacement',
+                    'wrapper-shadow-overreach']
+p.add_argument('--resolved', action='append', default=list(DEFAULT_RESOLVED),
+               help='A-gap corrected by this candidate; preserve original classification')
 a = p.parse_args()
 cases = [
     ('array-number', 'a:=[1]', 'a.push(2.5)', 'a.stringify()', '[1]\n', 'positive'),
@@ -78,18 +87,28 @@ for name, seed, operation, check, preserved, classification in cases:
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(json.dumps(records, indent=2) + '\n')
             if lane in ('mode1', 'require'):
-                assert r.returncode == 0 and len(counters) == 3, row
-                assert counters[0]['outcome'] == 'vm', row
-                assert counters[2]['outcome'] == 'vm' and counters[2]['vm_executions'] == 1, row
-                refused = counters[1]['outcome'] == 'require-error'
-                if name in a.resolved:
-                    assert classification == 'A' and not refused and counters[1]['outcome'] == 'vm', row
-                    oracle = next(x for x in records if x['case'] == name and x['lane'] == 'legacy')
-                    assert (r.returncode, r.stdout, r.stderr) == (oracle['status'], oracle['stdout'], oracle['stderr']), row
-                elif classification == 'positive':
-                    assert not refused and counters[1]['outcome'] in ('vm', 'vm-error'), row
+                refused = len(counters) == 2 and counters[-1]['outcome'] == 'require-error'
+                if name in a.resolved or classification == 'positive':
+                    assert r.returncode == 0 and len(counters) == 3, row
+                    assert counters[0]['outcome'] == 'vm', row
+                    assert counters[1]['outcome'] in ('vm', 'vm-error'), row
+                    assert counters[2]['outcome'] == 'vm' and counters[2]['vm_executions'] == 1, row
+                    if name in a.resolved:
+                        assert classification in ('A', 'C'), row
+                        oracle = next(x for x in records if x['case'] == name and x['lane'] == 'legacy')
+                        assert (r.returncode, r.stdout, r.stderr) == (oracle['status'], oracle['stdout'], oracle['stderr']), row
                 else:
-                    assert refused and counters[1]['vm_executions'] == 0 and counters[1]['legacy_executions'] == 0, row
-                    assert r.stdout == preserved and 'FORBIDDEN' not in r.stdout, row
+                    # Option A: piped input stops at the refused statement.
+                    assert r.returncode == 1 and len(counters) == 2 and refused, row
+                    assert counters[0]['outcome'] == 'vm', row
+                    assert counters[-1]['vm_executions'] == 0 and counters[-1]['legacy_executions'] == 0, row
+                    assert 'FORBIDDEN' not in r.stdout, row
+                    if lane == 'mode1':
+                        tenv = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+                        tenv.update(HOME=td, NO_COLOR='1')
+                        status, output = run_tty([str(Path(a.nift).resolve()), '-i'], td, tenv,
+                                                 source.rstrip('\n').split('\n'))
+                        row['tty'] = dict(status=status, output=output)
+                        assert status == 0 and 'FORBIDDEN' not in output and output.endswith(preserved), row
                 assert all(s['legacy_executions'] == 0 for s in counters), row
 print('PASS curated boundary:', len(cases), 'cases; legacy, both VM modes and base-unit counterfactuals')

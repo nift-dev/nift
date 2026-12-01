@@ -29,7 +29,7 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     const bool invocation_cmd = bound && (bound->invocation || invocation_shadows_.count(bound->decl_node));
     if (invocation_cmd && name == "cmd") bound = nullptr;  // rt-lint: allow-string-compare compile time
 #endif
-    if (bound && (!(session_ && plan_.index.count(name)) ||
+    if (!(session_ && plan_.struct_index.count(name)) && bound && (!(session_ && plan_.index.count(name)) ||
         session_->phased_functions.count(std::string(name)))) return call_value(node, node.a, false, dst);
     if (name == "error") return error_new(node, dst);  // rt-lint: allow-string-compare reserved Error constructor
     if (const int r = struct_callee(node, name, dst); r >= 0) return r == 1;  // CP12b structs

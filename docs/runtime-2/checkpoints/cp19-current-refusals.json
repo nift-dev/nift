@@ -420,19 +420,16 @@
       "current_locations": [
         {
           "file": "src/rt/compiler_session.cpp",
-          "line": 104
+          "line": 110
         },
         {
           "file": "src/rt/compiler_session.cpp",
-          "line": 111
-        },
-        {
-          "file": "src/rt/compiler_session.cpp",
-          "line": 119
+          "line": 117
         }
       ],
-      "status": "source invariant; not asserted exhaustively exercised",
-      "assessment": "Separate name namespaces/conflicts need semantic review; no blanket documented exclusion.",
+      "status": "corrected witnessed semantic cases; guard retained where needed",
+      "evidence": "session_namespaces.py: both declaration orders, replacement, retained instances, fn-vs-schema",
+      "assessment": "A schema name and a value binding may coexist: reads use the binding and construction the schema. Function and struct declarations keep the conflict.",
       "acceptance": "Any valid-input counterexample remains an A-class defect; no waiver or reclassification."
     },
     {

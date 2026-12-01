@@ -57,6 +57,9 @@ struct SessionSymbol {
     // as a string in the next session statement).
     std::uint32_t kinds = 0, returns = 0, contract = 0;
     bool callable = false, const_array = false, defined = true, readonly = false;
+    // A `fn` declaration, as opposed to a value Declare that happens to hold
+    // a callable. Struct and function declarations keep their name conflict.
+    bool function_decl = false;
     bool untracked_callables = false;
     // A script invocation binding (`cmd`, `args`; rt/session_invocation.h).
     bool invocation = false;

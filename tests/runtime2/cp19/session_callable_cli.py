@@ -58,8 +58,9 @@ cases=[
 # B5 (D-NEXT-refsem-b, b5-refsem.md section 6): the guard is gone; every former GUARDED case
 # runs (see VM_B5 below for the ones whose output is an approved difference).
 GUARDED={}
-# B5: former GUARDED cases now refused for another, earlier-existing reason (before any effect).
-B5_REFUSED={'widened-callable-bound':'type:index'}
+# B5's former `type:index` precision witness (`widened-callable-bound`) now runs
+# legacy-equal: b5-refsem.md 11.3 pinned it specifically to flag when fixed.
+B5_REFUSED={}
 # B5 approved differences (owner Q2: `const` is binding-only): the VM's channels; legacy errors.
 B5_VM={'const-captured-kind':(0,'ONCE\nnullbad\n','')}
 for name,source,units in cases:

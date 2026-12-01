@@ -37,7 +37,7 @@ int main() {
         const auto* original_code = closure.heap_as<FunctionObject>()->code;
         const auto* original_owner = closure.heap_as<FunctionObject>()->program_owner.get();
         std::string output;
-        auto refused = session.execute("leaked:=99;print(\"FORBIDDEN\");bytes([65])", "unit-6", output);
+        auto refused = session.execute("leaked:=99;print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "unit-6", output);
         CHECK(!refused.admitted && !refused.refusal.empty());
         CHECK(refused.vm_executions == 0 && refused.legacy_executions == 0 && output.empty());
         CHECK(!session.contains("leaked") && session.binding_count() == count);
@@ -161,7 +161,7 @@ int main() {
         CHECK(old.expired());
         r = session.evaluate("f()", "alias-after-redefinition", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 2);
-        r = session.execute("fn(g0()){return 3};bytes([65])", "refused-redefinition", output);
+        r = session.execute("fn(g0()){return 3};\"A\".encode(\"utf-8\")", "refused-redefinition", output);
         CHECK(!r.admitted && output.empty());
         r = session.evaluate("f()", "alias-after-refusal", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 2);
@@ -182,18 +182,18 @@ int main() {
         CHECK(r.admitted && r.execution.reason == StopReason::None && session.value("x").as_int() == 7);
         r = session.evaluate("(x=8)+a[9]", "runtime-assignment-error", output);
         CHECK(r.admitted && r.execution.reason == StopReason::Error && session.value("x").as_int() == 8);
-        r = session.evaluate("(x=9)+bytes([65])", "refused-assignment", output);
+        r = session.evaluate("(x=9)+\"A\".encode(\"utf-8\")", "refused-assignment", output);
         CHECK(!r.admitted && session.value("x").as_int() == 8 && output.empty());
     }
     {
-        const std::string source = "leaked:=5;bytes([65]);unknown(1)";
+        const std::string source = "leaked:=5;\"A\".encode(\"utf-8\");unknown(1)";
         Ast ast(source); const auto parsed = parse_script(ast);
         CHECK(parsed.ok);
         SessionCompileContext original;
         const auto map = SourceMap::single("inventory-source", source);
         const auto full = session_inventory_json(ast, parsed.root, parsed.ok, original, map, false);
         CHECK(full.find("\"inventory_complete\":true") != std::string::npos);
-        CHECK(full.find("builtin-bytes:bytes") != std::string::npos && full.find("callable:unknown") != std::string::npos);
+        CHECK(full.find("builtin-bytes:encode") != std::string::npos && full.find("callable:unknown") != std::string::npos);
         CHECK(full.find("session:redeclared") == std::string::npos && original.symbols.empty());
         const auto bounded = session_inventory_json(ast, parsed.root, parsed.ok, original, map, false, 1);
         CHECK(bounded.find("\"inventory_complete\":false") != std::string::npos);
@@ -235,7 +235,7 @@ int main() {
         const auto function = object_entries(object).front().second;
         const auto code = function.heap_as<FunctionObject>()->code;
         const auto owner = function.heap_as<FunctionObject>()->program_owner;
-        r = session.execute("leaked:=9;print(\"FORBIDDEN\");o.f(bytes([65]))", "refused-object-call", output);
+        r = session.execute("leaked:=9;print(\"FORBIDDEN\");o.f(\"A\".encode(\"utf-8\"))", "refused-object-call", output);
         CHECK(!r.admitted && !session.contains("leaked") && output.empty());
         CHECK(function.heap_as<FunctionObject>()->code == code && function.heap_as<FunctionObject>()->program_owner == owner);
         r = session.evaluate("o.f(4)", "specialized-object-call", output);
@@ -285,10 +285,10 @@ int main() {
         CHECK(struct_get(snapshot, atom("v"))->as_int() == 3);
         r = session.evaluate("c.get()", "method-result", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 3);
-        r = session.execute("struct(Ghost){v:=0};print(\"FORBIDDEN\");bytes([65])", "refused-schema", output);
+        r = session.execute("struct(Ghost){v:=0};print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "refused-schema", output);
         CHECK(!r.admitted && !session.contains("Ghost") && output.empty());
-        r = session.execute("struct(Counter){v:=88};print(\"FORBIDDEN\");bytes([65])", "refused-schema-replacement", output);
-        CHECK(!r.admitted && r.refusal == "builtin-bytes:bytes" && output.empty());
+        r = session.execute("struct(Counter){v:=88};print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "refused-schema-replacement", output);
+        CHECK(!r.admitted && r.refusal == "builtin-bytes:encode" && output.empty());
         r = session.execute("struct(Counter){v:=99};d:=Counter()", "schema-replacement", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && output.empty());
         r = session.evaluate("d.v", "new-schema-instance", output);
@@ -311,7 +311,7 @@ int main() {
         const auto code = old.heap_as<FunctionObject>()->code;
         const auto owner = old.heap_as<FunctionObject>()->program_owner;
         const auto last_id = reader.heap_as<FunctionObject>()->session_identity;
-        r = session.execute("f = ()=>9;print(\"FORBIDDEN\");bytes([65])", "refused-rebind", output);
+        r = session.execute("f = ()=>9;print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "refused-rebind", output);
         CHECK(!r.admitted && output.empty() && session.value("f").heap() == old.heap());
         CHECK(old.heap_as<FunctionObject>()->code == code && old.heap_as<FunctionObject>()->program_owner == owner);
         r = session.execute("f = ()=>2", "new-lambda", output);
@@ -341,8 +341,8 @@ int main() {
         std::string output;
         auto r = session.execute("struct(First){v:=1};struct(Second){v:=2};throw error(\"stop\");p:=First()", "reserved-instance", output);
         CHECK(r.admitted && r.execution.reason == StopReason::Error && !session.contains("p"));
-        r = session.execute("print(\"FORBIDDEN\");p:=Second();bytes([65])", "failed-instance-publication", output);
-        CHECK(!r.admitted && r.refusal == "builtin-bytes:bytes" && output.empty());
+        r = session.execute("print(\"FORBIDDEN\");p:=Second();\"A\".encode(\"utf-8\")", "failed-instance-publication", output);
+        CHECK(!r.admitted && r.refusal == "builtin-bytes:encode" && output.empty());
         CHECK(!session.contains("p"));
         r = session.execute("p:=Second()", "rebind-reserved-instance", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None);
@@ -404,8 +404,8 @@ int main() {
         auto r = session.execute("nested:=[[1],[2]];saved:=deepcopy(nested)", "nested-state", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None);
         const auto before = session.value("nested");
-        r = session.execute("print(\"FORBIDDEN\");for(row:nested){row.push(\"bad\")};bytes([65])", "nested-refusal", output);
-        CHECK(!r.admitted && r.refusal == "builtin-bytes:bytes");
+        r = session.execute("print(\"FORBIDDEN\");for(row:nested){row.push(\"bad\")};\"A\".encode(\"utf-8\")", "nested-refusal", output);
+        CHECK(!r.admitted && r.refusal == "builtin-bytes:encode");
         CHECK(r.vm_executions == 0 && r.legacy_executions == 0 && output.empty());
         CHECK(session.value("nested").heap() == before.heap());
         // B5 (D-NEXT-refsem-b, b5-refsem.md section 6): the guard is gone; the loop binding is the
@@ -427,19 +427,19 @@ int main() {
         const auto count = session.binding_count();
         const auto array = session.value("a"), function = session.value("f"), named = session.value("g");
         for (const char* rejected : {
-            "fn(g()){return 2};leaked:=7;f = ()=>\"changed\";for(row:a){row.push(\"bad\")};print(\"FORBIDDEN\");bytes([65])",
-            "fn(g()){return 2};leaked:=7;f = ()=>\"changed\";for(row:a){row.push(2)};print(\"FORBIDDEN\");bytes([65])"}) {
+            "fn(g()){return 2};leaked:=7;f = ()=>\"changed\";for(row:a){row.push(\"bad\")};print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")",
+            "fn(g()){return 2};leaked:=7;f = ()=>\"changed\";for(row:a){row.push(2)};print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")"}) {
             const auto owner = function.heap_as<FunctionObject>()->program_owner;
             const auto* code = function.heap_as<FunctionObject>()->code;
             r = session.execute(rejected, "combined-refusal", output);
             CHECK(!r.admitted && r.vm_executions == 0 && r.legacy_executions == 0 && output.empty());
-            CHECK(r.refusal == "builtin-bytes:bytes");
+            CHECK(r.refusal == "builtin-bytes:encode");
             CHECK(!session.contains("leaked") && session.binding_count() == count);
             CHECK(session.value("a").heap() == array.heap() && session.value("f").heap() == function.heap());
             CHECK(session.value("g").heap() == named.heap() && function.heap_as<FunctionObject>()->program_owner == owner &&
                 function.heap_as<FunctionObject>()->code == code);
-            r = session.execute("print(\"FORBIDDEN\");for(row:a){row.push(\"bad\")};bytes([65])", "bounds-still-original", output);
-            CHECK(!r.admitted && r.refusal == "builtin-bytes:bytes" && output.empty());
+            r = session.execute("print(\"FORBIDDEN\");for(row:a){row.push(\"bad\")};\"A\".encode(\"utf-8\")", "bounds-still-original", output);
+            CHECK(!r.admitted && r.refusal == "builtin-bytes:encode" && output.empty());
             r = session.evaluate("g()", "named-still-original", output);
             CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 1);
             r = session.evaluate("old()", "reader-still-original", output);
@@ -474,8 +474,8 @@ int main() {
         output.clear();
         r = session.evaluate("g()", "replacement-with-loop-capture-value", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 4);
-        r = session.execute("print(\"FORBIDDEN\");c(\"bad\");bytes([65])", "capture-still-original", output);
-        CHECK(!r.admitted && r.refusal == "builtin-bytes:bytes" && output.empty());
+        r = session.execute("print(\"FORBIDDEN\");c(\"bad\");\"A\".encode(\"utf-8\")", "capture-still-original", output);
+        CHECK(!r.admitted && r.refusal == "builtin-bytes:encode" && output.empty());
         r = session.evaluate("c(2)", "capture-valid", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 2);
     }
@@ -486,7 +486,7 @@ int main() {
         CHECK(r.admitted && r.execution.reason == StopReason::None);
         const auto original = session.value("f"), replacement = session.value("g");
         const auto count = session.binding_count();
-        r = session.execute("f = g;leaked:=77;print(\"FORBIDDEN\");bytes([65])", "alias-refused", output);
+        r = session.execute("f = g;leaked:=77;print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "alias-refused", output);
         CHECK(!r.admitted && r.vm_executions == 0 && r.legacy_executions == 0);
         CHECK(output.empty() && session.binding_count() == count && !session.contains("leaked"));
         CHECK(session.value("f").heap() == original.heap());

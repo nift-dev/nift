@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Session schema/value name coexistence through the real REPL and typed REPL.
+
+Legacy keeps a struct schema name and a value binding of the same spelling in
+separate namespaces: reads resolve the binding, construction resolves the
+schema. These witnesses pin both declaration orders, replacement, retained
+instances, multiple schemas, and the intentional safety refusals around them.
+"""
+import argparse, json, os, re, subprocess, sys, tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tty_session import run_tty
+
+p = argparse.ArgumentParser()
+p.add_argument('--nift', required=True)
+p.add_argument('--out', type=Path, required=True)
+a = p.parse_args()
+binary = str(Path(a.nift).resolve())
+a.out.parent.mkdir(parents=True, exist_ok=True)
+records = []
+
+positive = [
+    ('struct-then-value-same-unit',
+     'struct(P){v:=1};P:=5\nprint(P)\nprint(P+1)\n'
+     'p:=P()\nprint(p.v)\nexit\n'),
+    ('struct-then-value-lines',
+     'struct(P){v:=7;fn(get()){return v}}\nP:=5\nprint(P)\n'
+     'p:=P()\nprint(p.get())\nexit\n'),
+    ('value-then-struct-lines',
+     'P:=5\nstruct(P){v:=7;fn(get()){return v}}\nprint(P)\n'
+     'p:=P()\nprint(p.get())\nexit\n'),
+    ('value-writes-keep-schema',
+     'struct(P){v:=1}\nP:=5\nP = 6\nprint(P)\nP += 1\nprint(P)\n'
+     'p:=P()\nprint(p.v)\nexit\n'),
+    ('replacement-keeps-value-and-retained-instance',
+     'struct(P){v:=1;fn(get()){return v}}\nP:=5\np:=P()\n'
+     'struct(P){v:=2;fn(get()){return v+10}}\n'
+     'print(P)\nprint(p.get())\nq:=P()\nprint(q.get())\nexit\n'),
+    ('multiple-schemas-with-values',
+     'struct(P){v:=1};P:=5\nstruct(Q){v:=2};Q:=6\n'
+     'p:=P();q:=Q()\nstruct(P){v:=10}\n'
+     'print(P)\nprint(Q)\nprint(p.v)\nprint(q.v)\nr:=P()\nprint(r.v)\nexit\n'),
+    ('instance-value-then-schema',
+     'struct(Q){v:=7}\nP:=Q()\nprint(P.v)\nstruct(P){v:=1}\n'
+     'print(P.v)\nr:=P()\nprint(r.v)\nexit\n'),
+    ('schema-alias-keeps-old-instance-value',
+     'struct(P){v:=1}\nP:=P()\nstruct(P){v:=2}\n'
+     'print(P.v)\nr:=P()\nprint(r.v)\nexit\n'),
+    ('constructor-all-expression-positions',
+     'struct(P){v:=7}\nP:=5\nfn(makev()){return P()}\n'
+     'z:=makev()\nprint(type(z))\nprint(type(P()))\n'
+     'fn(idv(x)){return type(x)}\nprint(idv(P()))\n'
+     'a:=[P()]\nprint(type(a[0]))\nq:=P()\nprint(type(q))\n'
+     'fn(makearr()){return [P()]}\nprint(type(makearr()[0]))\nexit\n'),
+    ('lambda-value-constructor-precedence',
+     'struct(P){v:=7}\nP:=()=>9\nprint(type(P()))\n'
+     'r:=P()\nprint(r.v)\nexit\n'),
+]
+for name, source in positive:
+    baseline = None
+    for mode in ['0', '1', 'require']:
+        with tempfile.TemporaryDirectory(prefix='cp19-namespaces-') as td:
+            stats = Path(td) / 'stats'
+            env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+            env.update(HOME=td, NIFT_VM=mode, NIFT_VM_STATS=str(stats), NO_COLOR='1')
+            r = subprocess.run([binary, '-i'], input=source, cwd=td, env=env,
+                               text=True, capture_output=True, timeout=30)
+            rows = [json.loads(x) for x in stats.read_text().splitlines()] if stats.exists() else []
+            row = dict(case=name, mode=mode, status=r.returncode, stdout=r.stdout,
+                       stderr=r.stderr, stats=rows, source=source)
+            records.append(row)
+            a.out.write_text(json.dumps(records, indent=2) + '\n')
+            if baseline is None:
+                baseline = (r.returncode, r.stdout, r.stderr)
+                assert r.returncode == 0 and not r.stderr, row
+                continue
+            assert (r.returncode, r.stdout, r.stderr) == baseline, row
+            assert len(rows) == source.count('\n') - 1, row
+            assert all(x['outcome'] == 'vm' and x['vm_executions'] == 1 and
+                       x['legacy_executions'] == 0 for x in rows), row
+
+negative = [
+    ('struct-vs-function',
+     'struct(P){v:=1}\n', 'fn(P()){return 2}\n', 'session:struct-name-conflict'),
+    ('function-vs-struct',
+     'fn(P()){return 2}\n', 'struct(P){v:=1}\n', 'session:struct-name-conflict'),
+    ('struct-dynamic-shadow',
+     'v:=99\n', 'struct(Point){v:=1;fn(get()){return v}}\n', 'session:struct-dynamic-shadow'),
+    ('fn-vs-value-redeclared',
+     'x:=5\n', 'fn(x()){return 1}\n', 'session:redeclared'),
+]
+for name, seed, statement, reason in negative:
+    source = seed + statement + 'print("FORBIDDEN")\nexit\n'
+    for mode in ['1', 'require']:
+        with tempfile.TemporaryDirectory(prefix='cp19-namespaces-neg-') as td:
+            stats = Path(td) / 'stats'
+            env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+            env.update(HOME=td, NIFT_VM=mode, NIFT_VM_STATS=str(stats), NO_COLOR='1')
+            r = subprocess.run([binary, '-i'], input=source, cwd=td, env=env,
+                               text=True, capture_output=True, timeout=30)
+            rows = [json.loads(x) for x in stats.read_text().splitlines()] if stats.exists() else []
+            row = dict(case=name, mode=mode, status=r.returncode, stdout=r.stdout,
+                       stderr=r.stderr, stats=rows, source=source)
+            records.append(row)
+            a.out.write_text(json.dumps(records, indent=2) + '\n')
+            assert r.returncode == 1 and 'FORBIDDEN' not in r.stdout, row
+            assert rows and rows[-1]['reason'] == reason, row
+            assert rows[-1]['vm_executions'] == 0 and rows[-1]['legacy_executions'] == 0, row
+            assert all(x['vm_executions'] == 1 and x['legacy_executions'] == 0
+                       for x in rows[:-1]), row
+
+# The refusal leaves the coexistence state untouched: the same value reads 5,
+# the schema still constructs, and the retained instance still uses its own
+# schema version after the refused function declaration.
+seed = ['struct(P){v:=7;fn(get()){return v}}', 'P:=5', 'p:=P()']
+lines = seed + [
+    'print("BEFORE")',
+    'fn(P()){return 2}',
+    'print(P)',
+    'q:=P()',
+    'print(q.get())',
+    'print(p.get())',
+    'struct(P){v:=9;fn(get()){return v+10}}',
+    'print(P)',
+    'print(p.get())',
+    'r:=P()',
+    'print(r.get())',
+    'exit',
+]
+with tempfile.TemporaryDirectory(prefix='cp19-namespaces-tty-') as td:
+    env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+    env.update(HOME=td, NO_COLOR='1')
+    status, output = run_tty([binary, '-i'], td, env, lines)
+    row = dict(case='refusal-state-preservation', mode='tty', status=status,
+               stdout=output, stderr='', stats=[], lines=lines)
+    records.append(row)
+    a.out.write_text(json.dumps(records, indent=2) + '\n')
+    assert status == 0, row
+    assert 'FORBIDDEN' not in output, row
+    assert re.search(r'NIFT_VM session refused: session:struct-name-conflict:', output), row
+    tail = output.split('BEFORE\n', 1)
+    assert len(tail) == 2, row
+    assert tail[1].endswith('5\n7\n7\n5\n7\n19\n'), row
+
+print(f'PASS session schema/value namespaces: {len(records)} observations; '
+      'both orders, precedence, replacement, retained instances, refusals')

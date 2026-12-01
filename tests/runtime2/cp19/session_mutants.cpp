@@ -58,13 +58,16 @@ int main(int argc, char** argv) {
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 9);
         r = session.evaluate("oldcb()", "retained-alias", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 7);
-        // The former witness, pinned as the B5 precision gap (review F7; U6 single heap pool).
+        // The former `type:index` precision witness now runs (legacy-equal).
         r = session.execute("nested:=[[1]]", "nested-state", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None);
         r = session.execute("for(row:nested){row.push(()=>7)}", "nested-effect", output);
         CHECK(r.admitted && r.execution.reason == StopReason::None && r.vm_executions == 1);
         r = session.execute("derived2:=nested[0][1]", "nested-reader", output);
-        CHECK(!r.admitted && r.refusal == "type:index" && r.vm_executions == 0);
+        CHECK(r.admitted && r.execution.reason == StopReason::None && r.vm_executions == 1);
+        output.clear();
+        r = session.evaluate("derived2()", "nested-reader-call", output);
+        CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == 7);
         const auto status = rt_test::finish("CP19 coherent widening negative-control witness");
         if (!status) std::cout << "WITNESS " << expect << '\n';
         return status;
@@ -75,7 +78,7 @@ int main(int argc, char** argv) {
     output.clear();
     r = session.evaluate("getx()", "read", output);
     CHECK(r.admitted && r.execution.reason == StopReason::None && r.value.as_int() == expected_x);
-    r = session.execute("leaked:=77;print(\"FORBIDDEN\");bytes([65])", "refusal", output);
+    r = session.execute("leaked:=77;print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")", "refusal", output);
     CHECK(!r.admitted && !r.refusal.empty() && r.vm_executions == 0 && r.legacy_executions == 0);
     CHECK(output.empty() && session.value("x").as_int() == expected_x);
     CHECK(session.value("f").heap() == f.heap());

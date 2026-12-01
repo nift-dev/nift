@@ -105,8 +105,9 @@ bool UnitCompiler::session_admit() {
             if (session_->structures.count(std::string(name)) && !session_->imported_functions.count(std::string(name)))
                 return fail(n, "session:struct-redeclared");
 #endif
+            // A schema may share a name with a value binding; a function declaration may not.
             for (const auto& symbol : session_->symbols)
-                if (symbol.name == name) return fail(n, "session:struct-name-conflict");
+                if (symbol.name == name && symbol.function_decl) return fail(n, "session:struct-name-conflict");
         }
         if (n.kind == NodeKind::FnDecl && plan_.index.count(text(ast_.at(n.a))) &&
             (dynamic_struct_fields.count(text(ast_.at(n.a))) || retained_struct_fields.count(text(ast_.at(n.a)))))
@@ -120,8 +121,6 @@ bool UnitCompiler::session_admit() {
             if (n.kind == NodeKind::Declare && top_level.count(id) &&
                 (dynamic_struct_fields.count(name) || retained_struct_fields.count(name)))
                 return fail(n, "session:struct-dynamic-shadow");
-            if (n.kind == NodeKind::Declare && top_level.count(id) &&
-                session_->structures.count(std::string(name))) return fail(n, "session:struct-name-conflict");
             const auto bound = kinds_.bindings.find(n.a);
             for (const auto& symbol : session_->symbols) if (symbol.name == name) {
                 const auto external = session_->declarations.find(symbol.name);
@@ -340,6 +339,8 @@ bool UnitCompiler::session_function(NodeId id) {
     binding.cell = binding.typed = binding.readonly = true;
     binding.decl_kinds = kKindFunction;
     if (!session_publish(name, binding)) return false;
+    for (auto& symbol : session_->symbols)
+        if (symbol.name == name) { symbol.function_decl = true; break; }
     return true;
 }
 bool UnitCompiler::session_lambda_captures(NodeId id, const Node& node, std::vector<std::string_view>& names,

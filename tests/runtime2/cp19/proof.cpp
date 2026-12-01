@@ -215,7 +215,7 @@ void history(bool refused) {
     CHECK(r.admitted && r.execution.reason==StopReason::None);
     const auto identity=session.value("g");const auto prior=facts(session);
     for(unsigned k=0;k<3;++k) {
-        r=session.execute("a.push(\"bad\");leaked:=77;print(\"FORBIDDEN\");bytes([65])","failed",output);
+        r=session.execute("a.push(\"bad\");leaked:=77;print(\"FORBIDDEN\");\"A\".encode(\"utf-8\")","failed",output);
         CHECK(!r.admitted && r.vm_executions==0 && r.legacy_executions==0 && output.empty());
         CHECK(!session.contains("leaked") && array_size(session.value("a"))==1);
         CHECK(session.value("g").heap()==identity.heap() && facts(session)==prior);
