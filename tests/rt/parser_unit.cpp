@@ -142,7 +142,7 @@ void accepted_forms() {
     contains("$[x := 1]", "Declare @2..8");
     contains("@fn(h()) { } trailing", "TemplateStmt");
     contains("f := (x) => { <i>$[x]</i> }", "Opaque [template-text]");
-    contains("x := " + std::string(500, '(') + "1" + std::string(500, ')'), "Opaque [nesting-limit]");
+    contains("x := " + std::string(500, '(') + "1" + std::string(500, ')'), "Number @505..506 `1`");
 }
 
 // Adversarial review of CP10 (cp10-parser.md, Reviews): every construct legacy
@@ -179,7 +179,7 @@ void review_findings() {
                              "print(true.length())", "print(((x) => x)(1))", "print((f)(1))", "print(mk()(1))",
                              "print(g[0](false))", "print(xs[0].f(5))", "print(o.a[0](3))", "print(f (1))",
                              "print(xs[xs[0]])", "print(f( ))", "print(s.split(1).stringify(1))",
-                             "print(\"a\".stringify( ))", "print((xs)[0])",
+                             "print(\"a\".stringify( ))",
                              "print(1 + x => x)", "print((x) => {x} + 1)"})
         contains(text, "Opaque");
     contains("print(o.f(3))", "Call @6..12");
@@ -189,6 +189,7 @@ void review_findings() {
     contains("print(g(o).a)", "Member");
     contains("print({\"a\": 1}.a)", "Member @6..16");
     contains("print([1][0])", "Index @6..12");
+    contains("print((xs)[0])", "Index @6..13");
     contains("print(s.split(\"-\").stringify())", "Member @6..28");
     contains("print(\"a\".prettify())", "Call");
     // D6 trailing commas
@@ -201,11 +202,12 @@ void review_findings() {
                              "o := {\"a\": 1, \"a\": 2}"})
         contains(text, "Opaque");
     contains("enum E { A, }", "EnumDecl");
-    // D8 nesting: bounded well below legacy's 96
+    // D8 nesting: bounded at legacy's generative limit (96 levels including
+    // the statement unit); 70 nested arrays and postfix calls are inside it.
     contains("x := " + std::string(40, '[') + "1" + std::string(40, ']'), "Array");
-    contains("x := " + std::string(70, '[') + "1" + std::string(70, ']'), "Opaque [nesting-limit]");
+    contains("x := " + std::string(70, '[') + "1" + std::string(70, ']'), "Array @5..146");
     contains("x := s" + [] { std::string t; for (int i = 0; i < 70; ++i) t += ".to_string()"; return t; }(),
-             "Opaque [nesting-limit]");
+             "Call @5..846");
     // D9 spans cover closing parentheses
     contains("x := 2 * (1 + 3)", "Binary * @5..16");
     contains("y := -(1)", "Unary neg @5..9");
@@ -242,6 +244,93 @@ void review_findings() {
     contains(std::string("x := 1") + '\0', "Opaque");
 }
 
+void depth_boundaries() {
+    auto admits = [](const std::string& source) {
+        return dump_of(source).find("Opaque [nesting-limit]") == std::string::npos;
+    };
+    auto nested_limit = [&](const std::string& source, bool want, const std::string& what) {
+        const bool got = !admits(source);
+        expect(got == want, what + (want ? " must be Opaque [nesting-limit]" : " must be admitted"));
+    };
+    auto flat = [](int terms) {
+        std::string text = "x := 1";
+        for (int i = 1; i < terms; ++i) text += " + 1";
+        return text;
+    };
+    // Flat left-nested chains do not consume parser depth (the unit tree
+    // bound at compile time refuses beyond 256 nodes; see vm_unit).
+    for (int n : {47, 48, 49, 255, 256, 257})
+        expect(admits(flat(n)), "flat " + std::to_string(n) + " must be admitted by the parser");
+    // Arrays consume one parse level each; a call argument's level is not
+    // charged twice, so nested calls match legacy (95 fit, 96 do not).
+    auto arrays = [](int n) { return "x := " + std::string(n, '[') + "1" + std::string(n, ']'); };
+    for (int n : {94, 95}) nested_limit(arrays(n), false, "arrays " + std::to_string(n));
+    for (int n : {96, 97}) nested_limit(arrays(n), true, "arrays " + std::to_string(n));
+    auto calls = [](int n) {
+        std::string text = "fn(id(x)) { return x }\nprint(";
+        for (int i = 0; i < n; ++i) text += "id(";
+        text += "1";
+        for (int i = 0; i < n; ++i) text += ")";
+        return text + ")\n";
+    };
+    for (int n : {94, 95}) nested_limit(calls(n), false, "calls " + std::to_string(n));
+    for (int n : {96, 97}) nested_limit(calls(n), true, "calls " + std::to_string(n));
+    auto method = [](int n) {
+        return "s := \"a\"\nprint(s" + [] (int k) {
+            std::string links; for (int i = 0; i < k; ++i) links += ".to_string()"; return links;
+        }(n) + ")\n";
+    };
+    for (int n : {94, 95}) nested_limit(method(n), false, "method " + std::to_string(n));
+    for (int n : {96, 97}) nested_limit(method(n), true, "method " + std::to_string(n));
+    // Mixed depth 97 (a call argument + 94 arrays + a signed literal) matches
+    // legacy; 98 is the first opaque level.
+    auto mixed = [](int depth) {
+        const int arrays_n = depth - 3;
+        return "x := id(" + std::string(arrays_n, '[') + "-1" + std::string(arrays_n, ']') + ")";
+    };
+    nested_limit(mixed(96), false, "mixed depth 96");
+    nested_limit(mixed(97), false, "mixed depth 97");
+    nested_limit(mixed(98), true, "mixed depth 98");
+    // Only a whole top-level output call gets the legacy baseline; the same
+    // call under an assignment, array or argument is charged normally.
+    auto id_calls = [](int n) {
+        std::string text;
+        for (int i = 0; i < n; ++i) text += "id(";
+        text += "1";
+        for (int i = 0; i < n; ++i) text += ")";
+        return text;
+    };
+    contains("fn(id(x)) { return x }\nx := print(" + id_calls(95) + ")", "Opaque [nesting-limit]");
+    contains("fn(id(x)) { return x }\nx := [print(" + id_calls(94) + ")]", "Opaque [nesting-limit]");
+    contains("fn(id(x)) { return x }\nfn(f(x)) { return x }\nf(print(" + id_calls(95) + "))",
+             "Opaque [nesting-limit]");
+    contains("fn(id(x)) { return x }\nprint(" + id_calls(95) + ") + 1", "Opaque [nesting-limit]");
+    expect(admits(calls(95)), "top-level output call at the limit must be admitted");
+    // Pure grouping is stripped without consuming a level per pair.
+    for (int n : {500, 5000, 8000}) {
+        const std::string source = "x := " + std::string(n, '(') + "1" + std::string(n, ')');
+        expect(admits(source), "grouping " + std::to_string(n) + " must be admitted");
+        expect(dump_of(source).find("Number @") != std::string::npos,
+               "grouping " + std::to_string(n) + " keeps the inner number");
+    }
+}
+
+void grouped_targets() {
+    auto source = [](int n, const std::string& target, const std::string& op) {
+        return "x := 1\na := [0]\no := {\"k\": 1}\n" + std::string(n, '(') + target +
+               std::string(n, ')') + op + "\n";
+    };
+    const char* targets[] = {"x", "a[0]", "o.k"};
+    const char* ops[] = {" = 5", "++", " += 2"};
+    for (int n : {1, 65, 100})
+        for (const char* target : targets)
+            for (const char* op : ops)
+                contains(source(n, target, op), "Opaque [legacy-runtime-error]");
+    // Grouped receivers in expression position stay regular (R7).
+    contains("print((xs)[0])", "Index @6..13");
+    contains("print((o).k)", "Member");
+}
+
 void locations() {
     const auto loc = locate("ab\ncd\n", 4);
     expect(loc.line == 2 && loc.column == 2, "locate line/column");
@@ -255,6 +344,8 @@ int main() {
     statement_errors();
     accepted_forms();
     review_findings();
+    depth_boundaries();
+    grouped_targets();
     locations();
     if (failures) {
         std::cerr << failures << " rt parser unit failure(s)\n";

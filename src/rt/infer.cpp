@@ -264,9 +264,14 @@ TyRef Inference::call(const Node& n) {
         return kinds_ty(kKindError);
     }
     if (const auto process = process_call(n)) return process;
+    // One receiver walk for a member call: both the Error presentation check and
+    // the general method path below need it, and walking a deep method chain
+    // twice per level is exponential.
+    TyRef member_recv;
     // CP13B: Error JSON presentation methods (ErrorJson), not natives.
     if (callee.kind == NodeKind::Member) {
-        const TyRef recv = expr(callee.a);
+        member_recv = expr(callee.a);
+        const TyRef& recv = member_recv;
         if (session_ && !recv->any && recv->kinds == 0) return session_bottom_arguments(n);
         const std::string_view name = ast_.text(ast_.at(callee.b));
         if ((recv->kinds & kKindError) && (recv->kinds & ~(kKindError | kKindNull)) == 0 && n.count == 0 &&
@@ -307,7 +312,7 @@ TyRef Inference::call(const Node& n) {
         }
     }
     if (callee.kind == NodeKind::Member) {  // length()/size(), CP14 methods, or a callable field
-        const TyRef recv = expr(callee.a);
+        const TyRef& recv = member_recv;
         const std::string key(ast_.text(ast_.at(callee.b)));
         // A package reads an object's keys/values/entries as an array even when
         // the receiver's kind is unproved; the VM checks the reached receiver.

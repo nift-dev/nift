@@ -477,6 +477,17 @@ std::string chain(const char* head, const char* op, const char* term, int n, con
 // No input may exhaust the stack during parsing or compilation: the deep
 // inputs are compiled on a thread with a 512 KiB stack.
 void* deep_inputs(void* out) {
+    auto grouped_target = [](const char* target, const char* op) {
+        return std::string("x := 1\na := [0]\no := {\"k\": 1}\n") + std::string(100, '(') + target +
+               std::string(100, ')') + op + "\n";
+    };
+    auto id_calls = [](int n) {
+        std::string text;
+        for (int i = 0; i < n; ++i) text += "id(";
+        text += "1";
+        for (int i = 0; i < n; ++i) text += ")";
+        return text;
+    };
     const std::string sources[] = {
         chain("print(", " + ", "1", 100000, ")\n"),
         chain("print(", " && ", "true", 100000, ")\n"),
@@ -488,10 +499,26 @@ void* deep_inputs(void* out) {
         std::string("print(") + std::string(100000, '[') + "1" + std::string(100000, ']') + ")\n",
         std::string("print(") + std::string(100000, '-') + "1)\n",
         chain("", "", "if (true) {\n", 3000, "print(1)\n") + chain("", "", "}\n", 3000, ""),
+        grouped_target("x", " = 5"), grouped_target("x", "++"), grouped_target("x", " += 2"),
+        grouped_target("a[0]", " = 5"), grouped_target("a[0]", "++"), grouped_target("a[0]", " += 2"),
+        grouped_target("o.k", " = 5"),
+        "fn(id(x)) { return x }\nx := print(" + id_calls(95) + ")\n",
+        "fn(id(x)) { return x }\nx := [print(" + id_calls(94) + ")]\n",
+        "fn(id(x)) { return x }\nfn(f(x)) { return x }\nf(print(" + id_calls(95) + "))\n",
     };
     int refused = 0;
     for (const std::string& s : sources) refused += rt_vm_tool::compile(s).program ? 0 : 1;
     *static_cast<int*>(out) = refused;
+    return nullptr;
+}
+
+void* deep_admitted(void* out) {
+    std::string text = "fn(id(x)) { return x }\nprint(";
+    for (int i = 0; i < 95; ++i) text += "id(";
+    text += "1";
+    for (int i = 0; i < 95; ++i) text += ")";
+    text += ")\n";
+    *static_cast<bool*>(out) = rt_vm_tool::compile(text).program != nullptr;
     return nullptr;
 }
 
@@ -503,12 +530,96 @@ void check_deep_inputs() {
     int refused = -1;
     CHECK(pthread_create(&thread, &attr, deep_inputs, &refused) == 0);
     pthread_join(thread, nullptr);
+    CHECK(refused == 19);
+    // The top-level output call at the same limit is admitted on that stack.
+    bool admitted = false;
+    CHECK(pthread_create(&thread, &attr, deep_admitted, &admitted) == 0);
+    pthread_join(thread, nullptr);
+    CHECK(admitted);
     pthread_attr_destroy(&attr);
-    CHECK(refused == 10);
+    // Pure grouping parentheses are stripped iteratively, so even 100,000 of
+    // them compile on the 512 KiB thread stack (legacy parity).
+    const std::string grouping = std::string("print(") + std::string(100000, '(') + "1" +
+                                 std::string(100000, ')') + ")\n";
+    CHECK(rt_vm_tool::compile(grouping).program != nullptr);
     CHECK(rt_vm_tool::compile(chain("print(", " + ", "1", 100000, ")\n")).reason == "nesting-limit");
+    CHECK(rt_vm_tool::compile(chain("x := 1", " + 1", "", 100000, "\n")).reason == "nesting-limit");
     // A long flat statement list has no depth and still compiles.
     const rt_vm_tool::Run flat = rt_vm_tool::run(chain("x := 0\n", "", "x += 1\n", 50000, "print(x)\n"));
     CHECK(flat.reason.empty() && flat.output == "50000\n");
+}
+
+void check_depth_boundaries() {
+    auto flat = [](int terms) {
+        std::string text = "x := 1";
+        for (int i = 1; i < terms; ++i) text += " + 1";
+        return text + "\nprint(x)\n";
+    };
+    auto arrays = [](int n) { return "x := " + std::string(n, '[') + "1" + std::string(n, ']') + "\n"; };
+    auto calls = [](int n) {
+        std::string text = "fn(id(x)) { return x }\nprint(";
+        for (int i = 0; i < n; ++i) text += "id(";
+        text += "1";
+        for (int i = 0; i < n; ++i) text += ")";
+        return text + ")\n";
+    };
+    auto unary = [](int n) { return "x := " + std::string(n, '!') + "true\nprint(x)\n"; };
+    auto method = [](int n) {
+        std::string links;
+        for (int i = 0; i < n; ++i) links += ".to_string()";
+        return "s := \"a\"\nprint(s" + links + ")\n";
+    };
+    auto id_calls = [](int n) {
+        std::string text;
+        for (int i = 0; i < n; ++i) text += "id(";
+        text += "1";
+        for (int i = 0; i < n; ++i) text += ")";
+        return text;
+    };
+    auto mixed = [](int depth) {
+        const int n = depth - 3;
+        return std::string("fn(id(x)) { return x }\nx := id(") + std::string(n, '[') + "-1" +
+               std::string(n, ']') + ")\nprint(1)\n";
+    };
+    auto grouped_target = [](int n, const std::string& target, const std::string& op) {
+        return "x := 1\na := [0]\no := {\"k\": 1}\n" + std::string(n, '(') + target +
+               std::string(n, ')') + op + "\n";
+    };
+    for (int n : {47, 48, 49, 253, 254}) CHECK(rt_vm_tool::compile(flat(n)).program != nullptr);
+    for (int n : {255, 256, 257}) CHECK(rt_vm_tool::compile(flat(n)).reason == "nesting-limit");
+    for (int n : {94, 95}) CHECK(rt_vm_tool::compile(arrays(n)).program != nullptr);
+    for (int n : {96, 97}) CHECK(rt_vm_tool::compile(arrays(n)).reason == "opaque:nesting-limit");
+    for (int n : {94, 95}) CHECK(rt_vm_tool::compile(calls(n)).program != nullptr);
+    for (int n : {96, 97}) CHECK(rt_vm_tool::compile(calls(n)).reason == "opaque:nesting-limit");
+    for (int n : {94, 95}) CHECK(rt_vm_tool::compile(method(n)).program != nullptr);
+    for (int n : {96, 97}) CHECK(rt_vm_tool::compile(method(n)).reason == "opaque:nesting-limit");
+    for (int n : {94, 95}) CHECK(rt_vm_tool::compile(unary(n)).program != nullptr);
+    for (int n : {96, 97}) CHECK(rt_vm_tool::compile(unary(n)).reason == "opaque:nesting-limit");
+    for (int depth : {96, 97}) CHECK(rt_vm_tool::compile(mixed(depth)).program != nullptr);
+    CHECK(rt_vm_tool::compile(mixed(98)).reason == "opaque:nesting-limit");
+    // The output baseline applies only to a whole top-level output call.
+    CHECK(rt_vm_tool::compile(calls(95)).program != nullptr);
+    CHECK(rt_vm_tool::compile("fn(id(x)) { return x }\nx := print(" + id_calls(95) + ")").reason ==
+          "opaque:nesting-limit");
+    CHECK(rt_vm_tool::compile("fn(id(x)) { return x }\nx := [print(" + id_calls(94) + ")]").reason ==
+          "opaque:nesting-limit");
+    CHECK(rt_vm_tool::compile("fn(id(x)) { return x }\nfn(f(x)) { return x }\nf(print(" +
+                              id_calls(95) + "))").reason == "opaque:nesting-limit");
+    CHECK(rt_vm_tool::compile("fn(id(x)) { return x }\nprint(" + id_calls(95) + ") + 1").reason ==
+          "opaque:nesting-limit");
+    // A wholly grouped assignment/increment target is legacy's run-time error,
+    // never a VM write (regression from the grouping collapse).
+    for (int n : {1, 65, 100})
+        for (const char* target : {"x", "a[0]", "o.k"})
+            for (const char* op : {" = 5", "++", " += 2"})
+                CHECK(rt_vm_tool::compile(grouped_target(n, target, op)).reason ==
+                      "opaque:legacy-runtime-error");
+    // Pure grouping does not consume the expression bound.
+    for (int n : {500, 5000, 8000}) {
+        const std::string source = "x := " + std::string(n, '(') + "1" + std::string(n, ')') + "\nprint(x)\n";
+        const rt_vm_tool::Run run = rt_vm_tool::run(source);
+        CHECK(run.reason.empty() && run.output == "1\n");
+    }
 }
 
 void check_legacy_names() {
@@ -654,6 +765,7 @@ int main() {
     check_code_shape();
     check_round3_fallbacks();
     check_deep_inputs();
+    check_depth_boundaries();
     check_integer_bounds();
     check_kind_inference();
     return rt_test::finish("rt vm unit");

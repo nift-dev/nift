@@ -9,6 +9,25 @@
 
 namespace nift::rt::detail {
 
+bool ExprParser::whole_output_call() const {
+    if (!is(Tok::Ident)) return false;
+    const std::string_view name = src_.substr(tok_.begin, tok_.end - tok_.begin);
+    const bool output = name == "print" || name == "err" || name == "warn";  // rt-lint: allow-string-compare top level
+    if (!output) return false;
+    Lexer probe = lex_;
+    Token token = probe.next();
+    if (token.kind != Tok::LParen) return false;
+    int depth = 0;
+    do {
+        if (token.kind == Tok::End || token.kind == Tok::Bad) return false;
+        if (token.kind == Tok::LParen) ++depth;
+        else if (token.kind == Tok::RParen) --depth;
+        if (depth == 0) break;
+        token = probe.next();
+    } while (true);
+    return probe.next().kind == Tok::End;
+}
+
 bool known_method(std::string_view name) {
     static constexpr std::string_view kKnown[] = {
         "abs", "all", "any", "append", "cat", "ceil", "chunk", "close", "compare_exchange", "contains", "copy",
@@ -93,11 +112,11 @@ NodeId ExprParser::postfix(NodeId node, std::uint32_t begin) {
     const NodeKind head = ast_.at(node).kind;
     const bool scalar_head = head == NodeKind::Number || head == NodeKind::True || head == NodeKind::False ||
                              head == NodeKind::Null;
-    int links = 0;
+    int links = 0, charged = 0;
     struct Release {
         int& count;
         ~Release() { expression_depth() -= count; }
-    } release{links};
+    } release{charged};
     std::uint32_t last_dot = 0;
     bool safe = false;
     while (is(Tok::LParen) || is(Tok::Dot) || is(Tok::QuestionDot) || is(Tok::LBracket) || is(Tok::QuestionBracket)) {
@@ -119,7 +138,15 @@ NodeId ExprParser::postfix(NodeId node, std::uint32_t begin) {
                             src_.substr(tok_.begin, conversion.size()) != conversion))))
             return fail(OpaqueReason::LegacyRuntimeError);
         ++links;
-        if (++expression_depth() > kMaxExpressionDepth) return fail(OpaqueReason::NestingLimit);
+        // A call link recurses through unit()/parse() for its arguments, which
+        // already charges the nesting guard; charging it here too counted every
+        // nested call or method step twice, half of legacy's depth. Member and
+        // index receiver links stay charged (an index expression has its own
+        // parse guard).
+        if (!is(Tok::LParen)) {
+            ++charged;
+            if (++expression_depth() > kMaxExpressionDepth) return fail(OpaqueReason::NestingLimit);
+        }
         if (is(Tok::LParen)) {
             name_base_ = name_base;
             Lexer probe = lex_;
@@ -194,7 +221,13 @@ NodeId ExprParser::call(NodeId callee, std::uint32_t begin) {
 #else
     const Literals literals = output ? Literals::Interpolate : stream ? Literals::Ambiguous : Literals::Raw;
 #endif
+    // Only a whole top-level output call gets legacy's baseline discount.
+    // A print/err/warn under an assignment, array, argument or operator is a
+    // nested expression and must be charged normally.
+    const bool discount = output && allow_output_discount_;
+    if (discount) { allow_output_discount_ = false; --expression_depth(); }
     const NodeId args = sequence(NodeKind::Call, Tok::RParen, open.begin, true, literals);
+    if (discount) ++expression_depth();
     if (args == kNoNode) return kNoNode;
     ast_.at(args).a = callee;
     ast_.at(args).begin = begin;

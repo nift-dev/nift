@@ -14,6 +14,7 @@ NodeKind keyword_kind(std::string_view word) {
 NodeId ExprParser::primary() {
     const Token token = tok_;
     name_base_ = collection_base_ = grouped_base_ = false;
+    grouped_primary_id_ = kNoNode;
     switch (token.kind) {
     case Tok::Number: advance(); return leaf(NodeKind::Number, token);
     case Tok::String: advance(); return string_literal(token);
@@ -31,21 +32,7 @@ NodeId ExprParser::primary() {
         collection_base_ = true;
         return id;
     }
-    case Tok::LParen: {
-        const NodeId lambda = lambda_if_any(token.begin, false);
-        if (lambda != kNoNode || why_ != OpaqueReason::None) return lambda;
-        advance();
-        ++nesting_;
-        const NodeId inner = unit();
-        --nesting_;
-        if (inner == kNoNode) return kNoNode;
-        if (!is(Tok::RParen)) return fail(OpaqueReason::LegacyRuntimeError);
-        advance();
-        name_base_ = false;
-        collection_base_ = false;
-        grouped_base_ = true;
-        return inner;
-    }
+    case Tok::LParen: return primary_group();
     case Tok::Ident: return primary_name(token);
     default:
         return fail(OpaqueReason::LegacyRuntimeError);

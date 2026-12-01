@@ -86,6 +86,66 @@ private:
     NodeId lambda_body(NodeId lambda);
     NodeId lambda_assignment(NodeId left);
     bool skip_group();
+    // True when the whole unit/statement is exactly one output-native call
+    // (`print(...)`/`err(...)`/`warn(...)`), legacy's baseline output form.
+    bool whole_output_call() const;
+    // A primary '(': lambda, or a run of enclosing plain grouping parentheses
+    // collapsed iteratively so it costs one parse level (legacy's
+    // `while (encloses(text))`). A wrapper whose inner close is not directly
+    // nested (a lambda parameter list, or parentheses around a subexpression
+    // only) is not collapsed.
+    NodeId primary_group() {
+        const Token token = tok_;
+        const NodeId lambda = lambda_if_any(token.begin, false);
+        if (lambda != kNoNode || why_ != OpaqueReason::None) return lambda;
+        std::vector<std::uint32_t> run{token.begin};
+        Lexer probe = lex_;
+        for (Token next = probe.next(); next.kind == Tok::LParen; next = probe.next())
+            run.push_back(next.begin);
+        int wrappers = 1;
+        if (run.size() > 1) {
+            std::vector<int> stack{0};
+            std::vector<int> close_at(run.size(), -1);
+            Lexer scan = lex_;
+            int next_run = 1, ordinal = 0;
+            while (!stack.empty()) {
+                const Token scanned = scan.next();
+                if (scanned.kind == Tok::End || scanned.kind == Tok::Bad) break;
+                if (scanned.kind == Tok::LParen) {
+                    int index = -1;
+                    if (next_run < static_cast<int>(run.size()) && scanned.begin == run[next_run])
+                        index = next_run++;
+                    stack.push_back(index);
+                } else if (scanned.kind == Tok::RParen) {
+                    const int index = stack.back();
+                    stack.pop_back();
+                    if (index >= 0) close_at[index] = ordinal;
+                }
+                ++ordinal;
+            }
+            if (close_at[0] >= 0)
+                while (wrappers < static_cast<int>(run.size()) &&
+                       close_at[wrappers] == close_at[0] - wrappers)
+                    ++wrappers;
+        }
+        for (int i = 0; i < wrappers; ++i) advance();
+        ++nesting_;
+        const NodeId inner = unit();
+        --nesting_;
+        if (inner == kNoNode) return kNoNode;
+        for (int i = 0; i < wrappers; ++i) {
+            if (!is(Tok::RParen)) return fail(OpaqueReason::LegacyRuntimeError);
+            advance();
+        }
+        name_base_ = collection_base_ = false;
+        grouped_base_ = true;
+        grouped_primary_id_ = inner;
+        return inner;
+    }
+    // A wholly parenthesised assignment/increment target (`(x) = 1`): legacy
+    // treats the parentheses as the binding text and errors; expression use of
+    // the same grouped node (R7 grouped receivers) stays regular.
+    bool grouped_target(NodeId id) const { return id != kNoNode && id == grouped_primary_id_; }
     NodeId leaf(NodeKind kind, Token token) { return ast_.add(kind, token.begin, token.end); }
     NodeId node1(NodeKind kind, std::uint32_t begin, NodeId a);
     NodeId node2(NodeKind kind, Op op, std::uint32_t begin, NodeId a, NodeId b);
@@ -97,6 +157,8 @@ private:
     ExprOptions options_;
     Token tok_{};
     int nesting_ = 0;
+    NodeId grouped_primary_id_ = kNoNode;  // inner node of the last wholly grouped primary
+    bool allow_output_discount_ = false;  // set only for a whole top-level output call
     OpaqueReason why_ = OpaqueReason::None;
     // End of the last consumed token: node spans end here, so a node whose
     // last operand was parenthesised covers the closing parenthesis.

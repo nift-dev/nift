@@ -45,14 +45,14 @@ NodeId make_opaque(Ast& ast, std::uint32_t begin, std::uint32_t end, OpaqueReaso
 //  - Blocks: 256 keeps the whole parse (blocks plus the expression bound) well
 //    inside a 1 MB stack (the Windows main thread), also unoptimised and
 //    under ASan; tests/rt run it with `ulimit -s 1024`.
-//  - Expressions: legacy's evaluator fails at depth 97 ("expression nesting
-//    exceeds parser limit", ParserExpression.cpp:1879), one level per nested
-//    operand, argument, element, prefix operator or postfix receiver. The
-//    counter here grows at least as fast (each parse() level, prefix operator
-//    and postfix link), and 64 leaves a margin for the levels legacy adds
-//    around a unit (statement wrappers, call frames).
+//  - Expressions: legacy's evaluator fails above depth 96 ("expression
+//    nesting exceeds parser limit", ParserExpression.cpp:1879/1968), one level
+//    per nested operand, argument, element, prefix operator or postfix
+//    receiver. The counter here grows at least as fast (each parse() level,
+//    prefix operator, and member/index postfix link; a call link charges
+//    through its argument's parse level), so it uses the same bound.
 inline constexpr int kMaxBlockDepth = 256;
-inline constexpr int kMaxExpressionDepth = 64;
+inline constexpr int kMaxExpressionDepth = 96;
 
 // Depth counters shared by every parser instance on the thread (string
 // interpolation and lambda bodies start nested parsers).

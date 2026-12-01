@@ -156,7 +156,9 @@ def deeptree(_seed, _count):
                         "while (i < 1) { i += 1\nprint(f()) }\n"),
     }
     for name, src in shapes.items():
-        yield "deeptree", f"deeptree-{name}", src, {}, deep
+        # R9: enclosing plain grouping parentheses are stripped iteratively,
+        # so 100,000 of them now run on the VM exactly as legacy does.
+        yield "deeptree", f"deeptree-{name}", src, {}, ("vm",) if name == "parens" else deep
     # Long flat statement lists and many functions: no depth, still compiled.
     yield "deeptree", "deeptree-statements", "x := 0\n" + "x += 1\n" * 50000 + "print(x)\n", {}, "vm"
     fns = "".join(f"fn(h{k}(x)) {{ return h{k + 1}(x) + 1 }}\n" for k in range(3000))

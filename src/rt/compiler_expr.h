@@ -393,7 +393,7 @@ private:
     std::uint32_t error_call_offset_ = kNoNode, error_call_offset_saved_ = kNoNode;  // `throw error(...)`: the throw
     bool in_function_ = false, in_lambda_ = false;
     int depth_ = 0;
-    static constexpr int kMaxExpressionNesting = 48;
+    static constexpr int kMaxExpressionNesting = 256;  // kMaxUnitTreeDepth
     std::string reason_; DeferredSites deferred_; bool deferred_call(const Node&, std::string_view, std::uint16_t);
     std::uint32_t offset_ = 0; bool positioned_ = false;  // positioned_: offset_ recorded by fail()
 };

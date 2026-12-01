@@ -1119,6 +1119,11 @@ test-runtime2-b5-evalorder: $(TARGET)
 	$(PYTHON) -I tests/runtime2/b5/gen/gen_operators.py --nift "$(CURDIR)/$(TARGET)" --tree "$(CURDIR)"
 	$(PYTHON) -I tests/runtime2/b5/gen/gen_operators.py --nift "$(CURDIR)/$(TARGET)" --negative-controls
 test-rt-vm: test-runtime2-b5-evalorder
+
+# R9: expression-depth boundaries and clean refusal under a 1 MiB stack.
+.PHONY: test-runtime2-vm-depth
+test-runtime2-vm-depth: $(TARGET)
+	$(PYTHON) tests/runtime2/vm_depth.py --nift "$(CURDIR)/$(TARGET)"
 # H-A lifetime fixtures (tests/runtime2/b5/evalorder life_*, atomic_*, and the generator's `drop`
 # family: the retained receiver is the only reference left) on the ASan/UBSan build. A sanitizer
 # lane of the combined certification (not built locally: the sanitized objects need more disk
@@ -1253,7 +1258,7 @@ RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm
 	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-builtins vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
-	vm-postfix vm-package-json vm-package-process \
+	vm-postfix vm-depth vm-package-json vm-package-process \
 	vm-modules module-host-order vm-structs vm-globals semantics-modules semantics-modules-structs \
 	modules-d041 cp12b-inventory native-qualifier literal-args save-safety async-memory platform-subset-table
 .PHONY: test-rt-vm-invalidate test-rt-vm-verify
@@ -1295,6 +1300,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) vm-inventory -- python3 tests/runtime2/vm_inventory.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-chain -- python3 tests/runtime2/vm_chain.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-postfix -- python3 tests/runtime2/vm_postfix.py --nift "$(CURDIR)/$(TARGET)" --jobs 4
+	-@$(RT_VM_SUITE) vm-depth -- python3 tests/runtime2/vm_depth.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-modules -- python3 tests/runtime2/vm_modules.py --nift "$(CURDIR)/$(TARGET)" --gen $${RT_VM_MODULES_GEN:-100} --seed $${RT_VM_SEED:-1}
 	-@$(RT_VM_SUITE) module-host-order -- python3 tests/runtime2/module_host_order.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-structs -- python3 tests/runtime2/vm_structs.py --nift "$(CURDIR)/$(TARGET)" --gen $${RT_VM_STRUCTS_GEN:-100} --seed $${RT_VM_SEED:-1}

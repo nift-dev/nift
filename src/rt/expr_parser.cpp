@@ -125,16 +125,18 @@ NodeId ExprParser::whole_statement() {
         advance();
         const std::uint32_t target_begin = tok_.begin;
         const NodeId target = postfix(primary(), target_begin);
-        if (target == kNoNode || !assignable(ast_.at(target).kind) || !is(Tok::End))
+        if (target == kNoNode || !assignable(ast_.at(target).kind) || grouped_target(target) ||
+            !is(Tok::End))
             return fail(OpaqueReason::LegacyRuntimeError);
         const NodeId id = node1(NodeKind::IncDec, begin, target);
         ast_.at(id).op = op;
         return id;
     }
+    allow_output_discount_ = whole_output_call();
     const NodeId left = parse(kTernary);
     if (left == kNoNode) return kNoNode;
     if (is(Tok::End)) return node1(NodeKind::ExprStmt, begin, left);
-    const bool target_ok = assignable(ast_.at(left).kind);
+    const bool target_ok = assignable(ast_.at(left).kind) && !grouped_target(left);
     if ((is(Tok::Increment) || is(Tok::Decrement)) && target_ok) {
         const Op op = is(Tok::Increment) ? Op::PostInc : Op::PostDec;
         const std::uint32_t stop = tok_.end;
@@ -208,14 +210,13 @@ NodeId ExprParser::lambda_assignment(NodeId left) {
     if(left==kNoNode)return left;
     const Op op=compound_op(tok_.kind);
     if(!is(Tok::Assign)&&op==Op::None)return left;
-    if(!assignable(ast_.at(left).kind))return fail(OpaqueReason::LegacyRuntimeError);
+    if(!assignable(ast_.at(left).kind)||grouped_target(left))return fail(OpaqueReason::LegacyRuntimeError);
     const auto begin=ast_.at(left).begin;
     advance();
     const NodeId right=unit();
     if(right==kNoNode)return right;
     return node2(op==Op::None?NodeKind::Assign:NodeKind::CompoundAssign,op,begin,left,right);
 }
-
 NodeId ExprParser::unit() {
     const std::uint32_t saved = unit_begin_;
     unit_begin_ = tok_.begin;
@@ -232,7 +233,7 @@ NodeId ExprParser::unit_body() {
         const std::uint32_t target_begin = tok_.begin;
         const NodeId target = postfix(primary(), target_begin);
         if (target == kNoNode) return kNoNode;
-        if (!assignable(ast_.at(target).kind)) return fail(OpaqueReason::LegacyRuntimeError);
+        if (!assignable(ast_.at(target).kind) || grouped_target(target)) return fail(OpaqueReason::LegacyRuntimeError);
         if (!unit_end()) return fail(OpaqueReason::IrregularLegacyParse);
         const NodeId id = node1(NodeKind::IncDec, begin, target);
         ast_.at(id).op = op;
@@ -241,7 +242,7 @@ NodeId ExprParser::unit_body() {
     const NodeId value = parse(kTernary);
     if (is(Tok::Assign) || compound_op(tok_.kind) != Op::None) return lambda_assignment(value);
     if (value == kNoNode || !(is(Tok::Increment) || is(Tok::Decrement))) return value;
-    if (!assignable(ast_.at(value).kind)) return fail(OpaqueReason::LegacyRuntimeError);
+    if (!assignable(ast_.at(value).kind) || grouped_target(value)) return fail(OpaqueReason::LegacyRuntimeError);
     const Op op = is(Tok::Increment) ? Op::PostInc : Op::PostDec;
     advance();
     if (!unit_end()) return fail(OpaqueReason::IrregularLegacyParse);
@@ -303,9 +304,13 @@ NodeId ExprParser::prefix() {
     if (op == Op::None && is_word("await")) return await_expression(token);
     if (op == Op::None) return postfix(primary(), token.begin);
     advance();
-    const DepthGuard guard(expression_depth(), kMaxExpressionDepth);
-    if (guard.exceeded) return fail(OpaqueReason::NestingLimit);
-    const NodeId operand = prefix();
+    // An adjacent numeric sign (`-1`) belongs to the literal, not a new level.
+    const bool folded = (op == Op::Neg || op == Op::Pos) && is(Tok::Number) && tok_.begin == token.end;
+    const NodeId operand = [&]() -> NodeId {
+        if (folded) return prefix();
+        const DepthGuard guard(expression_depth(), kMaxExpressionDepth);
+        return guard.exceeded ? fail(OpaqueReason::NestingLimit) : prefix();
+    }();
     if (operand == kNoNode) return kNoNode;
     // Legacy applies `!` after splitting at logical and equality operators but
     // before arithmetic (ParserExpression.cpp:4835), so `!1 + 1` is !(1 + 1).
