@@ -156,6 +156,10 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
         handles::HandleAccess{&handle_table_, handle_context_open_ ? handle_context_ : handles::kDetached};
     context.vm = this; context.emit = &Vm::native_emit; context.publish = &Vm::native_publish;  // output order
     context.in_worker = options_.current_task != nullptr || (coro_ && coro_->current != 0);
+    if (spec.id == natives::BuiltinId::ProcessRun || spec.id == natives::BuiltinId::ProcessRunStdout) {
+        if (const Note* note = proto->note(static_cast<std::size_t>(&in - proto->code.data())))
+            context.process_legacy = note->process_legacy;
+    }
     if (spec.id >= natives::BuiltinId::SharedMutex && spec.id <= natives::BuiltinId::AtomicCompareExchange) {
         context.protos = transfer_map_;
         context.task = options_.current_task; context.parallel = options_.parallel.get();

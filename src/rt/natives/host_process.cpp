@@ -60,7 +60,7 @@ Status redirect_path(const Context& context, std::string_view spelling, std::str
     return Status::Ok;
 }
 
-Status launch(const Context& context, ProcessSpec& stage, std::uint64_t limit, ProcessResult& result,
+Status launch(const Context& context, ProcessSpec& stage, std::uint64_t limit, bool legacy, ProcessResult& result,
               std::string& error) {
 #ifdef _WIN32
     std::string resolved;
@@ -89,11 +89,18 @@ Status launch(const Context& context, ProcessSpec& stage, std::uint64_t limit, P
     return finish_host(call, result.launched ? "launched" : "launch_failed", host::Observation{}, error);
 #else
     host::SpawnRequest request;
-    request.terminal = host::TerminalPolicy::Never;
+    // Entry-script run() keeps legacy's historical process semantics (the same
+    // exception ParserHost::run_host_pipeline applies): stages stay in Nift's
+    // process group, do not die with the parent, and a launch with no
+    // descriptor left for the exec report goes ahead.
+    request.terminal = legacy ? host::TerminalPolicy::Auto : host::TerminalPolicy::Never;
     request.capture_limit = limit;
+    request.die_with_parent = !legacy;
+    request.own_group = !legacy;
+    request.exec_report_optional = legacy;
     host::SpawnStage child;
     child.program = stage.program;
-    child.allow_enoexec_shell = false;
+    child.allow_enoexec_shell = legacy;
     child.args = std::move(stage.args);
     child.stdout_path = std::move(stage.stdout_path);
     request.stages.push_back(std::move(child));
@@ -115,7 +122,7 @@ Status launch(const Context& context, ProcessSpec& stage, std::uint64_t limit, P
 #endif
 }
 
-Status run(const Context& context, const Value* args, std::uint32_t argc, bool redirect, Value& out,
+Status run(const Context& context, const Value* args, std::uint32_t argc, bool redirect, bool legacy, Value& out,
            std::string& error) {
     if (argc < (redirect ? 2u : 1u) || !args[0].is(Kind::String)) return Status::Internal;
     ProcessSpec stage;
@@ -168,7 +175,7 @@ Status run(const Context& context, const Value* args, std::uint32_t argc, bool r
         capture_limit = std::min<std::uint64_t>(capture_limit, (limit - used) / 4);
     }
     ProcessResult result;
-    const auto status = launch(context, stage, capture_limit, result, error);
+    const auto status = launch(context, stage, capture_limit, legacy, result, error);
     if (status != Status::Ok) return status;
     if (!result.capture_limit_exceeded.empty()) {
         if (capture_limit < setting.bytes) return Status::Memory;
@@ -208,11 +215,11 @@ Status process_spread(const Context& context, const Value* args, std::uint32_t a
 }
 
 Status process_run(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
-    return run(context, args, argc, false, out, error);
+    return run(context, args, argc, false, context.process_legacy, out, error);
 }
 
 Status process_run_stdout(const Context& context, const Value* args, std::uint32_t argc, Value& out,
                           std::string& error) {
-    return run(context, args, argc, true, out, error);
+    return run(context, args, argc, true, context.process_legacy, out, error);
 }
 } // namespace nift::rt::natives

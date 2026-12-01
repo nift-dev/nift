@@ -128,7 +128,12 @@ bool UnitCompiler::package_json_source(const Node& node) const {
 }
 
 int UnitCompiler::process_call(const Node& node, const Node& command, NodeId output, std::uint16_t dst) {
-    if (session_ || !package_process_scope(plan_, node) || !process_program_literal(ast_, command)) return -1;
+    if (session_ || !process_program_literal(ast_, command)) return -1;
+    // Entry scripts admit only literal-program run(); cmd()/pipelines stay in
+    // imported-module scope (D-065 package amendment).
+    const bool package = package_process_scope(plan_, node);
+    if (output != kNoNode && !package) return -1;
+    const bool legacy_run = output == kNoNode && !package;
     const auto* args = ast_.list(command);
     const std::uint32_t count = command.count + (output != kNoNode);
     const auto base = fb_->top();
@@ -137,7 +142,7 @@ int UnitCompiler::process_call(const Node& node, const Node& command, NodeId out
     using natives::BuiltinId;
     const auto native = [&](BuiltinId id, std::uint16_t slot, std::uint16_t argc, const Node& origin) {
         fb_->set_offset(site(origin));
-        fb_->emit(OpCode::CallNative, slot, kFirstBuiltin + static_cast<std::uint16_t>(id), argc);
+        return fb_->emit(OpCode::CallNative, slot, kFirstBuiltin + static_cast<std::uint16_t>(id), argc);
     };
     if (output == kNoNode) native(BuiltinId::ProcessCheck, base, 0, node);
     if (!window_value(args[0], base)) return 0;
@@ -154,8 +159,9 @@ int UnitCompiler::process_call(const Node& node, const Node& command, NodeId out
     }
     if (output != kNoNode && !window_value(output, static_cast<std::uint16_t>(base + command.count)))
         return 0;
-    native(output == kNoNode ? BuiltinId::ProcessRun : BuiltinId::ProcessRunStdout,
-           base, static_cast<std::uint16_t>(count), node);
+    const std::size_t run_at = native(output == kNoNode ? BuiltinId::ProcessRun : BuiltinId::ProcessRunStdout,
+                                      base, static_cast<std::uint16_t>(count), node);
+    if (legacy_run) fb_->mark_process_legacy(fb_->note(run_at, std::string()));
     if (dst != base) fb_->emit(OpCode::Move, dst, base);
     fb_->release_to(base);
     return builder_ok();

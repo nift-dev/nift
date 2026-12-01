@@ -61,6 +61,8 @@ struct Note {
     // D-018c row 4: legacy evaluates loop call arguments textually (prepared
     // code uses the loop wording elsewhere); this note picks the right site.
     bool textual_index = false;
+    // Entry-script run(): legacy's historical process-group/exec reporting.
+    bool process_legacy = false;
 };
 
 class SourceMap;

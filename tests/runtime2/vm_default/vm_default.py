@@ -52,7 +52,7 @@ FAILS = []
 ISSUES = "https://github.com/nift-dev/nift/issues"
 
 UNSUPPORTED = ('f := file("side.txt")\nf.open("w")\nf.write("x")\nf.save()\nf.close()\n'
-               'print("before")\nr := run("echo", "hi")\nprint(type(r))\n')
+               'print("before")\nr := run("e" + "cho", "hi")\nprint(type(r))\n')
 REFUSED_AT = (7, 6)  # `run(` on line 7
 REASON = "callable:run"
 SUPPORTED = 'f := file("made.txt")\nf.open("w")\nf.write("y")\nf.save()\nf.close()\nx := 2 + 3\nprint(x)\n'
@@ -403,8 +403,8 @@ def main():
         # 5. -e program and eval: refused by default; the hint repeats the invocation.
         d = work / "inline"
         d.mkdir()
-        proc, rows = run(nift, d, ["-e", 'native::touch("t.txt")\nr := run("echo", "hi")'], {})
-        hint = "-e 'native::touch(\"t.txt\")\nr := run(\"echo\", \"hi\")'"
+        proc, rows = run(nift, d, ["-e", 'native::touch("t.txt")\nr := run("e" + "cho", "hi")'], {})
+        hint = "-e 'native::touch(\"t.txt\")\nr := run(\"e\" + \"cho\", \"hi\")'"
         problems = diagnostic_problems(proc.stderr, "<command-line>:2:6", hint)
         check(proc.returncode == 1 and proc.stdout == "" and not (d / "t.txt").exists() and not problems and
               [r.get("outcome") for r in rows] == ["require-error"],
@@ -416,8 +416,8 @@ def main():
         proc, rows = run(nift, d, ["eval", "1 + 2"], {})
         check(proc.returncode == 0 and proc.stdout == "3\n" and [r.get("outcome") for r in rows] == ["vm"],
               "eval runs on the VM by default", f"rc={proc.returncode} out={proc.stdout!r} rows={rows}")
-        proc, rows = run(nift, d, ["eval", 'run("echo", "x")'], {})
-        problems = diagnostic_problems(proc.stderr, "<eval>:1:1", "eval 'run(\"echo\", \"x\")'")
+        proc, rows = run(nift, d, ["eval", 'run("e" + "cho", "x")'], {})
+        problems = diagnostic_problems(proc.stderr, "<eval>:1:1", "eval 'run(\"e\" + \"cho\", \"x\")'")
         check(proc.returncode == 1 and proc.stdout == "" and not problems and
               [r.get("outcome") for r in rows] == ["require-error"], "eval refused by default",
               f"rc={proc.returncode} {problems} rows={rows}")
@@ -592,13 +592,14 @@ def main():
         for args, where, hint, label in (
                 (["--platform=linux", "case.f"], f"{(d / 'case.f').resolve().as_posix()}:7:6",
                  "--platform=linux case.f", "script file"),
-                (["--platform=windows", "-e", 'native::touch("t.txt")\nr := run("echo", "hi")'], "<command-line>:2:6",
-                 "--platform=windows -e 'native::touch(\"t.txt\")\nr := run(\"echo\", \"hi\")'", "-e program"),
+                (["--platform=windows", "-e", 'native::touch("t.txt")\nr := run("e" + "cho", "hi")'], "<command-line>:2:6",
+                 "--platform=windows -e 'native::touch(\"t.txt\")\nr := run(\"e\" + \"cho\", \"hi\")'", "-e program"),
                 (["--platform=linux", "-"], "<stdin>:2:6", "--platform=linux -", "stdin program")):
             for mode, extra in (("unset", {}), ("require", {"NIFT_VM": "require"})):
                 clean()
                 proc, rows = run(nift, d, args, extra,
-                                 stdin='native::touch("t.txt")\nr := run("echo", "hi")\n' if args[-1] == "-" else None)
+                                 stdin='native::touch("t.txt")\nr := run("e" + "cho", "hi")\n'
+                                 if args[-1] == "-" else None)
                 effects = [n for n in ("side.txt", "t.txt") if (d / n).exists()]
                 problems = diagnostic_problems(proc.stderr, where, hint)
                 check(proc.returncode == 1 and proc.stdout == "" and not effects and not problems and
@@ -1195,14 +1196,14 @@ def main():
         # keeps its recorded position across units).
         d = work / "has-position"
         d.mkdir()
-        (d / "first.f").write_text('run("x")\nprint("after")\n')
+        (d / "first.f").write_text('run("" + "x")\nprint("after")\n')
         first = (d / "first.f").resolve().as_posix()
         proc, rows = run(nift, d, ["first.f"], {})
         check(proc.returncode == 1 and proc.stderr.startswith(f"error: {first}:1:1: not compiled for the VM "
                                                               "(callable:run)") and "no exact position" not in
               proc.stderr and rows and (rows[0].get("line"), rows[0].get("column")) == (1, 1),
               "has_position: a genuine 1:1 refusal of a file is reported exactly as :1:1", f"err={proc.stderr!r}")
-        proc, rows = run(nift, d, ["-e", 'run("x")'], {})
+        proc, rows = run(nift, d, ["-e", 'run("" + "x")'], {})
         check(proc.returncode == 1 and proc.stderr.startswith("error: <command-line>:1:1: not compiled for the VM") and
               "no exact position" not in proc.stderr,
               "has_position: a genuine 1:1 refusal of an -e program is reported exactly as :1:1", f"err={proc.stderr!r}")
@@ -1314,7 +1315,7 @@ def main():
         # (`&`) segment; NIFT_VM=1 sessions stop like the default.
         d = work / "matrix"
         d.mkdir()
-        proc, rows = run(nift, d, ["-"], {}, stdin='native::touch("t.txt")\nr := run("echo", "hi")\n')
+        proc, rows = run(nift, d, ["-"], {}, stdin='native::touch("t.txt")\nr := run("e" + "cho", "hi")\n')
         problems = diagnostic_problems(proc.stderr, "<stdin>:2:6", "-")
         check(proc.returncode == 1 and proc.stdout == "" and not (d / "t.txt").exists() and not problems and
               [r.get("outcome") for r in rows] == ["require-error"],

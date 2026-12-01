@@ -8,16 +8,18 @@
 // rt-lint: cold-file callable inference worklist and lexical environments
 namespace nift::rt::infer_detail {
 TyRef Inference::process_call(const Node& call) {
-    if (session_ || !imported_module_data(plan_, call)) return {};
+    if (session_) return {};
+    const bool imported = imported_module_data(plan_, call);
     const auto& callee = ast_.at(call.a);
     const int owner = current_struct();
-    if (owner >= 0 && call.count == 1 && callee.kind == NodeKind::Ident && ast_.text(callee) == "open" &&
+    if (imported && owner >= 0 && call.count == 1 && callee.kind == NodeKind::Ident &&
+        ast_.text(callee) == "open" &&
         !find("open") && !plan_.index.count("open") && !plan_.struct_index.count("open") &&
         plan_.structs[static_cast<std::size_t>(owner)].method("open")) {
         expr(ast_.list(call)[0]);
         return kinds_ty(kKindString);
     }
-    if (current_ == static_cast<int>(plan_.functions.size()) && callee.kind == NodeKind::Member &&
+    if (imported && current_ == static_cast<int>(plan_.functions.size()) && callee.kind == NodeKind::Member &&
         !find("bytes") && !plan_.index.count("bytes") && !plan_.struct_index.count("bytes") &&
         module_ascii_literal(ast_, call))
         return kinds_ty(kKindString);
@@ -42,7 +44,11 @@ TyRef Inference::process_call(const Node& call) {
             }
         }
     }
-    if (!command || !detail::process_program_literal(ast_, *command)) return {};
+    if (!command) return {};
+    // cmd()/pipelines keep the imported-module scope; entry-script run() is
+    // admitted for a literal program.
+    if (output != kNoNode && !imported) return {};
+    if (!detail::process_program_literal(ast_, *command)) return {};
     for (std::uint32_t k = 0; k < command->count; ++k) {
         const auto id = ast_.list(*command)[k];
         const auto& arg = ast_.at(id);

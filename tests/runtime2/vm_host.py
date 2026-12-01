@@ -67,6 +67,8 @@ SUPPORTED = [
     ("platform_hw", 'print(platform()); print(hardware_concurrency() >= 1)'),
     ("time", 'print(epoch() > 0); sleep(1); print("slept")'),
     ("file_handle", 'f := file("text.txt")'),
+    ("run_process", 'r := run("echo", "hi"); print(r.exit_code); print(r.launched); print(r.stdout.trim()); '
+                    'print(r.stderr == "")'),
 ]
 
 SYMLINK = [
@@ -97,7 +99,7 @@ ERRORS = [
 UNSUPPORTED = [
     ("cmd_handle", 'c := cmd("echo")', "callable:cmd"),
     ("timer_handle", 't := timer()', "callable:timer"),
-    ("run_process", 'run("echo")', "callable:run"),
+    ("run_computed", 'program := "echo"\nr := run(program)', "callable:run"),
     ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
     ("read_val_dynamic", 'f := file("text.txt"); f.open("r"); print(f.read_val())', "host-handle-flow"),
 ]

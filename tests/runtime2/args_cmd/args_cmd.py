@@ -12,9 +12,10 @@ sessions.
   1  parity with NIFT_VM=0 on every entry point (stdout, stderr, exit status),
      the default run proven to execute on the VM (NIFT_VM_STATS)
   2  runtime-error parity (mutation of `args`, out-of-range index, `args(...)`)
-  3  refused before any effect: the deferred `cmd(...)` builder, `run()`,
-     writes, shadowing, modules naming the bindings; NIFT_VM=0 shows the effect
-     is real (the side file exists there)
+  3  refused before any effect: the deferred `cmd(...)` builder and `run()`
+     with a computed executable, writes, shadowing, modules naming the
+     bindings; NIFT_VM=0 shows the effect is real (the side file exists there).
+     Literal-program entry-script `run()` executes on the VM with legacy parity
   4  sessions: `cmd(...)` is refused before the statement runs (the VM-session
      runtime bug: it was compiled as a call of the string), piped and on a tty
   5  intentional difference (D-040 value semantics): a copy of `args` is
@@ -319,7 +320,18 @@ def suite(root):
     touch = 'native::touch("side.txt")\nprint("before")\n'
     refused("cmd(...) builder", touch + 'c := cmd("echo", "hi")\n', work, home, "callable:cmd")
     refused("cmd(...).run()", touch + 'r := cmd("ls").run()\n', work, home, "callable:cmd")
-    refused("run() neighbour", touch + 'r := run("echo", "hi")\n', work, home, "callable:run")
+    positive = Path(tempfile.mkdtemp(dir=work))
+    (positive / "main.f").write_text(touch + 'r := run("echo", "hi")\nprint(r.exit_code)\nprint(r.stdout.trim())\n')
+    legacy, _ = run([NIFT, "main.f"], positive, "0", home)
+    vm, rows = run([NIFT, "main.f"], positive, None, home)
+    check((legacy.returncode, legacy.stdout, legacy.stderr) == (vm.returncode, vm.stdout, vm.stderr),
+          "run() neighbour: same stdout/stderr/exit as NIFT_VM=0",
+          "legacy=%r vm=%r" % ((legacy.returncode, legacy.stdout, legacy.stderr),
+                               (vm.returncode, vm.stdout, vm.stderr)))
+    check(on_vm(rows), "run() neighbour: ran on the VM", repr(rows))
+    check((positive / "side.txt").exists() and vm.stdout == "before\n0\nhi\n",
+          "run() neighbour: legacy effect and result", repr((vm.stdout, sorted(p.name for p in positive.iterdir()))))
+    shutil.rmtree(positive)
     # D-062 (approved break): writes to the bindings are rejected before execution, so even the statements
     # before them have no effect (the `touch` and the print); legacy fails at the statement, after them.
     refused("assign args", touch + 'args = []\n', work, home, "invocation-assign:args")

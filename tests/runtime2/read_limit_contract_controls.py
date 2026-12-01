@@ -108,7 +108,7 @@ def main():
         programs = {
             "builtin-bytes:open_bytes": 'x := open_bytes("%s")\nprint("AFTER")\n' % over,
             "callable:read": 'x := read()\nprint("AFTER")\n',
-            "callable:run": 'r := run("%s", "-c", "%d", "/dev/zero")\nprint("AFTER")\n' % (head, SMALL + 1),
+            "callable:run": 'r := run("" + "%s", "-c", "%d", "/dev/zero")\nprint("AFTER")\n' % (head, SMALL + 1),
             "callable:cmd": 'r := cmd("%s", "-c", "%d", "/dev/zero").run()\nprint("AFTER")\n' % (head, SMALL + 1),
         }
         reasons = sorted(programs)

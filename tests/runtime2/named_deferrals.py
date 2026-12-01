@@ -33,7 +33,9 @@ CASES = {
     "delayed import inside a function": (
         {"m.f": MODULE, "main.f": 'print("before")\nfn(f()) { import("./m.f"); return add(2, 3) }\nprint(f())\n'},
         "import-nested", "before\n5\n", False),
-    "run()": ({"main.f": 'print("before")\nr := run("echo hi")\nprint("done")\n'}, "callable:run", "before\ndone\n", False),
+    "run() with a computed executable": (
+        {"main.f": 'print("before")\nprogram := "echo"\nr := run(program, "hi")\nprint("done")\n'},
+        "callable:run", "before\ndone\n", False),
     "cmd()": ({"main.f": 'print("before")\nc := cmd("echo", "hi")\nc.run()\nprint("done")\n'}, "callable:cmd",
               "before\ndone\n", False),
     "VM-native FFI (ffi_open)": ({"main.f": 'print("before")\nlib := ffi_open("libc.so.6")\nprint(type(lib))\n'},

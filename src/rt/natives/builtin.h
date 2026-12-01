@@ -73,6 +73,8 @@ struct Context {
     void (*emit)(void* vm, std::string_view bytes) = nullptr;
     void (*publish)(void* vm) = nullptr;
     bool in_worker = false;
+    // Entry-script run(): legacy's historical process-group/exec reporting.
+    bool process_legacy = false;
     void publish_output() const { if (publish) publish(vm); }
     // Natives that build results proportional to more than their inputs check
     // the budget every kBudgetStride items.

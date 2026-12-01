@@ -58,7 +58,7 @@ DEFERRED = {
                                  "bytes values with `open_bytes()` is not supported by the Runtime 2.0 VM yet", "open_bytes("),
     "callable:read": ("D-078 #2: named deferral; VM support after the first certification (approved for implementation before)",
                       "the call `read()` is not supported by the Runtime 2.0 VM yet", "read("),
-    "callable:run": ("D-065 #2: run() and cmd() deferred from the initial release",
+    "callable:run": ("R2: literal-program run() executes on the VM; run() with a computed executable stays deferred",
                      "the call `run()` is not supported by the Runtime 2.0 VM yet", "run("),
     "callable:cmd": ("D-065 #2: run() and cmd() deferred from the initial release",
                      "the call `cmd()` is not supported by the Runtime 2.0 VM yet", "cmd("),
@@ -494,14 +494,18 @@ def cases(work, address_space, rss_bound):
     # --- process capture -------------------------------------------------------
     head = shutil.which("head")
     if head:
-        # D-077 #3: run() and cmd() are refused by the VM default (D-065 #2).
+        # R2: literal-program run() executes on the VM; cmd() stays deferred.
+        head_program = Path(head).name
         def run_capture():
-            proc = run('r := run("%s", "-c", "%d", "/dev/zero")\nprint(r.stdout.length())\n' % (head, small), work, limit=small)
+            proc = run('r := run("%s", "-c", "%d", "/dev/zero")\nprint(r.stdout.length())\n' %
+                       (head_program, small), work, limit=small)
             check("run(): capture of exactly the limit", proc.returncode == 0 and proc.stdout.strip() == str(small),
                   proc.stdout + proc.stderr)
-            exceed("run(): capture one byte over", "run", 'r := run("%s", "-c", "%d", "/dev/zero")' % (head, small + 1),
+            exceed("run(): capture one byte over", "run",
+                   'r := run("%s", "-c", "%d", "/dev/zero")' % (head_program, small + 1),
                    work, address_space, rss_bound, small)
-        deferred("callable:run", run_capture)
+        legacy_channel(run_capture)
+        run_capture()
         deferred("callable:cmd", lambda: exceed("cmd().run(): capture of %d MiB" % (2 * LIMIT // MiB), "run",
                                                 'r := cmd("%s", "-c", "%d", "/dev/zero").run()' % (head, 2 * LIMIT),
                                                 work, address_space, rss_bound))
@@ -726,9 +730,10 @@ def capture_cases(work, address_space, rss_bound):
     if not os.path.isdir("/proc") or not shutil.which("yes") or not shutil.which("head") or not shutil.which("sh"):
         not_run_case("capture-while-running cases", "needs /proc, yes, head, sh")
         return
-    # D-077 #3: run() and cmd() are refused by the VM default (D-065 #2): the cases run on the legacy channel, each
-    # followed by its VM refusal contract.
-    deferred("callable:run", lambda: capture_run(work, address_space, rss_bound, [0, 1, 3, 4]))
+    # R2: literal-program run() executions on the VM (and the legacy control);
+    # cmd() stays deferred.
+    legacy_channel(lambda: capture_run(work, address_space, rss_bound, [0, 1, 3, 4]))
+    capture_run(work, address_space, rss_bound, [0, 1, 3, 4])
     deferred("callable:cmd", lambda: capture_run(work, address_space, rss_bound, [2]))
     # Children reaped: no zombie children of this test (each nift reaped its own).
     zombies = [e for e in os.listdir("/proc") if e.isdigit() and _state(e) == "Z" and _ppid(e) == os.getpid()]

@@ -80,6 +80,42 @@ def main():
             assert (allowed / "launches").read_text() == "child\n"
             (allowed / "launches").unlink()
 
+        entry = (
+            f'r := run({launcher}, "child.py", "entry")\n'
+            'print(r.exit_code)\nprint(r.launched)\nprint(r.stdout.trim())\nprint(r.stderr == "")\n'
+        )
+        for mode in ({}, {"NIFT_VM": "0"}):
+            proc, row = run(entry, imported=False, **mode)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (0, "0\ntrue\nentry\ntrue\n", ""), (mode, proc, row)
+            if not mode:
+                assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+            assert (allowed / "launches").read_text() == "child\n"
+            (allowed / "launches").unlink()
+
+        missing = (
+            'r := run("nift-command-does-not-exist-r2")\n'
+            'print(r.exit_code)\nprint(r.launched)\nprint(r.stdout == "")\nprint(r.stderr == "")\n'
+        )
+        for mode in ({}, {"NIFT_VM": "0"}):
+            proc, row = run(missing, imported=False, **mode)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (0, "127\nfalse\ntrue\ntrue\n", ""), (mode, proc, row)
+            if not mode:
+                assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+
+        short_circuit = (
+            'fn(later_operand()) { print("unexpected operand"); return "late" }\n'
+            'print("before")\n'
+            f'run({launcher}, "child.py", later_operand())\n'
+        )
+        vm, row = run(short_circuit, imported=False, NIFT_NO_PROCESS="1")
+        legacy, _ = run(short_circuit, imported=False, NIFT_VM="0", NIFT_NO_PROCESS="1")
+        assert (vm.returncode, vm.stdout, vm.stderr) == (
+            legacy.returncode, legacy.stdout, legacy.stderr) == (1, "before\n", vm.stderr), (vm, legacy)
+        assert "external process execution disabled" in vm.stderr and "unexpected operand" not in vm.stdout, vm
+        assert (row.get("outcome"), row.get("vm_executions"), row.get("legacy_executions")) == (
+            "vm-error", 1, 0), row
+        assert not (allowed / "launches").exists()
+
         proc, _ = run(script, NIFT_NO_PROCESS="1")
         assert proc.returncode == 1 and not proc.stdout and "external process execution disabled" in proc.stderr, proc
         assert not (allowed / "launches").exists()
@@ -89,8 +125,11 @@ def main():
                 'fn(later_operand()) { print("unexpected operand"); return "late" }\n'
                 f'run({launcher}, [{{"invalid": true}}], later_operand())\n'
             )
-            proc, _ = run(invalid, **mode)
+            proc, row = run(invalid, imported=False, **mode)
             assert proc.returncode == 1 and not proc.stdout and "run: arguments must be scalar" in proc.stderr, proc
+            if not mode:
+                assert (row.get("outcome"), row.get("vm_executions"), row.get("legacy_executions")) == (
+                    "vm-error", 1, 0), row
             assert not (allowed / "launches").exists()
 
         redirect = (
@@ -114,16 +153,14 @@ def main():
         assert not (allowed / "late-marker").exists()
 
         for source, reason in (
-            ('print("before")\nrun("echo hi")\n', "callable:run"),
+            ('print("before")\nprogram := "echo"\nr := run(program, "hi")\n', "callable:run"),
             (f'print("before")\nc := cmd({launcher}, "child.py")\nc.run()\n', "callable:cmd"),
         ):
             for imported in (True, False):
                 proc, row = run(source, imported=imported)
                 assert proc.returncode == 1 and not proc.stdout and f"({reason})" in proc.stderr, proc
                 assert (row.get("vm_executions"), row.get("legacy_executions")) == (0, 0), row
-        proc, row = run(f'run({launcher}, "child.py")\n', imported=False)
-        assert proc.returncode == 1 and "(callable:run)" in proc.stderr, proc
-        assert (row.get("vm_executions"), row.get("legacy_executions")) == (0, 0), row
+
 
         base["PATH"] = str(allowed) + os.pathsep + base["PATH"]
         if os.name == "nt":
@@ -137,6 +174,19 @@ def main():
             bare.chmod(0o700)
             proc, _ = run('r := run("text-executable")\nprint(r.exit_code)\nprint(r.launched)\n')
             assert (proc.returncode, proc.stdout, proc.stderr) == (0, "126\nfalse\n", ""), proc
+            assert not (allowed / "shell-fallback").exists()
+            entry_text = (
+                'r := run("text-executable")\n'
+                'print(r.exit_code)\nprint(r.launched)\nprint(r.stdout == "")\nprint(r.stderr == "")\n'
+            )
+            for mode in ({}, {"NIFT_VM": "0"}):
+                (allowed / "shell-fallback").unlink(missing_ok=True)
+                proc, row = run(entry_text, imported=False, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "0\ntrue\ntrue\ntrue\n", ""), (mode, proc)
+                if not mode:
+                    assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+                assert (allowed / "shell-fallback").read_text() == "accidental\n"
+                (allowed / "shell-fallback").unlink()
         assert not (allowed / "shell-fallback").exists()
         assert not (allowed / "launches").exists()
         (allowed / "stream_writer.f").write_text(
