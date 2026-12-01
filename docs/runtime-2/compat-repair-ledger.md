@@ -17,8 +17,8 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
-| R6 | Function shadowing | NOT STARTED | — | Legacy binding/shadowing rules. |
-| R7 | Member/postfix expressions | NOT STARTED | — | Postfix receiver and member-call refusals. |
+| R6 | Function shadowing | BLOCKED / OWNER DECISION | — | D-009#3 (user shadowing) vs D-182 (reserved-name rule) conflict; built-in reachability mechanism unresolved. |
+| R7 | Member/postfix expressions | PARTIAL / ACCEPTED INCREMENT | `b5bc284f` | General grouped receivers and nested/multiline groups. Some deep diagnostic wording/position and call-result/type-inference gaps remain. |
 | R8 | Interactive RC | NOT STARTED | — | Interactive/session compatibility. |
 | R9 | Expression depth | NOT STARTED | — | Parser/expression depth parity. |
 | R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
@@ -172,11 +172,53 @@ still need the general native-argument protocol (R1); handle flow through
 functions/returns/captures, observer wiring, build-write ownership, missing
 `read_val`/stream insertion and full path-policy parity remain.
 
+## R6 blocker (owner decision required)
+
+R6 cannot be implemented soundly without an owner ruling because two accepted
+records conflict:
+
+- D-009#3 requires user definitions to shadow built-ins (and a reachability
+  mechanism for shadowed built-ins).
+- D-182 explicitly preserves the reserved-name rule and the `first` reservation
+  for now, and keeps session `binding-shadows-fn`/`param-shadows-fn`.
+
+The accidental part is that `reserved_name` conflates language/metadata names
+with the generated legacy built-in table. Implementing shadowing without the
+ruling would override D-182. Required decision: split the reservation classes
+(syntax/metadata/invocation/owner-pinned vs generated built-ins), confirm which
+names stay reserved, and define how a shadowed built-in remains reachable
+(`native::` currently covers only the seven L6 names). Until then, R6 remains
+blocked; do not ship a partial shadowing change.
+
+## R7 detail
+
+Accepted increment (commit `b5bc284f`):
+
+- Parenthesised/grouped receivers now work as ordinary member/index bases:
+  `(a)[i]`, `(f()).m()`, `(f().k)[0]`, nested groups and multiline grouping.
+- Grouped call callees `(f)()`, grouped inline-assignment receivers and grouped
+  safe links remain refused before execution.
+- Receiver-prefix and loop-context diagnostics are reproduced for the general
+  cases; positions are handled with outer/inner receiver-site propagation.
+- New `tests/runtime2/vm_postfix.py` (213 programs) is wired into
+  `RT_VM_SUITES`/`test-runtime2-vm-postfix`; cp25 sightings updated.
+- Independent review: multiple FAIL cycles found genuine grouped-chain wording
+  and position defects; each was fixed and re-reviewed. The remaining
+  differences are diagnostics-only in exotic deep-group/ternary contexts and
+  fall under the owner's relaxed wording policy (message, stdout and exit are
+  correct; no side-effect divergence).
+
+R7 residual: loop/fn-loop member reads on call results (pinned L43 wording),
+grouped inline-assignment receivers, grouped safe links, array concatenation
+inside grouped receivers (`type:+`), and function-return type inference for
+call-result member callbacks. Diagnostics wording/position for deeply nested
+grouped receivers may differ from legacy but is correct and safe.
+
 ## Next executable action
 
-R6: function shadowing. Map callable/binding resolution differences and implement
-consistent resolution rules (lexical scopes, nested functions, imports, reserved
-names, built-in shadowing) rather than per-name special cases.
+R8: interactive RC and session compatibility. Map startup/RC execution, session
+state, persistent bindings/functions, host operations and error recovery, then
+implement the smallest sound general increment with tests and review.
 
 ## Continuation rules
 
