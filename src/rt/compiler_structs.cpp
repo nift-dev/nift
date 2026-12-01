@@ -172,6 +172,10 @@ const StructFieldInfo* UnitCompiler::struct_target(const Node& target) {
     if (target.kind == NodeKind::Member) {
         bool is_this = false;
         const int s = struct_of_receiver(target.a, is_this);
+        if (s >= 0 && grouped_receiver_root(target)) {
+            fail(target, "struct-value");
+            return nullptr;
+        }
         if (s >= 0 && !field_access_ok(target, s, text(ast_.at(target.b)), is_this, field)) return nullptr;
         return field;
     }

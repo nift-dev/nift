@@ -6,8 +6,6 @@
 // family, or legacy's ordinary error for a family without that method.
 #include "rt/compiler_dispatch.h"
 
-#include <algorithm>
-
 #include "rt/alias.h"
 #include "rt/atom.h"
 #include "rt/builtin_bind.h"
@@ -212,28 +210,12 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     const std::uint16_t mark = fb_->top();
     std::uint16_t object_reg = 0, key = 0;
     const Node& chain = chain_enter(node);
-    // Legacy composes a grouped chain link by link: an index failure quotes
-    // the receiver prefix through that link (`(a)[9]`), not an outer link's
-    // whole chain. An ungrouped path keeps its one-text wording (`a[9][0]`).
-    const bool grouped_receiver = grouped_receiver_root(node);
-    const std::string_view diagnostic = grouped_receiver ? text(node) : text(chain);
     const std::string_view saved_note = global_note_;
     const bool note_set = global_note_.empty() && ast_.at(node.a).kind != NodeKind::Array;
     const bool offset_set = global_offset_set_;
     if (ast_.at(node.a).kind == NodeKind::Array) { global_offset_set_ = true; global_offset_ = node.begin; }
     if (note_set) global_note_ = text(node);
-    // The link's begin is the receiver-group start for a missing-member
-    // diagnostic inside this receiver (`(o.zz)[0]`, `((o).zz)[0]`).
-    const std::uint32_t saved_receiver_site = receiver_site_;
-    const std::uint32_t saved_receiver_inner_site = receiver_inner_site_;
-    // Keep the outermost group start for textual/print wording, and the
-    // immediate parent link's start for loop assignment RHS wording.
-    receiver_site_ = saved_receiver_site == kNoNode ? node.begin
-                                                    : std::min(saved_receiver_site, node.begin);
-    receiver_inner_site_ = node.begin;
     const bool receiver_ok = reg_any(node.a, object_reg);
-    receiver_site_ = saved_receiver_site;
-    receiver_inner_site_ = saved_receiver_inner_site;
     if (note_set) global_note_ = saved_note;
     global_offset_set_ = offset_set;
     chain_next_ = nullptr;
@@ -253,13 +235,13 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     if (bad_boolean_key || bad_bytes_key) {
         const std::string kind = bad_bytes_key ? "bytes" : "JSON array";
         const bool ok = legacy_fatal(node, kind + " indices must be non-negative integers in '" +
-                                     std::string(location.empty() ? diagnostic : location) + "'", dst);
+                                     std::string(location.empty() ? text(chain) : location) + "'", dst);
         fb_->release_to(mark);
         return ok;
     }
     fb_->set_offset(site(node));
     const std::size_t at = fb_->emit(OpCode::GetIndex, dst, object_reg, key);
-    const std::size_t note_index = fb_->note(at, location.empty() ? std::string(diagnostic) : std::move(location));
+    const std::size_t note_index = fb_->note(at, location.empty() ? std::string(text(chain)) : std::move(location));
     if (print_index && loop_region() && ast_.at(node.a).kind == NodeKind::Ident &&
         !(kinds(node.a) & kKindBytes))
         fb_->mark_textual_index(note_index);

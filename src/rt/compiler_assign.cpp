@@ -197,8 +197,11 @@ bool UnitCompiler::assign(const Node& node, const std::uint16_t* result) {
         bool is_this = false;  // CP12b: a struct field
         const int s = struct_of_receiver(target.a, is_this);
         const StructFieldInfo* field = nullptr;
-        if (s >= 0) return field_access_ok(target, s, text(ast_.at(target.b)), is_this, field) &&
-                           field_assign(node, target.a, *field);
+        if (s >= 0) {
+            if (grouped_receiver_root(target)) return fail(target, "struct-value");
+            return field_access_ok(target, s, text(ast_.at(target.b)), is_this, field) &&
+                   field_assign(node, target.a, *field);
+        }
         if (kinds(target.a) & kKindStruct) return fail(target, "struct-value");  // D-NEXT-refsem: unproved struct
         return fail(node, "static-error:member-assign");  // plain objects reject it
     }

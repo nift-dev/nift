@@ -371,8 +371,8 @@ private:
     const Node* call_arg_span_ = nullptr;  // an enclosing call argument, through nested calls
     std::string_view global_note_;      // full access path for checked binding reads
     std::uint32_t return_read_offset_ = kNoNode;  // active lambda return expression
-    bool global_offset_set_ = false; std::uint32_t global_offset_ = 0;
-    std::uint32_t receiver_site_ = kNoNode; std::uint32_t receiver_inner_site_ = kNoNode;
+    bool global_offset_set_ = false;
+    std::uint32_t global_offset_ = 0;
     int index_depth_ = 0;             // inside index brackets
     Scopes scopes_;
     std::unordered_set<std::string_view> assigned_;

@@ -1,5 +1,4 @@
 #include "rt/compiler_call.h"
-#include "rt/compiler_paths.h"
 #include "rt/legacy_names.h"
 #include "rt/compiler_handles.h"
 #include <algorithm>
@@ -168,7 +167,10 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
 bool UnitCompiler::method_call(const Node& node, std::uint16_t dst) {
     const Node& callee = ast_.at(node.a);
     bool is_this = false;  // CP12b: a struct method
-    if (const int s = struct_of_receiver(callee.a, is_this); s >= 0) return struct_method(node, s, dst);
+    if (const int s = struct_of_receiver(callee.a, is_this); s >= 0) {
+        if (grouped_receiver_root(node)) return fail(node, "struct-value");
+        return struct_method(node, s, dst);
+    }
     if (!plain_postfix(node) || !plain_postfix(callee) || !no_trailing_comma(node)) return false;
     if (const int result = process_pipeline(node, dst); result >= 0) return result == 1;
     if (const int result = imported_data_call(node, dst); result >= 0) return result == 1;
@@ -258,7 +260,10 @@ bool UnitCompiler::method_call(const Node& node, std::uint16_t dst) {
 // above) and outside another index's brackets; elsewhere they are refused.
 bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     bool is_this = false;  // CP12b: a struct field
-    if (const int s = struct_of_receiver(node.a, is_this); s >= 0) return struct_member(node, s, is_this, dst);
+    if (const int s = struct_of_receiver(node.a, is_this); s >= 0) {
+        if (grouped_receiver_root(node)) return fail(node, "struct-value");
+        return struct_member(node, s, is_this, dst);
+    }
     if (!plain_postfix(node)) return false;
     std::string location;
     if (!argument_path(node, location)) return false;
@@ -291,69 +296,18 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     const std::string_view saved_note = global_note_;
     const bool note_set = global_note_.empty() && ast_.at(node.a).kind != NodeKind::Array;
     if (note_set) global_note_ = text(node);
-    // While its receiver runs, this link's begin is the receiver-group start
-    // an inner missing-member diagnostic reports (`(o.zz)[0]`, `((o).zz)[0]`).
-    const std::uint32_t saved_receiver_site = receiver_site_;
-    const std::uint32_t saved_receiver_inner_site = receiver_inner_site_;
-    // Keep the outermost group start for textual/print wording, and the
-    // immediate parent link's start for loop assignment RHS wording.
-    receiver_site_ = saved_receiver_site == kNoNode ? node.begin
-                                                    : std::min(saved_receiver_site, node.begin);
-    receiver_inner_site_ = node.begin;
     const bool receiver_ok = reg_any(node.a, object);
-    receiver_site_ = saved_receiver_site;
-    receiver_inner_site_ = saved_receiver_inner_site;
     if (note_set) global_note_ = saved_note;
     chain_next_ = nullptr;
     if (!receiver_ok) return false;
     const NodeKind r = ast_.at(node.a).kind;  // CP12b: a call result or literal: textual wording (L43)
     const bool value_receiver = r != NodeKind::Ident && r != NodeKind::Member && r != NodeKind::Index;
-    // A parenthesised receiver keeps its parentheses in the textual wording
-    // at every link depth (`(o).a.zz` quotes `(o).a`); a grouped path is
-    // textual in loop code too, while a grouped call result or literal keeps
-    // loop code's canonical `value has no member`.
-    const bool grouped_receiver = grouped_receiver_root(node);
-    const bool grouped_value = grouped_receiver &&
-        ast_.at(receiver_path_root(node.a)).kind != NodeKind::Ident;
-    if (location.empty()) {
-        if (grouped_receiver) {
-            // Outside loop code grouped chains are textual. In loop code a
-            // grouped name path is textual only when the print argument
-            // reaches it through postfix links alone (D3); a call, binary or
-            // other wrapper keeps the canonical `value has no member`. A
-            // grouped call/literal root is canonical in loop code too.
-            const bool textual = !loop_reachable() ||
-                (!grouped_value && print_arg_postfix_path(ast_, print_arg_, node));
-            if (textual) {
-                // The dot directly precedes the member name; the grouped text
-                // (with its closing parentheses and any spacing before the dot
-                // trimmed) is legacy's receiver wording.
-                std::uint32_t end = ast_.at(node.b).begin - 1;
-                const std::string_view src = ast_.source();
-                while (end > node.begin && (src[end - 1] == ' ' || src[end - 1] == '\t')) --end;
-                location.assign(src.substr(node.begin, end - node.begin));
-            }
-        } else if (value_receiver || receiver_text_wording(node, chain)) {
-            location = std::string(text(ast_.at(node.a)));
-        }
-    }
+    if (location.empty() && (value_receiver || receiver_text_wording(node, chain)))
+        location = std::string(text(ast_.at(node.a)));
     const Atom key = atom(text(ast_.at(node.b)));
     if (key.id > 0xffff) return fail(node, "limit:atoms");
     const bool return_error = return_error_attribution();
-    std::uint32_t diagnostic_site = site(node);
-    if (!loop_reachable() || print_arg_ != nullptr) {
-        if (receiver_site_ != kNoNode) diagnostic_site = std::min(diagnostic_site, receiver_site_);
-        std::uint32_t group_site = 0;
-        bool group_call = false;
-        if (grouped_receiver_group_start(ast_.source(), node, group_site, group_call) &&
-            !(group_call && !loop_reachable()))
-            diagnostic_site = std::min(diagnostic_site, group_site);
-    } else if (receiver_inner_site_ != kNoNode) {
-        diagnostic_site = receiver_inner_site_;
-    } else {
-        diagnostic_site = member_enclosing_group_start(ast_.source(), node);
-    }
-    fb_->set_offset(return_error && deferred_.return_statement != 0 ? deferred_.return_statement : diagnostic_site);
+    fb_->set_offset(return_error && deferred_.return_statement != 0 ? deferred_.return_statement : site(node));
     const auto saved_flags = fb_->flags();
     if (return_error) fb_->set_flags(static_cast<std::uint8_t>(saved_flags | kInstrReturnError));
     const std::size_t at = fb_->emit(OpCode::GetMember, dst, object, static_cast<std::uint16_t>(key.id));

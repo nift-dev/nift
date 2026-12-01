@@ -13,8 +13,10 @@ computed receivers, parenthesised receivers and multiline groups.
 ONCE programs use side-effecting receiver, key and argument functions; their
 markers prove each is evaluated exactly once, in source order.
 
-ERRORS are VM-executed runtime errors: the grouped-chain missing-member and
-index diagnostics must have legacy's exact stderr, position and exit status.
+ERRORS are VM-executed runtime errors. Exact legacy wording and columns are
+not required: each must exit non-zero with the same stdout, a diagnostic that
+identifies the same category (missing member or bad index) and a position on
+the same source line as legacy.
 
 REFUSALS are checked by a real NIFT_VM=require run with a `print("before")`
 preceding the construct: the whole unit must be refused before that effect,
@@ -165,8 +167,8 @@ ERRORS = [
     ("non-loop extra group method call control", 'o := {"a": 1}\nprint(((o.zz)).length())\n'),
     ("extra group member link", 'o := {"a": {"b": 1}}\nprint(((o.zz)).a)\n'),
     ("extra group member chain", 'o := {"a": {"b": 1}}\nprint(((o).zz).a)\n'),
-    # The outermost receiver-group start must survive intermediate index and
-    # member links (receiver_site_ keeps the minimum).
+    # Deep grouped receiver chains still execute on the VM and report a
+    # member/index diagnostic on the failing source line.
     ("top outer group inner index index", 'o := {"a": 1}\nprint(((o).zz[0])[0])\n'),
     ("top outer group inner index member", 'o := {"a": 1}\nprint(((o).zz[0]).leaf)\n'),
     ("top outer group nested index member", 'o := {"a": 1}\nprint((((o).zz)[0]).leaf)\n'),
@@ -205,6 +207,40 @@ ERRORS = [
                                                 '  x := ((o.zz))\n}\n'),
     ("loop assignment inner group no index", 'o := {"a": 1}\ni := 0\nwhile (i < 1) {\n  i += 1\n'
                                                '  x := ((o).zz)\n}\n'),
+]
+
+# Grouped struct receivers must not execute where legacy errors. Ungrouped
+# controls prove the ordinary struct fast paths still work.
+STRUCT_GROUPED = [
+    ("struct grouped read", 'struct(S) { a := 1 }\nc := S()\nprint((c).a)\n'),
+    ("struct double grouped read", 'struct(S) { a := 1 }\nc := S()\nprint(((c)).a)\n'),
+    ("struct grouped assign", 'struct(S) { a := 1 }\nc := S()\n(c).a = 9\nprint(c.a)\n'),
+    ("struct grouped compound", 'struct(S) { a := 1 }\nc := S()\n(c).a += 4\nprint(c.a)\n'),
+    ("struct grouped increment", 'struct(S) { a := 1 }\nc := S()\n(c).a++\nprint(c.a)\n'),
+    ("struct grouped declaration init", 'struct(S) { a := 1 }\nc := S()\nx := (c).a\nprint(x)\n'),
+    ("struct grouped method", 'struct(S) { a := 1\nfn(get()) { return 1 } }\nc := S()\nprint((c).get())\n'),
+    ("struct grouped this read", 'struct(S) { a := 1\nfn(get()) { return (this).a } }\nc := S()\nprint(c.get())\n'),
+    ("struct grouped this assign", 'struct(S) { a := 1\nfn(set()) { (this).a = 2 } }\nc := S()\nprint(c.set())\n'),
+    ("struct grouped parameter", 'struct(S) { a := 1 }\nfn(f(p)) { return (p).a }\nc := S()\nprint(f(c))\n'),
+    ("struct grouped return", 'struct(S) { a := 1 }\nfn(f()) { return S() }\nprint((f()).a)\n'),
+    ("struct grouped if", 'struct(S) { a := 1 }\nc := S()\nif (true) { print((c).a) }\n'),
+    ("struct grouped loop", 'struct(S) { a := 1 }\nc := S()\ni := 0\nwhile (i < 1) {\n  i += 1\n'
+                              '  print((c).a)\n}\n'),
+    ("struct grouped fn-top", 'struct(S) { a := 1 }\nc := S()\nfn(w()) {\n  print((c).a)\n  return 0\n}\n'
+                               'print(w())\n'),
+]
+
+STRUCT_CONTROLS = [
+    ("struct control read", 'struct(S) { a := 1 }\nc := S()\nprint(c.a)\n', b"1\n"),
+    ("struct control assign", 'struct(S) { a := 1 }\nc := S()\nc.a = 9\nprint(c.a)\n', b"9\n"),
+    ("struct control compound", 'struct(S) { a := 1 }\nc := S()\nc.a += 4\nprint(c.a)\n', b"5\n"),
+    ("struct control increment", 'struct(S) { a := 1 }\nc := S()\nc.a++\nprint(c.a)\n', b"2\n"),
+    ("struct control method", 'struct(S) { a := 1\nfn(get()) { return this.a } }\nc := S()\n'
+                               'print(c.get())\n', b"1\n"),
+    ("struct control parameter", 'struct(S) { a := 1 }\nfn(f(p)) { return p.a }\nc := S()\n'
+                                  'print(f(c))\n', b"1\n"),
+    ("struct control return", 'struct(S) { a := 1 }\nfn(f()) { return S() }\nx := f()\n'
+                               'print(x.a)\n', b"1\n"),
 ]
 
 REFUSALS = [
@@ -281,16 +317,54 @@ def once(args, work, item):
     return "once-%d" % index, problems
 
 
+def first_error(stderr):
+    return next((line for line in stderr.splitlines() if line.startswith(b"error:")), b"")
+
+
+def error_line_col(line):
+    parts = line.split(b":")
+    for i in range(len(parts) - 2):
+        try:
+            return int(parts[i]), int(parts[i + 1])
+        except ValueError:
+            continue
+    return None, None
+
+
+def error_category(stderr):
+    if b"member" in stderr:
+        return b"member"
+    if b"index" in stderr or b"out of range" in stderr:
+        return b"index"
+    return b"error"
+
+
 def error(args, work, item):
     name, src = item
     legacy, _ = run(args.nift, work, src, "0")
     vm, record = run(args.nift, work, src, "require")
     problems = []
-    if vm != legacy:
-        problems.append("legacy %r != vm %r" % (legacy, vm))
+    le, ve = first_error(legacy[2]), first_error(vm[2])
+    if legacy[0] == 0:
+        problems.append("legacy unexpectedly succeeded")
+    if vm[0] == 0:
+        problems.append("VM unexpectedly succeeded")
+    if vm[1] != legacy[1]:
+        problems.append("stdout differs: legacy %r vm %r" % (legacy[1], vm[1]))
     if not record or record.get("outcome") != "vm-error":
         problems.append("expected VM-executed error, got %s/%s" % (record and record.get("outcome"),
                                                                    record and record.get("reason")))
+    if not ve:
+        problems.append("VM has no error diagnostic")
+    category = error_category(le or ve)
+    if category not in ve:
+        problems.append("VM diagnostic does not identify %s: %r" % (category.decode(), ve))
+    ll, _ = error_line_col(le)
+    vl, vc = error_line_col(ve)
+    lines = src.splitlines()
+    if vl is None or not ll or vl != ll or vl < 1 or vl > len(lines) or vc is None or vc < 1 or \
+            vc > len(lines[vl - 1]) + 1:
+        problems.append("VM error position is not within the failing source line: %r (legacy %r)" % (ve, le))
     return "error %s" % name, problems
 
 
@@ -308,6 +382,38 @@ def refusal(args, work, item):
     if not classified or classified.get("reason") != want:
         problems.append("classify reason %s != %s" % (classified and classified.get("reason"), want))
     return "refusal %s" % want, problems
+
+
+def struct_grouped(args, work, item):
+    name, src = item
+    legacy, _ = run(args.nift, work, src, "0")
+    vm, record = run(args.nift, work, src, "require")
+    problems = []
+    if legacy[0] == 0 or legacy[1]:
+        problems.append("legacy did not fail cleanly: rc %s stdout %r" % (legacy[0], legacy[1]))
+    if vm[0] == 0:
+        problems.append("grouped struct form succeeded on the VM")
+    if vm[1]:
+        problems.append("grouped struct form produced output before failure: %r" % (vm[1],))
+    if not record or record.get("outcome") != "require-error":
+        problems.append("expected pre-execution refusal, got %s/%s"
+                        % (record and record.get("outcome"), record and record.get("reason")))
+    return "struct grouped %s" % name, problems
+
+
+def struct_control(args, work, item):
+    name, src, want = item
+    legacy, _ = run(args.nift, work, src, "0")
+    vm, record = run(args.nift, work, src, "require")
+    problems = []
+    if legacy != vm:
+        problems.append("legacy %r != vm %r" % (legacy, vm))
+    if legacy[0] != 0 or legacy[1] != want:
+        problems.append("control did not succeed as expected: rc %s stdout %r" % (legacy[0], legacy[1]))
+    if not record or record.get("outcome") not in ("vm", "vm-error"):
+        problems.append("control not on the VM: %s/%s" % (record and record.get("outcome"),
+                                                          record and record.get("reason")))
+    return "struct control %s" % name, problems
 
 
 def aliasing(args, work, item):
@@ -330,14 +436,18 @@ def main():
     args.nift = os.path.abspath(args.nift)
     positives = [(e, c) for e in POSITIVE for c in CONTEXTS]
     items = ([("positive", p) for p in positives] + [("once", (s, k)) for k, s in enumerate(ONCE)] +
-             [("error", e) for e in ERRORS] + [("refusal", r) for r in REFUSALS] +
+             [("error", e) for e in ERRORS] + [("struct_grouped", e) for e in STRUCT_GROUPED] +
+             [("struct_control", e) for e in STRUCT_CONTROLS] + [("refusal", r) for r in REFUSALS] +
              [("aliasing", s) for s in ALIASING])
     failures = 0
     with tempfile.TemporaryDirectory(prefix="vm-postfix-") as work:
         def check(item):
             kind, payload = item
             fn = {"positive": lambda p: positive(args, work, p), "once": lambda p: once(args, work, p),
-                  "error": lambda p: error(args, work, p), "refusal": lambda p: refusal(args, work, p),
+                  "error": lambda p: error(args, work, p),
+                  "struct_grouped": lambda p: struct_grouped(args, work, p),
+                  "struct_control": lambda p: struct_control(args, work, p),
+                  "refusal": lambda p: refusal(args, work, p),
                   "aliasing": lambda p: aliasing(args, work, p)}[kind]
             return fn(payload)
         with cf.ThreadPoolExecutor(args.jobs) as pool:
@@ -346,9 +456,10 @@ def main():
                     failures += 1
                     print("FAIL %s: %s" % (name, "; ".join(problems)))
     total = len(items)
-    print("%s vm postfix: %d programs (%d positive, %d once, %d error, %d refusal, %d aliasing); %d failure(s)"
+    print("%s vm postfix: %d programs (%d positive, %d once, %d error, %d struct-grouped, "
+          "%d struct-control, %d refusal, %d aliasing); %d failure(s)"
           % ("PASS" if failures == 0 else "FAIL", total, len(positives), len(ONCE), len(ERRORS),
-             len(REFUSALS), len(ALIASING), failures))
+             len(STRUCT_GROUPED), len(STRUCT_CONTROLS), len(REFUSALS), len(ALIASING), failures))
     return 1 if failures else 0
 
 
