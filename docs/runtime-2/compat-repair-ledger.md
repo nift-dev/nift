@@ -1,0 +1,123 @@
+# Runtime 2.0 compatibility repair campaign ledger
+
+Campaign: R1–R11 compatibility repairs (Operation: Eleven Bananas).
+Worktree: `/home/nick/Repositories/nift/runtime2-diff-cert`
+Coordinator model: bounded implementation assignment -> independent review ->
+finding resolution -> record -> next repair. Sequential only.
+
+This ledger is the recovery point after context compaction. Keep it short.
+Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here.
+
+## Scope
+
+| ID | Repair | Status | Commit | Evidence / notes |
+|----|--------|--------|--------|------------------|
+| R1 | Built-in argument evaluation contracts | PARTIAL / BLOCKED | `a1026d56` (prior) | Eager string/validate/range/slice contracts accepted earlier. `get()` default needs lazy native args; filesystem eager admission needs per-argument validation. |
+| R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
+| R3 | Prepared declarations | NOT STARTED | — | Prepared declaration/dispatch compatibility. |
+| R4 | `inject` | NOT STARTED | — | `callable:inject` refusal. |
+| R5 | Filesystem APIs | NOT STARTED | — | Host/file/stream operations still refused on the VM. |
+| R6 | Function shadowing | NOT STARTED | — | Legacy binding/shadowing rules. |
+| R7 | Member/postfix expressions | NOT STARTED | — | Postfix receiver and member-call refusals. |
+| R8 | Interactive RC | NOT STARTED | — | Interactive/session compatibility. |
+| R9 | Expression depth | NOT STARTED | — | Parser/expression depth parity. |
+| R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
+| R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
+
+## R1 detail
+
+Accepted work before this campaign:
+
+- `29785544` setenv computed argument.
+- `497708a3` eager replace/validate arguments plus v410 pins.
+- `a1026d56` computed substr/range/slice with safe literal proofs.
+
+Campaign R1 attempt 1 (REJECTED by independent review, reverted 2026-12-01):
+
+- Proposed: admit computed later arguments for `HostCp`, `HostMv`, `HostMove`,
+  `HostRemove`, `HostRm` via an `eager_arguments` helper.
+- Reviewer found two genuine parity defects:
+  1. Unqualified `move` (`HostMove`) is a prepared-filesystem operation whose
+     legacy path evaluates operands twice (e.g. `move-order` in
+     `tests/data/v410-filesystem-contracts.json`: `s1 d2 s3 d4`). Eager
+     single evaluation diverges, and `v410_filesystem_recipe_parity.py` fails.
+  2. Legacy validates each filesystem operand before evaluating the next, so an
+     invalid earlier operand suppresses later side effects; the VM builds the
+     whole argument window first. `native::rm(1, g())` prints `g` on the VM but
+     not in legacy.
+- Resolution: reverted. No commit. The correct fix is not admission but
+  per-argument validation interleaving in the VM call path; that is a separate
+  architectural change.
+
+R1 residual (blocked, not abandoned):
+
+- `obj.get(key, default)` evaluates `default` only when `key` is absent. The VM
+  has no lazy native-argument mechanism, so a computed/effectful default cannot
+  be admitted without changing legacy semantics.
+- Filesystem natives with computed later arguments need per-argument validation
+  interleaving (finding 2 above), plus prepared-operation double-evaluation
+  parity for unqualified `move`/`copy`.
+- Resolution: continue with independent R2–R11 work and return to R1 after the
+  lazy-argument / interleaved-validation design exists. Do not mark the campaign
+  complete on R1 alone.
+
+## R2 detail
+
+Accepted increment (commit `581128b4`):
+
+- Entry-script, non-session, literal-program `run(...)` now executes on the VM.
+  Imported-module `cmd(...)`/pipeline behavior is unchanged.
+- Admission: `src/rt/compiler_process.cpp` and `src/rt/infer_callable.cpp`.
+  `cmd` pipelines still require imported-module scope; sessions still refuse.
+- Legacy process semantics: an explicit per-call `process_legacy` flag
+  (`src/rt/proto.h`, `codegen.h`, `vm_builtin.cpp`, `natives/builtin.h`) makes
+  entry-script run use `own_group=false`, `die_with_parent=false`,
+  `exec_report_optional=true`, `terminal=Auto`, and `allow_enoexec_shell=true`,
+  matching `ParserHost::run_host_pipeline`. Imported-module calls keep Host
+  safety defaults.
+- Tests: `tests/runtime2/vm_package_process.py` (entry argv/spread/result
+  fields, missing executable 127, invalid scalar, `NIFT_NO_PROCESS`
+  short-circuit, entry ENOEXEC shell fallback), plus reclassification in
+  `vm_host.py`, `args_cmd.py`, `named_deferrals.py`, `read_limit*.py`,
+  `vm_default.py`, and the cp25 baseline row.
+- Verification (independently reviewed PASS):
+  `vm_package_process`, `vm_host`, `vm_package_json`, `args-cmd`,
+  `named-deferrals`, `read_limit` + controls, both `vm_default` invocations,
+  `test-cp25r`, `test-rt-vm` (42/42), `rt-lint` all PASS.
+- Review finding fixed: entry-script `run` must keep legacy's ENOEXEC
+  `/bin/sh` fallback (`allow_enoexec_shell = legacy`); regression added.
+
+R2 residual (not abandoned):
+
+- `cmd(...)` builder, pipelines, `method:run`/`method:pipe`, and process-handle
+  methods remain unsupported (no Command handle model yet).
+- Computed/non-basename executable programs still refuse `callable:run`;
+  path literals such as `"/bin/echo"` are not admitted by
+  `process_program_literal`.
+- Invalid spread/array argument diagnostics differ in position/text (both
+  refuse before launch).
+- Imported-module text executables intentionally keep the stricter VM 126
+  behavior.
+
+## Next executable action
+
+R3: prepared declarations. Start a read-only map of the prepared-declaration
+refusals and legacy behavior, then implement the smallest sound increment with
+regression tests and independent review.
+
+## Continuation rules
+
+1. One implementation agent and one reviewer at a time; no parallel writers.
+2. A completed subagent is not a completed campaign.
+3. Keep this ledger current after every accepted repair.
+4. If a repair blocks, record it and start the next independent repair.
+5. Integrated regression testing runs after R1–R11 are accepted.
+6. Do not publish a release, move `v4.13.0`, or publish benchmark results.
+
+## Verification commands
+
+```sh
+python3 tests/runtime2/vm_builtins.py --nift ./nift --jobs 4
+make test-runtime2-b5-evalorder
+python3 tools/rt-lint.py src/rt
+```
