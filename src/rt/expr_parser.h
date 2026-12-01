@@ -109,6 +109,10 @@ private:
     // The last primary() was an array or object literal (member and index
     // links are regular on it, calls only as known or presentation methods).
     bool collection_base_ = false;
+    // The last primary() was a parenthesised expression: legacy evaluates
+    // member and index links on it like on any other receiver (the grouped
+    // text is kept in the node span for the receiver wording).
+    bool grouped_base_ = false;
 };
 
 } // namespace nift::rt::detail

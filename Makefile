@@ -1253,7 +1253,7 @@ RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm
 	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-builtins vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
-	vm-package-json vm-package-process \
+	vm-postfix vm-package-json vm-package-process \
 	vm-modules module-host-order vm-structs vm-globals semantics-modules semantics-modules-structs \
 	modules-d041 cp12b-inventory native-qualifier literal-args save-safety async-memory platform-subset-table
 .PHONY: test-rt-vm-invalidate test-rt-vm-verify
@@ -1294,6 +1294,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) vm-int-bounds -- python3 tests/runtime2/vm_int_bounds.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-inventory -- python3 tests/runtime2/vm_inventory.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-chain -- python3 tests/runtime2/vm_chain.py --nift "$(CURDIR)/$(TARGET)"
+	-@$(RT_VM_SUITE) vm-postfix -- python3 tests/runtime2/vm_postfix.py --nift "$(CURDIR)/$(TARGET)" --jobs 4
 	-@$(RT_VM_SUITE) vm-modules -- python3 tests/runtime2/vm_modules.py --nift "$(CURDIR)/$(TARGET)" --gen $${RT_VM_MODULES_GEN:-100} --seed $${RT_VM_SEED:-1}
 	-@$(RT_VM_SUITE) module-host-order -- python3 tests/runtime2/module_host_order.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-structs -- python3 tests/runtime2/vm_structs.py --nift "$(CURDIR)/$(TARGET)" --gen $${RT_VM_STRUCTS_GEN:-100} --seed $${RT_VM_SEED:-1}
@@ -1636,6 +1637,11 @@ test-runtime2-output-order: $(TARGET)
 	"$(TEST_DIR)/null-device-unit" "$(TEST_DIR)/null-device-unit.tmp"
 	$(HARNESS_TOOLCHAIN_ENV) $(PYTHON) -B tests/runtime2/output_order.py --mutants
 test-rt-vm: test-runtime2-output-order
+# R7 general member/postfix: grouped and mixed receiver chains, exact legacy diagnostics, once-only receivers and the
+# remaining refusal forms (grouped call callees, grouped assignment receivers, grouped safe links).
+.PHONY: test-runtime2-vm-postfix
+test-runtime2-vm-postfix: $(TARGET)
+	$(PYTHON) -B tests/runtime2/vm_postfix.py --nift "$(CURDIR)/$(TARGET)" --jobs 4
 # save() filesystem safety (D-074, D-091 #5; checkpoints/save-safety.md): the target classification in both engines,
 # scratch fixtures only, one negative control (NIFT_SAVE_MUTANT=1..10, 12) per contract, and the hook-build control
 # (11, D-093: the race and occupied-name cases on correct code). REVIEW-C142 M1: a suite of

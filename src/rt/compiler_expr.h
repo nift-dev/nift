@@ -211,6 +211,7 @@ private:
     bool may_rebind(NodeId id) const;
     bool retain_receiver(std::uint16_t& reg, bool own_register, NodeId operand);
     bool plain_postfix(const Node& node);
+    NodeId receiver_path_root(NodeId id) const; bool grouped_receiver_root(const Node& node) const;
     bool ends_with_not(NodeId id) const;
     bool numeric_diagnostic_tree(const Node& node);
     int literal_ordering_error(const Node& expression, const Node& diagnostic, std::uint16_t dst);
@@ -370,8 +371,8 @@ private:
     const Node* call_arg_span_ = nullptr;  // an enclosing call argument, through nested calls
     std::string_view global_note_;      // full access path for checked binding reads
     std::uint32_t return_read_offset_ = kNoNode;  // active lambda return expression
-    bool global_offset_set_ = false;
-    std::uint32_t global_offset_ = 0;
+    bool global_offset_set_ = false; std::uint32_t global_offset_ = 0;
+    std::uint32_t receiver_site_ = kNoNode; std::uint32_t receiver_inner_site_ = kNoNode;
     int index_depth_ = 0;             // inside index brackets
     Scopes scopes_;
     std::unordered_set<std::string_view> assigned_;

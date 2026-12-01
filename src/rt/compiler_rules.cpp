@@ -32,7 +32,62 @@ bool is_receiver(NodeKind kind) {
     }
 }
 
+// A parenthesised receiver `(expr).m` / `(expr)[i]`: the node begins at the
+// grouping `(` and `left` is the expression inside. On success `close` is the
+// byte offset of the matching `)` of the group that starts at node.begin.
+// Between the opening parens and `left` there may only be more parens and
+// blanks, and between `left` and the matching close only blanks and the
+// closing parens. String literals inside the receiver may contain parentheses.
+bool grouped_receiver_close(const std::string_view src, const Node& node, const Node& left,
+                            std::uint32_t& close) {
+    if (node.begin >= left.begin || node.begin >= src.size() || src[node.begin] != '(') return false;
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+    for (std::uint32_t at = node.begin; at < left.begin; ++at)
+        if (src[at] != '(' && !blank(src[at])) return false;
+    bool quoted = false;
+    char quote = 0;
+    int depth = 0;
+    for (std::uint32_t at = node.begin; at < src.size(); ++at) {
+        const char c = src[at];
+        if (quoted) {
+            if (c == '\\') ++at;
+            else if (c == quote) quoted = false;
+            continue;
+        }
+        if (c == '\'' || c == '"') { quoted = true; quote = c; continue; }
+        if (c == '(') ++depth;
+        else if (c == ')' && --depth == 0) {
+            if (at < left.end) return false;
+            for (std::uint32_t inner = left.end; inner < at; ++inner)
+                if (src[inner] != ')' && !blank(src[inner])) return false;
+            close = at;
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
+
+// The deepest receiver of a member/index chain. A grouped root has a span
+// that begins at its opening `(` before the inner expression, and every link
+// of the chain keeps that same begin, so the test below recognises the group
+// at any link depth (`(o).a.zz`, `(a)[0].zz`, `(fa())[9][0]`).
+NodeId UnitCompiler::receiver_path_root(NodeId id) const {
+    const Node* node = &ast_.at(id);
+    while (node->kind == NodeKind::Member || node->kind == NodeKind::Index ||
+           node->kind == NodeKind::SafeMember || node->kind == NodeKind::SafeIndex) {
+        id = node->a;
+        node = &ast_.at(id);
+    }
+    return id;
+}
+
+bool UnitCompiler::grouped_receiver_root(const Node& node) const {
+    const std::string_view src = ast_.source();
+    if (node.begin >= src.size() || src[node.begin] != '(') return false;
+    return node.begin < ast_.at(receiver_path_root(node.a)).begin;
+}
 
 // CP10 accepts some postfix spellings legacy reads differently (whitespace
 // before `.`/`[`/`(`, postfix on literals, calls on non-name callees,
@@ -42,42 +97,34 @@ bool UnitCompiler::plain_postfix(const Node& node) {
     const std::string_view src = ast_.source();
     const Node& left = ast_.at(node.a);
     const char expected = node.kind == NodeKind::Member ? '.' : node.kind == NodeKind::Index ? '[' : '(';
-    // The parser returns the inner AST node for a grouped receiver. Its
-    // span ends before the closing parentheses, even when the dot is
-    // adjacent to the group. Admit only verified receiver/method pairs.
-    if (node.kind == NodeKind::Member && node.begin < left.begin &&
-        left.end < ast_.at(node.b).begin) {
-        const Node& member = ast_.at(node.b);
-        const auto name = ast_.text(member);
-        const auto opening = src.substr(node.begin, left.begin - node.begin);
-        const auto closing = src.substr(left.end, member.begin - left.end - 1);
-        const bool string_method = kinds(node.a) == kKindString &&
-            (name == "split" || name == "stringify");  // rt-lint: allow-string-compare compile time
-        // A numeric group `(a / b).floor()` is legacy's ordinary postfix chain.
-        const KindSet grouped = kinds(node.a);
-        const bool numeric_method = (grouped == 0 || (grouped & (kKindNumber | kKindUnknown)) != 0) &&
-            (name == "floor" || name == "ceil" || name == "round" || name == "abs" ||  // rt-lint: allow-string-compare
-             name == "to_int" || name == "to_string");  // rt-lint: allow-string-compare compile time
-        bool integer_remainder = false;
-        if (left.kind == NodeKind::Binary && left.op == Op::Mod &&
-            ast_.at(left.a).kind == NodeKind::Ident &&
-            kinds(left.a) == kKindInt && kinds(left.b) == kKindInt &&
-            name == "to_string") {  // rt-lint: allow-string-compare compile time
-            const Node& divisor = ast_.at(left.b);
-            const auto spelling = text(divisor);
-            // A nonzero literal avoids context-dependent modulo fault reports.
-            integer_remainder = divisor.kind == NodeKind::Number && !spelling.empty() &&
-                spelling.front() >= '1' && spelling.front() <= '9' &&
-                spelling.find_first_not_of("0123456789") == std::string_view::npos;
+    // The parser returns the inner AST node for a parenthesised receiver. Its
+    // span ends before the closing parentheses, even when the link is adjacent
+    // to the group. Legacy evaluates member and index links on the grouped
+    // expression like on any other receiver; the group stays in the node span
+    // so the receiver wording keeps the parentheses.
+    bool grouped = false;
+    if (node.kind == NodeKind::Member || node.kind == NodeKind::Index) {
+        std::uint32_t close = 0;
+        if (grouped_receiver_close(src, node, left, close)) {
+            std::uint32_t at = close + 1;
+            while (at < src.size() && (src[at] == ' ' || src[at] == '\t')) ++at;
+            if (node.kind == NodeKind::Member) {
+                const Node& member = ast_.at(node.b);
+                grouped = at < src.size() && src[at] == '.' && at + 1 == member.begin;
+            } else {
+                grouped = at < src.size() && src[at] == '[';
+            }
+            if (!grouped) return fail(node, "postfix-spelling");
+            // A grouped inline assignment as a receiver (`(b = [20]).size()`)
+            // rebinds during the receiver: legacy and the approved D2
+            // evaluation-order model disagree on the compound-target rows, so
+            // keep that spelling refused rather than admit a divergent order.
+            if ((left.kind == NodeKind::Assign || left.kind == NodeKind::CompoundAssign) &&
+                (node.kind == NodeKind::Member || node.kind == NodeKind::Index))
+                return fail(node, "postfix-spelling");
         }
-        if ((string_method || numeric_method || integer_remainder) &&
-            opening.size() == closing.size() &&
-            opening.find_first_not_of('(') == std::string_view::npos &&
-            closing.find_first_not_of(')') == std::string_view::npos &&
-            src[member.begin - 1] == '.' && node.end < src.size() && src[node.end] == '(')
-            return true;
     }
-    if (left.end >= src.size() || src[left.end] != expected) {
+    if (!grouped && (left.end >= src.size() || src[left.end] != expected)) {
         if (node.kind == NodeKind::Call && left.kind == NodeKind::Member &&
             ast_.at(left.a).kind == NodeKind::Ident && left.begin == ast_.at(left.a).begin &&
             kinds(left.a) == kKindString && node.count == 1 &&
@@ -99,8 +146,9 @@ bool UnitCompiler::plain_postfix(const Node& node) {
         }
         return fail(node, "postfix-spelling");
     }
-    if (node.kind == NodeKind::Member && ast_.at(node.b).begin != left.end + 1) return fail(node, "postfix-spelling");
-    if (node.kind != NodeKind::Call && !is_receiver(left.kind)) {
+    if (!grouped && node.kind == NodeKind::Member && ast_.at(node.b).begin != left.end + 1)
+        return fail(node, "postfix-spelling");
+    if (!grouped && node.kind != NodeKind::Call && !is_receiver(left.kind)) {
         const bool scalar = left.kind == NodeKind::Number || left.kind == NodeKind::True ||
                             left.kind == NodeKind::False || left.kind == NodeKind::Null;
         if (!scalar || node.kind != NodeKind::Member ||

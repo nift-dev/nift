@@ -13,8 +13,7 @@ NodeKind keyword_kind(std::string_view word) {
 
 NodeId ExprParser::primary() {
     const Token token = tok_;
-    name_base_ = false;
-    collection_base_ = false;
+    name_base_ = collection_base_ = grouped_base_ = false;
     switch (token.kind) {
     case Tok::Number: advance(); return leaf(NodeKind::Number, token);
     case Tok::String: advance(); return string_literal(token);
@@ -44,6 +43,7 @@ NodeId ExprParser::primary() {
         advance();
         name_base_ = false;
         collection_base_ = false;
+        grouped_base_ = true;
         return inner;
     }
     case Tok::Ident: return primary_name(token);

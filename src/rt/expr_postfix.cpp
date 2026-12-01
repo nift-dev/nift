@@ -87,7 +87,7 @@ bool ExprParser::callable_shape(NodeId callee, std::uint32_t last_dot, bool empt
 NodeId ExprParser::postfix(NodeId node, std::uint32_t begin) {
     if (node == kNoNode) return kNoNode;
     const bool name_base = name_base_;
-    const bool member_base = name_base || collection_base_;
+    const bool member_base = name_base || collection_base_ || grouped_base_;
     // Admit the zero-argument conversion without opening other scalar postfix forms.
     constexpr std::string_view conversion = ".to_string()";
     const NodeKind head = ast_.at(node).kind;
