@@ -20,7 +20,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R6 | Function shadowing | BLOCKED / OWNER DECISION | — | D-009#3 (user shadowing) vs D-182 (reserved-name rule) conflict; built-in reachability mechanism unresolved. |
 | R7 | Member/postfix expressions | PARTIAL / ACCEPTED INCREMENT | `b5bc284f` | General grouped receivers and nested/multiline groups. Some deep diagnostic wording/position and call-result/type-inference gaps remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
-| R9 | Expression depth | NOT STARTED | — | Parser/expression depth parity. |
+| R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
 | R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
 
@@ -242,11 +242,40 @@ R8 residual: same-unit `P:=5; struct(P){...}` remains refused by the pre-existin
 hit `session:callable-flow`; RC loading and transactional session behavior were
 already implemented and were not changed.
 
+## R9 detail
+
+Accepted increment (commit `a5a49510`):
+
+- Redundant plain grouping parentheses are collapsed iteratively, so pure parens
+  no longer consume expression depth (500/5000/8000/100000 run on the VM under a
+  1 MiB stack; 100000 also under a 512 KiB thread for the unit test).
+- Compiler `kMaxExpressionNesting` raised 48 -> `kMaxUnitTreeDepth` (256); parser
+  `kMaxExpressionDepth` raised 64 -> 96 (legacy's generative bound). Explicit
+  `DepthGuard`/unit-tree/VM stack and resource limits remain.
+- Wholly grouped assignment/increment/compound targets are rejected (legacy
+  rejects them); this closes a wrong-success that deep grouping made reachable.
+- Call links no longer double-charge depth; the output-native baseline discount
+  applies only to a whole top-level print/err/warn statement, not nested uses.
+- Inference walks member-call receivers once (removes exponential blow-up on
+  admitted deep chains).
+- New `tests/runtime2/vm_depth.py` wired into `test-rt-vm`; parser_unit/vm_unit
+  boundary and low-stack controls; cp25 raise sites updated.
+- Independent review: multiple FAIL cycles (grouped-target wrong-success, output
+  discount scope, boundary off-by-one); each fixed and re-reviewed. Final PASS.
+- Verification: parser/asan/hardening, vm_subset, vm_subset_gen, vm_adversarial
+  (39633), b5-evalorder, vm_postfix, vm_depth, vm-unit (40431), cp25r, rt-lint,
+  b4b/vm_chain/vm_review_cp12 all PASS.
+
+R9 residual: grouped top-level output around the whole call keeps a one-level
+conservative gap; explicit legacy fallback on a tiny 512 KiB stack can SIGSEGV in
+the legacy interpreter (pre-existing, not the VM path); genuinely deep
+non-grouping shapes still refuse cleanly.
+
 ## Next executable action
 
-R9: expression depth. Map parser/AST/inference/compiler/runtime depth limits,
-distinguish legitimate nesting from resource-exhaustion protection, and implement
-a sound boundary increment with negative controls.
+R10: streams and remaining host APIs. Map remaining stream/host refusals
+(`read_val`, stream insertion/write_val, handle flow, host observer/ownership)
+and implement the smallest sound general increment with tests and review.
 
 ## Continuation rules
 
