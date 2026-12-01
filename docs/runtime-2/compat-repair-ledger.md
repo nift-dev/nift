@@ -16,7 +16,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
-| R5 | Filesystem APIs | NOT STARTED | — | Host/file/stream operations still refused on the VM. |
+| R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | NOT STARTED | — | Legacy binding/shadowing rules. |
 | R7 | Member/postfix expressions | NOT STARTED | — | Postfix receiver and member-call refusals. |
 | R8 | Interactive RC | NOT STARTED | — | Interactive/session compatibility. |
@@ -148,10 +148,35 @@ needs dynamic expression evaluation; the JSON-only process path is the safe
 subset. Runtime path policy (`..`, `~`) still rejects some admitted spellings
 at run time (pre-existing for the ident form too).
 
+## R5 detail
+
+Accepted increment (commit `61209fdf`):
+
+- Host `copy(src..., dst)` overload (>=2 args) reuses the existing host cp path;
+  1-arg `copy` remains `FnCopy`; user bindings still win.
+- `open_bytes(path)` admitted (native already existed) with read limits and
+  existing error mapping.
+- File-handle `read_bytes(n)`, `read_all_bytes()` and `cat()` added using the
+  existing bounded file buffer and output channel.
+- Registrations: builtin list/table, binding/inference, host ordering, host-set
+  inventories, module-host order, cp17/read-limit/cp25 coverage.
+- Independent review: first pass FAIL (stale B4b `HostOpenBytes` identity probe),
+  fixed and re-reviewed PASS. Extra cleanup: B4b HostLs/FnMinify reclassification,
+  `copy` in EFFECTFUL, stale open_bytes docs, dead cp16 N1 branch.
+- Verification: vm_host 207, cp17 handles 27, read_limit + 40 controls,
+  host-set 211/mutant, module-host mutants 5/5, inventory links 11/11, cp25r,
+  vm_builtins, b5-evalorder, guardoff/B4b 6557, builtins-unit 1540, rt-lint all PASS.
+
+R5 residual: computed later filesystem arguments and per-argument validation
+still need the general native-argument protocol (R1); handle flow through
+functions/returns/captures, observer wiring, build-write ownership, missing
+`read_val`/stream insertion and full path-policy parity remain.
+
 ## Next executable action
 
-R5: filesystem APIs. Map the remaining host/file/stream refusals after the R2
-process work and choose the smallest sound increment with tests and review.
+R6: function shadowing. Map callable/binding resolution differences and implement
+consistent resolution rules (lexical scopes, nested functions, imports, reserved
+names, built-in shadowing) rather than per-name special cases.
 
 ## Continuation rules
 
