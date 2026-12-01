@@ -14,7 +14,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 |----|--------|--------|--------|------------------|
 | R1 | Built-in argument evaluation contracts | PARTIAL / BLOCKED | `a1026d56` (prior) | Eager string/validate/range/slice contracts accepted earlier. `get()` default needs lazy native args; filesystem eager admission needs per-argument validation. |
 | R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
-| R3 | Prepared declarations | NOT STARTED | — | Prepared declaration/dispatch compatibility. |
+| R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | NOT STARTED | — | `callable:inject` refusal. |
 | R5 | Filesystem APIs | NOT STARTED | — | Host/file/stream operations still refused on the VM. |
 | R6 | Function shadowing | NOT STARTED | — | Legacy binding/shadowing rules. |
@@ -99,11 +99,36 @@ R2 residual (not abandoned):
 - Imported-module text executables intentionally keep the stricter VM 126
   behavior.
 
+## R3 detail
+
+Accepted increment (commit `8dcd093b`):
+
+- `prepared-decl-type` now admits the exact parameter-copy declaration
+  `out := p` when every call passes a bare fractional double literal with
+  nonzero fractional part and magnitude below 2^52. Integral-valued double text
+  (`2.0`, `1e2`) stays refused because legacy value-types it as int.
+- Soundness hardening: `outer_bindings_int_typed` now accounts for visible
+  `ForBinding`, `Try` catch, `StructField` and `Declare` pattern names, closing
+  a pre-existing int-path hole as well as the new fractional path.
+- Files: `src/rt/prepared.cpp`, `src/rt/prepared.h`,
+  `src/rt/prepared_outer.{h,cpp}`.
+- Tests: `tests/runtime2/vm_records_coverage.py` (positive `2.5`; refused
+  `2.0`, for-binding, compound large double), `vm_subset.py`,
+  `vm_subset_gen.py`, `tests/rt/vm_unit.cpp`.
+- Independent review: first attempt FAIL (for-binding scope leak; compound
+  double magnitude unsound), fixed and re-reviewed PASS.
+- Verification: vm_records_coverage, vm_subset, vm_subset_gen (500),
+  vm_modules/globals/structs, b5-evalorder, cp25r, rt-lint, vm-unit all PASS.
+
+R3 residual: general prepared declarations (`b := a`, expression
+initializers, outer string bindings, integral double text) remain refused; the
+increment is deliberately conservative.
+
 ## Next executable action
 
-R3: prepared declarations. Start a read-only map of the prepared-declaration
-refusals and legacy behavior, then implement the smallest sound increment with
-regression tests and independent review.
+R4: `inject`. Map the `callable:inject` refusals and the existing guarded
+package JSON path, then implement the smallest sound increment with regression
+tests and independent review.
 
 ## Continuation rules
 
