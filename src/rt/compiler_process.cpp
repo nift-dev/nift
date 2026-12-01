@@ -49,15 +49,63 @@ bool UnitCompiler::package_json_source(const Node& node) const {
     if (session_ || in_lambda_ || !in_function_ || plan_.coroutines || !plan_.is_method(function_) ||
         !package_process_scope(plan_, node) || node.count != 1 || plan_.index.count("cmd")) return false;
     const auto& path = ast_.at(ast_.list(node)[0]);
-    if (path.kind != NodeKind::Ident) return false;
-    const auto name = text(path);
-    const auto* target = find_binding(name);
-    if (!target || target->cell || target->global || target->upvalue || assigned_.count(name)) return false;
-    const auto* cmd = find_binding("cmd");
-    if (cmd && !cmd->invocation && !invocation_shadows_.count(cmd->decl_node)) return false;
-
     const auto& method = ast_.at(ast_.at(plan_.functions[function_]).b);
     const auto* items = ast_.list(method);
+    const auto supported_process = [&](const Node& init, NodeId& output) {
+        const auto* command = process_pipeline_command(ast_, init, output);
+        if (!command || command->count < 2 || !process_program_literal(ast_, *command)) return false;
+        const auto* args = ast_.list(*command);
+        return (text(ast_.at(args[0])) == R"("sqlite3")" && text(ast_.at(args[1])) == R"("-json")") ||
+               (text(ast_.at(args[0])) == R"("redis-cli")" && text(ast_.at(args[1])) == R"("--json")");
+    };
+
+    std::string_view name;
+    const Binding* target = nullptr;
+    if (path.kind == NodeKind::String) {
+        // Legacy strips a literal inject argument without unescaping it, while
+        // the VM decodes it. Admit only a plain literal whose decoded text is
+        // the target local's decoded initializer, so both paths name one file.
+        const auto spelling = text(path);
+        Value literal_value;
+        if (path.count || !decode_string_literal(spelling, literal_value) ||
+            !literal_value.is(Kind::String)) return false;
+        const bool plain = spelling.find('\\') == std::string_view::npos &&
+                           spelling.find("$[") == std::string_view::npos;
+        NodeId output = kNoNode;
+        for (std::uint32_t i = 0; i < method.count; ++i) {
+            const auto& statement = ast_.at(items[i]);
+            if (statement.kind != NodeKind::Declare || ast_.at(statement.b).kind != NodeKind::Call) continue;
+            if (!supported_process(ast_.at(statement.b), output) ||
+                ast_.at(output).kind != NodeKind::Ident) continue;
+            name = text(ast_.at(output));
+            break;
+        }
+        if (name.empty()) return false;
+        target = find_binding(name);
+        if (!target || target->cell || target->global || target->upvalue || assigned_.count(name)) return false;
+        bool initializer_matches = false;
+        for (std::uint32_t i = 0; i < method.count; ++i) {
+            const auto& statement = ast_.at(items[i]);
+            if (statement.kind != NodeKind::Declare || statement.a != target->decl_node) continue;
+            const auto& init = ast_.at(statement.b);
+            Value initializer_value;
+            initializer_matches = init.kind == NodeKind::String && !init.count &&
+                decode_string_literal(text(init), initializer_value) &&
+                initializer_value.is(Kind::String) &&
+                string_view_of(initializer_value) == string_view_of(literal_value);
+            break;
+        }
+        const bool matches = plain && initializer_matches;
+        if (!matches) return false;
+    } else if (path.kind == NodeKind::Ident) {
+        name = text(path);
+        target = find_binding(name);
+        if (!target || target->cell || target->global || target->upvalue || assigned_.count(name)) return false;
+    } else {
+        return false;
+    }
+    const auto* cmd = find_binding("cmd");
+    if (cmd && !cmd->invocation && !invocation_shadows_.count(cmd->decl_node)) return false;
     const auto target_read = [&](NodeId id) {
         const auto& open = ast_.at(id);
         return open.kind == NodeKind::Call && open.count == 1 &&
@@ -93,13 +141,9 @@ bool UnitCompiler::package_json_source(const Node& node) const {
         if (!process_result) {
             if (statement.kind != NodeKind::Declare || ast_.at(statement.b).kind != NodeKind::Call) continue;
             NodeId output = kNoNode;
-            const auto* command = process_pipeline_command(ast_, ast_.at(statement.b), output);
-            if (!command || ast_.at(output).kind != NodeKind::Ident || text(ast_.at(output)) != name) continue;
-            if (command->count < 2 || !process_program_literal(ast_, *command)) continue;
-            const auto* args = ast_.list(*command);
-            if ((text(ast_.at(args[0])) == R"("sqlite3")" && text(ast_.at(args[1])) == R"("-json")") ||
-                (text(ast_.at(args[0])) == R"("redis-cli")" && text(ast_.at(args[1])) == R"("--json")"))
-                process_result = &ast_.at(statement.a);
+            if (!supported_process(ast_.at(statement.b), output) ||
+                ast_.at(output).kind != NodeKind::Ident || text(ast_.at(output)) != name) continue;
+            process_result = &ast_.at(statement.a);
             continue;
         }
         if (succeeded && !text_result && statement.kind == NodeKind::Declare && reads_trimmed(statement.b)) {
