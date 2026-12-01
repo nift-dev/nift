@@ -15,7 +15,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R1 | Built-in argument evaluation contracts | PARTIAL / BLOCKED | `a1026d56` (prior) | Eager string/validate/range/slice contracts accepted earlier. `get()` default needs lazy native args; filesystem eager admission needs per-argument validation. |
 | R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
-| R4 | `inject` | NOT STARTED | — | `callable:inject` refusal. |
+| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | NOT STARTED | — | Host/file/stream operations still refused on the VM. |
 | R6 | Function shadowing | NOT STARTED | — | Legacy binding/shadowing rules. |
 | R7 | Member/postfix expressions | NOT STARTED | — | Postfix receiver and member-call refusals. |
@@ -124,11 +124,34 @@ R3 residual: general prepared declarations (`b := a`, expression
 initializers, outer string bindings, integral double text) remain refused; the
 increment is deliberately conservative.
 
+## R4 detail
+
+Accepted increment (commit `4a8e974b`):
+
+- The guarded imported-package process-JSON admission additionally accepts
+  `inject("path")` when the path is a plain string literal (no backslash, no
+  `$[`) whose decoded bytes equal the decoded initializer of the stable local
+  used by `cmd(...).stdout(local)`.
+- All prior conditions still apply: imported struct-method scope, recognized
+  JSON backend, stable non-reassigned target, dominating success guard, and the
+  sqlite empty/trim guard.
+- Files: `src/rt/compiler_process.cpp`.
+- Tests: `tests/runtime2/vm_package_json.py` positive literal cases for both
+  backends and both engines, mismatched/non-plain refusal controls, and an
+  extended admission mutant for the equality/plainness proof.
+- Independent review: PASS. Verification: vm_package_json, package-json mutant,
+  vm_host, deadcode admission, cp25r, rt-lint all PASS.
+
+R4 residual: direct/entry-script `inject(path)`, computed paths, non-process
+files and legacy non-JSON expression injection remain refused. Full `inject`
+needs dynamic expression evaluation; the JSON-only process path is the safe
+subset. Runtime path policy (`..`, `~`) still rejects some admitted spellings
+at run time (pre-existing for the ident form too).
+
 ## Next executable action
 
-R4: `inject`. Map the `callable:inject` refusals and the existing guarded
-package JSON path, then implement the smallest sound increment with regression
-tests and independent review.
+R5: filesystem APIs. Map the remaining host/file/stream refusals after the R2
+process work and choose the smallest sound increment with tests and review.
 
 ## Continuation rules
 
