@@ -19,7 +19,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | BLOCKED / OWNER DECISION | — | D-009#3 (user shadowing) vs D-182 (reserved-name rule) conflict; built-in reachability mechanism unresolved. |
 | R7 | Member/postfix expressions | PARTIAL / ACCEPTED INCREMENT | `b5bc284f` | General grouped receivers and nested/multiline groups. Some deep diagnostic wording/position and call-result/type-inference gaps remain. |
-| R8 | Interactive RC | NOT STARTED | — | Interactive/session compatibility. |
+| R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | NOT STARTED | — | Parser/expression depth parity. |
 | R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
 | R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
@@ -214,11 +214,39 @@ inside grouped receivers (`type:+`), and function-return type inference for
 call-result member callbacks. Diagnostics wording/position for deeply nested
 grouped receivers may differ from legacy but is correct and safe.
 
+## R8 detail
+
+Accepted increment (commit `09b4311f`):
+
+- A session struct schema and a value binding may share a name, matching legacy
+  (`struct(P){...}; P:=5` and `P:=5; struct(P){...}` across session inputs).
+- Schema metadata stays separate from the value symbol; publishing a value does
+  not erase the schema. Struct-vs-struct replacement, struct-vs-fn conflict,
+  fn-vs-value `session:redeclared`, dynamic-shadow and binding-contract guards
+  are retained.
+- `P()` resolves to the schema in every expression position when a schema
+  exists (return, argument, array element, assignment RHS, nested chains),
+  matching legacy precedence; without a schema, callables resolve as before.
+- New `tests/runtime2/cp19/session_namespaces.py` (39 observations) wired into
+  the CP19 target; CP19 stale witnesses refreshed only where HEAD had already
+  moved with B5/bytes work (verified by a detached HEAD build).
+- Independent review: first pass FAIL (high-severity `P()` precedence defect in
+  non-declarator positions; unjustified vm_default change). Fixed and
+  re-reviewed PASS.
+- Verification: session_cli 120, refusal 32, callable 132, struct 81,
+  boundary 25, namespaces 39, args_cmd, both vm_default runs, cp19 session 405,
+  mutants 7, proof, cp25r, rt-lint all PASS.
+
+R8 residual: same-unit `P:=5; struct(P){...}` remains refused by the pre-existing
+`struct-after-statement` fence; lambda-valued same-name call with arguments can
+hit `session:callable-flow`; RC loading and transactional session behavior were
+already implemented and were not changed.
+
 ## Next executable action
 
-R8: interactive RC and session compatibility. Map startup/RC execution, session
-state, persistent bindings/functions, host operations and error recovery, then
-implement the smallest sound general increment with tests and review.
+R9: expression depth. Map parser/AST/inference/compiler/runtime depth limits,
+distinguish legitimate nesting from resource-exhaustion protection, and implement
+a sound boundary increment with negative controls.
 
 ## Continuation rules
 
