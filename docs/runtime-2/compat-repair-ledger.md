@@ -17,8 +17,8 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
-| R6 | Function shadowing | BLOCKED / OWNER DECISION | — | D-009#3 (user shadowing) vs D-182 (reserved-name rule) conflict; built-in reachability mechanism unresolved. |
-| R7 | Member/postfix expressions | PARTIAL / ACCEPTED INCREMENT | `b5bc284f` | General grouped receivers and nested/multiline groups. Some deep diagnostic wording/position and call-result/type-inference gaps remain. |
+| R6 | Function shadowing | AUTHORIZED / NOT STARTED | — | Owner ruling (Phase III): user functions/bindings may shadow built-ins; `native::` exposes shadowed natives; keep L6 seven qualification, args/cmd, keywords; remove `first` reservation. |
+| R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
@@ -172,23 +172,29 @@ still need the general native-argument protocol (R1); handle flow through
 functions/returns/captures, observer wiring, build-write ownership, missing
 `read_val`/stream insertion and full path-policy parity remain.
 
-## R6 blocker (owner decision required)
+## R6 owner ruling (Phase III, authorized)
 
-R6 cannot be implemented soundly without an owner ruling because two accepted
-records conflict:
+The owner authorized R6 with this policy:
 
-- D-009#3 requires user definitions to shadow built-ins (and a reachability
-  mechanism for shadowed built-ins).
-- D-182 explicitly preserves the reserved-name rule and the `first` reservation
-  for now, and keeps session `binding-shadows-fn`/`param-shadows-fn`.
+- User-defined functions and callable bindings may generally shadow built-ins.
+- Separate reserved syntax, reserved constructs, template metadata, invocation
+  bindings, registered built-ins, and user definitions. Built-in membership
+  alone does not reserve a name.
+- `native::` must provide explicit access to registered native functions,
+  including shadowed ones. Keep the mandatory `native::` rule for the seven L6
+  filesystem natives.
+- Remove the special `first` reservation unless a concrete requirement exists.
+- Preserve `args`/`cmd` special invocation and genuine language reservations.
+- Implement consistent callable resolution across compiler, inference, modules
+  and sessions; record the decision and reconcile D-009#3/D-182 and tests.
 
-The accidental part is that `reserved_name` conflates language/metadata names
-with the generated legacy built-in table. Implementing shadowing without the
-ruling would override D-182. Required decision: split the reservation classes
-(syntax/metadata/invocation/owner-pinned vs generated built-ins), confirm which
-names stay reserved, and define how a shadowed built-in remains reachable
-(`native::` currently covers only the seven L6 names). Until then, R6 remains
-blocked; do not ship a partial shadowing change.
+## Known defect (recorded Phase III)
+
+- Pre-existing VM SIGSEGV: wrong-arity call to a struct-returning function
+  inside another function (`struct(S){a:=1}; c:=S(); fn(f()){return S()};
+  fn(w()){print(f(c));return 0}; print(w())`). Legacy reports an arity error;
+  both HEAD 39938fef and the current tree crash. Not caused by R7; fix in a
+  dedicated follow-up (likely compiler arity/struct-call path).
 
 ## R7 detail
 
