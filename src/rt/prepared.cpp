@@ -222,19 +222,19 @@ private:
         return false;
     }
 
-    // Legacy types the declaration from the text after `:=` during preparation.
-    // Stage 4 (D-046 #1): `x := p` keeps p's declared type (P5). Legacy types it when preparing, from
-    // `p` in the caller's scopes (decl_type; not found or int: the value's type): admitted only where
-    // that is equal, i.e. every binding p outside the function is certainly int typed (rt/prepared_outer.h)
-    // and every call passes p untyped or int text. Otherwise refused (review2_m1_param_caller_scope, L52).
+    // Legacy types 'x := p' when preparing (P5, D-046 #1): admitted when outer 'p' is int typed and
+    // calls pass int/untyped text or a bare fractional double literal ('2.0'/compound refused).
     bool param_copy_matches_legacy(std::size_t f, const std::vector<std::string_view>& params, std::size_t k) {
         if (!outer_bindings_int_typed(ast_, root_, plan_, f, params[k], kinds_)) return false;
         return walk(ast_, root_, [&](NodeId, const Node& n) {
             if (callee_index(n) != static_cast<int>(f)) return true;
             if (k >= n.count) return false;
-            const Node& arg = ast_.at(ast_.list(n)[k]);
-            const TextType t = infer_text_type(ast_.text(arg));
-            return arg.kind == NodeKind::String || (t.kind == TextType::Kind::Known && (t.known == -1 || t.known == 2));
+            const NodeId arg_id = ast_.list(n)[k];
+            const TextType t = infer_text_type(ast_.text(ast_.at(arg_id)));
+            if (ast_.at(arg_id).kind == NodeKind::String) return true;
+            if (t.kind != TextType::Kind::Known) return false;
+            if (t.known == -1 || t.known == 2) return true;
+            return t.known == 3 && prepared_fractional_double_literal(ast_, arg_id);
         });
     }
 

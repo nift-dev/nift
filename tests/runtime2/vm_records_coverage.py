@@ -151,6 +151,10 @@ PARAM_DECL = [
      'k := 0\nr := ""\nwhile (k < 3) { r += pad(nm(k), 6) + ";"; k += 1 }\nprint(r)\nprint(pad("top", 5))\n'),
     ("pd_register_type_top", True, 'fn(f(p)) {\n  out := p\n  print(out)\n  out = 2.5\n  print(out)\n  return 0\n}\n'
      'x := 1e2\nprint(x)\nf(x)\nv := 100\nf(v)\n'),
+    # A fractional double argument text is admitted (legacy value-types it as
+    # double); `2.0`/`1e2` would stay refused (integral value, int type).
+    ("pd_param_copy_double_frac", True, 'fn(f(s)) {\n  out := s\n  print(out)\n  out = 1.5\n  print(out)\n'
+     '  return 0\n}\ni := 0\nwhile (i < 1) { f(2.5); i += 1 }\n'),
     ("pd_reassign_double_then_string", False, 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0\n}\n'
      'i := 0\nwhile (i < 1) { f(2.5); i += 1 }\nwhile (i < 2) { f("a"); i += 1 }\n'),
     ("pd_reassign_double_then_int", False, 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0\n}\n'
@@ -276,6 +280,7 @@ ORACLE = {
     # holding 100; copying the parameter keeps double, so `out = 2.5` is
     # accepted on the first call and fails on the int call.
     'pd_register_type_top': (['100', '100', '2.5', '100'], True),
+    'pd_param_copy_double_frac': (['2.5', '1.5'], False),
     'pd_reassign_double_then_string': (['1.5'], True),
     'pd_reassign_double_then_int': (['1.5'], True),
     'pd_reassign_string_loop_top': (['x', 'x'], True),
@@ -297,11 +302,22 @@ REFUSED = [
     ("chain-if-condition", 'fn(f(p)) { if (p < 2 == true) { print("lt") }\nreturn p }\ni := 0\nwhile (i < 3) { print(f(i)); i += 1 }\n', "comparison-chain"),
     # The parameter copy where legacy's prepared typing differs from the
     # declared type: a binding of the same name outside the function
-    # (review2_m1_param_caller_scope), a double-typed argument text.
+    # (review2_m1_param_caller_scope), or an integral-valued double argument
+    # text (legacy value-types `2.0` as int, not double). A fractional double
+    # (`2.5`) is admitted (pd_param_copy_double_frac below).
     ("param-copy-outer-name", 'fn(f(a)) {\n  b := a\n  b = 1.5\n  return b\n}\na := "s"\ni := 0\n'
      'while (i < 1) { print(f(2.5)); i += 1 }\n', "prepared-decl-type"),
-    ("param-copy-double-text", 'fn(f(s)) {\n  out := s\n  print(out)\n  return 0\n}\ni := 0\n'
-     'while (i < 1) { f(2.5); i += 1 }\n', "prepared-decl-type"),
+    ("param-copy-double-integral", 'fn(f(s)) {\n  out := s\n  print(out)\n  return 0\n}\ni := 0\n'
+     'while (i < 1) { f(2.0); i += 1 }\n', "prepared-decl-type"),
+    # A visible for-binding of the parameter's name is not int typed, so the
+    # copy is not proven equal to the value typing (legacy errors, no output).
+    ("param-copy-for-binding", 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\n'
+     'for (s : ["x"]) { f(2.5) }\n', "prepared-decl-type"),
+    # Compound double text is not proven fractional even when its inferred text
+    # type is double: `2.5 + y` with y := 1e16 is an integral-valued double,
+    # which legacy value-types as int (so `out = 1.5` errors, with no output).
+    ("param-copy-compound-large-double", 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\n'
+     'y := 1e16\ni := 0\nwhile (i < 1) { f(2.5 + y); i += 1 }\n', "prepared-decl-type"),
     ("decl-param-expression", 'fn(f(s)) {\n  out := s + ""\n  return out\n}\ni := 0\nwhile (i < 1) { print(f("a")); i += 1 }\n',
      "prepared-decl-type"),
     ("effect-argument", 'fn(g(x)) { print("g " + x)\nreturn x }\nfn(f(p)) { return (true ? p : 0) }\n'

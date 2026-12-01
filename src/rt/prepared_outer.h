@@ -24,6 +24,12 @@ namespace nift::rt {
 bool outer_bindings_int_typed(const Ast& ast, NodeId root, const UnitPlan& plan, std::size_t f,
                               std::string_view name, const UnitKinds* kinds);
 
+// True when `id` is a bare number literal decoding to a finite double with a
+// nonzero fractional part and magnitude below 2^52. Legacy value-types such a
+// literal as a non-integral double; compound text and larger/negative literals
+// are not proven (conservative).
+bool prepared_fractional_double_literal(const Ast& ast, NodeId id);
+
 bool prepared_module_integer_copy(const Ast& ast, const Node& declaration, const UnitPlan& plan,
                                   const UnitKinds* kinds);
 

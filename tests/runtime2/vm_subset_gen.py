@@ -907,9 +907,11 @@ INJECT = [
     # Stage 4 (stage4e review): the parameter copy `zq := p` is admitted when
     # every call passes untyped or int text (legacy types it from the value
     # there, as the VM does); `zg(1)` therefore compiles and is pinned as
-    # supported in vm_records_coverage.py (pd_int_text_*). A double-typed
-    # argument text stays refused by the stated rule.
-    ("prepared-decl-fn", "fn(zg(p)) { zq := p\nreturn zq }", "zi := 0\nwhile (zi < 1) { zi += 1\nprint(zg(2.5)) }",
+    # supported in vm_records_coverage.py (pd_int_text_*). A fractional double
+    # (`zg(2.5)`) is admitted too (legacy value-types it as double); an
+    # integral-valued double (`zg(2.0)`) stays refused because legacy
+    # value-types it as int.
+    ("prepared-decl-fn", "fn(zg(p)) { zq := p\nreturn zq }", "zi := 0\nwhile (zi < 1) { zi += 1\nprint(zg(2.0)) }",
      "any", "prepared-decl-type"),
     ("prepared-decl-loop", "", "zi := 0\nwhile (zi < 1) { zi += 1\nzx := 2.5\nzy := zx\nprint(zy) }", "any",
      "prepared-decl-type"),

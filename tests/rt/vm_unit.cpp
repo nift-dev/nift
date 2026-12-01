@@ -73,6 +73,10 @@ void check_outputs() {
          "9223372036854775808\ns9223372036854775808\n"},
         {"fn(f(d)) { return d }\nq := 2147483648\nm := (0 - q * q) * 2\nprint(f(-m))\nprint(-m - 1)\nprint(-m / 2)\n",
          "9223372036854775808\n9.223372036854776e+18\n4611686018427387904\n"},
+        // A parameter copy called with a fractional double literal: legacy
+        // value-types the argument as double, as the declaration does.
+        {"fn(f(s)) {\n  out := s\n  print(out)\n  out = 1.5\n  print(out)\n  return 0\n}\ni := 0\n"
+         "while (i < 1) { f(2.5); i += 1 }\n", "2.5\n1.5\n"},
     };
     for (const Case& c : cases) {
         const rt_vm_tool::Run r = rt_vm_tool::run(c.source);
@@ -132,6 +136,16 @@ void check_fallbacks() {
         // M1/N1: declarations typed from another binding, in prepared-reachable code.
         {"i := 0\nwhile(i < 1) { i += 1; a := 2.0; b := a; b = 2.5 }\n", "prepared-decl-type"},
         {"a := \"s\"\ni := 0\nwhile(i < 1) { i += 1\na := 2.5\nb := (a)\nprint(b) }\n", "prepared-decl-type"},
+        // An integral-valued double argument text stays refused: legacy
+        // value-types `2.0` as int, unlike the declaration's double type.
+        {"fn(f(s)) {\n  out := s\n  print(out)\n  return 0\n}\ni := 0\nwhile(i < 1) { f(2.0); i += 1 }\n",
+         "prepared-decl-type"},
+        // A visible for-binding of the copied name blocks the outer proof.
+        {"fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\nfor (s : [\"x\"]) { f(2.5) }\n",
+         "prepared-decl-type"},
+        // Compound double text is not a literal proof: this value is integral.
+        {"fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\ny := 1e16\ni := 0\n"
+         "while(i < 1) { f(2.5 + y); i += 1 }\n", "prepared-decl-type"},
         {"fn(f(a)) { b := a * 2\nreturn b }\ni := 0\nwhile(i < 1) { print(f(1)); i += 1 }\n", "prepared-decl-type"},
         {"fn(g(a)) { b := a\nreturn b }\nfn(f(a)) { return g(a) }\ni := 0\nwhile(f(i) < 1) { i += 1 }\n",
          "prepared-decl-type"},

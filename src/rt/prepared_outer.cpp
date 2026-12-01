@@ -1,10 +1,12 @@
 #include "rt/prepared_outer.h"
 
+#include "rt/literal.h"
 #include "rt/module_data.h"
 #include "rt/source_scan.h"
 #include "rt/text_type.h"
 #include "rt/vm_mutants.h"
 
+#include <cmath>
 #include <unordered_map>
 #include <vector>
 
@@ -28,9 +30,23 @@ bool int_typed(const Ast& ast, const Node& n, const UnitKinds* kinds) {
 
 } // namespace
 
+bool prepared_fractional_double_literal(const Ast& ast, NodeId id) {
+    if (id == kNoNode) return false;
+    const Node& n = ast.at(id);
+    if (n.kind != NodeKind::Number) return false;
+    Value value;
+    if (!decode_number_literal(ast.text(n), value) || !value.is(Kind::Double)) return false;
+    const double d = value.as_double();
+    return std::isfinite(d) && std::trunc(d) != d && std::fabs(d) < 4503599627370496.0;  // 2^52
+}
+
 bool outer_bindings_int_typed(const Ast& ast, NodeId root, const UnitPlan& plan, std::size_t f,
                               std::string_view name, const UnitKinds* kinds) {
     const NodeId own = f < plan.functions.size() ? plan.functions[f] : kNoNode;
+    const auto same_name = [&](NodeId id) {
+        return id != kNoNode && ast.at(id).kind == NodeKind::Ident &&
+               ast.text(ast.at(id)) == name;  // rt-lint: allow-string-compare
+    };
     std::vector<NodeId> stack{root};
     while (!stack.empty()) {
         const NodeId id = stack.back();
@@ -38,9 +54,20 @@ bool outer_bindings_int_typed(const Ast& ast, NodeId root, const UnitPlan& plan,
         if (id == kNoNode || id == own) continue;
         const Node& n = ast.at(id);
         if (n.kind == NodeKind::Param && ast.text(n) == name) return false;  // rt-lint: allow-string-compare
-        if (n.kind == NodeKind::Declare && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Ident &&
-            ast.text(ast.at(n.a)) == name && !int_typed(ast, n, kinds))  // rt-lint: allow-string-compare
-            return false;
+        if (n.kind == NodeKind::Try && same_name(n.b)) return false;
+        if (n.kind == NodeKind::StructField && same_name(n.a)) return false;
+        if (n.kind == NodeKind::ForBinding)
+            for (std::uint32_t k = 0; k < n.count; ++k)
+                if (same_name(ast.list(n)[k])) return false;
+        if (n.kind == NodeKind::Declare && n.a != kNoNode) {
+            const Node& target = ast.at(n.a);
+            if (same_name(n.a)) {
+                if (!int_typed(ast, n, kinds)) return false;
+            } else if (target.kind == NodeKind::Pattern) {
+                for (std::uint32_t k = 0; k < target.count; ++k)
+                    if (same_name(ast.list(target)[k])) return false;
+            }
+        }
         const NodeId* list = ast.list(n);
         for (std::uint32_t k = 0; k < n.count; ++k) stack.push_back(list[k]);
         for (NodeId child : {n.a, n.b, n.c}) stack.push_back(child);

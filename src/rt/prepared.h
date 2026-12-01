@@ -14,7 +14,13 @@
 //                        initializer text refers to another binding (`b := a`,
 //                        `b := (a)`, `b := a * 2`): legacy fixes its type from
 //                        whatever binding of that name is visible when the
-//                        body is prepared (M1, N1).
+//                        body is prepared (M1, N1). A parameter copy `out := p`
+//                        is admitted when every call passes p text legacy types
+//                        like the value: string, int, untyped/int-valued text,
+//                        or a bare fractional double literal (`2.5`). Integral
+//                        double text (`2.0`, `1e2`) and compound double text
+//                        stay refused (legacy value-types `2.0` as int; a
+//                        compound value is not proven fractional).
 //   prepared-fn-unprepared
 //                        a function called from prepared-reachable code whose
 //                        body legacy cannot prepare (a bare `return`, or an

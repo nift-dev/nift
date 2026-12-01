@@ -174,6 +174,11 @@ while (i < 1) {
                                          "  inner := n[0]\n  inner.push(9)\n  return await f()\n}\nprint(m())\n"))
     # CP25-R: a reserved parameter name that is only read is an ordinary parameter.
     out.append(("reserved-param-read", "fn(f(name)) { return name }\nprint(f(1))\n"))
+    # A parameter copy called with a fractional double literal: legacy
+    # value-types the argument as double, matching the declaration (an
+    # integral double such as 2.0 is refused: legacy value-types it as int).
+    out.append(("prepared-param-copy-frac", "fn(f(s)) {\n  out := s\n  print(out)\n  out = 1.5\n  print(out)\n"
+                                            "  return 0\n}\ni0 := 0\nwhile (i0 < 1) { f(2.5); i0 += 1 }\n"))
     out.append(("const-object", 'const c := {"a": 1}\nprint(c.a)\n'))
     out.append(("for-top", "for (x : [1, 2]) { print(x) }\n"))
     out.append(("for-in-loop", "i0 := 0\nwhile (i0 < 2) {\n  i0 += 1\n  for (x : [1, 2]) { print(x) }\n}\n"))
