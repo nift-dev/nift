@@ -21,7 +21,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENT | `1aa8609e`, `88e2cb5f` (arity) | read_val/write_val, stream insert/extract, free read, bounded token evaluator; arity crash fixed. Handle propagation, observer/ownership and process host APIs remain. |
+| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
 | R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
 
 ## R1 detail
@@ -304,17 +304,38 @@ Accepted increment (commit `1aa8609e`):
   mutants 5/5, inventory-links 11/11, cp25r, vm_builtins, rt-lint, builtins-unit
   1566, test-rt-builtins, literal-args 152/152, file-mode-parity 232 cells PASS.
 
-R10 residual: handle propagation through functions/returns/captures/arguments
-(stream expression results refuse `host-handle-flow` in call arguments),
-observer/dependency wiring, build-write ownership, per-context path policy, and
-the remaining process host APIs (`cmd`, pipelines, options, process handles).
+R10 handle propagation (commit `55471ddc`):
+
+- File/stream handles flow through user-call arguments (borrow), returns
+  (transfer), closure/cell captures, and stream expression results.
+- Cross-thread/isolate transfer remains refused; aggregate element storage is
+  refused through a central mutation/construction guard, including indirect
+  callback-produced aggregates; `reduce` handle seeds/results remain legal.
+- Unwinding performs a dying-graph reachability analysis (cycles/shared cells
+  handled iteratively, no fixed depth cap) and abandons only handles whose every
+  reference dies; surviving aliases stay usable. Performance is near HEAD.
+- New/extended cp17 propagation, unwind-performance and callback regression
+  coverage; unwind mutants 32/32.
+- Independent review: multiple FAIL cycles (aggregate reintroduction, shared
+  dying objects, depth cap, callback bypasses, reduce over-refusal, lint
+  manifest); all fixed and re-reviewed PASS.
+- Verification: cp17 handles/propagation 63, unwind 168, mutants 32/32, cp17
+  sanitize, vm_host 222, vm_subset, vm_builtins, host_value_io 47, read_limit,
+  b5-evalorder, output-order, cp25r, save-safety, rt-lint, cp19 resource suites,
+  ASan/UBSan lanes all PASS.
+
+R10 residual: observer/dependency wiring, build-write ownership, per-context
+path policy, and process host APIs (`cmd`, pipelines, options, process handles).
+Session closure captures remain a documented safe refusal.
 
 ## Next executable action
 
-Continue R10: implement whole handle propagation (arguments/returns/captures)
-and host observer/ownership/path-policy wiring, then the process host API
-component. Then R11 concurrency, then R6 shadowing under the owner ruling, then
-the general R1-R4 architectural repairs and R5/R7/R8/R9 residuals.
+R11: concurrency. Map the remaining supported-language concurrency limits
+(threads, async, futures, coroutines, mutexes, atomics, channels), preserve all
+safety/ownership/transfer guarantees, and implement whole capabilities with
+stress/sanitizer review. After R11, R6 shadowing under the owner ruling; then
+R10 observer/ownership/process, R1-R4 general architecture, and R5/R7/R8/R9
+residuals.
 
 
 R10: streams and remaining host APIs. Map remaining stream/host refusals
