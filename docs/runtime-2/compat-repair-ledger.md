@@ -22,7 +22,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
-| R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
+| R11 | Concurrency | PARTIAL / ACCEPTED INCREMENT | `e639b077` | General future value flow (truthiness/identity/coalesce/type/storage/iteration/calls/returns/ternaries/expr-stmts). Task identity/cancellation, async values/sessions and module composition remain. |
 
 ## R1 detail
 
@@ -328,14 +328,44 @@ R10 residual: observer/dependency wiring, build-write ownership, per-context
 path policy, and process host APIs (`cmd`, pipelines, options, process handles).
 Session closure captures remain a documented safe refusal.
 
+## R11 detail
+
+Accepted increment (commit `e639b077`):
+
+- Future values now flow generally through truthiness, `!`/`&&`/`||`, identity
+  `==`/`!=`, `??`, `type`, aggregate storage/member/index reads, indexed
+  `await`, for-iteration over future arrays, user/async call arguments,
+  declaration/assignment, sync returns, ternaries, expression statements and
+  repeated await.
+- Refused intentionally: print/stringify/concatenation/interpolation (legacy
+  leaks raw future tags), arithmetic/ordering, `throw`, compound/inc-dec, future
+  receiver methods other than done/status/thread join, top-level/async-task
+  future returns, nested-path assignment, serializing aggregate methods.
+- Bare expression statements reproduce legacy fatal render errors for array,
+  object, bytes, timer and Error values, including task unions and runtime
+  mis-typed aggregates (data-driven tag table).
+- New cp22 fixtures (positive/negative, goldens from legacy) and cp22/cp23
+  classification updates; `r_flow_equal` migrated to a supported case.
+- Independent review: two FAIL cycles (future|array union silent discard,
+  then future|bytes/Error unions); generalized and re-reviewed PASS.
+- Verification: cp22 (legacy 200 / vm 107), cp23 93 classifications, cp22/cp23
+  sanitize+tsan, cancellation, 10 mutants/120 controls, coro-module, cp25r,
+  vm-default, rt-lint all PASS. `test-cp23-allocation` fails only at the
+  pre-existing worker site-4 row verified at HEAD.
+- TSan available and used via the existing cp22/cp23/coro-module targets.
+
+R11 residual: task identity/cancellation unification (cooperative futures vs
+parallel task records, task-scoped mutex ownership), async function values and
+sessions, module-init ownership/composition, and optional task-group/select
+combinators. `test-runtime2-deferral-dependencies` remains a pre-existing
+closeout item.
+
 ## Next executable action
 
-R11: concurrency. Map the remaining supported-language concurrency limits
-(threads, async, futures, coroutines, mutexes, atomics, channels), preserve all
-safety/ownership/transfer guarantees, and implement whole capabilities with
-stress/sanitizer review. After R11, R6 shadowing under the owner ruling; then
-R10 observer/ownership/process, R1-R4 general architecture, and R5/R7/R8/R9
-residuals.
+Continue R11: task identity/cancellation unification, then async values/sessions
+and module composition. Then R6 shadowing under the owner ruling, then R1 general
+argument evaluation, R2 process APIs, R3 declarations, R4 injection, and the
+remaining R5/R7/R8/R9/R10 residuals.
 
 
 R10: streams and remaining host APIs. Map remaining stream/host refusals
