@@ -62,6 +62,10 @@ struct Vm::Coro {
         std::uint32_t children = 0;  // live tasks it spawned (structured completion)
         std::uint64_t sleep_seq = 0;  // the timer entry that may wake it (stale entries are ignored)
         std::shared_ptr<ParallelWaitRegistration> parallel_await; // one exact pending await
+        FutureObject* awaiting = nullptr;  // local await target while Waiting (not owned)
+        std::uint64_t mutex_wait_id = 0;   // shared Entry id of a cooperative lock wait
+        std::uint64_t mutex_wait_token = 0;
+        bool sleep_resumed = false;        // resume at the Sleep instruction after suspension
         std::string label;           // Host-trace context ("<owner>/async#N")
     };
     struct Timer {
@@ -134,6 +138,12 @@ struct Vm::Coro {
     // Completes a task's future (Done/Failed) and moves its waiters to the run queue.
     static void publish(Coro& coro, Task& task);
     static void release(Task& task) noexcept;
+    static void clear_mutex_wait(Task& task) noexcept;
+    // R11: resume a local task whose neutral cancel state was requested, and
+    // cancel a task's local descendants (uncaught cancellation / end).
+    static void attach_wake(Vm& vm, std::uint32_t id, const std::shared_ptr<TaskState>& state);
+    static void wake_task(Vm& vm, std::uint32_t id, const TaskState* self);
+    static void cancel_descendants(Vm& vm, std::uint32_t root);
     // Creates the task of `callee` with the call window R[in.a ..] and puts
     // its future in R[in.a]. `function` is the callee value (null for Spawn).
     static bool spawn(Vm& vm, const Instr& in, const Proto* callee,

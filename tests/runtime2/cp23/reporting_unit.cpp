@@ -21,5 +21,10 @@ int main(){
  check(setup+"t:=thread(bad,m);prior_error:=error(\"sentinel\");try{t.join()}catch(e){prior_error=e};try{t.join()}catch(e){print(e==prior_error);print(e.message)};m.unlock()",StopReason::None,"","true\nmutex: unlock by non-owner\n");
  check("m:=mutex(0);m.unlock()",StopReason::Error,"mutex: unlock of unlocked mutex","");
  check("m:=mutex(0);m.lock();fn(bad(m)){try{m.unlock()}catch(e){return e.message}};t:=thread(bad,m);print(t.join());m.unlock()",StopReason::None,"","mutex: unlock by non-owner\n");
+ // R11 stress: a nested worker awaits and decodes a child record's terminal
+ // graph while sibling workers collect unreachable shared graphs.
+ for(int i=0;i<64;++i)
+  check(setup+"fn(outer(m)){t:=thread(bad,m);return t.join()};t:=thread(outer,m);t.join()",
+        StopReason::Error,"thread: thread: mutex: unlock by non-owner","");
  return rt_test::finish("cp23-reporting-unit");
 }

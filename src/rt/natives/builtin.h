@@ -40,6 +40,7 @@
 namespace nift::rt {
 class TransferProtoMap;
 struct ParallelTaskRecord;
+struct TaskState;
 class ParallelRuntime;
 }
 
@@ -61,6 +62,7 @@ struct Context {
     // owner token (recursive-lock identity) used by shared built-ins.
     const TransferProtoMap* protos = nullptr;
     std::shared_ptr<ParallelTaskRecord> task;
+    std::shared_ptr<TaskState> task_state;  // R11: local or parallel task cancellation facade
     const ParallelRuntime* parallel = nullptr;  // C141 (D-085): this VM's runtime (the root's too): its fatal limit
     std::uint64_t owner_token = 0;
     // N1: the code of the failing HostCall in this call (empty when the native

@@ -11,7 +11,7 @@ using namespace shared_detail;
 
 bool shared_channel_send(const Value& handle, const Value& value, const TransferProtoMap* protos,
                          const std::shared_ptr<ParallelTaskRecord>& task, SharedOpError& error,
-                         const ParallelRuntime* runtime) {
+                         const ParallelRuntime* runtime, const std::shared_ptr<TaskState>& state) {
     const auto entry = find_channel(handle);
     if (!entry) {
         fail(error, "runtime.invalid_argument", "send: expected a channel");
@@ -22,7 +22,7 @@ bool shared_channel_send(const Value& handle, const Value& value, const Transfer
     Registry& r = registry();
     std::unique_lock<std::recursive_mutex> lock(r.mutex);
     const auto ready = [&] {
-        return entry->closed || cancelled(task) ||
+        return entry->closed || cancelled(task, state) ||
                entry->buffer.size() < (entry->capacity == 0 ? 1u : entry->capacity);
     };
     if (const char* why = wait_shared(lock, r.cv, runtime, ready)) {
@@ -32,8 +32,8 @@ bool shared_channel_send(const Value& handle, const Value& value, const Transfer
         fail(error, "runtime.channel_closed", "send: channel is closed");
         return false;
     }
-    if (cancelled(task)) {
-        take_task_cancelled(task);
+    if (cancelled(task, state)) {
+        take_cancelled(task, state);
         fail(error, "runtime.cancelled", "task: cancelled while waiting to send");
         return false;
     }
@@ -44,15 +44,15 @@ bool shared_channel_send(const Value& handle, const Value& value, const Transfer
     if (entry->capacity != 0) return true;
     // A rendezvous send completes only when a receiver takes the value.
     if (const char* why = wait_shared(lock, r.cv, runtime, [&] { return item->consumed || entry->closed ||
-                                                                       cancelled(task); })) {
+                                                                       cancelled(task, state); })) {
         const auto at = std::find(entry->buffer.begin(), entry->buffer.end(), item);
         if (at != entry->buffer.end()) entry->buffer.erase(at);
         r.cv.notify_all();
         fail(error, "limit.exceeded", why); return false;
     }
     if (item->consumed) return true;
-    if (cancelled(task)) {
-        take_task_cancelled(task);
+    if (cancelled(task, state)) {
+        take_cancelled(task, state);
         const auto at = std::find(entry->buffer.begin(), entry->buffer.end(), item);
         if (at != entry->buffer.end()) entry->buffer.erase(at);
         r.cv.notify_all();
@@ -65,7 +65,8 @@ bool shared_channel_send(const Value& handle, const Value& value, const Transfer
 
 bool shared_channel_recv(const Value& handle, const TransferProtoMap* protos,
                          const std::shared_ptr<ParallelTaskRecord>& task, Value& out, bool& closed,
-                         SharedOpError& error, const ParallelRuntime* runtime) {
+                         SharedOpError& error, const ParallelRuntime* runtime,
+                         const std::shared_ptr<TaskState>& state) {
     closed = false;
     const auto entry = find_channel(handle);
     if (!entry) {
@@ -76,12 +77,12 @@ bool shared_channel_recv(const Value& handle, const TransferProtoMap* protos,
     TransferGraph graph;
     {
         std::unique_lock<std::recursive_mutex> lock(r.mutex);
-        const auto ready = [&] { return !entry->buffer.empty() || entry->closed || cancelled(task); };
+        const auto ready = [&] { return !entry->buffer.empty() || entry->closed || cancelled(task, state); };
         if (const char* why = wait_shared(lock, r.cv, runtime, ready)) {
             fail(error, "limit.exceeded", why); return false;
         }
-        if (cancelled(task)) {
-            take_task_cancelled(task);
+        if (cancelled(task, state)) {
+            take_cancelled(task, state);
             fail(error, "runtime.cancelled", "task: cancelled while waiting to receive");
             return false;
         }

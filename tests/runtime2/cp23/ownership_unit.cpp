@@ -39,9 +39,34 @@ void vm_case(const std::string& source, const std::string& expected, std::size_t
  CHECK(runtime->worker_count()<=64*workers);
  runtime.reset(); shared_collect(); CHECK(shared_registry_live_for_test()==0);
 }
+void coop_case(const std::string& source, const std::string& expected) {
+ CompileLimits limits; limits.parallel_tasks=true;
+ auto compiled=rt_vm_tool::compile(source,limits);
+ CHECK(compiled.program != nullptr);
+ if (!compiled.program) { std::fprintf(stderr,"refusal: %s\n",compiled.reason.c_str()); return; }
+ auto map=SourceMap::single("cooperative.f",source);
+ {
+  VmOptions options; options.cooperative_tasks=true; options.source_map=&map;
+  Vm vm(*compiled.program,options); std::string output; auto result=vm.run(output);
+  if (result.reason!=StopReason::None || output!=expected)
+   std::fprintf(stderr,"coop stop=%d message=%s output=[%s] expected=[%s]\n",int(result.reason),result.message.c_str(),output.c_str(),expected.c_str());
+  CHECK(result.reason==StopReason::None); CHECK(output==expected);
+ }
+ shared_collect(); CHECK(shared_registry_live_for_test()==0);
+}
 void neutral_cycles() {
  EmptyMap map; SharedOpError error;
  CHECK(shared_registry_live_for_test()==0);
+ {
+  auto record=std::make_shared<ParallelTaskRecord>();
+  auto state=ensure_parallel_task_state(record);  // before parallel_task_identity
+  CHECK(state != nullptr); CHECK(state->identity != 0);
+  CHECK(record->shared_id == state->identity);
+  CHECK(parallel_task_identity(record) == state->identity);
+  CHECK(ensure_parallel_task_state(record).get() == state.get());
+  record.reset(); state.reset(); shared_collect();
+  CHECK(shared_registry_live_for_test()==0);
+ }
  {
   Value c=shared_make_channel(1,error);
   CHECK(shared_channel_send(c,c,&map,{},error));
@@ -244,5 +269,29 @@ int main() {
  vm_case("c:=channel(0); fn[async](child()){recv(c);return 1};fn[async](parent()){return await child()}; p:=parent();sleep(20);cancel(p);try{await p}catch(e){print(e.code)}", "runtime.cancelled\n");
  vm_case("c:=channel(0);fn[async](p()){send(c,1);return 0};a:=p();sleep(20);close(c);try{await a}catch(e){print(e.code)}", "runtime.channel_closed\n");
  vm_case("fn[async](p()){return 1};i:=0;while(i<100){a:=p();await a;i+=1};print(i)","100\n");
+ // R11: task-scoped mutex ownership, cooperative waits, and local cancellation.
+ coop_case("m:=mutex(0);fn[async](a()){m.lock();x:=m.get();sleep(2);m.set(x+1);m.unlock();return 0};"
+           "fn[async](b()){m.lock();x:=m.get();m.set(x+1);m.unlock();return 0};p:=a();q:=b();await p;await q;"
+           "m.lock();print(m.get());m.unlock()", "2\n");
+ coop_case("m:=mutex(0);fn[async](a()){m.lock();try{m.lock()}catch(e){print(e.code)};m.unlock();return 0};"
+           "p:=a();await p", "runtime.invalid_argument\n");
+ coop_case("m:=mutex(0);m.lock();fn[async](a()){try{m.unlock()}catch(e){print(e.code)};return 0};"
+           "p:=a();await p;m.unlock()", "runtime.invalid_argument\n");
+ coop_case("m:=mutex(0);m.lock();fn[async](a()){m.lock();m.unlock();return 1};p:=a();sleep(1);cancel(p);"
+           "try{await p}catch(e){print(e.code)};m.unlock()", "runtime.cancelled\n");
+ coop_case("fn[async](a()){return await b()};fn[async](b()){sleep(100);return 1};p:=a();sleep(1);cancel(p);"
+           "try{await p}catch(e){print(e.code)}", "runtime.cancelled\n");
+ coop_case("fn[async](a()){sleep(5);return 1};p:=a();sleep(1);cancel(p);"
+           "try{print(await p)}catch(e){print(e.code)}", "runtime.cancelled\n");
+ coop_case("fn[async](a()){return 1};p:=a();print(await p);cancel(p);print(await p)", "1\n1\n");
+ coop_case("fn[async](child()){sleep(100);return 1};fn[async](parent()){return await child()};"
+           "p:=parent();sleep(1);cancel(p);try{await p}catch(e){print(e.code)}", "runtime.cancelled\n");
+ coop_case("fn[async](a()){sleep(2);return 1};p:=a();q:=a();print(same(p,p));print(same(p,q));"
+           "await p;await q;print(p.done());print(p.status())", "true\nfalse\ntrue\ndone\n");
+ coop_case("m:=mutex(0);fn[async](a()){m.lock();sleep(30);m.unlock();return 0};p:=a();sleep(5);"
+           "m.lock();print(m.get());m.unlock();await p;print(\"done\")", "0\ndone\n");
+ coop_case("fn[async](c()){try{sleep(50);print(\"after sleep\")}catch(e){print(\"inner:\"+e.code);return 9};"
+           "return 1};p:=c();sleep(2);cancel(p);try{print(await p)}catch(e){print(\"outer:\"+e.code)}",
+           "inner:runtime.cancelled\n9\n");
  return rt_test::finish("cp23-ownership-unit");
 }

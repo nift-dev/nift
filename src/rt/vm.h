@@ -46,7 +46,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
 namespace nift::rt {
 
 class ParallelRuntime;
@@ -55,12 +54,9 @@ struct ParallelTaskRecord;
 struct ParallelWait;
 class ProgramTransferMap;
 class TransferProtoMap;
-
 inline constexpr std::size_t kMaxEvidenceLines = 4096;
-
 // Legacy limit of nested user-callable frames (ParserHelpers.cpp kMaxCallableDepth).
 inline constexpr std::size_t kLegacyMaxDepth = 64;
-
 struct VmOptions {
     static constexpr std::size_t kDefaultHeapBudget = std::size_t(1) << 30;
     std::size_t max_frames = 100000;
@@ -322,6 +318,10 @@ private:
     bool cancellation_requested() const;
     bool raise_catchable(Fault& fault, std::string code, std::string message, const Proto* proto, std::uint32_t offset);
     bool raise_cancelled(Fault& fault, const Proto* proto, std::uint32_t offset);
+    std::shared_ptr<struct TaskState> current_task_state() const;  // R11: neutral identity/cancellation
+    std::uint64_t current_task_identity();                        // task-scoped mutex ownership
+    int coro_pre_native(const Instr& in, const Proto*& proto, Value*& R, const Value*& K, std::size_t& base,
+                        const Instr*& pc, Fault& fault);          // cooperative mutex wait (-1: continue)
     bool memory_ok(Fault& fault) {
         const std::size_t live = live_heap_bytes();
         if (live > heap_peak_) heap_peak_ = live;

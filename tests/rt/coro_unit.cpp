@@ -199,6 +199,23 @@ void check_wake_source() {
     std::this_thread::sleep_for(std::chrono::milliseconds(40));
 }
 
+void check_cancellation() {
+    expect("fn[async](a()) { sleep(5); return 1 }\np := a()\nsleep(1)\ncancel(p)\n"
+           "try { print(await p) } catch(e) { print(e.code) }\n",
+           "runtime.cancelled\n", "cancel a sleeping task");
+    expect("fn[async](a()) { sleep(2); return 1 }\np := a()\nprint(await p)\ncancel(p)\nprint(await p)\n",
+           "1\n1\n", "cancel after completion");
+    expect("fn[async](a()) { sleep(2); return 1 }\np := a()\nq := a()\nprint(same(p, p))\n"
+           "print(same(p, q))\nawait p\nawait q\n",
+           "true\nfalse\n", "stable task identity");
+    expect("fn[async](child()) { sleep(100); return 1 }\nfn[async](parent()) { return await child() }\n"
+           "p := parent()\nsleep(1)\ncancel(p)\ntry { await p } catch(e) { print(e.code) }\n",
+           "runtime.cancelled\n", "nested child cancellation");
+    expect("fn[async](c()) { try { sleep(50); print(\"after sleep\") } catch(e) { print(e.code); return 9 }\n"
+           "return 1 }\np := c()\nsleep(2)\ncancel(p)\ntry { print(await p) } catch(e) { print(e.code) }\n",
+           "runtime.cancelled\n9\n", "sleep resume is a cancellation point");
+}
+
 void check_refusals() {
     const struct { const char* source; const char* reason; } cases[] = {
         {"fn(mk()) { n := 1; f := async () => n; return await f() }\nprint(mk())\n", "coro-capture"},
@@ -231,6 +248,7 @@ int main() {
     check_return_in_output();
     check_fatal_await();
     check_abandonment();
+    check_cancellation();
     check_wake_source();
     check_refusals();
     if (!std::getenv("CORO_UNIT_SKIP_SCALE")) check_scale();

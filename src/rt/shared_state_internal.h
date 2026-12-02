@@ -6,6 +6,7 @@
 #include "rt/shared_state.h"
 #include "rt/shared_gc.h"
 #include "rt/parallel_task.h"
+#include "rt/task_state.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -37,6 +38,8 @@ struct Entry {
     std::size_t capacity = 0;
     std::deque<std::shared_ptr<ChannelItem>> buffer;
     bool closed = false;
+    // R11: cooperative tasks suspended in lock(), resumable by unlock().
+    std::vector<std::weak_ptr<TaskState>> local_waiters;
 };
 
 struct Registry {
@@ -85,6 +88,12 @@ std::shared_ptr<Entry> find_entry(const Value& handle, HandleKind kind);
 std::shared_ptr<Entry> find_channel(const Value& handle);
 Value add_entry(std::shared_ptr<Entry> entry, HandleKind kind);
 bool cancelled(const std::shared_ptr<ParallelTaskRecord>& task);
+inline bool cancelled(const std::shared_ptr<ParallelTaskRecord>& task, const std::shared_ptr<TaskState>& state) {
+    return state ? task_state_cancelled(state) : cancelled(task);
+}
+inline bool take_cancelled(const std::shared_ptr<ParallelTaskRecord>& task, const std::shared_ptr<TaskState>& state) {
+    return state ? task_state_take_cancelled(state) : take_task_cancelled(task);
+}
 bool encode_value(const Value& value, const TransferProtoMap* protos, TransferGraph& graph, SharedOpError& error);
 bool decode_value(const TransferGraph& graph, const TransferProtoMap* protos, Value& value, SharedOpError& error);
 bool int_operand(const Value& value, const char* what, std::int64_t& out, SharedOpError& error);

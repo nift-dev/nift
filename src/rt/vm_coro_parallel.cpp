@@ -25,11 +25,9 @@ void mark_failed(const std::shared_ptr<ParallelTaskRecord>& record, std::string 
 
 TransferStatus decode_parallel_graph(const TransferGraph& graph, const TransferProtoMap& map,
                                      Value& value, std::string& error) {
-    if (graph.shared_backings().empty() && graph.task_backings().empty())
-        return graph.decode(map, value, error);
-    // Decoding promotes neutral edges to isolate roots. The collector must
-    // see the old source or the new roots, even if the source is then dropped.
-    // Take the registry lock only after releasing the record's task mutex.
+    // Decoding reads a record's immutable terminal graph. The collector clears
+    // unreachable record graphs under this same lock, so every path (including
+    // a graph with no shared/task backings) must be serialized with it.
     std::lock_guard<std::recursive_mutex> lock(shared_detail::registry().mutex);
     return graph.decode(map, value, error);
 }
@@ -139,6 +137,7 @@ bool Vm::Coro::create_parallel(Vm& vm, const Instr& in, const Proto* callee,
     // before a worker can run. The future is still local until admission
     // ends, so an exception here cannot leave a graph referencing this task.
     parallel_task_identity(record);
+    future->task_state = ensure_parallel_task_state(record);
     bool started = false;
     std::size_t listed = 0;  // C140a F3: listed before the start (nothing throws after it); unlisted unless started
     const auto unlist = [&] {
@@ -172,10 +171,23 @@ void Vm::Coro::resolve_parallel(Vm& vm, FutureObject* future,
     (void)vm;
     std::unique_lock<std::mutex> lock(record->mutex);
     if (future->state != FutureState::Pending || record->state == ParallelTaskState::Pending) return;
-    // The caller retains an external record root. Decode can take the
-    // registry lock, so release the task mutex after observing publication.
+    const bool done = record->state == ParallelTaskState::Done;
+    const bool decode_result = done && record->has_result;
+    const bool decode_error = !done && record->failure_catchable && record->has_error_value;
+    const bool reading = decode_result || decode_error;
+    if (reading) ++record->graph_readers;
     lock.unlock();
-    if (record->state == ParallelTaskState::Done) {
+    // Decrement even if decoding throws, or the record could never be swept.
+    struct ReaderRelease {
+        std::shared_ptr<ParallelTaskRecord> record;
+        bool active;
+        ~ReaderRelease() {
+            if (!active) return;
+            std::lock_guard<std::mutex> held(record->mutex);
+            --record->graph_readers;
+        }
+    } release{record, reading};
+    if (done) {
         std::string error;
         Value value;
         const TransferProtoMap* map = vm.transfer_map_ ? vm.transfer_map_ : record->proto_map.get();

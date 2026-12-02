@@ -6,7 +6,10 @@
 #include "rt/error.h"
 #include "rt/heap.h"
 #include "rt/heap_account.h"
+#include "rt/native.h"
+#include "rt/natives/builtin.h"
 #include "rt/number.h"
+#include "rt/shared_state.h"
 #include "rt/string.h"
 #include "rt/vm_coro.h"
 
@@ -101,6 +104,11 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     ++coro.tasks[coro.current].children;
     auto* future = new FutureObject();
     future->thread = thread;
+    const std::shared_ptr<TaskState> state = make_task_state();
+    future->task_state = state;
+    task_state_set_wake(state, [vm_ptr = &vm, id, raw = state.get()] {
+        Coro::wake_task(*vm_ptr, id, raw);
+    });
     heap_retally(future);
     task.future = Value::adopt(future);
     if (coro.trace) task.label = nift::trace::child_label(thread ? "thread" : "async");
@@ -129,8 +137,13 @@ int Vm::Coro::await(Vm& vm, const Instr& in, Value*& R, const Value*& K, const P
         return raise(fault, StopReason::Error, "await: expected future") ? 1 : 0;
     if (future->parallel)
         return coro.await_parallel(vm, in, R, K, proto, base, pc, fault, future, join);
+    if (vm.cancellation_requested()) {
+        vm.raise_cancelled(fault, proto, proto->offsets[static_cast<std::size_t>(pc - proto->code.data())]);
+        return 0;
+    }
     if (future->state == FutureState::Pending) {
         future->waiters.push_back(coro.current);
+        coro.tasks[coro.current].awaiting = future;
         heap_retally(future);
         coro.tasks[coro.current].state = State::Waiting;
         save(vm, proto, base, pc);  // resumes at this Await, which then finds it complete
@@ -173,6 +186,19 @@ int Vm::Coro::await(Vm& vm, const Instr& in, Value*& R, const Value*& K, const P
 int Vm::Coro::sleep(Vm& vm, const Instr& in, Value*& R, const Value*& K, const Proto*& proto, std::size_t& base,
                     const Instr*& pc, Fault& fault) {
     Coro& coro = *vm.coro_;
+    Task& current = coro.tasks[coro.current];
+    if (current.sleep_resumed) {
+        current.sleep_resumed = false;
+        // Observe cancellation at the resume point when a handler can catch
+        // it. Without one, leave the request pending: an original script Error
+        // after sleep still wins, and normal completion settles as cancelled.
+        if (!vm.handlers_.empty() && vm.cancellation_requested()) {
+            vm.raise_cancelled(fault, proto, proto->offsets[static_cast<std::size_t>(pc - proto->code.data())]);
+            return 0;
+        }
+        ++pc;
+        return 1;
+    }
     std::int64_t milliseconds = 0;
     const bool valid = number_to_i64(R[in.a], milliseconds) && milliseconds >= 0;
     if (valid) R[in.a] = Value::integer(0);
@@ -183,9 +209,10 @@ int Vm::Coro::sleep(Vm& vm, const Instr& in, Value*& R, const Value*& K, const P
     }
     Task& task = coro.tasks[coro.current];
     task.state = State::Sleeping;
+    task.sleep_resumed = true;
     task.sleep_seq = ++coro.timer_seq;
     coro.timers.push(Timer{deadline_after(milliseconds), task.sleep_seq, coro.current});
-    save(vm, proto, base, pc + 1);
+    save(vm, proto, base, pc);  // resume at Sleep: check cancellation, then advance
     return next(vm, R, K, proto, base, pc, fault);
 }
 
@@ -223,7 +250,20 @@ int Vm::Coro::task_end(Vm& vm, Value*& R, const Value*& K, const Proto*& proto, 
     if (id == 0 || vm.global_taken_ != 0) return internal(fault, "task end") ? 1 : 0;
     FutureObject* future = future_of(coro.tasks[id].future);
     if (future == nullptr) return internal(fault, "task future") ? 1 : 0;
-    future->result = std::move(R[0]);
+    if (future->task_state && task_state_take_cancelled(future->task_state)) {
+        Value error;
+        std::string why;
+        const bool catchable =
+            make_system_error("runtime.cancelled", "task cancelled", SourceOrigin{}, error, why);
+        future->failure.message = "task cancelled";
+        future->failure.code = "runtime.cancelled";
+        future->failure.catchable = catchable;
+        future->error = catchable ? std::move(error) : Value();
+        coro.tasks[id].failed = true;
+        cancel_descendants(vm, id);
+    } else {
+        future->result = std::move(R[0]);
+    }
 #if NIFT_CORO_MUTANT == 5
     coro.last_result = future->result;
 #endif
@@ -235,6 +275,45 @@ int Vm::Coro::task_end(Vm& vm, Value*& R, const Value*& K, const Proto*& proto, 
     save(vm, proto, base, pc);
     end_body(vm, id);
     return next(vm, R, K, proto, base, pc, fault);
+}
+
+
+int Vm::coro_pre_native(const Instr& in, const Proto*& proto, Value*& R, const Value*& K, std::size_t& base,
+                        const Instr*& pc, Fault& fault) {
+    if (!coro_ || options_.current_task || !options_.cooperative_tasks) return -1;
+    if (in.op != OpCode::CallNative || in.b < kFirstBuiltin) return -1;
+    const auto id = static_cast<natives::BuiltinId>(in.b - kFirstBuiltin);
+    if (id != natives::BuiltinId::MutexLock) return -1;
+    Coro& coro = *coro_;
+    if (cancellation_requested()) {
+        raise_cancelled(fault, proto, proto->offsets[static_cast<std::size_t>(pc - proto->code.data())]);
+        return 0;
+    }
+    bool locked = false;
+    std::uint64_t owner = 0;
+    SharedOpError failure;
+    if (!shared_mutex_owner(R[in.a], locked, owner, failure)) return -1;
+    if (!locked) return -1;
+    const std::shared_ptr<TaskState> state = current_task_state();
+    if (!state || owner == state->identity) return -1;  // recursive lock: the native reports it
+    std::uint32_t owner_task = kNoTask;
+    for (std::uint32_t at = 0; at < coro.tasks.size(); ++at) {
+        const Coro::Task& task = coro.tasks[at];
+        if (task.state == Coro::State::Free || task.body_done) continue;
+        const FutureObject* future = future_of(task.future);
+        if (future != nullptr && future->task_state && future->task_state->identity == owner) {
+            owner_task = at;
+            break;
+        }
+    }
+    if (owner_task == kNoTask) return -1;  // external owner: the ordinary blocking wait is correct
+    if (!shared_mutex_add_local_waiter(R[in.a], state)) return -1;
+    Coro::Task& task = coro.tasks[coro.current];
+    task.mutex_wait_id = R[in.a].is(Kind::Handle) ? R[in.a].handle_id() : 0;
+    task.mutex_wait_token = state->identity;
+    task.state = Coro::State::Waiting;
+    Coro::save(*this, proto, base, pc);
+    return Coro::next(*this, R, K, proto, base, pc, fault);
 }
 
 }  // namespace nift::rt

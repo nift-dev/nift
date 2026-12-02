@@ -8,7 +8,9 @@
 #include "rt/number.h"
 #include "rt/parallel_task.h"
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace nift::rt {
 
@@ -194,7 +196,7 @@ Value shared_make_channel(std::int64_t capacity, SharedOpError& error) {
 
 bool shared_mutex_lock(const Value& handle, std::uint64_t owner,
                        const std::shared_ptr<ParallelTaskRecord>& task, SharedOpError& error,
-                       const ParallelRuntime* runtime) {
+                       const ParallelRuntime* runtime, const std::shared_ptr<TaskState>& state) {
     const auto entry = find_entry(handle, HandleKind::Mutex);
     if (!entry) {
         fail(error, "runtime.invalid_argument", "mutex: invalid handle");
@@ -202,21 +204,61 @@ bool shared_mutex_lock(const Value& handle, std::uint64_t owner,
     }
     Registry& r = registry();
     std::unique_lock<std::recursive_mutex> lock(r.mutex);
-    if (entry->locked && entry->owner == owner && !cancelled(task)) {
+    if (entry->locked && entry->owner == owner && !cancelled(task, state)) {
         fail(error, "runtime.invalid_argument", "mutex: recursive lock is not supported");
         return false;
     }
-    if (const char* why = wait_shared(lock, r.cv, runtime, [&] { return !entry->locked || cancelled(task); })) {
+    if (const char* why = wait_shared(lock, r.cv, runtime, [&] { return !entry->locked || cancelled(task, state); })) {
         fail(error, "limit.exceeded", why); return false;
     }
-    if (cancelled(task)) {
-        take_task_cancelled(task);
+    if (cancelled(task, state)) {
+        take_cancelled(task, state);
         fail(error, "runtime.cancelled", "task: cancelled while waiting for a mutex");
         return false;
     }
     entry->locked = true;
     entry->owner = owner;
     return true;
+}
+
+bool shared_mutex_owner(const Value& handle, bool& locked, std::uint64_t& owner, SharedOpError& error) {
+    const auto entry = find_entry(handle, HandleKind::Mutex);
+    if (!entry) {
+        fail(error, "runtime.invalid_argument", "mutex: invalid handle");
+        return false;
+    }
+    Registry& r = registry();
+    std::lock_guard<std::recursive_mutex> lock(r.mutex);
+    locked = entry->locked;
+    owner = entry->owner;
+    return true;
+}
+
+bool shared_mutex_add_local_waiter(const Value& handle, const std::shared_ptr<TaskState>& state) {
+    if (!state) return false;
+    const auto entry = find_entry(handle, HandleKind::Mutex);
+    if (!entry) return false;
+    Registry& r = registry();
+    std::lock_guard<std::recursive_mutex> lock(r.mutex);
+    for (const auto& waiter : entry->local_waiters)
+        if (waiter.lock().get() == state.get()) return true;
+    entry->local_waiters.push_back(state);
+    return true;
+}
+
+void shared_mutex_remove_local_waiter(std::uint64_t entry_id, std::uint64_t token_id) {
+    if (entry_id == 0 || token_id == 0) return;
+    Registry& r = registry();
+    std::lock_guard<std::recursive_mutex> lock(r.mutex);
+    const auto found = r.entries.find(entry_id);
+    if (found == r.entries.end()) return;
+    const auto entry = found->second.lock();
+    if (!entry || entry->kind != EntryKind::Mutex) return;
+    entry->local_waiters.erase(std::remove_if(entry->local_waiters.begin(), entry->local_waiters.end(),
+        [&](const std::weak_ptr<TaskState>& waiter) {
+            const auto state = waiter.lock();
+            return !state || state->identity == token_id;
+        }), entry->local_waiters.end());
 }
 
 bool shared_mutex_try_lock(const Value& handle, std::uint64_t owner, bool& locked, SharedOpError& error) {
@@ -244,6 +286,7 @@ bool shared_mutex_unlock(const Value& handle, std::uint64_t owner, SharedOpError
         return false;
     }
     Registry& r = registry();
+    std::vector<std::shared_ptr<TaskState>> local_wake;
     {
         std::lock_guard<std::recursive_mutex> lock(r.mutex);
         if (!entry->locked) {
@@ -256,8 +299,12 @@ bool shared_mutex_unlock(const Value& handle, std::uint64_t owner, SharedOpError
         }
         entry->locked = false;
         entry->owner = 0;
+        for (const auto& waiter : entry->local_waiters)
+            if (const auto state = waiter.lock()) local_wake.push_back(std::move(state));
+        entry->local_waiters.clear();
     }
     r.cv.notify_all();
+    for (const auto& state : local_wake) task_state_wake(state);
     return true;
 }
 

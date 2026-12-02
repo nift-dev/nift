@@ -123,7 +123,10 @@ bool Vm::coro_uncaught(Fault& fault, VmResult& result, Value*& R, const Value*& 
         coro.pending_report = false;
         return false;
     }
-    if (fault.code == "runtime.cancelled") coro_abort_parallel();  // rt-lint: allow-string-compare cancellation
+    if (fault.code == "runtime.cancelled") {  // rt-lint: allow-string-compare cancellation
+        coro_abort_parallel();
+        Coro::cancel_descendants(*this, coro.current);
+    }
     const std::uint32_t id = coro.current;
     if (id == 0) {
         if (fault.catchable && fault.error.is(Kind::Error)) {
@@ -199,6 +202,9 @@ int Vm::coro_main_end(Value*& R, const Value*& K, const Proto*& proto, std::size
 void Vm::coro_teardown(VmResult& result) {
     coro_abort_parallel();
     Coro& coro = *coro_;
+    for (Coro::Task& task : coro.tasks)
+        if (FutureObject* future = future_of(task.future))
+            if (future->task_state) task_state_mark_terminal(future->task_state);
     for (std::uint32_t id = 0; id < coro.tasks.size(); ++id) coro.clear_parallel_await(id);
     const std::string label = coro.tasks.empty() ? std::string() : coro.tasks.front().label;
     if (!coro.tasks.empty()) Coro::release(coro.tasks.front());  // a suspended main's record (else empty)

@@ -43,9 +43,7 @@ VmResult register_budget_exceeded() {
     result.message = "register stack budget exceeded";
     return result;
 }
-
 } // namespace
-
 Vm::Vm(const Program& program, VmOptions options)
     : program_(program), options_(options),
       handle_table_owner_(std::make_shared<handles::HandleTable>(handles::table_options_from_environment())),
@@ -92,7 +90,6 @@ bool Vm::memory_exceeded(Fault& fault) {
     }
     return raise(fault, StopReason::Internal, "memory budget exceeded");
 }
-
 bool Vm::reserve_registers(std::size_t needed) {
     if (needed <= stack_.size()) return true;
     if (needed > options_.max_registers) return false;
@@ -223,7 +220,6 @@ VmResult Vm::run(std::string& output) {
     struct SortRelease { Vm& vm; ~SortRelease() { vm.release_sort_protection(); } } sort_release{*this};
     return run_loop(output);
 }
-
 VmResult Vm::run_loop(std::string& output) {
     VmResult result; Fault fault; coro_output_ = &output;
     const Proto* proto = protos_.front();
@@ -257,8 +253,7 @@ VmResult Vm::run_loop(std::string& output) {
         if (UNCHECKED && both_int(l, r) && r.as_int() != 0 && r.as_int() != -1) {
             const std::int64_t v = MUTATE_MOD(l.as_int() % r.as_int());
             if (v != 0 || l.as_int() >= 0) { R[pc->a] = Value::integer(v); NEXT(); }
-        }
-    }
+        } }
     CHECKED(Mod)
     if (!arith_slow(*pc, OpCode::Mod, RK(pc->b), RK(pc->c), R[pc->a], fault)) FAIL();
     NOTE_LARGE NEXT();
@@ -267,8 +262,7 @@ VmResult Vm::run_loop(std::string& output) {
         if (UNCHECKED && x.is(Kind::Int) && safe_integer(x.as_int()) && safe_integer(x.as_int() + jump_offset(pc->c))) {
             MUTATE_ADDI(x, jump_offset(pc->c))
             R[pc->a] = Value::integer(x.as_int() + jump_offset(pc->c)); NEXT();
-        }
-    }
+        } }
     CHECKED(AddI)
     if (!arith_slow(*pc, OpCode::Add, R[pc->b], Value::integer(jump_offset(pc->c)), R[pc->a], fault)) FAIL();
     NOTE_LARGE NEXT();
@@ -297,10 +291,9 @@ VmResult Vm::run_loop(std::string& output) {
     OP(JmpIncLt) {
         Value& x = R[pc->a];
         if (x.is(Kind::Int) && safe_integer(x.as_int() + 1)) x = Value::integer(x.as_int() + 1);
-        else x = Value::integer(0);  // only reachable if the loop counter overflowed
+        else x = Value::integer(0);
         if (x.as_int() < R[pc->b].as_int()) { pc += 1 + jump_offset(pc->c); DISPATCH(); }
-        NEXT();
-    }
+        NEXT(); }
     OP(Jmp) { pc += 1 + jump_offset(pc->c); DISPATCH(); }
     OP(JmpFalse) { pc += truth(R[pc->a]) ? 1 : 1 + jump_offset(pc->c); DISPATCH(); }
     OP(JmpTrue) { pc += truth(R[pc->a]) ? 1 + jump_offset(pc->c) : 1; DISPATCH(); }
@@ -349,6 +342,9 @@ VmResult Vm::run_loop(std::string& output) {
     OP(Nop) OP(Div) OP(Not) OP(Truth) OP(Neg) OP(Pos) OP(CallNative) OP(NewArray) OP(NewObject) OP(MakeImmutable)
     OP(LoadKFresh) OP(ObjectSet) OP(TypeMeet) OP(GetIndex) OP(SetIndex) OP(GetMember) OP(Push) OP(Length) OP(NewStruct)
     OP(StructAdd) OP(FieldGet) OP(FieldSet) OP(CheckField) OP(StructIs) OP(CheckVariadicArity) {
+        if (int step = __builtin_expect(pc->op == OpCode::CallNative, 0)  // R11 cooperative mutex wait
+                          ? coro_pre_native(*pc, proto, R, K, base, pc, fault) : -1; step >= 0) {
+            if (step == 0) FAIL(); else if (step == 2) goto done; else DISPATCH(); }
         if (!cold(*pc, proto, note_at(proto, pc), R, K, output, fault) || !memory_ok(fault))
             FAIL();
         NOTE_LARGE NEXT();

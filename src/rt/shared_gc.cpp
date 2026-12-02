@@ -52,6 +52,8 @@ void shared_collect() noexcept {
         n.kind = kind; n.object = p.get(); n.incoming = 0; n.marked = false;
         n.pending_task = kind == SharedGcNode::Kind::Task &&
             static_cast<ParallelTaskRecord*>(n.object)->snapshot_state() == ParallelTaskState::Pending;
+        n.resolving_task = kind == SharedGcNode::Kind::Task &&
+            static_cast<ParallelTaskRecord*>(n.object)->reading_graphs();
         n.work_next = nullptr; n.all_next = all; n.pin = p; all = &n;
     };
     for (auto& pair : r.entries) pin(pair.second, SharedGcNode::Kind::Entry);
@@ -67,7 +69,8 @@ void shared_collect() noexcept {
         n.marked = true; n.work_next = todo; todo = &n;
     };
     for (auto* n = all; n; n = n->all_next)
-        if (n->pending_task || static_cast<std::size_t>(n->pin.use_count()) > n->incoming + 1) mark(*n);
+        if (n->pending_task || n->resolving_task ||
+            static_cast<std::size_t>(n->pin.use_count()) > n->incoming + 1) mark(*n);
     while (todo) {
         auto* n = todo; todo = todo->work_next;
         edges(*n, mark);

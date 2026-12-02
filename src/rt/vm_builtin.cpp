@@ -163,11 +163,10 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
     if (spec.id >= natives::BuiltinId::SharedMutex && spec.id <= natives::BuiltinId::AtomicCompareExchange) {
         context.protos = transfer_map_;
         context.task = options_.current_task; context.parallel = options_.parallel.get();
-        if (!shared_owner_token_) {
-            static std::atomic<std::uint64_t> next_owner{1};
-            shared_owner_token_ = next_owner.fetch_add(1, std::memory_order_relaxed);
-        }
-        context.owner_token = shared_owner_token_;
+        // R11: ownership is task-scoped. A cooperative child, main and every
+        // parallel worker record have distinct stable identities.
+        context.task_state = current_task_state();
+        context.owner_token = current_task_identity();
     }
     Value out;
     std::string message;

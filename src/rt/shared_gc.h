@@ -12,6 +12,7 @@ struct SharedGcNode {
     std::size_t incoming = 0;
     bool marked = false;
     bool pending_task = false;  // task state captured once per collection
+    bool resolving_task = false;  // a resolver is decoding this record's graphs
     std::shared_ptr<void> pin;
 };
 void shared_note_edges() noexcept;

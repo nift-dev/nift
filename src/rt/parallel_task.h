@@ -8,6 +8,7 @@
 #include "rt/parallel_wait_registration.h"
 #include "rt/proto.h"
 #include "rt/shared_gc.h"
+#include "rt/task_state.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -75,12 +76,18 @@ struct ParallelTaskRecord {
     bool cancelled = false;
     // Completion claims the cancellation decision under mutex before encoding.
     bool completion_started = false;
+    // R11: a resolver is reading result/error_value under the registry lock.
+    // The collector must treat such a record as a root and never clear it.
+    std::size_t graph_readers = 0;
     bool timer_help_safe = false; // immutable after admission; finite nonblocking bytecode only
     std::size_t reserved_bytes = 0;  // C140 (b): bootstrap bytes + kIsolateOverhead, held from admission to completion
     // CP23 transfer identity: a process-unique id, never a heap/FutureObject
     // pointer. TransferGraph carries it so another isolate can reference the
     // same completion record.
     std::uint64_t shared_id = 0;
+    // R11: stable identity and cancellation facade shared with the parent
+    // FutureObject (created once the record identity is assigned).
+    std::shared_ptr<TaskState> task_state;
     std::string output;
     bool output_merged = false;
     bool output_root = false;
@@ -106,6 +113,10 @@ struct ParallelTaskRecord {
     bool complete() const {
         std::lock_guard<std::mutex> lock(mutex);
         return state != ParallelTaskState::Pending;
+    }
+    bool reading_graphs() const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return graph_readers != 0;
     }
 };
 

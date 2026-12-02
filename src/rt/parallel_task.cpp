@@ -235,7 +235,7 @@ void ParallelRuntime::wait_idle() {
 
 namespace {
 
-std::atomic<std::uint64_t> next_parallel_identity{1};
+std::atomic<std::uint64_t>& next_parallel_identity = global_task_identity_counter();
 
 void notify_wait_state(const std::shared_ptr<ParallelWait>& state) {
     if (!state) return;
@@ -292,31 +292,33 @@ void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
     IsolateTaskOutcome outcome;
     bool worker_allocation_failed = false;
     if (!task_cancelled(record)) {
-        try {
-            NIFT_INJECT_BAD_ALLOC("snapshot");
-            outcome = execute_isolate_task(*record->program, record->input, record->options);
-        }
-        catch (const std::bad_alloc&) {
-            outcome.status = IsolateTaskStatus::ExecutionError;
-            if (kAllocFailureInternal) {
+        bool snapshot_failed = false;
+        try { NIFT_INJECT_BAD_ALLOC("snapshot"); }
+        catch (const std::bad_alloc&) {  // test-only creation boundary (D-081 F3 option B): the resource limit
+            snapshot_failed = true; outcome.status = IsolateTaskStatus::ExecutionError;
+            if (!kAllocFailureInternal) {
+                worker_allocation_failed = true; outcome.result.reason = StopReason::Error;
+                outcome.result.offset = record->spawn_offset;
+            } else {
                 outcome.result.reason = StopReason::Internal;
                 outcome.result.message = "parallel task execution failed: std::bad_alloc";
-            } else {
-                // Publish the fixed diagnostic without allocating text in the worker.
-                worker_allocation_failed = true;
-                outcome.result.reason = StopReason::Error;
-                outcome.result.offset = record->spawn_offset;
             }
         }
-        catch (const std::system_error&) {  // C140 (a): no worker thread for a timer or cleanup wait
-            outcome.status = IsolateTaskStatus::ExecutionError; outcome.result.code = "limit.exceeded";
-            outcome.result.reason = kThreadFailureInternal ? StopReason::Internal : StopReason::Error;
-            outcome.result.message = kParallelResourcesExhausted; outcome.result.offset = record->spawn_offset;
-        }
-        catch (const std::exception& e) {
-            outcome.status = IsolateTaskStatus::ExecutionError;
-            outcome.result.reason = StopReason::Internal;
-            outcome.result.message = std::string("parallel task execution failed: ") + e.what();
+        if (!snapshot_failed) {
+            try { outcome = execute_isolate_task(*record->program, record->input, record->options); }
+            catch (const std::bad_alloc&) {  // a real worker allocation failure stays Internal
+                outcome.status = IsolateTaskStatus::ExecutionError; outcome.result.reason = StopReason::Internal;
+                outcome.result.message = "parallel task execution failed: std::bad_alloc";
+            }
+            catch (const std::system_error&) {  // C140 (a): no worker thread for a timer or cleanup wait
+                outcome.status = IsolateTaskStatus::ExecutionError; outcome.result.code = "limit.exceeded";
+                outcome.result.reason = kThreadFailureInternal ? StopReason::Internal : StopReason::Error;
+                outcome.result.message = kParallelResourcesExhausted; outcome.result.offset = record->spawn_offset;
+            }
+            catch (const std::exception& e) {
+                outcome.status = IsolateTaskStatus::ExecutionError; outcome.result.reason = StopReason::Internal;
+                outcome.result.message = std::string("parallel task execution failed: ") + e.what();
+            }
         }
     } else {
         outcome.status = IsolateTaskStatus::ExecutionError;

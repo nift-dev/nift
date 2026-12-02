@@ -11,6 +11,7 @@
 // `task_bytes` is the storage of the suspended task this future belongs to
 // (its stack, frames and handlers), charged to the isolate's live heap through
 // heap_retally while the task is suspended (memory budget, CP22 §4.2).
+#include "rt/task_state.h"
 #include "rt/value.h"
 
 #include <cstddef>
@@ -45,6 +46,8 @@ struct FutureObject : HeapObject {
     // `join()`, `type` "thread", failures prefixed `thread: ` (a heap subkind
     // of Kind::Future: no value tag of its own).
     bool thread = false;
+    // R11: the neutral task identity/cancel state shared with the task record.
+    std::shared_ptr<TaskState> task_state;
     // CP23: the parallel task record of a future/thread running on an OS
     // worker. The record is shared and thread-safe; this object stays owned
     // by the parent isolate and is never touched by the worker.

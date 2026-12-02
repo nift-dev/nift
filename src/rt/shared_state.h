@@ -17,6 +17,7 @@ namespace nift::rt {
 
 class TransferProtoMap;
 struct ParallelTaskRecord;
+struct TaskState;
 class ParallelRuntime;
 
 struct SharedOpError {
@@ -39,7 +40,14 @@ Value shared_make_channel(std::int64_t capacity, SharedOpError& error);
 // `runtime` (C141, D-085): the caller's parallel runtime, whose fatal limit fails a wait that would block.
 bool shared_mutex_lock(const Value& handle, std::uint64_t owner,
                        const std::shared_ptr<ParallelTaskRecord>& task, SharedOpError& error,
-                       const ParallelRuntime* runtime = nullptr);
+                       const ParallelRuntime* runtime = nullptr,
+                       const std::shared_ptr<TaskState>& state = {});
+// Read-only owner snapshot for a cooperative scheduler's contention check.
+bool shared_mutex_owner(const Value& handle, bool& locked, std::uint64_t& owner, SharedOpError& error);
+// Cooperative wait registration: unlock() resumes these local tasks so they
+// retry the lock instruction; a resumed task removes its registration.
+bool shared_mutex_add_local_waiter(const Value& handle, const std::shared_ptr<TaskState>& state);
+void shared_mutex_remove_local_waiter(std::uint64_t entry_id, std::uint64_t token_id);
 bool shared_mutex_try_lock(const Value& handle, std::uint64_t owner, bool& locked, SharedOpError& error);
 bool shared_mutex_unlock(const Value& handle, std::uint64_t owner, SharedOpError& error);
 bool shared_mutex_locked(const Value& handle, bool& locked, SharedOpError& error);
@@ -50,10 +58,12 @@ bool shared_mutex_set(const Value& handle, std::uint64_t owner, const Value& val
 
 bool shared_channel_send(const Value& handle, const Value& value, const TransferProtoMap* protos,
                          const std::shared_ptr<ParallelTaskRecord>& task, SharedOpError& error,
-                         const ParallelRuntime* runtime = nullptr);
+                         const ParallelRuntime* runtime = nullptr,
+                         const std::shared_ptr<TaskState>& state = {});
 bool shared_channel_recv(const Value& handle, const TransferProtoMap* protos,
                          const std::shared_ptr<ParallelTaskRecord>& task, Value& out, bool& closed,
-                         SharedOpError& error, const ParallelRuntime* runtime = nullptr);
+                         SharedOpError& error, const ParallelRuntime* runtime = nullptr,
+                         const std::shared_ptr<TaskState>& state = {});
 bool shared_channel_close(const Value& handle, SharedOpError& error);
 bool shared_channel_close_any(const Value& handle, SharedOpError& error);
 

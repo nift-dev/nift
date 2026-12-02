@@ -3,6 +3,8 @@
 #include "HostTrace.h"
 #include "rt/heap_account.h"
 #include "rt/parallel_task.h"
+#include "rt/shared_state.h"
+#include "rt/task_state.h"
 
 #include <algorithm>
 #include <utility>
@@ -25,7 +27,18 @@ void Vm::Coro::charge(Task& task, bool suspended) noexcept {
     heap_retally(future);
 }
 
+void Vm::Coro::clear_mutex_wait(Task& task) noexcept {
+    if (task.mutex_wait_id != 0) {
+        shared_mutex_remove_local_waiter(task.mutex_wait_id, task.mutex_wait_token);
+        task.mutex_wait_id = 0;
+        task.mutex_wait_token = 0;
+    }
+    task.awaiting = nullptr;
+}
+
 void Vm::Coro::release(Task& task) noexcept {
+    clear_mutex_wait(task);
+    task.sleep_resumed = false;
     task.parallel_await.reset();
     std::vector<Value>().swap(task.stack);
     std::vector<std::uint8_t>().swap(task.ready);
@@ -60,6 +73,8 @@ void Vm::coro_init() {
     Coro::Task main;
     main.state = Coro::State::Running;
     auto* future = new FutureObject();  // internal: carries main's storage while it is suspended
+    future->task_state = make_task_state();
+    Coro::attach_wake(*this, 0, future->task_state);
     heap_retally(future);
     main.future = Value::adopt(future);
     if (coro.trace) main.label = nift::trace::detail::context();
@@ -149,6 +164,7 @@ void Vm::Coro::load(Vm& vm, std::uint32_t id, Value*& R, const Value*& K, const 
                     const Instr*& pc) {
     Coro& coro = *vm.coro_;
     Task& task = coro.tasks[id];
+    clear_mutex_wait(task);
     charge(task, false);
     coro.current = id;
     task.state = State::Running;
@@ -262,16 +278,63 @@ void Vm::Coro::publish(Coro& coro, Task& task) {
     FutureObject* future = future_of(task.future);
     if (future == nullptr) return;
     future->state = task.failed ? FutureState::Failed : FutureState::Done;
+    if (future->task_state) task_state_mark_terminal(future->task_state);
 #if NIFT_CORO_MUTANT == 1
     if (!future->waiters.empty()) future->waiters.pop_back();  // M1: a lost wakeup
 #endif
     for (std::uint32_t waiter : future->waiters) {
         if (coro.tasks[waiter].state != State::Waiting) continue;
+        if (coro.tasks[waiter].awaiting == future) coro.tasks[waiter].awaiting = nullptr;
         coro.tasks[waiter].state = State::Ready;
         coro.run_queue.push_back(waiter);
     }
     std::vector<std::uint32_t>().swap(future->waiters);
     heap_retally(future);
+}
+
+void Vm::Coro::attach_wake(Vm& vm, std::uint32_t id, const std::shared_ptr<TaskState>& state) {
+    if (!state) return;
+    task_state_set_wake(state, [vm_ptr = &vm, id, raw = state.get()] {
+        Coro::wake_task(*vm_ptr, id, raw);
+    });
+}
+
+void Vm::Coro::wake_task(Vm& vm, std::uint32_t id, const TaskState* self) {
+    Coro& coro = *vm.coro_;
+    if (id >= coro.tasks.size()) return;
+    Task& task = coro.tasks[id];
+    FutureObject* future = future_of(task.future);
+    if (future == nullptr || future->task_state.get() != self) return;
+    if (task.state == State::Free || task.body_done) return;
+    if (task.state == State::Waiting) {
+        if (FutureObject* awaited = task.awaiting) {
+            auto& waiters = awaited->waiters;
+            waiters.erase(std::remove(waiters.begin(), waiters.end(), id), waiters.end());
+            task.awaiting = nullptr;
+            heap_retally(awaited);
+        }
+        task.state = State::Ready;
+        coro.run_queue.push_back(id);
+    } else if (task.state == State::Sleeping) {
+        task.state = State::Ready;
+        coro.run_queue.push_back(id);
+    }
+}
+
+void Vm::Coro::cancel_descendants(Vm& vm, std::uint32_t root) {
+    Coro& coro = *vm.coro_;
+    for (std::uint32_t id = 1; id < coro.tasks.size(); ++id) {
+        if (id == root) continue;
+        Task& task = coro.tasks[id];
+        if (task.state == State::Free || task.body_done) continue;
+        bool descendant = root == 0;
+        for (std::uint32_t at = id; !descendant && at != kNoTask && at != 0; at = coro.tasks[at].parent)
+            if (at == root) descendant = true;
+        if (!descendant) continue;
+        FutureObject* future = future_of(task.future);
+        if (future == nullptr || !future->task_state) continue;
+        if (task_state_request_cancel(future->task_state)) task_state_wake(future->task_state);
+    }
 }
 
 void Vm::Coro::finish(Vm& vm, std::uint32_t id) {
