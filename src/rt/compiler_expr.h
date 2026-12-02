@@ -128,7 +128,7 @@ private:
     bool atomic_store(const Node& node, const Binding& b);
     bool atomic_read(NodeId id, std::uint16_t source, std::uint16_t& dst);
     bool loop_jump(const Node& node);
-    bool expression_statement(const Node& node);
+    bool expression_statement(const Node& node); bool task_expression_statement(const Node& node, const Node& expr);
     const Node* indexed_identity_argument(const Node& call, std::uint16_t& function, bool forward = false) const;
     bool indexed_aggregate_path(const Node& path) const;
     bool stable_indexed_root(NodeId binding, const Node& path, bool stable_members = false,

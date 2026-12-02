@@ -226,6 +226,7 @@ std::int64_t binding_tag(const Value& value) {
         case Kind::Future: return 4;    // so are legacy futures (CP22, probe s6)
         case Kind::Collection: return 4;  // and legacy collections ("\x1fnift:collection:N", D-063)
         case Kind::Struct: return 4;      // and struct instances ("\x1fnift:struct:N", D-NEXT-refsem)
+        case Kind::Handle: return value.handle_kind() == HandleKind::Timer ? 8 : -1;
         case Kind::Array: return 5;
         case Kind::Object: return 6;
         case Kind::Bytes: return 7;

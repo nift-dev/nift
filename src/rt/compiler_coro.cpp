@@ -33,7 +33,7 @@ int UnitCompiler::coro_call(const Node& node, std::string_view name, const nativ
         const NodeId arg = ast_.list(node)[0];
         const KindSet k = kinds(arg);
         if (!(k & kKindTask)) return -1;
-        if (k != kKindFuture && k != kKindThread) return fail(node, "coro-future-flow:type") ? 1 : 0;
+        if (k != kKindFuture && k != kKindThread) return -1;  // a union: the run-time type native
         const std::uint16_t mark = fb_->top();
         std::uint16_t reg = 0, text = 0;
         if (!temp(reg) || !expr_to(arg, reg)) return 0;
@@ -97,17 +97,18 @@ namespace {
 class FutureFlow {
 public:
     FutureFlow(const Ast& ast, const UnitPlan& plan, const UnitKinds& kinds) : ast_(ast), plan_(plan), kinds_(kinds) {
-        // A thread body's result reaches the joining parent (legacy: a handle
-        // created in the thread is then invalid, "thread: invalid handle").
+        // A thread body's result reaches the joining parent (legacy: the handle is invalid there).
+        member_callee_.assign(ast.size(), false);
         for (NodeId id = 0; id < ast.size(); ++id) {
             const Node& n = ast.at(id);
+            if (n.kind == NodeKind::Call && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Member)
+                member_callee_[n.a] = true;
             if (n.kind != NodeKind::Call || n.count == 0 || !thread_builtin(n.a)) continue;
             const Node& f = ast.at(ast.list(n)[0]);
             const auto fn = f.kind == NodeKind::Ident ? plan.index.find(ast.text(f)) : plan.index.end();
             if (fn != plan.index.end()) thread_bodies_.push_back(plan.functions[fn->second - 1]);
         }
     }
-
     bool run(NodeId root, std::string& reason, std::uint32_t& offset) {
         // in_function: 0 top level, 1 a function or lambda, 2 an async one.
         struct Item { NodeId id; NodeId parent; int in_function; };
@@ -160,7 +161,7 @@ private:
             return false;
         }
         if (parent == kNoNode || !holds(id) || n.kind == NodeKind::Param) return true;  // a parameter's name
-        if (allowed(id, ast_.at(parent), in_function)) return true;
+        if (allowed(id, parent, ast_.at(parent), in_function)) return true;
         reason = std::string("coro-future-flow:") + node_kind_name(ast_.at(parent).kind);
         return false;
     }
@@ -187,7 +188,7 @@ private:
         }
     }
 
-    bool allowed(NodeId id, const Node& p, int in_function) const {
+    bool allowed(NodeId id, NodeId parent, const Node& p, int in_function) const {
         const KindSet k = kinds_.of(id);
         switch (p.kind) {
             case NodeKind::Declare:  // `x := f()`, or the declared name itself
@@ -199,29 +200,32 @@ private:
             // a future created in the task ("await: invalid future").
             case NodeKind::Return: return p.a == id && in_function == 1;
             case NodeKind::Array: case NodeKind::Await: return true;
-            case NodeKind::ExprStmt: return n_is(id, NodeKind::Call) || n_is(id, NodeKind::Await);
+            case NodeKind::Property: return p.b == id;  // an object-literal value
+            case NodeKind::Coalesce: case NodeKind::Logical: return true;  // `p` is non-null; `&&`/`||` yield bool
+            case NodeKind::Binary: return p.op == Op::Eq || p.op == Op::Ne;  // identity; ordering stays refused
+            case NodeKind::ExprStmt: return true;
             case NodeKind::If: case NodeKind::While: return p.a == id;
             case NodeKind::Unary: return p.op == Op::Not;
             case NodeKind::Ternary: return true;  // the condition's truth, or a branch (checked as the ternary)
-            case NodeKind::Index: return p.a == id;
-            case NodeKind::ForBinding: return p.a != id || k == kKindArray;  // a loop name, or the iterated array
-            case NodeKind::Member: return member_receiver(id, p, k);
+            case NodeKind::Index: return p.a == id && (k & (kKindArray | kKindObject));
+            case NodeKind::ForBinding: return p.a != id || (k & kKindArray);  // a loop name, or the iterated array
+            case NodeKind::Member: return member_receiver(id, parent, p, k);
             case NodeKind::Call: return call_argument(id, p, k);
             default: return false;
         }
     }
 
-    bool n_is(NodeId id, NodeKind kind) const { return ast_.at(id).kind == kind; }
-
-    // `p.done()` / `p.status()` on a future; `hs.push(x)`, `hs.size()`,
-    // `hs.length()` on an array holding futures (never inspected).
-    bool member_receiver(NodeId id, const Node& member, KindSet k) const {
+    // `p.done()`/`p.status()`; a future-holding aggregate is read as a value
+    // (an object field) but only the safe array methods are called on it.
+    bool member_receiver(NodeId id, NodeId member_id, const Node& member, KindSet k) const {
         if (member.a != id) return false;
         const std::string_view name = member_name(member);
         if (k == kKindFuture) return name == "done" || name == "status";
         if (k == kKindThread) return name == "done" || name == "status" || name == "join";
-        return k == kKindArray && (name == "push" || name == "size" ||
-                                   name == "length");
+        const bool callee = member_id < member_callee_.size() && member_callee_[member_id];
+        if (k & kKindArray) return name == "push" || name == "size" || name == "length";
+        if (k & kKindObject) return !callee;  // a field read, never a method call
+        return false;
     }
 
     // An argument of a user function, a function value, `push` or `type`.
@@ -229,17 +233,17 @@ private:
         if (call.a == id) return false;  // a future is never called
         const Node& callee = ast_.at(call.a);
         if (callee.kind == NodeKind::Member)
-            return member_name(callee) == "push" && kinds_.of(callee.a) == kKindArray;
+            return member_name(callee) == "push" && (kinds_.of(callee.a) & kKindArray);
         if (callee.kind != NodeKind::Ident) return false;
         const std::string_view name = ast_.text(callee);
         if (name == "async" || name == "await") return true;  // removed call forms report their own diagnostic
         if (plan_.index.count(name)) return true;
         if (thread_builtin(call.a)) return true;  // handles reach a thread's snapshot (legacy shares them)
         if (name == "cancel") return k == kKindFuture || k == kKindThread;  // CP23 cooperative cancellation
-        if (name == "type") return k == kKindFuture || k == kKindThread || !(k & kKindTask);
+        if (name == "type") return true;  // the run-time kind; never inspects the future
         // D-063 owner ruling (2026-11-01): `same(t, u)` compares the task
         // records' identity (rt::same); the handles are only read.
-        if (name == "same") return k == kKindFuture || k == kKindThread;
+        if (name == "same") return (k & kKindTask) || (k & (kKindArray | kKindObject));
         // A call through a binding (a lambda value): legacy binds the value.
         return (kinds_.of(call.a) & kKindFunction) && !(kinds_.of(call.a) & kKindUnknown);
     }
@@ -248,6 +252,7 @@ private:
     const UnitPlan& plan_;
     const UnitKinds& kinds_;
     std::vector<NodeId> thread_bodies_;
+    std::vector<bool> member_callee_;
 };
 
 // Calls made in a subtree: named functions of the unit (by index), and

@@ -1,0 +1,1 @@
+error: $ROOT/ff_union_bytes_aggregate.f:5:1: bytes values cannot be rendered as text in $[x]; decode as UTF-8 first

@@ -9,8 +9,11 @@ r_async_value_object_unused.f	coro-async-value
 r_flow_print.f	coro-future-flow:Call
 r_flow_concat.f	coro-future-flow:Binary
 r_flow_stringify.f	coro-future-flow:Member
-r_flow_equal.f	coro-future-flow:Binary
 r_flow_method.f	coro-future-flow:Member
+r_flow_order.f	coro-future-flow:Binary
+r_flow_interp.f	coro-future-flow:String
+r_flow_throw.f	coro-future-flow:Throw
+r_flow_compound.f	coro-future-flow:CompoundAssign
 r_struct.f	coro-struct
 r_collection.f	coro-collection-callback
 r_main_cell.f	coro-main-cell

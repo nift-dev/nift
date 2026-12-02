@@ -34,6 +34,7 @@ enum class Kind : std::uint8_t {
     Collection
 };
 const char* kind_name(Kind kind);
+bool future_is_thread(const Value& value) noexcept;  // CP22: a thread handle is a Kind::Future subkind
 
 // Every heap kind starts with this header. `kind` duplicates the Value tag so
 // a HeapObject can be destroyed without the owning Value.

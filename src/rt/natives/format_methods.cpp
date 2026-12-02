@@ -300,10 +300,10 @@ const char* public_type_name(const Value& value) {
         case Kind::Array: return "array";
         case Kind::Object: return "object";
         case Kind::Function: return "function";
-        case Kind::Struct: return "struct";
-        case Kind::Error: return "error";
+        case Kind::Struct: return "struct"; case Kind::Error: return "error";
         case Kind::Handle: return shared_handle_type_name(value);
         case Kind::Collection: return "collection";  // legacy type() of every collection kind
+        case Kind::Future: return future_is_thread(value) ? "thread" : "future";  // CP22
         default: return nullptr;  // host handles keep their CP17 refusal
     }
 }

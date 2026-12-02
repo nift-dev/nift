@@ -1,0 +1,1 @@
+error: $ROOT/ff_union_object_aggregate.f:5:1: cannot render JSON object $[x]; select a member first

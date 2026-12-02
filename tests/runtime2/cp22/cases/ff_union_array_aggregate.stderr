@@ -1,0 +1,1 @@
+error: $ROOT/ff_union_array_aggregate.f:5:1: cannot render JSON array $[x]; select an element first

@@ -30,6 +30,11 @@ const char* kind_name(Kind kind) {
     return "unknown";
 }
 
+bool future_is_thread(const Value& value) noexcept {
+    const FutureObject* future = future_of(value);
+    return future != nullptr && future->thread;
+}
+
 namespace {
 
 void delete_object(HeapObject* object) noexcept {

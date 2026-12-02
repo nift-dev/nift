@@ -115,11 +115,46 @@ bool UnitCompiler::expression_statement(const Node& node) {
         std::uint16_t scratch = 0;
         return temp(scratch) && expr_to(node.a, scratch);  // prepared loop statements discard values
     }
-    if (expr.kind != NodeKind::Call && !(expr.kind == NodeKind::Await && plan_.coroutines))
-        return fail(expr, "expression-statement");
+    // CP22: a bare task value is legacy's evaluated-and-discarded expression
+    // statement (the handle is only read); calls and `await` keep their path.
+    // A value that may be a task keeps legacy's run-time template rule below:
+    // arrays, objects, bytes, timers and Errors are render errors; every other
+    // value is discarded.
+    const KindSet statement_kinds = kinds(node.a);
+    const bool may_be_task = plan_.coroutines && (statement_kinds & kKindTask) != 0;
+    const bool direct = expr.kind != NodeKind::Call && !(expr.kind == NodeKind::Await && plan_.coroutines);
+    if (direct && !may_be_task) return fail(expr, "expression-statement");
     if (kinds(node.a) == kKindError) return fail(expr, "error-result-expression");
+    if (direct && may_be_task) return task_expression_statement(node, expr);
     std::uint16_t scratch = 0;
     return temp(scratch) && expr_to(node.a, scratch);
+}
+
+bool UnitCompiler::task_expression_statement(const Node&, const Node& expr) {
+    struct FatalRender { int tag; const char* prefix; const char* suffix; };
+    static constexpr FatalRender fatal[] = {
+        {5, "cannot render JSON array $[", "]; select an element first"},
+        {6, "cannot render JSON object $[", "]; select a member first"},
+        {7, "bytes values cannot be rendered as text in $[", "]; decode as UTF-8 first"},
+        {8, "timer values cannot be rendered as text in $[", "]"},
+        {9, "Error values cannot be rendered as text in $[", "]"},
+    };
+    const std::string subject(text(expr));
+    const std::uint16_t mark = fb_->top();
+    std::uint16_t value = 0, tag = 0, expected = 0, untyped = 0;
+    if (!temp(value) || !expr_to(node_id(expr), value) || !temp(tag) || !temp(expected) || !temp(untyped))
+        return false;
+    if (!fb_->constant(Value::integer(-1), untyped)) return builder_ok();
+    fb_->emit(OpCode::BindType, tag, value, untyped);
+    fb_->keep_type(tag);  // consumed by the branches below, not a binding check
+    for (const FatalRender& render : fatal) {
+        fb_->emit(OpCode::LoadI, expected, render.tag);
+        const std::size_t skip = fb_->emit(OpCode::JmpNotEq, tag, expected);
+        if (!legacy_fatal(expr, render.prefix + subject + render.suffix, value)) return false;
+        fb_->patch(skip, fb_->here());
+    }
+    fb_->release_to(mark);
+    return builder_ok();
 }
 
 bool UnitCompiler::inc_dec(const Node& node) {

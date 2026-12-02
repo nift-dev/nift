@@ -13,8 +13,11 @@ r_async_value_object_unused.f	coro-async-value	require-error	coro-async-value	pr
 r_flow_print.f	coro-future-flow:Call	require-error	coro-future-flow:Call	preserved-refusal
 r_flow_concat.f	coro-future-flow:Binary	require-error	coro-future-flow:Binary	preserved-refusal
 r_flow_stringify.f	coro-future-flow:Member	require-error	coro-future-flow:Member	preserved-refusal
-r_flow_equal.f	coro-future-flow:Binary	require-error	coro-future-flow:Binary	preserved-refusal
 r_flow_method.f	coro-future-flow:Member	require-error	coro-future-flow:Member	preserved-refusal
+r_flow_order.f	coro-future-flow:Binary	require-error	coro-future-flow:Binary	preserved-refusal
+r_flow_interp.f	coro-future-flow:String	require-error	coro-future-flow:String	preserved-refusal
+r_flow_throw.f	coro-future-flow:Throw	require-error	coro-future-flow:Throw	preserved-refusal
+r_flow_compound.f	coro-future-flow:CompoundAssign	require-error	coro-future-flow:CompoundAssign	preserved-refusal
 r_struct.f	coro-struct	vm	-	legacy-golden
 r_collection.f	coro-collection-callback	vm	-	legacy-golden
 r_main_cell.f	coro-main-cell	vm	-	legacy-golden
