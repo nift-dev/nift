@@ -21,7 +21,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENT | `1aa8609e` | read_val/write_val, stream insert/extract, free read, bounded token evaluator. Handle propagation, observer/ownership and process host APIs remain. |
+| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENT | `1aa8609e`, `88e2cb5f` (arity) | read_val/write_val, stream insert/extract, free read, bounded token evaluator; arity crash fixed. Handle propagation, observer/ownership and process host APIs remain. |
 | R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
 
 ## R1 detail
@@ -188,13 +188,13 @@ The owner authorized R6 with this policy:
 - Implement consistent callable resolution across compiler, inference, modules
   and sessions; record the decision and reconcile D-009#3/D-182 and tests.
 
-## Known defect (recorded Phase III)
+## Fixed defect (Phase IV)
 
-- Pre-existing VM SIGSEGV: wrong-arity call to a struct-returning function
-  inside another function (`struct(S){a:=1}; c:=S(); fn(f()){return S()};
-  fn(w()){print(f(c));return 0}; print(w())`). Legacy reports an arity error;
-  both HEAD 39938fef and the current tree crash. Not caused by R7; fix in a
-  dedicated follow-up (likely compiler arity/struct-call path).
+- `88e2cb5f`: wrong-arity call to a struct-returning function inside another
+  function no longer SIGSEGVs. Root cause: textual-type ArgUse recorded every
+  operand before arity validation and the observable-name fixpoint indexed past
+  a zero-parameter callee's vector. Fixed with parameter-bounded recording plus
+  a defensive check; arity-safety regressions and sanitizer coverage added.
 
 ## R7 detail
 
