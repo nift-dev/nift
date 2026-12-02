@@ -5,7 +5,8 @@ Runs after the isolated W13 compiler commit (not on the pre-CP12C base, where
 file()/ifstream()/ofstream() are still refused). Every admitted case must run
 on the VM with NIFT_VM=require and match legacy; every forbidden handle flow
 must refuse the whole unit before execution with `host-handle-flow`, leaving a
-side-effect marker absent.
+side-effect marker absent. Ordinary argument passing, returns, closure
+captures and stream-expression results execute on the VM.
 """
 import argparse
 import json
@@ -38,10 +39,10 @@ CASES = [
     ("close_alias", 'f := file("p"); f.open("r"); g := f; g.close(); print("closed")\n', "vm"),
     ("array_store", 'a := [file("p")]\n', "refuse"),
     ("object_store", 'o := {"f": file("p")}\n', "refuse"),
-    ("call_arg", 'fn(use(h)) { return 1 }\nuse(file("p"))\n', "refuse"),
-    ("call_return", 'fn(make()) { return file("p") }\n', "refuse"),
-    ("lambda_capture", 'f := file("p"); g := () => f\n', "refuse"),
-    ("lambda_return", 'g := () => file("p")\n', "refuse"),
+    ("call_arg", 'fn(use(h)) { return 1 }\nuse(file("p"))\n', "vm"),
+    ("call_return", 'fn(make()) { return file("p") }\n', "vm"),
+    ("lambda_capture", 'f := file("p"); g := () => f\n', "vm"),
+    ("lambda_return", 'g := () => file("p")\n', "vm"),
     ("comparison", 'print(file("p") == file("p"))\n', "refuse"),
     ("print", 'print(file("p"))\n', "refuse"),
     ("stringify", 'print(file("p").stringify())\n', "refuse"),

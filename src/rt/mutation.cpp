@@ -116,7 +116,6 @@ std::string_view receiver_of_call(std::string_view text) {
     return text.substr(0, name - 1);
 }
 } // namespace
-
 Outcome immutable_failure(const Value& receiver, std::string_view receiver_text_in) {
     const std::string_view receiver_text = receiver_of_call(receiver_text_in);
     if (!is_immutable(receiver) && receiver.is_heap() && is_sort_protected(receiver.heap()))
@@ -136,6 +135,9 @@ Outcome admit_failure(const Value& receiver, Kind kind, const char* method, cons
 }
 
 Outcome bounds_failure(const char* text) { return failed(Failure::Bounds, text); }
+
+Outcome handle_store_failure() {
+    return failed_text(Failure::Argument, "host-handle-flow: cannot store a handle in an aggregate"); }
 
 Outcome cycle_failure(std::size_t operand) {
     Outcome out;
@@ -239,6 +241,7 @@ Outcome Protocol::insert(Value& array, std::size_t index, const Value& item, con
     if (!admits(array, Kind::Array))
         return detail::admit_failure(array, Kind::Array, "insert", "an array", env.receiver_text);
     if (index > array_size(array)) return failed_text(Failure::Bounds, "insert: index out of range");
+    if (item.is(Kind::Handle)) return detail::handle_store_failure();
     if (closes(array, item, env)) return cycle_failure(0);
     if (!reserve(env.heap_limit, array_reserve_bytes(array, 1))) return budget_failure();
     commit_array(array, ArrayEdit::Insert, index, 0, item);
@@ -302,6 +305,8 @@ Outcome Protocol::splice_insert(Value& array, std::size_t index, const Value& re
         return detail::admit_failure(array, Kind::Array, "splice", "an array", env.receiver_text);
     if (!replacement.is(Kind::Array)) return failed_text(Failure::Argument, "splice: replacements must be an array");
     if (index > array_size(array)) return failed_text(Failure::Bounds, "splice: index out of range");
+    for (const Value& item : array_view(replacement))
+        if (item.is(Kind::Handle)) return detail::handle_store_failure();
     if (elements_close(array, replacement, env)) return cycle_failure(0);
     const std::size_t growth = array_reserve_bytes(array, array_size(replacement));
     if (!reserve(env.heap_limit, growth)) return budget_failure();
@@ -316,6 +321,8 @@ Outcome Protocol::splice(Value& array, std::size_t index, std::size_t count, con
     if (!admits(array, Kind::Array))
         return detail::admit_failure(array, Kind::Array, "splice", "an array", env.receiver_text);
     if (!replacement.is(Kind::Array)) return failed_text(Failure::Argument, "splice: replacements must be an array");
+    for (const Value& item : array_view(replacement))
+        if (item.is(Kind::Handle)) return detail::handle_store_failure();
     if (elements_close(array, replacement, env)) return cycle_failure(0);
     const auto& items = array_view(array);
     const std::size_t n = items.size();
@@ -352,6 +359,7 @@ Outcome Protocol::object_put(Value& object, Atom key, const Value& value, const 
     if (!admits(object, Kind::Object))
         return detail::admit_failure(object, Kind::Object, "set", "an object", env.receiver_text);
 #endif
+    if (value.is(Kind::Handle)) return detail::handle_store_failure();
     if (closes(object, value, env)) return cycle_failure(0);
     Storage::object_set(object, key, value);
     return {};
@@ -370,6 +378,7 @@ Outcome Protocol::field_set(Value& instance, Atom field, const Value& value, con
         return detail::admit_failure(instance, Kind::Struct, "field", "a struct", env.receiver_text);
     if (struct_get(instance, field) == nullptr)
         return no_field_failure(env.receiver_text);
+    if (value.is(Kind::Handle)) return detail::handle_store_failure();
     if (closes(instance, value, env)) return cycle_failure(0);
     Storage::struct_set(instance, field, value);
     return {};

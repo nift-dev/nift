@@ -25,7 +25,8 @@ and its relation to legacy (same binary, NIFT_VM=0 against NIFT_VM=require):
   correction    an approved difference: the VM makes the stated reports and
                 legacy does not (pinned, so a change on either side is seen);
                 stdout and written files still equal legacy's.
-  refused       the VM refuses before execution with host-handle-flow (W13).
+  refused       the VM refuses before execution with host-handle-flow (W13);
+                aggregates still keep this refusal.
 Every case requires the VM to have run (statistics outcome vm or vm-error),
 no internal failure, and exit status 1 whenever it reports (an uncaught Error
 also exits 1, as the run's error).
@@ -82,10 +83,10 @@ CASES = [
     ('try-body-local', 'try { f := file("p"); f.open("r"); throw error("body") } catch(e) { print(e.message) }\n', 'correction', []),
     ('normal-return-leak', 'fn(work()) { f := file("p"); f.open("r"); return 1 }\nprint(work())\n', 'legacy', [('p', 1)]),
     ('leak-then-throw-outer', 'fn(work()) { f := file("p"); f.open("r"); return 1 }\nwork()\ntry { throw error("x") } catch(e) { print(e.message) }\n', 'legacy', [('p', 1)]),
-    ('return-handle', 'fn(work()) { f := file("p"); f.open("r"); return f }\nx := work()\n', "refused", None),
-    ('capture-handle', 'fn(work()) { f := file("p"); f.open("r"); h := () => f.read_all(); throw error("s") }\ntry { work() } catch(e) { print(e.message) }\n', "refused", None),
+    ('return-handle', 'fn(work()) { f := file("p"); f.open("r"); return f }\nx := work()\nprint(x.read_line())\nx.close()\n', 'legacy', []),
+    ('capture-handle', 'fn(work()) { f := file("p"); f.open("r"); h := () => f.read_all(); throw error("s") }\ntry { work() } catch(e) { print(e.message) }\n', 'legacy', []),
     ('aggregate-handle', 'fn(work()) { f := file("p"); f.open("r"); a := [f]; throw error("s") }\ntry { work() } catch(e) { print(e.message) }\n', "refused", None),
-    ('outer-handle-in-callee', 'f := file("p")\nfn(work()) { f.open("r"); throw error("s") }\ntry { work() } catch(e) { print(e.message) }\n', "refused", None),
+    ('outer-handle-in-callee', 'f := file("p")\nfn(work()) { f.open("r"); throw error("s") }\ntry { work() } catch(e) { print(e.message) }\n', 'legacy', [('p', 1)]),
     ('leak-in-unwound-frame', 'fn(leak()) { g := file("q"); g.open("r"); return 1 }\nfn(work()) { leak(); throw error("stop") }\ntry { work() } catch(e) { print(e.message) }\n', 'correction', [('q', 1)]),
     ('leak-earlier-in-statement', 'fn(leak()) { g := file("q"); g.open("r"); return 1 }\nfn(work()) { throw error("stop") }\ntry { x := leak() + work() } catch(e) { print(e.message) }\n', 'correction', [('q', 1)]),
     ('leak-in-call-argument', 'fn(leak()) { g := file("q"); g.open("r"); return 1 }\nfn(work()) { throw error("stop") }\nfn(id(a, b)) { return a }\ntry { x := id(leak(), work()) } catch(e) { print(e.message) }\n', 'correction', [('q', 1)]),

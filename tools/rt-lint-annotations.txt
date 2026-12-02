@@ -46,4 +46,4 @@ src/rt/vm.cpp | paste-ok | #define OP(name) L_##name:
 src/rt/vm_keyed.cpp | storage-ok mutant-only | Construction::map_set(key, c, s[Item], s[Returned]);
 src/rt/vm_ops.cpp | storage-ok mutant-only | Construction::array_set(key, object, static_cast<std::size_t>(i), value);
 src/rt/vm_report.cpp | storage-ok fresh | Construction::object_set(key, R[in.a], Atom{in.b}, std::move(value));
-src/rt/vm_struct.cpp | storage-ok fresh | Construction::struct_add_field(key, R[in.a], Atom{in.b}, rk(R, K, in.c));
+src/rt/vm_struct.cpp | storage-ok fresh | Construction::struct_add_field(key, R[in.a], Atom{in.b}, value);

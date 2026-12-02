@@ -275,7 +275,12 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
         case OpCode::NewArray:
         {
             build::Array array(in.c);
-            for (std::uint16_t k = 0; k < in.c; ++k) array.push(R[in.b + k]);
+            for (std::uint16_t k = 0; k < in.c; ++k) {
+                if (R[in.b + k].is(Kind::Handle))
+                    return raise(fault, StopReason::Error,
+                                 "host-handle-flow: cannot store a handle in an aggregate");
+                array.push(R[in.b + k]);
+            }
             out = std::move(array).publish();
             break;
         }

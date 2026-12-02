@@ -6,9 +6,13 @@
 #include "rt/natives/host_file_handles.h"
 #include "rt/natives/host_stream_handles.h"
 
+#include <algorithm>
 #include <new>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include <string_view>
 
 namespace nift::rt {
@@ -56,6 +60,93 @@ void Vm::open_handle_runtime() {
 
 void Vm::abandon_unwound_handle(const Value& value) {
     if (handle_context_open_) natives::abandon_file_on_unwind(handle_table_, handle_context_, value);
+}
+
+namespace {
+bool is_unwound_container(Kind kind) {
+    switch (kind) {
+        case Kind::Cell: case Kind::Function: case Kind::Array: case Kind::Object: case Kind::Struct:
+        case Kind::Collection: return true;
+        default: return false;
+    }
+}
+
+template <class F> void for_each_container_value(HeapObject* object, F&& fn) {
+    switch (object->kind()) {
+        case Kind::Cell: fn(static_cast<CellObject*>(object)->value); break;
+        case Kind::Function:
+            for (const Value& upvalue : static_cast<FunctionObject*>(object)->upvalues) fn(upvalue);
+            break;
+        case Kind::Array:
+            for (const Value& item : static_cast<ArrayObject*>(object)->items) fn(item);
+            break;
+        case Kind::Object:
+            for (const auto& entry : static_cast<ObjectObject*>(object)->entries) fn(entry.second);
+            break;
+        case Kind::Struct:
+            for (const auto& field : static_cast<StructObject*>(object)->fields) fn(field.second);
+            break;
+        case Kind::Collection:
+            for (const Value& item : static_cast<CollectionObject*>(object)->items) fn(item);
+            break;
+        default: break;
+    }
+}
+} // namespace
+
+void Vm::abandon_unwound_values(const std::vector<Value*>& roots) {
+    if (!handle_context_open_ || roots.empty()) return;
+    std::vector<Value*> unique_roots;
+    std::unordered_set<Value*> root_slots;
+    for (Value* root : roots)
+        if (root != nullptr && root_slots.insert(root).second) unique_roots.push_back(root);
+    std::unordered_set<HeapObject*> marked;
+    std::unordered_map<HeapObject*, std::size_t> incoming;
+    std::vector<HeapObject*> work;
+    const auto mark = [&](const Value& value) {
+        if (value.is(Kind::Handle) || !value.is_heap() || !is_unwound_container(value.kind())) return;
+        HeapObject* object = value.heap();
+        ++incoming[object];
+        if (marked.insert(object).second) work.push_back(object);
+    };
+    for (const Value* root : unique_roots) mark(*root);
+    while (!work.empty()) {
+        HeapObject* object = work.back();
+        work.pop_back();
+        for_each_container_value(object, mark);
+    }
+    // An object with references outside the dying graph survives; everything it
+    // reaches also survives. Objects left over are unreachable (shared or cyclic)
+    // and their handle references are dying.
+    std::unordered_set<HeapObject*> surviving;
+    std::vector<HeapObject*> queue;
+    for (HeapObject* object : marked)
+        if (incoming[object] < object->refcount) {
+            surviving.insert(object);
+            queue.push_back(object);
+        }
+    while (!queue.empty()) {
+        HeapObject* object = queue.back();
+        queue.pop_back();
+        for_each_container_value(object, [&](const Value& child) {
+            if (child.is(Kind::Handle) || !child.is_heap() || !is_unwound_container(child.kind())) return;
+            HeapObject* target = child.heap();
+            if (marked.count(target) != 0 && surviving.insert(target).second) queue.push_back(target);
+        });
+    }
+    std::unordered_map<HandleBoxObject*, std::size_t> dying_handles;
+    const auto count_handle = [&](const Value& value) {
+        if (!value.is(Kind::Handle) || !value.boxed_handle()) return;
+        ++dying_handles[static_cast<HandleBoxObject*>(value.heap())];
+    };
+    for (const Value* root : unique_roots) count_handle(*root);
+    for (HeapObject* object : marked)
+        if (surviving.count(object) == 0) for_each_container_value(object, count_handle);
+    for (const auto& entry : dying_handles)
+        if (entry.first->refcount == entry.second)
+            natives::abandon_file_on_unwind(
+                handle_table_, handle_context_,
+                Value::handle(entry.first->handle_kind, entry.first->id, entry.first->generation), true);
 }
 
 void Vm::close_handle_runtime(VmResult& result, bool on_error) {

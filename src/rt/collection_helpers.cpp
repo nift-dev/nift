@@ -53,6 +53,8 @@ void short_circuit(Value* s) {
 }
 bool consume(const Key& bk,M m,Value* s,const natives::Context&,Fault& f) {
     const Value& r=s[Returned];
+    if (m!=M::Reduce&&r.is(Kind::Handle))
+        return error(f,"host-handle-flow: cannot store a handle in an aggregate");
     const std::string_view name=collection_names[static_cast<unsigned>(m)];
     switch(m) {
         // rt-lint: storage-ok fresh, the native's new result

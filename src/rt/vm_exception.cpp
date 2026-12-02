@@ -218,13 +218,29 @@ bool Vm::unwind(Fault& fault, Value*& R, const Value*& K, const Proto*& proto, s
         raise(fault, StopReason::Internal, "collection boundary drain failed");
         return false;
     }
-    while (frames_.size() > handler.frame_depth) {
-        for (std::uint16_t k = 0; k < proto->nregs; ++k) {
-            // CP17 unwind release (owner decision, 2026-10-28): before this
-            // frame's reference dies (natives::abandon_file_on_unwind).
-            if (R[k].is(Kind::Handle)) abandon_unwound_handle(R[k]);
-            R[k] = Value();
+    // Collect every register released by this unwind (all popped frames and the
+    // try body in the handler's frame), then analyse them as one dying graph.
+    std::vector<Value*> dying;
+    if (frames_.size() > handler.frame_depth) {
+        Value* current = stack_.data() + base;
+        for (std::uint16_t k = 0; k < proto->nregs; ++k) dying.push_back(&current[k]);
+        for (std::size_t i = frames_.size(); i-- > handler.frame_depth;) {
+            const Frame& frame = frames_[i];
+            Value* frame_registers = stack_.data() + frame.base;
+            if (i == handler.frame_depth) {
+                for (std::uint16_t k = handler.reg_top; k < handler.proto->nregs; ++k)
+                    dying.push_back(&frame_registers[k]);
+            } else {
+                for (std::uint16_t k = 0; k < frame.proto->nregs; ++k) dying.push_back(&frame_registers[k]);
+            }
         }
+    } else {
+        for (std::uint16_t k = handler.reg_top; k < handler.proto->nregs; ++k)
+            dying.push_back(&stack_[handler.base + k]);
+    }
+    abandon_unwound_values(dying);
+    for (Value* value : dying) *value = Value();
+    while (frames_.size() > handler.frame_depth) {
         const Frame frame = frames_.back();
         frames_.pop_back();
         base = frame.base;
@@ -245,12 +261,6 @@ bool Vm::unwind(Fault& fault, Value*& R, const Value*& K, const Proto*& proto, s
 #else
     handlers_.pop_back();
 #endif
-    // The try body's own registers (its locals and temporaries, at and above
-    // reg_top): that part of the handler's frame was unwound too.
-    for (std::uint16_t k = handler.reg_top; k < proto->nregs; ++k) {
-        if (R[k].is(Kind::Handle)) abandon_unwound_handle(R[k]);  // CP17 unwind release
-        R[k] = Value();
-    }
     R[handler.catch_reg] = std::move(fault.error);
     fault = Fault{};
     pc = proto->code.data() + handler.catch_pc;

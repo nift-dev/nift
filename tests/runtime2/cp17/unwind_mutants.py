@@ -50,8 +50,7 @@ UNIT = ".build/rt/unwind-file-release"
 OOM_UNIT = ".build/rt/handle-close-oom"
 PERSIST = ".build/cp17/handle-allocation-persistent"
 FILE_NATIVES = "src/rt/natives/host_file_handles.cpp"
-GUARD = ("if (!value.boxed_handle() || value.refcount() != 1 || value.handle_kind() != HandleKind::File) "
-         "return false;")
+GUARD = "if (!all_references_dying && (!value.boxed_handle() || value.refcount() != 1)) return false;"
 OWNER = "if (table.owner_of(value, HandleKind::File, slot_owner) != HandleStatus::Ok || slot_owner != owner) return false;"
 # History: decision B's six mutants were retired with B's removal
 # (2026-10-27) and the statement rollback's eight with the rollback
@@ -71,10 +70,11 @@ MUTANTS = [
      "    file->dirty = false;\n    file->mode.clear();", "unit", "unwind_file_release_unit.cpp:"),
     # Vm::unwind: what the Error unwound.
     ("no-release-on-unwind", "src/rt/vm_exception.cpp",
-     "            if (R[k].is(Kind::Handle)) abandon_unwound_handle(R[k]);\n", "", "vm", "FAIL reproducer (legacy)"),
+     "    abandon_unwound_values(dying);\n", "", "vm", "FAIL reproducer (legacy)"),
     ("no-try-body-release", "src/rt/vm_exception.cpp",
-     "        if (R[k].is(Kind::Handle)) abandon_unwound_handle(R[k]);  // CP17 unwind release\n", "", "vm",
-     "FAIL try-body-local (correction)"),
+     "    } else {\n        for (std::uint16_t k = handler.reg_top; k < handler.proto->nregs; ++k)\n"
+     "            dying.push_back(&stack_[handler.base + k]);\n    }\n",
+     "    } else {\n    }\n", "vm", "FAIL try-body-local (correction)"),
     ("release-on-return", "src/rt/vm.cpp",
      "    for (std::uint16_t k = 1; k < proto->nregs; ++k) if (R[k].is_heap()) R[k] = Value();",
      "    for (std::uint16_t k = 1; k < proto->nregs; ++k) if (R[k].is_heap()) { if (R[k].is(Kind::Handle)) "
@@ -83,9 +83,9 @@ MUTANTS = [
     # B22: the while-loop mutants' sites moved to compiler_loops.cpp (a43472ed); the text is unchanged.
     ("no-block-handles", "src/rt/compiler_blocks.cpp", "        if (kinds(id) & kKindHandle) return true;\n", "", "vm",
      "FAIL c-block-completed-then-throw (legacy)"),
-    ("no-if-clear", "src/rt/compiler.cpp", "    if (!ok) return false;\n    block_clear(body_regs);\n",
-     "    if (!ok) return false;\n", "vm", "FAIL c-block-completed-then-throw (legacy)"),
-    ("no-else-clear", "src/rt/compiler.cpp", "        if (other_ok) block_clear(else_regs);\n", "", "vm",
+    ("no-if-clear", "src/rt/compiler_blocks.cpp", "    block_clear(body_regs);\n", "", "vm",
+     "FAIL c-block-completed-then-throw (legacy)"),
+    ("no-else-clear", "src/rt/compiler_blocks.cpp", "        if (other_ok) block_clear(else_regs);\n", "", "vm",
      "FAIL c-else-completed-then-throw (legacy)"),
     ("no-while-iteration-clear", "src/rt/compiler_loops.cpp",
      "        const std::size_t iteration_end = fb_->here();\n        block_clear(body_regs);\n",
@@ -112,9 +112,9 @@ MUTANTS = [
     # Independent review R1: block-clearing mutants the witnesses above missed.
     ("no-merge-high", "src/rt/compiler_blocks.cpp", "    fb_->merge_high(regs.outer_high);\n", "", "vm",
      "FAIL c-break-out-of-inner-try (legacy)"),
-    ("if-clear-only-without-else", "src/rt/compiler.cpp",
-     "    if (!ok) return false;\n    block_clear(body_regs);\n    if (node.c == kNoNode) {\n",
-     "    if (!ok) return false;\n    if (node.c == kNoNode) {\n        block_clear(body_regs);\n", "vm",
+    ("if-clear-only-without-else", "src/rt/compiler_blocks.cpp",
+     "    if (!ok) return false;\n    block_clear(body_regs);\n",
+     "    if (!ok) return false;\n    if (node.c == kNoNode) block_clear(body_regs);\n", "vm",
      "FAIL c-then-completed-with-else (legacy)"),
     # Independent review R2: the two while-clear mutants again, now required to
     # be killed by the pad-free structural witnesses (register-placement

@@ -59,6 +59,7 @@ handles::CleanupOutcome cleanup_file(handles::CleanupEvent& event);
 // or non-file handle, a closed or reclaimed handle, a foreign table or another
 // owner, or a file that is not open. Files abandoned by code that completed
 // (a normal return, a finished statement) are still reported left open.
-bool abandon_file_on_unwind(handles::HandleTable& table, handles::ContextId owner, const Value& value);
+bool abandon_file_on_unwind(handles::HandleTable& table, handles::ContextId owner, const Value& value,
+                            bool all_references_dying = false);
 
 } // namespace nift::rt::natives

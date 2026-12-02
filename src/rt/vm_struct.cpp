@@ -41,8 +41,11 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
         // register, filled field by field across instructions.
         case OpCode::StructAdd: {
             const build::InPlaceKey key = VmInPlace::key();
+            const Value& value = rk(R, K, in.c);
+            if (value.is(Kind::Handle))
+                return raise(fault, StopReason::Error, "host-handle-flow: cannot store a handle in an aggregate");
             // rt-lint: storage-ok fresh, the instance NewStruct just made
-            Construction::struct_add_field(key, R[in.a], Atom{in.b}, rk(R, K, in.c));
+            Construction::struct_add_field(key, R[in.a], Atom{in.b}, value);
             return true;
         }
         case OpCode::FieldGet: {

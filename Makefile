@@ -1534,6 +1534,8 @@ test-runtime2-cp17-handles: $(TARGET) $(RT_STREAM_GUARD_UNIT) $(RT_UNWIND_RELEAS
 	"$(RT_STREAM_GUARD_UNIT)"
 	"$(RT_UNWIND_RELEASE_UNIT)"
 	python3 tests/runtime2/cp17/file_stream_handles.py --nift "$(CURDIR)/$(TARGET)"
+	python3 tests/runtime2/cp17/handle_propagation.py --nift "$(CURDIR)/$(TARGET)"
+	python3 tests/runtime2/cp17/unwind_performance.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/host_value_io.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/cp17/script_handle_lifecycle.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/cp17/closed_handle_catchable.py --nift "$(CURDIR)/$(TARGET)"

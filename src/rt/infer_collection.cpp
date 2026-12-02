@@ -237,8 +237,8 @@ TyRef Inference::collection_result(const Node& n,const TyRef& recv,const std::ve
         if(m==M::SortBy){for(std::size_t k=0;k<values.size();k+=(values.size()==1?1:2))result=unite(result,
             collection_callables(values[k],{element},grew));}
         else if(m==M::Reduce&&values.size()>1){result=collection_callables(values[0],{values[1],element},grew);
-            result=unite(result,values[1]);bool ignored=false;result=unite(result,
-            collection_callables(values[0],{result,element},ignored));}
+            if(!recv->tuple||recv->items.empty())result=unite(result,values[1]);
+            bool ignored=false;result=unite(result,collection_callables(values[0],{result,element},ignored));}
         else result=collection_callables(values[0],{element},grew);
     }
     // D-063: the key/selector callbacks' results are compared, hashed or

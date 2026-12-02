@@ -444,7 +444,8 @@ void summary_bit(long rounds) {
             const mutation::Outcome out = target.is(Kind::Array)
                 ? mutation::push(target, item, kEnv)
                 : mutation::object_put(target, atom("k" + std::to_string(below(4))), item, kEnv);
-            CHECK(out.ok() || out.failure == Failure::Cycle);
+            CHECK(out.ok() || out.failure == Failure::Cycle ||
+                  (item.is(Kind::Handle) && out.failure == Failure::Argument));
             if (below(4) == 0) pool.push_back(target);  // an alias (B2: the same object)
         }
         for (const Value& v : pool) CHECK(!contains_identity(v) || may_contain_identity(v));  // sound

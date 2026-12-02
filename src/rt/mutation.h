@@ -137,6 +137,7 @@ NIFT_MUTATION_COLD Outcome immutable_failure(const Value& receiver, std::string_
 NIFT_MUTATION_COLD Outcome admit_failure(const Value& receiver, Kind kind, const char* method, const char* want,
                                          std::string_view receiver_text);
 NIFT_MUTATION_COLD Outcome bounds_failure(const char* text);
+NIFT_MUTATION_COLD Outcome handle_store_failure();
 bool reserve_slow(std::size_t heap_limit, std::size_t bytes) noexcept;  // a non-zero reservation
 } // namespace detail
 inline Outcome check_mutable(const Value& receiver, std::string_view receiver_text) {
@@ -224,6 +225,7 @@ public:
 #endif
         if (!admits(array, Kind::Array))
             return detail::admit_failure(array, Kind::Array, "push", "an array", detail::text_of(receiver_text));
+        if (operand.is(Kind::Handle)) return detail::handle_store_failure();
         if (closes(array, operand, graph)) return detail::cycle_failure(0);
 #if !(defined(NIFT_MUTATION_MUTANT) && NIFT_MUTATION_MUTANT == 1)
         Storage::array_push(array, operand);
@@ -239,6 +241,7 @@ public:
             return detail::admit_failure(array, Kind::Array, "set", "an array", detail::text_of(receiver_text));
         if (index >= array.heap_as<ArrayObject>()->items.size())
             return detail::bounds_failure("set: index out of range");
+        if (item.is(Kind::Handle)) return detail::handle_store_failure();
         if (closes(array, item, graph)) return detail::cycle_failure(0);
         Storage::array_set(array, index, item);
         return {};

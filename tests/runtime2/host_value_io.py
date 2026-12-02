@@ -9,9 +9,9 @@ the VM's own fatal bound (file read_val is newly bounded; legacy does not bound
 that buffer read), so they are checked on the VM only.
 
 Expression-position << / >> is supported for assignment/declaration RHS,
-chains and nested non-call forms. Stream-expression results passed to a call
-or compared directly are refused before execution by the CP17 handle-flow
-barrier; propagating them through calls is the next R10 component.
+chains, nested non-call forms and as arguments to user functions. A stream
+expression compared directly (whose result is not a handle flow) is still
+refused before execution by the CP17 handle-flow barrier.
 """
 import argparse
 import json
@@ -118,6 +118,12 @@ SUPPORTED = [
      'close(s)\n'),
     ("free_read_lines",
      'x := read(); y := read(); z := read(); print(x); print(y); print(z)\n'),
+    ("stream_insert_argument",
+     'o := ofstream("out"); fn(take(x)) { return x }; take(o << 1); close(o); print(open("out"))\n'),
+    ("stream_extract_argument",
+     's := ifstream("tokens"); t := ""; fn(take(x)) { return x }; take(s >> t); print(t); close(s)\n'),
+    ("stream_next_extract_argument",
+     's := ifstream("tokens"); t := ""; fn(next(x)) { return x }; next(s) >> t; print(t); close(s)\n'),
     ("read_val_strings_exact",
      'text := open("special")\nnested := [text, {"k": text}]\n'
      'f := file("specialtoken"); f.open("r")\n'
@@ -424,21 +430,17 @@ def large_snapshot_omitted_case(nift, base):
 
 
 def argument_position_refusal_case(nift, base):
-    programs = (
-        'o := ofstream("out"); fn(take(x)) { return x }; take(o << 1)\n',
-        's := ifstream("tokens"); t := 0; fn(take(x)) { return x }; take(s >> t)\n',
-        's := ifstream("tokens"); t := 0; fn(next(x)) { return x }; next(s) >> t\n',
-        'o := ofstream("out"); x := o << 1 < 2\n',
-    )
-    problems = []
-    for source in programs:
-        root = new_root(base)
-        (root / "case.f").write_text(source)
-        proc = subprocess.run([nift, "case.f"], cwd=root, env=dict(os.environ, NIFT_VM="require"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-        if proc.returncode != 1 or proc.stdout or b"(host-handle-flow)" not in proc.stderr:
-            problems.append("argument-position stream result was not refused: %r" % (proc.stderr[-160:],))
-    return problems
+    # A stream expression used as a comparison operand is not a handle flow;
+    # it stays refused. (Passing the same expression to a user function is a
+    # supported case in SUPPORTED.)
+    source = 'o := ofstream("out"); x := o << 1 < 2\n'
+    root = new_root(base)
+    (root / "case.f").write_text(source)
+    proc = subprocess.run([nift, "case.f"], cwd=root, env=dict(os.environ, NIFT_VM="require"),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    if proc.returncode != 1 or proc.stdout or b"(host-handle-flow)" not in proc.stderr:
+        return ["comparison of a stream result was not refused: %r" % (proc.stderr[-160:],)]
+    return []
 
 
 def token_evaluation_limit_case(nift, base):

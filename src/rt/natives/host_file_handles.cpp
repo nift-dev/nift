@@ -335,8 +335,10 @@ Status file_seek(const Context& context, const Value* args, std::uint32_t argc, 
     return Status::Ok;
 }
 
-bool abandon_file_on_unwind(handles::HandleTable& table, handles::ContextId owner, const Value& value) {
-    if (!value.boxed_handle() || value.refcount() != 1 || value.handle_kind() != HandleKind::File) return false;
+bool abandon_file_on_unwind(handles::HandleTable& table, handles::ContextId owner, const Value& value,
+                            bool all_references_dying) {
+    if (value.handle_kind() != HandleKind::File) return false;
+    if (!all_references_dying && (!value.boxed_handle() || value.refcount() != 1)) return false;
     handles::ContextId slot_owner = 0;
     if (table.owner_of(value, HandleKind::File, slot_owner) != HandleStatus::Ok || slot_owner != owner) return false;
     std::shared_ptr<FileResource> file;

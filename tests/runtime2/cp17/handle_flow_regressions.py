@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CP17 R1: W13 result-kind and captured-handle regressions.
+"""CP17 R1/R10: result-kind refusals and now-supported captured handles.
 
 Each engine gets fresh filesystem state. Refused units must refuse before any
 marker/copy/move side effect with NIFT_VM=require; admitted local results must
@@ -14,21 +14,12 @@ import tempfile
 from pathlib import Path
 
 REFUSE = [
-    ("copy_type", 'touch("marker"); f := file("p"); print(type(f.copy("q")))'),
-    ("move_type", 'touch("marker"); f := file("p"); print(type(f.move("q")))'),
-    ("copy_aggregate", 'touch("marker"); f := file("p"); a := [f.copy("q")]; print(a.stringify())'),
-    ("copy_return", 'touch("marker"); fn(make()) { f := file("p"); return f.copy("q") }; print(type(make()))'),
-    ("copy_native_arg", 'touch("marker"); f := file("p"); print(len(f.copy("q")))'),
-    ("copy_presentation", 'touch("marker"); f := file("p"); print(f.copy("q").stringify())'),
-    ("capture_method", 'touch("marker"); f := file("p"); g := () => f.path(); print(g())'),
-    ("capture_close", 'touch("marker"); f := file("p"); f.open("r"); g := () => close(f); g(); print("done")'),
-    ("escaping_capture",
-     'touch("marker"); fn(outer()) { f := file("p"); g := () => f.path(); return g }; g := outer(); print(g())'),
-    ("capture_top_level",
-     'touch("marker"); fn(use()) { return f.path() }; f := file("p"); print(use())'),
-    ("capture_alias", 'touch("marker"); f := file("p"); g := () => { h := f; return h.path() }; print(g())'),
-    ("nested_capture",
-     'touch("marker"); f := file("p"); g := () => { h := () => f.path(); return h() }; print(g())'),
+    ("copy_type", 'native::touch("marker"); f := file("p"); print(type(f.copy("q")))'),
+    ("move_type", 'native::touch("marker"); f := file("p"); print(type(f.move("q")))'),
+    ("copy_aggregate", 'native::touch("marker"); f := file("p"); a := [f.copy("q")]; print(a.stringify())'),
+    ("copy_return", 'native::touch("marker"); fn(make()) { f := file("p"); return f.copy("q") }; print(type(make()))'),
+    ("copy_native_arg", 'native::touch("marker"); f := file("p"); print(len(f.copy("q")))'),
+    ("copy_presentation", 'native::touch("marker"); f := file("p"); print(f.copy("q").stringify())'),
 ]
 
 ALLOW = [
@@ -37,6 +28,14 @@ ALLOW = [
     ("copy_receiver", 'f := file("p"); print(f.copy("q").path() != "")', "q"),
     ("move_local", 'f := file("p"); g := f.move("q"); print(g.path() != "")', "q"),
     ("ordinary_closure", 'x := 3; f := () => x + 1; print(f() == 4)', None),
+    ("capture_method", 'f := file("p"); g := () => f.path() != ""; print(g())', None),
+    ("capture_close", 'f := file("p"); f.open("r"); g := () => { f.close(); return true }; print(g())', None),
+    ("escaping_capture",
+     'fn(outer()) { f := file("p"); g := () => f.path() != ""; return g }; g := outer(); print(g())', None),
+    ("capture_top_level", 'fn(use()) { return f.path() != "" }; f := file("p"); print(use())', None),
+    ("capture_alias", 'f := file("p"); g := () => { h := f; return h.path() != "" }; print(g())', None),
+    ("nested_capture",
+     'f := file("p"); g := () => { h := () => f.path() != ""; return h() }; print(g())', None),
 ]
 
 
