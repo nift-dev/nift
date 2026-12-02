@@ -22,7 +22,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
-| R11 | Concurrency | PARTIAL / ACCEPTED INCREMENT | `e639b077` | General future value flow (truthiness/identity/coalesce/type/storage/iteration/calls/returns/ternaries/expr-stmts). Task identity/cancellation, async values/sessions and module composition remain. |
+| R11 | Concurrency | PARTIAL / ACCEPTED INCREMENTS | `e639b077`, `3ed0a9b8` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix. Async values/sessions and module composition remain. |
 
 ## R1 detail
 
@@ -354,18 +354,37 @@ Accepted increment (commit `e639b077`):
   pre-existing worker site-4 row verified at HEAD.
 - TSan available and used via the existing cp22/cp23/coro-module targets.
 
-R11 residual: task identity/cancellation unification (cooperative futures vs
-parallel task records, task-scoped mutex ownership), async function values and
-sessions, module-init ownership/composition, and optional task-group/select
-combinators. `test-runtime2-deferral-dependencies` remains a pre-existing
-closeout item.
+R11 task identity/cancellation (commit `3ed0a9b8`):
+
+- Neutral `TaskState` shared by cooperative futures and parallel task records;
+  process-unique identity, stable across await/join/status/cancel/same.
+- Mutex ownership is task-scoped; cooperative lock contention suspends/retries
+  tasks (including main) with wake hooks instead of blocking the scheduler.
+- Cancellation extended to local pending/running/blocked/sleeping/completed
+  futures: catchable at sleep/lock/await/safepoints, consumed when caught,
+  idempotent after completion, uncaught cancellation cancels descendants; no
+  forced termination or automatic unlock.
+- `test-cp23-allocation` fixed: real worker `bad_alloc` stays Internal; only
+  injected creation failures map to the resource limit.
+- Fixed a real pre-existing TSan race: parallel result-graph decode is now
+  serialized with shared collection and resolving records are rooted, closing
+  a TransferGraph clear/decode interleaving. Verified with repeated/concurrent
+  TSan runs (cp23-reporting/tsan, 800 stress runs) and nested-graph stress.
+- Verification: coro_unit 110, ownership_unit 728 (prod/ASan/TSan), cp22/cp23,
+  sanitize+tsan, cancellation, 10 mutants/120 controls, allocation all modes,
+  coro-module + sanitize/tsan, cp25r, vm-default, rt-lint all PASS.
+
+R11 residual: async function/lambda values, async execution in sessions,
+module-init ownership/composition, and remaining genuine future-flow
+restrictions. No new task-group/select features in this campaign.
+`test-runtime2-deferral-dependencies` remains a pre-existing closeout item.
 
 ## Next executable action
 
-Continue R11: task identity/cancellation unification, then async values/sessions
-and module composition. Then R6 shadowing under the owner ruling, then R1 general
-argument evaluation, R2 process APIs, R3 declarations, R4 injection, and the
-remaining R5/R7/R8/R9/R10 residuals.
+Continue R11: async function/lambda values, async session execution, and
+module-init ownership/composition. Then close R11 and proceed to R6 shadowing
+under the owner ruling, then R1 general argument evaluation, R2 process APIs,
+R3 declarations, R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
 
 
 R10: streams and remaining host APIs. Map remaining stream/host refusals
