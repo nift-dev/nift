@@ -45,6 +45,7 @@ private:
     Step jump_stmt(std::uint32_t& i, std::uint32_t end, std::vector<NodeId>& out, std::string_view kw, NodeKind kind);
     bool general_stmt(std::uint32_t& i, std::uint32_t end, std::vector<NodeId>& out);
     NodeId classify_statement(std::uint32_t start, std::uint32_t stmt_end);
+    NodeId stream_command(std::uint32_t start, std::uint32_t stmt_end);
     NodeId template_declaration(std::uint32_t start, std::uint32_t stmt_end);
     NodeId for_header(std::uint32_t begin, std::uint32_t end);
     NodeId struct_body(NodeId decl, std::uint32_t begin, std::uint32_t end);

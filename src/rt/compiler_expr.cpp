@@ -92,7 +92,9 @@ bool UnitCompiler::expr_to(NodeId id, std::uint16_t dst) {
             return true;
         }
         case NodeKind::Lambda: return lambda_value(node, dst);
-        case NodeKind::Binary: return binary(node, dst);
+        case NodeKind::Binary:
+            return node.op == Op::StreamInsert || node.op == Op::StreamExtract ? stream_expression(node, dst)
+                                                                               : binary(node, dst);
         case NodeKind::Logical: return logical(node, dst);
         case NodeKind::Coalesce: return coalesce(node, dst);
         case NodeKind::Ternary: return ternary(node, dst);

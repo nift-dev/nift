@@ -28,6 +28,7 @@ constexpr Family kFamilies[] = {
     {"type:", "an operation whose operand types the VM cannot prove (%)"},
     {"static-error:", "a statically certain program error the VM does not reproduce yet (%)"},
     {"statement:Command", "a shell command line inside a script"},
+    {"extraction-destination", "an extraction destination other than a string, number or boolean"},
     {"statement:TemplateStmt", "a template statement inside a script"},
     {"statement:Import", "an import statement in this position"},
     {"statement:Export", "an export statement in this position"},

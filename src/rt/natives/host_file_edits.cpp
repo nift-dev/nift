@@ -2,6 +2,10 @@
 // rt-lint: cold-file managed file buffer edits, per-call host I/O
 
 #include "rt/natives/host_file_handles_internal.h"
+#include "rt/natives/host_stream_extract.h"
+#include "rt/read_value_eval.h"
+
+#include "ReadLimit.h"
 #include "rt/natives/format_methods.h"
 
 namespace nift::rt::natives {
@@ -48,6 +52,73 @@ Status file_write(const Context& context, const Value* args, std::uint32_t argc,
     return Status::Ok;
 }
 
+Status file_read_val(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                     std::string& error) {
+    std::shared_ptr<FileResource> file;
+    Status status = Status::Ok;
+    if (!resource_arg(context, args, argc, "read_val", file, error, status)) return status;
+    if (!file->open) return fail(error, "read_val: file is not open");
+    if (file->mode != "r" && file->mode != "rw")
+        return fail(error, "read_val: file is not open for reading");
+    if (argc != 1 && argc != 2) {
+        error = "read_val: expected no arguments";
+        return Status::Error;
+    }
+
+    const nift::readlimit::Setting setting = nift::readlimit::current();
+    if (!setting.valid) {
+        error = nift::readlimit::invalid_message("read_val", setting);
+        if (context.host.error_code) *context.host.error_code = "runtime.invalid_argument";
+        return Status::Error;
+    }
+    const std::uint64_t limit = setting.bytes;
+    const auto too_long = [&] {
+        error = nift::readlimit::exceeded_message("read_val",
+            "a value in " + file->path.generic_string(), limit);
+        if (context.host.error_code) *context.host.error_code = "limit.exceeded";
+        return Status::Limit;
+    };
+
+    std::string& working = file->working;
+    std::size_t& cursor = file->cursor;
+    while (cursor < working.size() && std::isspace(static_cast<unsigned char>(working[cursor]))) ++cursor;
+    if (cursor >= working.size()) { out = Value::null(); return Status::Ok; }
+
+    const std::size_t start = cursor;
+    const char first = working[cursor];
+    if (first == '"' || first == '[' || first == '{') {
+        const char close = first == '[' ? ']' : first == '{' ? '}' : '"';
+        std::uint64_t depth = 0;
+        bool quoted = false, escaped = false;
+        while (cursor < working.size()) {
+            if (cursor - start >= limit) return too_long();
+            const char c = working[cursor++];
+            if (first == '"') {
+                if (escaped) { escaped = false; continue; }
+                if (c == '\\') { escaped = true; continue; }
+                if (cursor - start > 1 && c == '"') break;
+            } else {
+                if (quoted) {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') quoted = false;
+                } else if (c == '"') quoted = true;
+                else if (c == first) ++depth;
+                else if (c == close && --depth == 0) break;
+            }
+        }
+    } else {
+        while (cursor < working.size() && !std::isspace(static_cast<unsigned char>(working[cursor]))) {
+            if (cursor - start >= limit) return too_long();
+            ++cursor;
+        }
+    }
+    if (cursor - start > limit) return too_long();
+    const Value* environment = argc == 2 && args[1].is(Kind::Object) ? &args[1] : nullptr;
+    return eval_read_token(context, std::string_view(working).substr(start, cursor - start), environment, out,
+                           error);
+}
+
 Status file_write_val(const Context& context, const Value* args, std::uint32_t argc, Value& out,
                       std::string& error) {
     if (argc != 2) return fail(error, "write_val: expected one value");
@@ -58,30 +129,12 @@ Status file_write_val(const Context& context, const Value* args, std::uint32_t a
     if (file->mode == "r") return fail(error, "write_val: file is not open for writing");
 
     const auto& value = args[1];
-    std::size_t text_bound = 64;
-    switch (value.kind()) {
-    case Kind::String: {
-        const auto size = string_view_of(value).size();
-        // Up to six characters per byte, two quotes and the newline.
-        if (size >= (kMaxResultBytes - 3) / 6) return Status::Memory;
-        text_bound = size * 6 + 3;
-        break;
-    }
-    case Kind::Decimal:
-        text_bound = size_add(decimal_spelling(value).size(), 1);
-        break;
-    case Kind::Null: case Kind::Bool: case Kind::Int: case Kind::Double:
-        break;
-    default:
-        return fail(error, "write_val: unsupported for this value");
-    }
-    if (!reserve_result(context, text_bound)) return Status::Memory;
     std::string serialized;
-    serialized.reserve(text_bound);
     bool internal = false;
-    if (!serialize(value, false, serialized, error, internal))
+    if (!serialize_value(value, serialized, error, internal))
         return internal ? Status::Internal : Status::Error;
     serialized.push_back('\n');
+    if (!reserve_result(context, serialized.capacity())) return Status::Memory;
     const auto base = std::min(file->cursor, file->working.size());
     const auto overlap = std::min(serialized.size(), file->working.size() - base);
     const auto required = size_add(base, serialized.size());

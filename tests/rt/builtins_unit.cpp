@@ -86,24 +86,28 @@ void table() {
         // copy() has two built-ins: the one-argument value copy (FnCopy, the
         // name-keyed lookup result) and the two-or-more host copy (HostCopy,
         // selected by arity in the compiler). Every other name is unique.
-        CHECK(seen.insert({static_cast<int>(spec.receiver), std::string(spec.name)}).second ||
-              spec.id == BuiltinId::HostCopy);
-        if (spec.id == BuiltinId::HostCopy)
-            CHECK(find_builtin(spec.receiver, spec.name) != nullptr &&
-                  find_builtin(spec.receiver, spec.name)->id == BuiltinId::FnCopy);
-        else
-            CHECK(find_builtin(spec.receiver, spec.name) == &spec);
+        // Internal compiler entries (the stream operators) have no source
+        // name and are intentionally not name-addressable.
+        if (!spec.name.empty()) {
+            CHECK(seen.insert({static_cast<int>(spec.receiver), std::string(spec.name)}).second ||
+                  spec.id == BuiltinId::HostCopy);
+            if (spec.id == BuiltinId::HostCopy)
+                CHECK(find_builtin(spec.receiver, spec.name) != nullptr &&
+                      find_builtin(spec.receiver, spec.name)->id == BuiltinId::FnCopy);
+            else
+                CHECK(find_builtin(spec.receiver, spec.name) == &spec);
+        }
     }
     CHECK(find_builtin(Receiver::String, "size") == nullptr);   // legacy: unsupported for strings
     CHECK(find_builtin(Receiver::Array, "index_of") == nullptr);  // arrays spell it indexOf
     CHECK(find_builtin(Receiver::Object, "length") == nullptr);   // context-dependent in legacy (refused)
     // Every built-in in builtin_list.inc, in table order (the sections are
     // pinned by builtins_diff.cpp's static asserts and the Host set check).
-    CHECK(builtin_count() == 211);
+    CHECK(builtin_count() == 216);
     CHECK(!host_builtin(BuiltinId::FnMinify));
     CHECK(host_builtin(BuiltinId::StreamReadBytes));
     CHECK(host_builtin(BuiltinId::StreamReadAllBytes));
-    CHECK(host_builtin(BuiltinId::StreamExtractString));
+    CHECK(host_builtin(BuiltinId::StreamExtractValue));
     CHECK(find_builtin(Receiver::Number, "to_string") && find_builtin(Receiver::Any, "stringify"));
     CHECK(find_builtin(Receiver::Number, "to_double") == nullptr);  // Q4: context-dependent in legacy
 }

@@ -75,6 +75,11 @@ SUPPORTED = [
     ("platform_hw", 'print(platform()); print(hardware_concurrency() >= 1)'),
     ("time", 'print(epoch() > 0); sleep(1); print("slept")'),
     ("file_handle", 'f := file("text.txt")'),
+    ("write_val", 'f := file("vals.txt"); f.open("w"); f.write_val({"k": [1, "s", null]}); '
+                  'f.write_val(1.5); f.save(); f.close(); print(open("vals.txt"))'),
+    ("stream_insert", 'o := ofstream("stream.txt"); o << "a"; o << 2; close(o); print(open("stream.txt"))'),
+    ("stream_extract", 's := ifstream("text.txt"); a := ""; b := ""; s >> a; s >> b; close(s); '
+                       'print(a); print(b)'),
     ("run_process", 'r := run("echo", "hi"); print(r.exit_code); print(r.launched); print(r.stdout.trim()); '
                     'print(r.stderr == "")'),
 ]
@@ -120,7 +125,6 @@ UNSUPPORTED = [
     ("timer_handle", 't := timer()', "callable:timer"),
     ("run_computed", 'program := "echo"\nr := run(program)', "callable:run"),
     ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
-    ("read_val_dynamic", 'f := file("text.txt"); f.open("r"); print(f.read_val())', "host-handle-flow"),
     ("copy_computed_later", 'fn(dest()) { return "out.txt" }\ncopy("text.txt", dest())', "builtin-lazy-args:copy"),
     ("cp_computed_later", 'fn(dest()) { return "out.txt" }\nnative::cp("text.txt", dest())', "builtin-lazy-args:cp"),
 ]

@@ -241,10 +241,14 @@ CASES["f5-unchanged-array-literal"] = refused("opaque", PRE + 'print("before")\n
 # ---- F6: legacy method precedence -----------------------------------------------------------------------------------
 # write_bytes is a VM stream native since the package ecosystem campaign; a
 # field of that name is not the legacy method-precedence oracle any more.
-PINNED = ("all any append cat count count_by cwd done elapsed env filter find find_index group_by group_by_each "
+PINNED = ("all any append count count_by cwd done elapsed env filter find find_index group_by group_by_each "
           "index_by insert insert_after insert_before map max_by min_by partition pause paused pipe prepend "
-          "read_all_bytes read_bytes read_val reduce replace_once reset resume run running sort_by start status "
-          "stderr stdin stdout stop unique_by write_val").split()
+          "reduce replace_once reset resume run running sort_by start status "
+          "stderr stdin stdout stop unique_by").split()
+# These names are VM natives now (cat, the stream byte reads and value I/O). A
+# field call cannot become legacy-method-precedence because the builtin is
+# bound first; the VM refuses it as builtin-receiver:* before the field runs.
+BUILTIN_RECEIVER_PINNED = {"cat", "read_all_bytes", "read_bytes", "read_val", "write_val"}
 
 
 # Legacy calls the field for these; the VM refuses them as builtin-receiver:* before L6 and C145 (pre-existing,
@@ -288,6 +292,9 @@ def _f6(nift):
                 problems.append("%s: refused as legacy-method-precedence: %s" % (label, show(vm)))
             if name in PINNED and arity == 1 and not refused_f6:
                 problems.append("%s: pinned name not refused: %s" % (label, show(vm)))
+            if name in BUILTIN_RECEIVER_PINNED and arity == 1 and not (
+                    vm[0] == 1 and not vm[1] and "(builtin-receiver:" in vm[2]):
+                problems.append("%s: native-name field call did not refuse as builtin-receiver: %s" % (label, show(vm)))
     return problems
 
 
@@ -302,11 +309,11 @@ equal_case("f6-control-native-cat", 'native::cat("a.txt")\n', want=lambda r: r[0
 
 def _f6_entry(nift):
     problems = []
-    e = run(nift, None, True, args=["-e", 'print("before")\no := {"cat": (p) => "U"}\nprint(o.cat("a"))'])
+    e = run(nift, None, True, args=["-e", 'print("before")\no := {"find": (p) => "U"}\nprint(o.find("a"))'])
     if e[0] != 1 or e[1] or "(legacy-method-precedence)" not in e[2]:
         problems.append("-e: %s" % show(e))
     m = run(nift, 'print("before")\nimport("m.f")\nprint(g())\n', True,
-            files={"m.f": 'fn(g()) {\n  o := {"cat": (p) => "U"}\n  return o.cat("a")\n}\nexport(g)\n'})
+            files={"m.f": 'fn(g()) {\n  o := {"find": (p) => "U"}\n  return o.find("a")\n}\nexport(g)\n'})
     if m[0] != 1 or m[1] or "(legacy-method-precedence)" not in m[2]:
         problems.append("module: %s" % show(m))
     # A refused receiver keeps its own reason: `cmd(...).run()` is callable:cmd, not legacy-method-precedence.

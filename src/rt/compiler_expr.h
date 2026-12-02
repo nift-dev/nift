@@ -35,8 +35,7 @@ public:
     void expression_result() { expression_result_ = true; }
     void set_parallel_tasks(bool enabled) { parallel_tasks_ = enabled; }
     void set_module_names(const std::vector<std::string_view>* names) { module_names_ = names; }
-private:
-    SessionCompileContext* session_ = nullptr; const std::vector<InvocationBinding>* invocation_ = nullptr;
+private: SessionCompileContext* session_ = nullptr; const std::vector<InvocationBinding>* invocation_ = nullptr;
     std::unordered_set<NodeId> invocation_shadows_;  // top-level `args := …` targets (rt/compiler_invocation.h)
     std::unordered_map<std::string, Binding> session_bindings_;
     bool session_function(NodeId id); bool session_admit(); bool invocation_prologue(); bool invocation_write(NodeId);
@@ -59,9 +58,10 @@ private:
     bool begin(std::string name, NodeId body, const std::unordered_set<std::string_view>* assigned = nullptr);
     const TextType& text_type_at(NodeId id) const;
     bool finish(std::unique_ptr<Proto>& out);
-    bool statements(const Node& block);
-    bool statement(NodeId id);
+    bool statements(const Node& block); bool statement(NodeId id);
     bool command_or_stream_extraction(const Node& node);
+    bool read_val_with_environment(const Node&, const natives::BuiltinSpec&, NodeId, std::uint16_t, bool);
+    bool stream_expression(const Node& node, std::uint16_t dst);
     bool declare(const Node& node);
     bool assignment_expr(const Node& node, std::uint16_t dst);
     void assignment_value(std::uint16_t dst, std::uint16_t operand);  // P1: a register or a constant operand

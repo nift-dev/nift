@@ -39,6 +39,10 @@ Status fn_is_enum(const Context&, const Value* args, std::uint32_t argc, Value& 
 // errors). False with `error` set on failure; a kind that cannot reach the
 // serializer (a cell) is reported through `internal`.
 bool serialize(const Value& value, bool pretty, std::string& out, std::string& error, bool& internal);
+// write_val's serialization: compact, rejecting Error values (legacy
+// serialize_value(..., reject_errors=true)); bytes, functions and handles are
+// rejected by the serializer itself, as are values nested deeper than 128.
+bool serialize_value(const Value& value, std::string& out, std::string& error, bool& internal);
 
 // B0 (docs/runtime-2/checkpoints/b0-safety.md): the ordinary error text for a
 // value that has no text form in an interpolation (`"$[v]"`) or a string

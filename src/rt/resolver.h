@@ -83,6 +83,12 @@ public:
     bool declared_here(std::string_view name) const;
     const Binding* find(std::string_view name) const;
     bool update(std::string_view name, const Binding& binding);
+    // Visible bindings in declaration order (outer scopes first; a later
+    // entry with the same name shadows an earlier one).
+    void all(std::vector<std::pair<std::string_view, Binding>>& out) const {
+        for (const auto& scope : scopes_)
+            for (const auto& entry : scope) out.push_back(entry);
+    }
     bool empty() const { return scopes_.empty(); }
 
 private:

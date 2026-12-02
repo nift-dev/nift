@@ -11,6 +11,7 @@ Status file_insert_before(const Context&, const Value*, std::uint32_t, Value&, s
 Status file_insert_after(const Context&, const Value*, std::uint32_t, Value&, std::string&);
 Status file_replace(const Context&, const Value*, std::uint32_t, Value&, std::string&);
 Status file_replace_once(const Context&, const Value*, std::uint32_t, Value&, std::string&);
+Status file_read_val(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status file_write_val(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status file_write(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
 Status file_write_line(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);

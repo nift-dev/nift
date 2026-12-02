@@ -254,9 +254,9 @@ NodeId ExprParser::unit_body() {
 NodeId ExprParser::parse(int min_prec) {
     const DepthGuard guard(expression_depth(), kMaxExpressionDepth);
     if (guard.exceeded) return fail(OpaqueReason::NestingLimit);
-    const std::uint32_t begin = tok_.begin;
-    NodeId left = prefix();
+    const std::uint32_t begin = tok_.begin; NodeId left = prefix();
     while (left != kNoNode) {
+        if (try_stream_infix(left, min_prec, begin)) continue;
         const int prec = infix_prec(tok_.kind);
         if (prec == kNone || prec < min_prec) break;
         left = infix(left, prec, tok_.kind, begin);

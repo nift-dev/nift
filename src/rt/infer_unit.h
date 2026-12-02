@@ -140,6 +140,7 @@ private:
     int function_index(const Node& callee) const;
 
     TyRef expr(NodeId id);
+    TyRef stream_expression_ty(const Node& n);
     void interpolation(const Node& n);  // CP25-R: a string's `$[...]` expressions (infer_walk.cpp)
 
     TyRef call(const Node& n);

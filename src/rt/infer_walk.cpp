@@ -303,6 +303,8 @@ void Inference::statement(NodeId id) {
             if (!(n.flags & kFlagBare) && n.a != kNoNode) merge_return(expr(n.a));
             else merge_return(kinds_ty(kKindNull));
             break;
+        case NodeKind::Command: {  // parsed stream insertion/extraction operands
+            if (n.a != kNoNode) { expr(n.a); } if (n.b != kNoNode) { expr(n.b); } break; }
         case NodeKind::ExprStmt: {
             const Node& e = ast_.at(n.a);
             if (e.kind == NodeKind::Call && ast_.at(e.a).kind == NodeKind::Member &&
@@ -325,13 +327,11 @@ void Inference::statement(NodeId id) {
         default: break;
     }
 }
-
 void Inference::walk_unit(std::size_t unit) {
     if (unit == plan_.functions.size()) walk_main();
     else if (unit < plan_.functions.size()) walk_function(unit);
     else walk_lambda(unit - plan_.functions.size() - 1);
 }
-
 void Inference::walk_lambda(std::size_t id) {
     LambdaInfo& info = lambdas_[id];
     const Node& lambda = ast_.at(info.node);

@@ -85,21 +85,6 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
     // W1: legacy checks arity before or between argument evaluations (Q10).
     if (node.count < spec.min_args || (spec.max_args != natives::kVariadic && node.count > spec.max_args))
         return fail(node, "builtin-arity:" + std::string(spec.name));
-    if (spec.id == natives::BuiltinId::FileWriteVal) {
-        const auto value_kinds = kinds(args[0]);
-        const auto& arg = ast_.at(args[0]);
-        if (!value_kinds || (value_kinds & ~kKindScalar))
-            return fail(arg, "file-write-val-kind");
-        if (value_kinds & kKindString) {
-            // Legacy can interpret a string obtained from a file or other
-            // runtime source as an internal tagged reference. Only admit
-            // strings whose decoded literal is known to be plain.
-            Value value;
-            if (arg.kind != NodeKind::String || !decode_string_literal(text(arg), value) ||
-                !value.is(Kind::String) || nift::runtime_reserved_handle_string(string_view_of(value)))
-                return fail(arg, "file-write-val-kind");
-        }
-    }
     const auto literal_write = write_literal_argument(ast_, node, spec);
     if (literal_write != kNoNode) return fail(ast_.at(literal_write), "host-literal-arg");
     // W2 / W4: legacy validates lazily and may never evaluate later arguments.
@@ -181,6 +166,7 @@ bool UnitCompiler::collection_inspection_ok(const Node& node, const natives::Bui
         return true;
     // Built-ins that only report kinds, copy, or are the collection methods.
     const bool value_ok = id == BuiltinId::FnType || id == BuiltinId::FnCopy || id == BuiltinId::FnDeepcopy ||
+                          id == BuiltinId::FileWriteVal || id == BuiltinId::StreamWriteVal ||
                           (id >= BuiltinId::FnIsNull && id <= BuiltinId::FnIsEnum) ||
                           spec.receiver == natives::Receiver::Map || spec.receiver == natives::Receiver::Set ||
                           spec.receiver == natives::Receiver::Stack;
@@ -370,6 +356,10 @@ const Node* direct_null_index_call(const Ast& ast, NodeId root, NodeId indexed) 
 // CP14: a call of a built-in over a fresh window (receiver, arguments), D-018.
 bool UnitCompiler::builtin_call(const Node& node, const natives::BuiltinSpec& spec, NodeId receiver,
                                 std::uint16_t dst, bool dynamic) {
+    // read_val evaluates its token against the caller's visible bindings: pass
+    // a snapshot of them to the native (see read_val_with_environment).
+    if (spec.id == natives::BuiltinId::StreamReadVal || spec.id == natives::BuiltinId::FileReadVal)
+        return read_val_with_environment(node, spec, receiver, dst, dynamic);
     if (!builtin_arguments_ok(node, spec, receiver)) return false;
     const NodeId* args = ast_.list(node);
     const std::uint32_t window = node.count + (receiver != kNoNode ? 1u : 0u);

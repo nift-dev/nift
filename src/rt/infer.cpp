@@ -102,9 +102,13 @@ void Inference::declare(std::string_view name, NodeId at, const TyRef& value) {
 }
 
 
+TyRef Inference::stream_expression_ty(const Node& n) {
+    expr(n.a); expr(n.b);
+    return kinds_ty(kKindStream);
+}
+
 TyRef Inference::expr(NodeId id) {
-    const Node& n = visit(id);
-    if (const auto seed = session_expression_seed(id)) return record(id, seed);
+    const Node& n = visit(id); if (const auto seed = session_expression_seed(id)) return record(id, seed);
     TyRef t;
     switch (n.kind) {
         case NodeKind::Number: t=number_literal(id);break;
@@ -144,6 +148,7 @@ TyRef Inference::expr(NodeId id) {
             break;
         }
         case NodeKind::Binary: {
+            if (n.op == Op::StreamInsert || n.op == Op::StreamExtract) { t = stream_expression_ty(n); break; }
             const TyRef l = expr(n.a), r = expr(n.b);
             switch (n.op) {
                 case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Mod:

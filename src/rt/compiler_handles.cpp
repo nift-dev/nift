@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "rt/builtin_bind.h"
+#include "rt/atom.h"
 
 #include <unordered_set>
 
@@ -117,6 +118,11 @@ bool handle_position_allowed(const Ast& ast, NodeId id, const std::vector<NodeId
     const NodeId p = id < parent.size() ? parent[id] : kNoNode;
     if (p == kNoNode) return false;
     const Node& pn = ast.at(p);
+    // The parsed operands of a stream insertion/extraction statement or
+    // expression.
+    if (pn.kind == NodeKind::Command && (pn.a == id || pn.b == id)) return true;
+    if (pn.kind == NodeKind::Binary && (pn.op == Op::StreamInsert || pn.op == Op::StreamExtract) &&
+        (pn.a == id || pn.b == id)) return true;
     // A local binding: `x := handle` / `x = handle` (and the target identifier
     // itself, whose inferred kinds include the handle kind).
     if ((pn.kind == NodeKind::Declare || pn.kind == NodeKind::Assign) && ast.at(pn.a).kind == NodeKind::Ident)
@@ -153,7 +159,8 @@ bool handle_position_allowed(const Ast& ast, NodeId id, const std::vector<NodeId
 
 NodeId write_literal_argument(const Ast& ast, const Node& call, const natives::BuiltinSpec& spec) {
     if (spec.id != natives::BuiltinId::FileWrite && spec.id != natives::BuiltinId::FileWriteLine &&
-        spec.id != natives::BuiltinId::FileWriteVal && spec.id != natives::BuiltinId::StreamWrite &&
+        spec.id != natives::BuiltinId::FileWriteVal && spec.id != natives::BuiltinId::StreamWriteVal &&
+        spec.id != natives::BuiltinId::StreamWrite &&
         spec.id != natives::BuiltinId::StreamWriteLine &&
         spec.id != natives::BuiltinId::FileAppend &&
         spec.id != natives::BuiltinId::FilePrepend &&
@@ -220,50 +227,159 @@ bool check_handle_flow(const Ast& ast, NodeId root, const UnitKinds& kinds, std:
     return false;
 }
 
-bool UnitCompiler::command_or_stream_extraction(const Node& node) {
-    const auto refuse = [&] { return fail(node, "statement:Command"); };
-    if (session_ || in_function_ || loop_reachable()) return refuse();
-    const auto command = text(node);
-    const auto shift = command.find(">>");  // rt-lint: allow-string-compare compile time
-    if (shift == std::string_view::npos) return refuse();
-
-    // The surface scan keeps shell syntax opaque. Only two existing local
-    // names of the proven stream/string types can mean a stream extraction.
-    const auto trim = [](std::string_view name) {
-        const auto first = name.find_first_not_of(" \t");
-        if (first == std::string_view::npos) return std::string_view();
-        return name.substr(first, name.find_last_not_of(" \t") + 1 - first);
-    };
-    const auto source_name = trim(command.substr(0, shift));
-    const auto target_name = trim(command.substr(shift + 2));
-    const Binding* source = scopes_.find(source_name);
-    const Binding* target = scopes_.find(target_name);
-    const auto direct = [](const Binding* binding) {
-        return binding && !binding->cell && !binding->upvalue && !binding->global && !binding->loop_binding &&
-               !binding->location_source && !binding->invocation;
-    };
-    if (!direct(source) || !direct(target) || source->decl_kinds != kKindStream ||
-        target->decl_kinds != kKindString || !target->string_literal_initializer || target->decl_may_double ||
-        target->const_scalar || target->readonly)
-        return refuse();
-    // An ordinary assignment can install a tagged value in a legacy
-    // string binding. This statement only writes proved ordinary strings.
-    const auto overwrites_either = [&](const auto& assigned) {
-        return assigned.count(source_name) || assigned.count(target_name);
-    };
-    if (overwrites_either(assigned_) ||
-        std::any_of(assigned_fn_.begin(), assigned_fn_.end(), overwrites_either))
-        return refuse();
-
-    const auto base = fb_->top();
+// read_val evaluates its token against the caller's visible bindings. The VM
+// has no run-time name table, so at the call site we snapshot the bindings into
+// an object and pass it to the native, which turns each serializable entry into
+// a declaration in the token's evaluation unit. A binding whose value cannot
+// be written as a Nift literal (handle, function, timed/error value, struct or
+// collection) is omitted; a token that needs it is refused rather than read
+// against a wrong value.
+bool UnitCompiler::read_val_with_environment(const Node& node, const natives::BuiltinSpec& spec, NodeId receiver,
+                                             std::uint16_t dst, bool dynamic) {
+    if (!builtin_arguments_ok(node, spec, receiver)) return false;
+    const std::uint16_t mark = fb_->top();
+    const std::uint16_t base = mark;
     if (!operand_window(base, 2)) return false;
-    fb_->emit(OpCode::Move, base, source->reg);
-    fb_->emit(OpCode::Move, static_cast<std::uint16_t>(base + 1), target->reg);
-    const auto native = static_cast<std::uint16_t>(kFirstBuiltin +
-                        static_cast<std::uint16_t>(natives::BuiltinId::StreamExtractString));
-    fb_->note(fb_->emit(OpCode::CallNative, base, native, 2), "extraction");
-    fb_->emit(OpCode::Move, target->reg, base);
-    fb_->release_to(base);
+    if (!window_value(receiver, base)) return false;
+    const std::uint16_t env = static_cast<std::uint16_t>(base + 1);
+    fb_->emit(OpCode::NewObject, env);
+
+    std::vector<std::pair<std::string_view, Binding>> visible;
+    scopes_.all(visible);
+    std::unordered_map<std::string_view, Binding> names;
+    for (const auto& entry : visible) names[entry.first] = entry.second;
+    for (const auto& entry : session_bindings_) names.emplace(entry.first, entry.second);
+    for (const auto& entry : top_level_bindings_) names.emplace(entry.first, entry.second);
+    for (const auto& entry : global_bindings_) names.emplace(entry.first, entry.second);
+    // Bound the snapshot itself; a token cannot see an unbounded caller scope
+    // through read_val.
+    if (names.size() > 4096) return fail(node, "limit:read-value-environment");
+    std::vector<std::string_view> ordered;
+    ordered.reserve(names.size());
+    for (const auto& entry : names)
+        if (entry.second.indexed_alias || entry.second.location_source) continue;
+        else ordered.push_back(entry.first);
+    std::sort(ordered.begin(), ordered.end());
+    for (const std::string_view name : ordered) {
+        const Binding& binding = names[name];
+        const std::uint16_t before = fb_->top();
+        std::uint16_t value = 0;
+        if (!read_binding(binding, value)) return false;
+        const Atom key = atom(name);
+        if (key.id <= 0xffff)
+            fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
+        fb_->release_to(before);
+    }
+
+    fb_->set_offset(node.begin);
+    const std::uint16_t window = 2 | (dynamic ? kDynamicDispatch : 0u);
+    const std::size_t at = fb_->emit(OpCode::CallNative, base,
+                                     static_cast<std::uint16_t>(kFirstBuiltin +
+                                         static_cast<std::uint16_t>(spec.id)), window);
+    fb_->note(at, std::string(spec.name));
+    if (dst != base) fb_->emit(OpCode::Move, dst, base);
+    fb_->release_to(mark);
+    return builder_ok();
+}
+
+bool UnitCompiler::stream_expression(const Node& node, std::uint16_t dst) {
+    const bool insert = node.op == Op::StreamInsert;
+    if (node.a == kNoNode || node.b == kNoNode) return fail(node, "statement:Command");
+    if (kinds(node.a) != kKindStream) return fail(node, "statement:Command");
+    const Binding* destination = nullptr;
+    if (!insert) {
+        const Node& target = ast_.at(node.b);
+        if (target.kind != NodeKind::Ident) return fail(node, "extraction-destination");
+        destination = find_binding(text(target));
+        if (!destination || destination->invocation || destination->indexed_alias ||
+            destination->location_source || destination->const_array || destination->const_scalar ||
+            destination->readonly || destination->struct_id >= 0)
+            return fail(node, "extraction-destination");
+        const KindSet target_kinds = kinds(node.b);
+        const KindSet scalar = kKindString | kKindNumber | kKindBool;
+        if (target_kinds != 0 && !(target_kinds & kKindUnknown) && (target_kinds & ~scalar) != 0)
+            return fail(node, "extraction-destination");
+    }
+    const std::uint16_t mark = fb_->top();
+    if (insert) {
+        const std::uint16_t base = mark;
+        if (!operand_window(base, 2)) return false;
+        if (!window_value(node.a, base)) return false;
+        if (!window_value(node.b, static_cast<std::uint16_t>(base + 1))) return false;
+        fb_->set_offset(node.begin);
+        const std::size_t at = fb_->emit(OpCode::CallNative, base,
+                                         static_cast<std::uint16_t>(kFirstBuiltin +
+                                             static_cast<std::uint16_t>(natives::BuiltinId::StreamInsert)), 2);
+        fb_->note(at, "<<");
+        if (dst != base) fb_->emit(OpCode::Move, dst, base);
+        fb_->release_to(mark);
+        return builder_ok();
+    }
+    // The extraction native returns the new destination value, but the
+    // expression's value is the stream. Keep the stream in its own register
+    // across the call (and the destination write-back).
+    std::uint16_t keep = 0;
+    if (!temp(keep)) return false;
+    if (!window_value(node.a, keep)) return false;
+    const std::uint16_t base = fb_->top();
+    if (!operand_window(base, 2)) return false;
+    fb_->emit(OpCode::Move, base, keep);
+    if (!window_value(node.b, static_cast<std::uint16_t>(base + 1))) return false;
+    fb_->set_offset(node.begin);
+    const std::size_t at = fb_->emit(OpCode::CallNative, base,
+                                     static_cast<std::uint16_t>(kFirstBuiltin +
+                                         static_cast<std::uint16_t>(natives::BuiltinId::StreamExtractValue)), 2);
+    fb_->note(at, ">>");
+    std::uint16_t untyped = 0;
+    if (!fb_->constant(Value::integer(-1), untyped)) return builder_ok();
+    if (!store_binding(*destination, base, untyped)) return false;
+    if (dst != keep) fb_->emit(OpCode::Move, dst, keep);
+    fb_->release_to(mark);
+    return builder_ok();
+}
+
+bool UnitCompiler::command_or_stream_extraction(const Node& node) {
+    // Both directions lower to a compiler-internal native over the parsed
+    // operands: `stream << value` evaluates the stream then the value and
+    // writes with normal write rendering; `stream >> target` evaluates the
+    // stream then reads the target's current value, extracts once and rebinds
+    // it. Everything is evaluated exactly once, in legacy's order.
+    if (node.a == kNoNode || node.b == kNoNode) return fail(node, "statement:Command");
+    const bool insert = (node.flags & kFlagStreamInsert) != 0;
+    if (kinds(node.a) != kKindStream) return fail(node, "statement:Command");
+
+    const Binding* destination = nullptr;
+    if (!insert) {
+        const Node& target = ast_.at(node.b);
+        if (target.kind != NodeKind::Ident) return fail(node, "statement:Command");
+        destination = find_binding(text(target));
+        if (!destination || destination->invocation || destination->indexed_alias ||
+            destination->location_source || destination->const_array || destination->const_scalar ||
+            destination->readonly || destination->struct_id >= 0)
+            return fail(node, "statement:Command");
+        const KindSet target_kinds = kinds(node.b);
+        const KindSet scalar = kKindString | kKindNumber | kKindBool;
+        if (target_kinds != 0 && !(target_kinds & kKindUnknown) && (target_kinds & ~scalar) != 0)
+            return fail(node, "extraction-destination");
+    }
+
+    const std::uint16_t mark = fb_->top();
+    const std::uint16_t base = mark;
+    if (!operand_window(base, 2)) return false;
+    if (!window_value(node.a, base)) return false;
+    if (!window_value(node.b, static_cast<std::uint16_t>(base + 1))) return false;
+    fb_->set_offset(node.begin);
+    const auto id = insert ? natives::BuiltinId::StreamInsert : natives::BuiltinId::StreamExtractValue;
+    const std::size_t at = fb_->emit(OpCode::CallNative, base,
+                                     static_cast<std::uint16_t>(kFirstBuiltin +
+                                         static_cast<std::uint16_t>(id)), 2);
+    fb_->note(at, insert ? "<<" : ">>");
+    if (!insert) {
+        std::uint16_t untyped = 0;
+        if (!fb_->constant(Value::integer(-1), untyped)) return builder_ok();
+        if (!store_binding(*destination, base, untyped)) return false;
+    }
+    fb_->release_to(mark);
     return builder_ok();
 }
 

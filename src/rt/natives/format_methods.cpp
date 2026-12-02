@@ -1,17 +1,14 @@
 #include "rt/natives/format_methods.h"
 #include "rt/dispatch_defect.h"  // B4
-
 #include "rt/shared_state.h"
-
 #include "rt/aggregate.h"
 #include "rt/atom.h"
 #include "rt/error.h"
+#include "rt/literal.h"
 #include "rt/natives/support.h"
 #include "rt/number.h"
 #include "rt/string.h"
-
 #include <cstring>
-
 namespace nift::rt::natives {
 
 namespace {
@@ -48,13 +45,14 @@ void append_json_string(std::string_view text, std::string& out) {
     }
     out += '"';
 }
-
 constexpr int kMaxDepth = 128;  // legacy: "value serialization depth exceeded" beyond
 
 // Error presentation shares CP13B's canonical field/cause encoding. Its
 // pretty indentation is relative to the containing aggregate, and the depth
 // budget includes each Error object's scalar fields and cause.
-bool serialize_error(const Value& value, bool pretty, int depth, std::string& out, std::string& error) {
+bool serialize_error(const Value& value, bool pretty, int depth, std::string& out, std::string& error,
+                     bool reject_errors) {
+    if (reject_errors) { error = "Error values are not serializable"; return false; }
     const Value* cause = &value;
     int levels = 0;
     while (cause->is(Kind::Error)) {
@@ -68,23 +66,26 @@ bool serialize_error(const Value& value, bool pretty, int depth, std::string& ou
     }
     return true;
 }
-
 // Legacy serialize_value: compact ("," and ":") or pretty (two-space indent,
 // one element per line, ": " after keys; empty containers stay "[]"/"{}").
 // Recursion is bounded by kMaxDepth + 1 levels.
-bool serialize_collection(const Value& value, bool pretty, int depth, std::string& out, std::string& error,
-                          bool& bad_kind);
-bool serialize_struct(const Value& value, bool pretty, int depth, std::string& out, std::string& error,
-                      bool& bad_kind);
-bool serialize_at(const Value& value, bool pretty, int depth, std::string& out, std::string& error, bool& bad_kind) {
+bool serialize_collection(const Value&, bool, int, std::string&, std::string&, bool&, bool);
+bool serialize_struct(const Value&, bool, int, std::string&, std::string&, bool&, bool);
+bool serialize_at(const Value& value, bool pretty, int depth, std::string& out, std::string& error, bool& bad_kind,
+                  bool reject_errors) {
     if (depth > kMaxDepth) { error = "value serialization depth exceeded"; return false; }
     switch (value.kind()) {
         case Kind::Null: case Kind::Bool: case Kind::Int: case Kind::Double: case Kind::Decimal:
             append_scalar(value, out);
             return true;
-        case Kind::String: append_json_string(string_view_of(value), out); return true;
+        case Kind::String: {
+            const std::string_view text = string_view_of(value);
+            if (!serializable_string(text, error)) return false;
+            append_json_string(text, out);
+            return true;
+        }
         case Kind::Bytes: error = "bytes values are not serializable"; return false;
-        case Kind::Error: return serialize_error(value, pretty, depth, out, error);
+        case Kind::Error: return serialize_error(value, pretty, depth, out, error, reject_errors);
         case Kind::Function: error = "opaque runtime value is not serializable"; return false;
         // B0 (docs/runtime-2/checkpoints/b0-safety.md): a shared handle (mutex,
         // channel, atomic, task) or a future reaches here at run time, through
@@ -95,8 +96,8 @@ bool serialize_at(const Value& value, bool pretty, int depth, std::string& out, 
         case Kind::Handle: case Kind::Future: error = "opaque runtime value is not serializable"; return false;
 #endif
         case Kind::Array: case Kind::Object: break;
-        case Kind::Collection: return serialize_collection(value, pretty, depth, out, error, bad_kind);
-        case Kind::Struct: return serialize_struct(value, pretty, depth, out, error, bad_kind);
+        case Kind::Collection: return serialize_collection(value, pretty, depth, out, error, bad_kind, reject_errors);
+        case Kind::Struct: return serialize_struct(value, pretty, depth, out, error, bad_kind, reject_errors);
         // Cell: never a first-class value; it cannot reach the serializer.
         default: bad_kind = true; error = "stringify argument kind"; return false;
     }
@@ -115,7 +116,7 @@ bool serialize_at(const Value& value, bool pretty, int depth, std::string& out, 
             out += pretty ? ": " : ":";
             item = &entry.second;
         }
-        if (!serialize_at(*item, pretty, depth + 1, out, error, bad_kind)) return false;
+        if (!serialize_at(*item, pretty, depth + 1, out, error, bad_kind, reject_errors)) return false;
         if (i + 1 < count) out += ',';
         if (pretty) out += '\n';
     }
@@ -128,7 +129,7 @@ bool serialize_at(const Value& value, bool pretty, int depth, std::string& out, 
 // `map([[k,v],...])`, `set([...])`, `stack([...])` (bottom first); pretty puts
 // one entry per line, `[k, v]` with keys and values at the next depth.
 bool serialize_collection(const Value& value, bool pretty, int depth, std::string& out, std::string& error,
-                          bool& bad_kind) {
+                          bool& bad_kind, bool reject_errors) {
     const CollectionKind kind = collection_kind(value);
     const auto& items = collection_items(value);
     out += collection_sorted(value) ? (kind == CollectionKind::Map ? "sorted_map" : "sorted_set")
@@ -141,11 +142,11 @@ bool serialize_collection(const Value& value, bool pretty, int depth, std::strin
         if (pretty) out.append(static_cast<std::size_t>((depth + 1) * 2), ' ');
         if (kind == CollectionKind::Map) {
             out += '[';
-            if (!serialize_at(items[2 * i], pretty, depth + 1, out, error, bad_kind)) return false;
+            if (!serialize_at(items[2 * i], pretty, depth + 1, out, error, bad_kind, reject_errors)) return false;
             out += pretty ? ", " : ",";
-            if (!serialize_at(items[2 * i + 1], pretty, depth + 1, out, error, bad_kind)) return false;
+            if (!serialize_at(items[2 * i + 1], pretty, depth + 1, out, error, bad_kind, reject_errors)) return false;
             out += ']';
-        } else if (!serialize_at(items[i], pretty, depth + 1, out, error, bad_kind)) {
+        } else if (!serialize_at(items[i], pretty, depth + 1, out, error, bad_kind, reject_errors)) {
             return false;
         }
         if (i + 1 < count) out += ',';
@@ -183,7 +184,7 @@ const Value* declared_field(const StructObject& instance, std::size_t i) {
 // stringify/prettify/highlight is reachable only by an explicit call
 // (compiler_structs.cpp; b3_structs.py checks this structure).
 bool serialize_struct(const Value& value, bool pretty, int depth, std::string& out, std::string& error,
-                      bool& bad_kind) {
+                      bool& bad_kind, bool reject_errors) {
     const auto& instance = *value.heap_as<StructObject>();
     const StructType& type = *instance.type;
     out += type.name;
@@ -213,7 +214,7 @@ bool serialize_struct(const Value& value, bool pretty, int depth, std::string& o
         }
         out += name;
         out += pretty ? ": " : ":";
-        if (!serialize_at(*field, pretty, depth + 1, out, error, bad_kind)) return false;
+        if (!serialize_at(*field, pretty, depth + 1, out, error, bad_kind, reject_errors)) return false;
 #if defined(NIFT_B3_MUTANT) && NIFT_B3_MUTANT == 6
         if (pretty) out += '\n';  // D6: no comma after a pretty field line
 #else
@@ -225,7 +226,6 @@ bool serialize_struct(const Value& value, bool pretty, int depth, std::string& o
     out += '}';
     return true;
 }
-
 Status present(const Value* args, std::uint32_t argc, Value& out, std::string& error, std::string_view name,
                bool pretty) {
     if (argc == 0) return internal(error, "presentation receiver");
@@ -284,11 +284,12 @@ bool same(const char* a, const char* b) { return std::strcmp(a, b) == 0; }  // r
 
 } // namespace
 
-bool serialize(const Value& value, bool pretty, std::string& out, std::string& error, bool& internal_kind) {
-    internal_kind = false;
-    return serialize_at(value, pretty, 0, out, error, internal_kind);
+bool serialize(const Value& v, bool p, std::string& o, std::string& e, bool& i) {
+    i = false; return serialize_at(v, p, 0, o, e, i, false);
 }
-
+bool serialize_value(const Value& v, std::string& o, std::string& e, bool& i) {
+    i = false; return serialize_at(v, false, 0, o, e, i, true);
+}
 const char* public_type_name(const Value& value) {
     switch (value.kind()) {
         case Kind::Null: return "null";

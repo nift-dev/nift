@@ -131,6 +131,23 @@ bool decode_number_literal(std::string_view text, Value& out) {
     return true;
 }
 
+bool serializable_string(std::string_view text, std::string& error) {
+    if (text.rfind("\x1fnift:collection:", 0) == 0) {
+        error = "invalid collection value";
+        return false;
+    }
+    if (text.rfind("\x1fnift:stream:", 0) == 0 || text.rfind("\x1fnift:callable:", 0) == 0 ||
+        text.rfind("\x1fnift:file:", 0) == 0) {
+        error = "opaque runtime value is not serializable";
+        return false;
+    }
+    if (text.rfind("\x1fnift:struct:", 0) == 0) {
+        error = "invalid struct value";
+        return false;
+    }
+    return true;
+}
+
 NegativeLiteral decode_negative_number_literal(std::string_view text, Value& out) {
     if (text == "9223372036854775808") {  // rt-lint: allow-string-compare compile time
         out = Value::integer(std::numeric_limits<std::int64_t>::min());

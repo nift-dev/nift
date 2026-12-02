@@ -183,15 +183,18 @@ while (i < 1) {
     out.append(("for-top", "for (x : [1, 2]) { print(x) }\n"))
     out.append(("for-in-loop", "i0 := 0\nwhile (i0 < 2) {\n  i0 += 1\n  for (x : [1, 2]) { print(x) }\n}\n"))
     out.append(("for-in-function", "fn(w0()) {\n  for (x : [1, 2]) { print(x) }\n  return 0\n}\nprint(w0())\n"))
+    out.append(("file-write-val", 'f := file("data"); f.open("w"); f.write_val({"k": [1, "s", null], "b": true}); '
+                                  'f.write_val(1.5); f.save(); f.close(); print(open("data"))\n'))
+    out.append(("stream-value-io", 'w := ofstream("input"); w << "alpha "; w << 42; w << " true"; close(w); '
+                                   's := ifstream("input"); a := ""; n := 0; b := false; '
+                                   's >> a; s >> n; s >> b; close(s); '
+                                   'o := ofstream("output"); o << a; o << n; o << b; close(o); '
+                                   'print(a); print(n); print(b); print(open("output"))\n'))
     return out
 
 
 # (name, program, expected fallback reason prefix)
 UNSUPPORTED = [
-    ("file-write-val-dynamic-string", 's := open("source"); f := file("data"); f.open("rw"); f.write_val(s)\n',
-     "file-write-val-kind"),
-    ("file-write-val-bytes", 'f := file("data"); f.open("rw"); f.write_val(bytes([65]))\n',
-     "file-write-val-kind"),
     ("file-write-invalid-byte-literal", 'f := file("data"); f.open("rw"); f.write(bytes([256]))\n',
      "builtin-arg-fault-context"),
     ("file-write-computed-byte", 'n := 65; f := file("data"); f.open("rw"); f.write(bytes([n]))\n',

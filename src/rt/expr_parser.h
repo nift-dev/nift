@@ -66,6 +66,9 @@ private:
     }
     NodeId pattern_statement(std::uint32_t begin);
     NodeId infix(NodeId left, int prec, Tok kind, std::uint32_t begin);
+    bool stream_operator(bool& insert) const;
+    NodeId stream_infix(NodeId left, bool insert, std::uint32_t begin);
+    bool try_stream_infix(NodeId& left, int min_prec, std::uint32_t begin);
     NodeId prefix();
     NodeId await_expression(Token token);
     NodeId postfix(NodeId node, std::uint32_t begin);

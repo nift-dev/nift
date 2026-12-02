@@ -1526,6 +1526,7 @@ test-runtime2-cp17-handles: $(TARGET) $(RT_STREAM_GUARD_UNIT) $(RT_UNWIND_RELEAS
 	"$(RT_STREAM_GUARD_UNIT)"
 	"$(RT_UNWIND_RELEASE_UNIT)"
 	python3 tests/runtime2/cp17/file_stream_handles.py --nift "$(CURDIR)/$(TARGET)"
+	python3 tests/runtime2/host_value_io.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/cp17/script_handle_lifecycle.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/cp17/closed_handle_catchable.py --nift "$(CURDIR)/$(TARGET)"
 	python3 tests/runtime2/cp17/unwind_handle_release.py --nift "$(CURDIR)/$(TARGET)"
@@ -4328,7 +4329,7 @@ RT_BUILTINS_SOURCES := $(wildcard src/rt/natives/*.cpp)
 # CP17 file/stream handle natives render scalar values (legacy file.write) and
 # are Host natives, not part of the pure-builtin isolation contract.
 RT_HOST_HANDLE_SOURCES := src/rt/natives/host_file_handles.cpp src/rt/natives/host_file_edits.cpp src/rt/natives/host_file_ops.cpp \
-	src/rt/natives/host_stream_handles.cpp src/rt/natives/host_stream_extract.cpp
+	src/rt/natives/host_stream_handles.cpp src/rt/natives/host_stream_extract.cpp src/rt/natives/host_free_read.cpp
 RT_ISOLATION_SOURCES := $(filter-out $(RT_HOST_HANDLE_SOURCES),$(RT_BUILTINS_SOURCES))
 # The isolated bench still links the built-in table, which names the Host
 # handle natives. Test-only stubs satisfy those names without linking the

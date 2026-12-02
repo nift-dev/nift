@@ -6,6 +6,7 @@
 #include "rt/control_flow.h"
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 
 namespace nift::rt::detail {
@@ -144,6 +145,7 @@ NodeId StatementParser::classify_statement(std::uint32_t start, std::uint32_t st
         ast_.at(id).a = make_opaque(ast_, start, stmt_end, OpaqueReason::TemplateText);
         return id;
     }
+    if (const NodeId stream = stream_command(start, stmt_end); stream != kNoNode) return stream;
     auto statement = [&]() {
         OpaqueReason why = OpaqueReason::None;
         const NodeId id = parse_statement_text(ast_, start, stmt_end, why);
@@ -178,6 +180,61 @@ NodeId StatementParser::classify_statement(std::uint32_t start, std::uint32_t st
     }
     if (command && !saw_delim && !pp && !bb && !cc) return ast_.add(NodeKind::Command, start, stmt_end);
     return statement();
+}
+
+// `a << b` / `a >> b` at statement level: recognise the operator, parse both
+// operands in the original source, and keep a Command node carrying them. A
+// shell line whose left side is not an expression (redirection, heredoc) stays
+// an ordinary Command. The compiler decides from the inferred receiver kind
+// whether this is a stream operation at all.
+NodeId StatementParser::stream_command(std::uint32_t start, std::uint32_t stmt_end) {
+    const std::string_view stmt = src_.substr(start, stmt_end - start);
+    std::size_t op = std::string_view::npos;
+    bool insert = false;
+    bool quoted = false;
+    char quote = 0;
+    int parens = 0, brackets = 0, braces = 0;
+    for (std::size_t i = 0; i + 1 < stmt.size(); ++i) {
+        const char c = stmt[i];
+        if (quoted) {
+            if (c == '\\') ++i;
+            else if (c == quote) quoted = false;
+            continue;
+        }
+        if (c == '\'' || c == '"') { quoted = true; quote = c; continue; }
+        if (c == '(') { ++parens; continue; }
+        if (c == ')') { --parens; continue; }
+        if (c == '[') { ++brackets; continue; }
+        if (c == ']') { --brackets; continue; }
+        if (c == '{') { ++braces; continue; }
+        if (c == '}') { --braces; continue; }
+        if (parens || brackets || braces) continue;
+        if (c == '<' && stmt[i + 1] == '<') { op = i; insert = true; ++i; }
+        else if (c == '>' && stmt[i + 1] == '>') { op = i; insert = false; ++i; }
+    }
+    if (op == std::string_view::npos) return kNoNode;
+    const auto trim_bounds = [&](std::size_t begin, std::size_t end, std::size_t& out_begin,
+                                 std::size_t& out_end) {
+        while (begin < end && std::isspace(static_cast<unsigned char>(src_[begin]))) ++begin;
+        while (end > begin && std::isspace(static_cast<unsigned char>(src_[end - 1]))) --end;
+        out_begin = begin;
+        out_end = end;
+    };
+    std::size_t lhs_begin = 0, lhs_end = 0, rhs_begin = 0, rhs_end = 0;
+    trim_bounds(start, start + op, lhs_begin, lhs_end);
+    trim_bounds(start + op + 2, stmt_end, rhs_begin, rhs_end);
+    if (lhs_begin == lhs_end || rhs_begin == rhs_end) return kNoNode;
+    const NodeId lhs = expression(static_cast<std::uint32_t>(lhs_begin),
+                                  static_cast<std::uint32_t>(lhs_end), true);
+    const NodeId rhs = expression(static_cast<std::uint32_t>(rhs_begin),
+                                  static_cast<std::uint32_t>(rhs_end), true);
+    if (lhs == kNoNode || rhs == kNoNode || ast_.opaque_count(lhs) != 0 || ast_.opaque_count(rhs) != 0)
+        return kNoNode;
+    const NodeId command = ast_.add(NodeKind::Command, start, stmt_end);
+    ast_.at(command).a = lhs;
+    ast_.at(command).b = rhs;
+    if (insert) ast_.at(command).flags |= kFlagStreamInsert;
+    return command;
 }
 
 bool parse_block(Ast& ast, std::uint32_t begin, std::uint32_t end, Mode mode,

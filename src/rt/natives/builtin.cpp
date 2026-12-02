@@ -59,9 +59,10 @@ constexpr NativeFn kFunctions[] = {
     atomic_load, atomic_store, atomic_exchange, atomic_fetch_add, atomic_fetch_sub, atomic_compare_exchange,
     fn_map, fn_set, fn_stack, coll_get, coll_contains, coll_size, coll_empty, coll_contains, coll_size, coll_empty,
     coll_top, coll_front, coll_contains, coll_size, coll_empty, fn_same,
-    stream_read_bytes, stream_read_all_bytes, stream_extract_string, fn_minify, file_write_val,
+    stream_read_bytes, stream_read_all_bytes, stream_read_val, stream_write_val, stream_insert,
+    stream_extract_value, fn_minify, file_write_val, file_read_val,
     file_append, file_prepend, file_insert, file_insert_before, file_insert_after, file_replace, file_replace_once,
-    fn_sorted_map, fn_sorted_set,
+    free_read, fn_sorted_map, fn_sorted_set,
     process_check, process_argument, process_spread, process_run, process_run_stdout, host_inject_json,
 };
 
@@ -226,9 +227,12 @@ std::string_view recoverable_code(BuiltinId id) {
         case BuiltinId::FileRemove: return "io.remove_failed";
         case BuiltinId::HandleIfstream: case BuiltinId::HandleOfstream: return "stream.open_failed";
         case BuiltinId::StreamRead: case BuiltinId::StreamReadAll: case BuiltinId::StreamReadLine:
-        case BuiltinId::StreamReadBytes: case BuiltinId::StreamReadAllBytes: case BuiltinId::StreamExtractString:
+        case BuiltinId::StreamReadBytes: case BuiltinId::StreamReadAllBytes: case BuiltinId::StreamReadVal:
+        case BuiltinId::StreamExtractValue:
             return "stream.read_failed";
-        case BuiltinId::StreamWrite: case BuiltinId::StreamWriteLine: return "stream.write_failed";
+        case BuiltinId::StreamWrite: case BuiltinId::StreamWriteLine: case BuiltinId::StreamWriteVal:
+        case BuiltinId::StreamInsert:
+            return "stream.write_failed";
         case BuiltinId::StreamFlush: return "stream.flush_failed";
         case BuiltinId::StreamClose: return "stream.close_failed";
         case BuiltinId::SharedRecv: case BuiltinId::SharedSend: return "runtime.channel_closed";

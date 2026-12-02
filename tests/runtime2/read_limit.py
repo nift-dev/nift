@@ -16,14 +16,13 @@ assert that peak RSS stays within baseline + limit + slack (the coordinator's
 
 D-077 #3 (owner 2026-11-12 04:25): the test contract distinguishes approved refusals from read-limit
 failures, case by case (docs/runtime-2/host-deps-test-contract.md has the table of the 24):
-  - a case of a capability whose VM refusal is an owner decision (DEFERRED below: run()/cmd(), D-065 #2;
-    read(), a named deferral by D-078 #2, earlier approved for implementation) runs its original program and
-    assertions on the legacy channel (NIFT_VM=0, the supported path that keeps the capability: the read-limit
-    invariant), and a refusal contract under the VM default: exit 1 before any part runs, the exact documented
-    diagnostic at the callee's position. A refusal-contract pass is not evidence that the capability works on
-    the VM; the summary counts it as deferred;
-  - D-150 approves the VM refusal only for the /dev/zero stream read_val case.
-    Its fatal limit and RSS checks run under explicit legacy execution;
+  - a case of a capability whose VM refusal is an owner decision (DEFERRED below: run()/cmd(), D-065 #2)
+    runs its original program and assertions on the legacy channel (NIFT_VM=0, the supported path that keeps
+    the capability: the read-limit invariant), and a refusal contract under the VM default: exit 1 before any
+    part runs, the exact documented diagnostic at the callee's position. A refusal-contract pass is not
+    evidence that the capability works on the VM; the summary counts it as deferred;
+  - free read() and stream read_val execute on the VM (implemented in the streams/value-I/O component), so
+    their fatal limit and RSS checks run under the VM default;
   - a case that cannot run here is NOT RUN (exit 2 when nothing failed), never a pass.
 
 Usage: NIFT_BIN=/path/to/nift python3 tests/runtime2/read_limit.py
@@ -54,14 +53,10 @@ failures = []
 not_run = []
 # D-077 #3: reason -> (decision, the documented refusal text, the callee token the diagnostic points at)
 DEFERRED = {
-    "callable:read": ("D-078 #2: named deferral; VM support after the first certification (approved for implementation before)",
-                      "the call `read()` is not supported by the Runtime 2.0 VM yet", "read("),
     "callable:run": ("R2: literal-program run() executes on the VM; run() with a computed executable stays deferred",
                      "the call `run()` is not supported by the Runtime 2.0 VM yet", "run("),
     "callable:cmd": ("D-065 #2: run() and cmd() deferred from the initial release",
                      "the call `cmd()` is not supported by the Runtime 2.0 VM yet", "cmd("),
-    "host-handle-flow": ("D-150: /dev/zero stream read_val only (CP16 W20)",
-                         "this flow of host handles is not supported by the Runtime 2.0 VM yet", "s.read_val("),
 }
 READ_VAL_CASE = "ifstream(/dev/zero).read_val"
 READ_VAL_BODY = 's := ifstream("/dev/zero")\nx := s.read_val()'
@@ -203,38 +198,9 @@ def refusal_contract(name, reason, proc, script):
     first = next((l for l in proc.stderr.splitlines() if l.startswith("error: ")), "")
     ok = (proc.returncode == 1 and proc.stdout == "" and first.endswith(want) and
           "the program was not executed: no part of it ran" in proc.stderr)
-    if reason == "host-handle-flow":
-        stats = getattr(proc, "vm_stats", {})
-        ok = (ok and name == READ_VAL_CASE and stats.get("outcome") == "require-error" and
-              stats.get("reason") == reason and (stats.get("line"), stats.get("column")) == pos and
-              all(stats.get(key) == 0 for key in ("execute_us", "vm_executions", "legacy_executions")))
     deferred_cases[reason] += 1
     check(REFUSAL_CONTRACT % reason + name, ok,
           "want %r; got exit %d stdout %r first %r" % (want, proc.returncode, proc.stdout[:80], first))
-
-
-def run_read_val_refusal(script, work, limit, address_space=None):
-    with tempfile.TemporaryDirectory(dir=work) as folder:
-        stats = Path(folder) / "stats.json"
-        proc = run(script, work, limit=limit, address_space=address_space,
-                   env_extra={"NIFT_VM_STATS": str(stats)}, vm_default=True)
-        try:
-            record = json.loads(stats.read_text())
-        except (OSError, ValueError):
-            record = None
-        proc.vm_stats = record if isinstance(record, dict) else {}
-        return proc
-
-
-def read_val_legacy_contract(proc, script, target, limit):
-    pos = refusal_position(script, DEFERRED["host-handle-flow"][2])
-    if pos is None:
-        return False
-    expected = ("case.f:%d:%d: read_val: a value in %s exceeds the read limit of %d bytes (NIFT_READ_LIMIT)"
-                % (*pos, target, limit))
-    lines = proc.stderr.splitlines()
-    return (limit_error(proc, "read_val", limit) and proc.returncode == 1 and proc.stdout == "" and
-            len(lines) == 1 and lines[0].startswith("error: ") and lines[0].endswith(expected))
 
 
 def deferred(reason, body):
@@ -290,8 +256,7 @@ def exceed(name, operation, body, work, address_space, rss_bound, limit=LIMIT):
     """Wrap the read in try/catch and check that execution stops at the fatal error."""
     script = fatal_limit_script(body)
     proc = run(script, work, limit=limit, address_space=address_space)
-    fatal = (read_val_legacy_contract(proc, script, "/dev/zero", limit) if name == READ_VAL_CASE
-             else limit_error(proc, operation, limit))
+    fatal = limit_error(proc, operation, limit)
     check("%s: fatal %s limit error (exit %d)" % (name, operation, proc.returncode), fatal,
           (proc.stdout + proc.stderr)[-400:])
     if proc.peak_rss is not None:
@@ -368,9 +333,7 @@ def cases(work, address_space, rss_bound):
     exceed("ifstream(/dev/zero).read(huge)", "read", 's := ifstream("/dev/zero")\nx := s.read(%d)' % (8 * LIMIT),
            work, address_space, rss_bound)
     exceed("ifstream(/dev/zero) >> token", "extraction", 's := ifstream("/dev/zero")\nt := ""\ns >> t', work, address_space, rss_bound)
-    read_val_script = fatal_limit_script(READ_VAL_BODY)
-    refusal_contract(READ_VAL_CASE, "host-handle-flow",
-                     run_read_val_refusal(read_val_script, work, LIMIT, address_space), read_val_script)
+    exceed(READ_VAL_CASE, "read_val", READ_VAL_BODY, work, address_space, rss_bound)
     # Bounded reads below the limit keep working on an endless device.
     proc = run('s := ifstream("/dev/zero")\nn := 0\nk := 0\nwhile(k < 16) { n = n + s.read_bytes(%d).length(); k = k + 1 }\nclose(s)\nprint(n)\n'
                % (LIMIT // 2), work, address_space=address_space)
@@ -403,11 +366,16 @@ def cases(work, address_space, rss_bound):
           shell.returncode == 1 and not shell.stdout and
           ":3:1: not compiled for the VM (statement:Command)" in shell.stderr, shell.stderr)
 
-    reassigned = run('fn(f()) { return 1 }\ns := ifstream("stream-tokens.txt")\nt := ""\nt = f\ns >> t\n',
-                     work, limit=small, env_extra={"NIFT_VM": "require"})
-    check("stream extraction with a reassigned destination stays refused",
-          reassigned.returncode == 1 and not reassigned.stdout and
-          ":5:1: not compiled for the VM (statement:Command)" in reassigned.stderr, reassigned.stderr)
+    unsupported = run('s := ifstream("stream-tokens.txt")\nt := [1]\ns >> t\n',
+                      work, limit=small, env_extra={"NIFT_VM": "require"})
+    unsupported_legacy = run('s := ifstream("stream-tokens.txt")\nt := [1]\ns >> t\n',
+                             work, limit=small, env_extra={"NIFT_VM": "0"})
+    check("stream extraction with an unsupported destination is refused before execution",
+          unsupported.returncode == 1 and unsupported.stdout == "" and
+          "(extraction-destination)" in unsupported.stderr and
+          unsupported_legacy.returncode == 1 and
+          ":3:1: extraction destination type is not supported" in unsupported_legacy.stderr,
+          unsupported.stderr)
 
     packet = b"\x00\xff\xc3\xa9a"
     (work / "stream-bytes.bin").write_bytes(packet)
@@ -443,7 +411,6 @@ def cases(work, address_space, rss_bound):
                's := ifstream("/dev/zero")\nx := s.read_bytes(%d)' % (8 * LIMIT), work, address_space, rss_bound)
         exceed("ifstream(/dev/zero) >> token", "extraction", 's := ifstream("/dev/zero")\nt := ""\ns >> t', work,
                address_space, rss_bound)
-        exceed(READ_VAL_CASE, "read_val", READ_VAL_BODY, work, address_space, rss_bound)
         proc = run('s := ifstream("/dev/zero")\nn := 0\nk := 0\nwhile(k < 16) { n = n + s.read_bytes(%d).length(); k = k + 1 }\n'
                    'close(s)\nprint(n)\n' % (LIMIT // 2), work, address_space=address_space)
         check("read_bytes(limit/2) x 16 from /dev/zero (8 x limit streamed)",
@@ -510,8 +477,7 @@ def cases(work, address_space, rss_bound):
         not_run_case("process capture", "no head")
 
     stream_errors(work)
-    # D-077 #3: read() is refused by the VM default (callable:read, D-078 #2).
-    deferred("callable:read", lambda: stdin_read(work, address_space, rss_bound))
+    stdin_read(work, address_space, rss_bound)
     capture_cases(work, address_space, rss_bound)
 
     # --- configuration --------------------------------------------------------

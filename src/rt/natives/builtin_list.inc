@@ -236,11 +236,17 @@ NIFT_RT_BUILTIN(FnSame, "same", None, 2, 2, kBool, Fixed, true, 100)
 // Managed input-stream byte results. Free Bytes factories remain deferred.
 NIFT_RT_BUILTIN(StreamReadBytes, "read_bytes", Stream, 1, 1, kBytes, Fixed, true, 100)
 NIFT_RT_BUILTIN(StreamReadAllBytes, "read_all_bytes", Stream, 0, 0, kBytes, Fixed, true, 100)
-// Internal operator entry. No source method name can bind it.
-NIFT_RT_BUILTIN(StreamExtractString, "", Stream, 1, 1, kString, Fixed, true, 100)
+// Stream value I/O and the compiler's insertion/extraction entries. The
+// operator entries have no source method name, so only `<<`/`>>` lowering can
+// bind them.
+NIFT_RT_BUILTIN(StreamReadVal, "read_val", Stream, 0, 0, kScalar | kArray | kObject | kMap | kSet | kStack, Fixed, true, 100)
+NIFT_RT_BUILTIN(StreamWriteVal, "write_val", Stream, 1, 1, kNull, Fixed, true, 100)
+NIFT_RT_BUILTIN(StreamInsert, "", Stream, 1, 1, kStream, Fixed, true, 100)
+NIFT_RT_BUILTIN(StreamExtractValue, "", Stream, 1, 1, kScalar | kArray | kObject | kMap | kSet | kStack, Fixed, true, 100)
 
 NIFT_RT_BUILTIN(FnMinify, "minify", None, 2, 2, kObject, Fixed, true, 300)
 NIFT_RT_BUILTIN(FileWriteVal, "write_val", File, 1, 1, kNull, Fixed, true, 100)
+NIFT_RT_BUILTIN(FileReadVal, "read_val", File, 0, 0, kScalar | kArray | kObject | kMap | kSet | kStack, Fixed, true, 100)
 NIFT_RT_BUILTIN(FileAppend, "append", File, 1, 1, kNull, Fixed, true, 100)
 NIFT_RT_BUILTIN(FilePrepend, "prepend", File, 1, 1, kNull, Fixed, true, 100)
 NIFT_RT_BUILTIN(FileInsert, "insert", File, 2, 2, kNull, Fixed, true, 100)
@@ -248,6 +254,8 @@ NIFT_RT_BUILTIN(FileInsertBefore, "insert_before", File, 2, 2, kNull, Fixed, tru
 NIFT_RT_BUILTIN(FileInsertAfter, "insert_after", File, 2, 2, kNull, Fixed, true, 100)
 NIFT_RT_BUILTIN(FileReplace, "replace", File, 2, 2, kInt, Fixed, true, 100)
 NIFT_RT_BUILTIN(FileReplaceOnce, "replace_once", File, 2, 2, kNull, Fixed, true, 100)
+// Free read(): one stdin line in a standalone script (bounded, EOF null).
+NIFT_RT_BUILTIN(FreeRead, "read", None, 0, 0, kString | kNull, Fixed, true, 100)
 NIFT_RT_BUILTIN(FnSortedMap, "sorted_map", None, 0, 0, kMap, Fixed, false, 100)
 NIFT_RT_BUILTIN(FnSortedSet, "sorted_set", None, 0, 0, kSet, Fixed, false, 100)
 

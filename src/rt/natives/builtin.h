@@ -166,7 +166,7 @@ inline constexpr std::uint8_t kVariadic = 255;
 // appended group without moving existing instruction IDs.
 static_assert(static_cast<std::uint16_t>(BuiltinId::FnSame) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::StreamReadBytes));
-static_assert(static_cast<std::uint16_t>(BuiltinId::StreamExtractString) + 1 ==
+static_assert(static_cast<std::uint16_t>(BuiltinId::StreamExtractValue) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::FnMinify));
 static_assert(static_cast<std::uint16_t>(BuiltinId::FnMinify) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::FileWriteVal));
@@ -176,10 +176,12 @@ static_assert(static_cast<std::uint16_t>(BuiltinId::ProcessInjectJson) + 1 ==
 inline constexpr bool host_builtin(BuiltinId id) {
     return (id >= BuiltinId::HostOpen && id <= BuiltinId::StreamEof) ||
            id == BuiltinId::StreamReadBytes || id == BuiltinId::StreamReadAllBytes ||
-           id == BuiltinId::StreamExtractString || id == BuiltinId::FileWriteVal ||
+           id == BuiltinId::StreamReadVal || id == BuiltinId::StreamWriteVal || id == BuiltinId::StreamInsert ||
+           id == BuiltinId::StreamExtractValue || id == BuiltinId::FileWriteVal || id == BuiltinId::FileReadVal ||
            id == BuiltinId::FileAppend || id == BuiltinId::FilePrepend || id == BuiltinId::FileInsert ||
            id == BuiltinId::FileInsertBefore || id == BuiltinId::FileInsertAfter ||
-           id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce || id == BuiltinId::ProcessInjectJson ||
+           id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce || id == BuiltinId::FreeRead ||
+           id == BuiltinId::ProcessInjectJson ||
            id == BuiltinId::ProcessCheck || id == BuiltinId::ProcessRun || id == BuiltinId::ProcessRunStdout;
 }
 

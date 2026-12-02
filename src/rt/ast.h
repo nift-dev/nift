@@ -39,7 +39,8 @@ enum class Op : std::uint8_t {
     Add, Sub, Mul, Div, Mod, Eq, Ne, Lt, Le, Gt, Ge,  // binary
     And, Or,                                         // logical
     AddAssign, SubAssign, MulAssign, DivAssign, ModAssign, AndAssign, OrAssign, XorAssign,
-    PreInc, PreDec, PostInc, PostDec
+    PreInc, PreDec, PostInc, PostDec,
+    StreamInsert, StreamExtract
 };
 
 // Node flags.
@@ -61,6 +62,7 @@ enum : std::uint16_t {
     kFlagRawLiteral = 1u << 14,    // String: a direct call argument passed raw, `$[...]` kept as text (F5, D-102)
     kFlagObjectQuotedValue = 1u << 15, // String: double-quoted object value with interior quotes (D-159)
     kFlagAmbiguousLiteralArg = 1u << 15, // Call: write/write_line/write_val with a direct `$[` literal (C145)
+    kFlagStreamInsert = 1u << 0, // Command: `stream << value` (otherwise `stream >> target`)
 };
 
 // Why an Opaque node was produced (recorded per class in cp10-parser.md).

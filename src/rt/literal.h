@@ -17,6 +17,11 @@ namespace nift::rt {
 // decimal forms.
 bool decode_number_literal(std::string_view text, Value& out);
 
+// write_val serialization rejects opaque runtime tags in ordinary strings:
+// handle/callable/file tags are opaque, collection/struct tags are invalid
+// instances. False with legacy's message.
+bool serializable_string(std::string_view text, std::string& error);
+
 enum class NegativeLiteral { Decoded, Zero, Invalid };
 // The magnitude text of a unary-negated number literal. INT64_MIN's magnitude
 // (9223372036854775808) is decoded exactly; zero means the runtime negation
