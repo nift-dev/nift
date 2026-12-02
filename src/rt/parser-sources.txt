@@ -13,6 +13,7 @@ src/rt/statement_parser.cpp
 src/rt/declarations.cpp
 src/rt/control_flow.cpp
 src/rt/expr_parser.cpp
+src/rt/expr_stream.cpp
 src/rt/expr_postfix.cpp
 src/rt/expr_literals.cpp
 src/rt/prevalidate.cpp

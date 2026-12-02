@@ -58,12 +58,17 @@ void typed_names(const Ast& ast, const UnitPlan& plan, NodeId body, int owner,
                         plan.structs[static_cast<std::size_t>(owner)].method(ast.text(ast.at(head.b))))
                     callee = m->function;
             }
-            if (callee != static_cast<std::size_t>(-1))
-                for (std::uint32_t k = 0; k < n.count; ++k) {
+            if (callee != static_cast<std::size_t>(-1)) {
+                // Arity is validated later: wrong-arity operands are a user
+                // error, not a precondition. A variadic rest parameter has one
+                // slot; its extra operands are not parameter positions.
+                const std::size_t params = ast.at(plan.functions[callee]).count;
+                for (std::uint32_t k = 0; k < n.count && k < params; ++k) {
                     ArgUse use{callee, k, {}};
                     binding_leaves(infer_text_type(ast.text(ast.at(list[k]))), use.names);
                     if (!use.names.empty()) args.push_back(std::move(use));
                 }
+            }
         }
         for (NodeId child : {n.a, n.b, n.c}) stack.push_back(child);
         for (std::uint32_t k = 0; k < n.count; ++k) stack.push_back(list[k]);
@@ -97,7 +102,9 @@ UnitCompiler::UnitCompiler(const Ast& ast, NodeId root, const UnitPlan& plan, co
         changed = false;
         for (std::size_t f = 0; f < count; ++f) {
             for (const ArgUse& use : args[f])
-                if (observable_[use.callee][use.index]) names[f].insert(use.names.begin(), use.names.end());
+                if (use.callee < observable_.size() && use.index < observable_[use.callee].size() &&
+                    observable_[use.callee][use.index])
+                    names[f].insert(use.names.begin(), use.names.end());
             const Node& fn = ast.at(plan.functions[f]);
             const NodeId* params = ast.list(fn);
             // CP22: an async call binds parameters from values (legacy's __future_argN).

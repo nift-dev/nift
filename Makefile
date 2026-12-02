@@ -1124,6 +1124,11 @@ test-rt-vm: test-runtime2-b5-evalorder
 .PHONY: test-runtime2-vm-depth
 test-runtime2-vm-depth: $(TARGET)
 	$(PYTHON) tests/runtime2/vm_depth.py --nift "$(CURDIR)/$(TARGET)"
+# Wrong-arity user calls must be diagnosed, never fault the compiler (the
+# UnitCompiler textual-type analysis used to index past a callee's parameters).
+.PHONY: test-runtime2-vm-arity-safety
+test-runtime2-vm-arity-safety: $(TARGET)
+	$(PYTHON) tests/runtime2/vm_arity_safety.py --nift "$(CURDIR)/$(TARGET)"
 # H-A lifetime fixtures (tests/runtime2/b5/evalorder life_*, atomic_*, and the generator's `drop`
 # family: the retained receiver is the only reference left) on the ASan/UBSan build. A sanitizer
 # lane of the combined certification (not built locally: the sanitized objects need more disk
@@ -1255,7 +1260,7 @@ RT_VM_SUITE_STATUS = $(TEST_DIR)/test-rt-vm.suites
 RT_VM_SUITE_LOGS = $(TEST_DIR)/test-rt-vm-logs
 RT_VM_SUITE = bash tests/runtime2/suite_status.sh run "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
 RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm-prepared rt-lint legacy-names vm-parity \
-	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-builtins vm-host \
+	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
@@ -1281,6 +1286,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) vm-subset -- python3 tests/runtime2/vm_subset.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-subset-gen -- python3 tests/runtime2/vm_subset_gen.py --nift "$(CURDIR)/$(TARGET)" --suite both --seed $${RT_VM_SEED:-1} \
 		--count $${RT_VM_SUBSET_GEN:-500}
+	-@$(RT_VM_SUITE) vm-arity-safety -- $(MAKE) --no-print-directory test-runtime2-vm-arity-safety
 	-@$(RT_VM_SUITE) vm-builtins -- python3 tests/runtime2/vm_builtins.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-host -- python3 tests/runtime2/vm_host.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-process -- python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(TARGET)"
@@ -1342,6 +1348,8 @@ test-rt-vm-sanitize: $(SAN_TARGET) $(TEST_DIR)/rt-parse-dump$(EXEEXT) $(RT_OBJEC
 	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		python3 tests/runtime2/vm_subset_gen.py --nift "$(CURDIR)/$(SAN_TARGET)" --suite both \
 		--seed $${RT_VM_SEED:-2} --count $${RT_VM_SUBSET_GEN:-80} --timeout 120
+	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		python3 tests/runtime2/vm_arity_safety.py --nift "$(CURDIR)/$(SAN_TARGET)"
 	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		python3 tests/runtime2/vm_builtins.py --nift "$(CURDIR)/$(SAN_TARGET)" --timeout 300
 	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \

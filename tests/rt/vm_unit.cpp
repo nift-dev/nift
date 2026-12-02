@@ -20,6 +20,18 @@
 #include <string>
 #include <vector>
 
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define NIFT_TEST_INSTRUMENTED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || \
+    __has_feature(undefined_behavior_sanitizer)
+#define NIFT_TEST_INSTRUMENTED 1
+#endif
+#endif
+#ifndef NIFT_TEST_INSTRUMENTED
+#define NIFT_TEST_INSTRUMENTED 0
+#endif
+
 using namespace nift::rt;
 
 namespace {
@@ -531,7 +543,11 @@ void check_deep_inputs() {
     CHECK(pthread_create(&thread, &attr, deep_inputs, &refused) == 0);
     pthread_join(thread, nullptr);
     CHECK(refused == 19);
-    // The top-level output call at the same limit is admitted on that stack.
+    // The top-level output call at the same limit is admitted. Sanitizer
+    // instrumentation uses more stack per frame, so only the instrumented
+    // build scales this thread; production keeps the 512 KiB low-stack check.
+    CHECK(pthread_attr_setstacksize(
+        &attr, NIFT_TEST_INSTRUMENTED ? 2u * 1024u * 1024u : 512u * 1024u) == 0);
     bool admitted = false;
     CHECK(pthread_create(&thread, &attr, deep_admitted, &admitted) == 0);
     pthread_join(thread, nullptr);
