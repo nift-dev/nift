@@ -21,7 +21,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | NOT STARTED | — | Remaining host/stream refusals. |
+| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENT | `1aa8609e` | read_val/write_val, stream insert/extract, free read, bounded token evaluator. Handle propagation, observer/ownership and process host APIs remain. |
 | R11 | Concurrency | NOT STARTED | — | Shared/task/concurrency parity. |
 
 ## R1 detail
@@ -277,7 +277,45 @@ conservative gap; explicit legacy fallback on a tiny 512 KiB stack can SIGSEGV i
 the legacy interpreter (pre-existing, not the VM path); genuinely deep
 non-grouping shapes still refuse cleanly.
 
+## R10 detail
+
+Accepted increment (commit `1aa8609e`):
+
+- `read_val()` on file/stream: legacy token scanning, bounded Runtime 2.0
+  evaluation against a collision-safe caller snapshot, mutation tokens refused,
+  opaque/unsupported bindings omitted per binding with clear diagnostics.
+- `write_val()` on file/stream: full serializer (arrays/objects/collections/
+  structs), opaque-tag rejection, depth cap, cursor/overlap and newline rules.
+- General stream insertion `<<` and extraction `>>` in statement and expression
+  (assignment RHS/chains/nested non-call) positions; call-argument propagation
+  remains the next handle-flow component.
+- Free `read()`: standalone stdin line with read limits, EOF null.
+- Bounds: token/result and snapshot budgets from `NIFT_READ_LIMIT`, heap
+  headroom and a 64 KiB snapshot cap; per-binding omission; 4096 visible-binding
+  cap.
+- New BuiltinIds: StreamReadVal, StreamWriteVal, StreamInsert, FileReadVal,
+  FreeRead; StreamExtractString -> StreamExtractValue.
+- New `tests/runtime2/host_value_io.py` plus inventory/test updates.
+- Independent review: multiple FAIL cycles (mutation tokens, `$[` interpolation,
+  opaque tags, extraction types, unbounded snapshot, placeholder collisions,
+  chained-extraction crash); all fixed and re-reviewed PASS.
+- Verification: vm_host 222, vm_subset 92/66, host_value_io 44, read_limit +
+  controls, host_deps, cp17 handles, b5-evalorder, host-set 216, module-host
+  mutants 5/5, inventory-links 11/11, cp25r, vm_builtins, rt-lint, builtins-unit
+  1566, test-rt-builtins, literal-args 152/152, file-mode-parity 232 cells PASS.
+
+R10 residual: handle propagation through functions/returns/captures/arguments
+(stream expression results refuse `host-handle-flow` in call arguments),
+observer/dependency wiring, build-write ownership, per-context path policy, and
+the remaining process host APIs (`cmd`, pipelines, options, process handles).
+
 ## Next executable action
+
+Continue R10: implement whole handle propagation (arguments/returns/captures)
+and host observer/ownership/path-policy wiring, then the process host API
+component. Then R11 concurrency, then R6 shadowing under the owner ruling, then
+the general R1-R4 architectural repairs and R5/R7/R8/R9 residuals.
+
 
 R10: streams and remaining host APIs. Map remaining stream/host refusals
 (`read_val`, stream insertion/write_val, handle flow, host observer/ownership)
