@@ -13,7 +13,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | ID | Repair | Status | Commit | Evidence / notes |
 |----|--------|--------|--------|------------------|
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
-| R2 | Process APIs (`run`/`cmd`) | CLOSED | working tree | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
+| R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
@@ -471,12 +471,12 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R2: general process execution. Implement computed executables/paths, first-class
-cmd() builder values, reusable configurations, env/cwd/stdio redirection,
-multi-stage pipelines and result objects using the Host process layer, handle
-propagation and task cancellation, without package-specific recognition. Then
-R3 declarations, R4 injection, remaining R5/R7/R8/R9/R10 residuals, and
-integrated closeout (b4_dispatch/safety/deferral-dependencies).
+R3: general declaration semantics. Support ordinary local declarations inside
+functions and loops with computed initializers, parameter/local references and
+coherent lexical typing, removing prepared-scope/caller-capture quirks and
+obsolete admission restrictions. Then R4 general injection, remaining
+R5/R7/R8/R9/R10 residuals, and integrated closeout (pre-existing b4_dispatch,
+safety, cp19-resources and deferral-dependencies failures).
 
 ## Continuation rules
 
