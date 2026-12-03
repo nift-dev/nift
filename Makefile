@@ -1265,7 +1265,7 @@ RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
 	vm-modules module-host-order vm-structs vm-globals semantics-modules semantics-modules-structs \
-	modules-d041 cp12b-inventory native-qualifier literal-args save-safety async-memory platform-subset-table
+	modules-d041 cp12b-inventory native-qualifier r6-shadowing literal-args save-safety async-memory platform-subset-table
 .PHONY: test-rt-vm-invalidate test-rt-vm-verify
 test-rt-vm-invalidate:
 	@bash tests/runtime2/suite_status.sh invalidate "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
@@ -1316,6 +1316,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) modules-d041 -- python3 tests/runtime2/modules_d041.py --nift "$(CURDIR)/$(TARGET)" --legacy-today
 	-@$(RT_VM_SUITE) cp12b-inventory -- python3 tools/rt-vm/cp12b_inventory.py selftest
 	-@$(RT_VM_SUITE) native-qualifier -- $(NATIVE_QUALIFIER_GATE)
+	-@$(RT_VM_SUITE) r6-shadowing -- python3 tests/runtime2/r6_shadowing.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) literal-args -- $(LITERAL_ARGS_GATE)
 	-@$(RT_VM_SUITE) save-safety -- $(SAVE_SAFETY_GATE)
 	-@$(RT_VM_SUITE) async-memory -- $(ASYNC_MEMORY_GATE)
@@ -1666,6 +1667,10 @@ test-runtime2-vm-postfix: $(TARGET)
 # L6 `native::` (D-075 #2, D-095; checkpoints/native-qualifier.md): both engines, the embedding API, and one negative
 # control (NIFT_L6_MUTANT=1..6) per contract. A suite of the test-rt-vm recipe, not a prerequisite (C140b G1).
 NATIVE_QUALIFIER_GATE = env $(HARNESS_TOOLCHAIN_ENV) $(PYTHON) -B tests/runtime2/native_qualifier.py --nift "$(CURDIR)/$(TARGET)" --embed --mutants
+.PHONY: test-runtime2-r6-shadowing
+test-runtime2-r6-shadowing: $(TARGET)
+	$(PYTHON) -B tests/runtime2/r6_shadowing.py --nift "$(CURDIR)/$(TARGET)"
+
 .PHONY: test-runtime2-native-qualifier
 test-runtime2-native-qualifier: $(TARGET)
 	$(NATIVE_QUALIFIER_GATE)

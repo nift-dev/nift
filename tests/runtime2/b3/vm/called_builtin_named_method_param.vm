@@ -1,0 +1,4 @@
+before
+--- stderr
+error: called_builtin_named_method_param.f:2:31: undefined callable: print
+--- exit 1

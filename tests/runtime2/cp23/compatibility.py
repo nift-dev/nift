@@ -6,7 +6,7 @@ HERE=pathlib.Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('cp22',HERE.parent/'cp22/run.py');cp22=importlib.util.module_from_spec(spec);spec.loader.exec_module(cp22)
 p=argparse.ArgumentParser();p.add_argument('--nift',required=True);p.add_argument('--output',type=pathlib.Path,required=True);args=p.parse_args()
 rows=[];failures=[]
-qualified={'deep_chain.f':(b'1275\n',0),'r_share_closure_ret.f':(b'32\n12\n',0)}
+qualified={'deep_chain.f':(b'1275\n',0),'r_share_closure_ret.f':(b'32\n12\n',0),'r_r2_setenv_task.f':(b'null\n',0),'r_r2_epoch_task.f':(b'false\n',0),'r_r2_forbind_sync.f':(b'lambda 1\ndone\n',0),'r_r2_catch_sync.f':(b'',1),'r_r2_forbind_int_sync.f':(b'',1),'r_r2_forbind_int.f':(b'',1),'r_r2_catch_loop.f':(b'',1)}
 for name,old,outcome,reason,policy in cp22.table(HERE/'CP22-CLASSIFICATION.tsv'):
  result,stats=cp22.run(str(pathlib.Path(args.nift).resolve()),cp22.REFUSE,name,'require',extra={'NIFT_VM_PARALLEL_WORKERS':'2'},switches=False)
  problems=[];reason='' if reason=='-' else reason

@@ -1,6 +1,6 @@
-// L6 `native::` (D-075 #2, D-095) through the embedding API (nift::Engine runs the legacy evaluator): the qualified
-// seven work; the unqualified seven keep their legacy meaning; a host function named like one of them does not
-// capture `native::<name>`; a name outside the seven is an error. Run in a fresh temporary directory (argv[1]).
+// `native::` (D-075 #2, D-095, R6) through the embedding API (nift::Engine runs the legacy evaluator): the qualified
+// seven and public natives work; the unqualified seven keep their legacy meaning; a host function named like one of
+// them does not capture `native::<name>`; a non-public/method name is an error. Fresh temporary directory (argv[1]).
 #include "nift/nift.h"
 
 #include <cstdio>
@@ -36,9 +36,9 @@ int main(int argc, char** argv) {
     CHECK(unqualified.ok() && fs::exists("e2"));  // legacy keeps the unqualified seven
     auto nested = engine.execute("native::cat(native::ls(\".\")[0])\nreturn 1\n");
     CHECK(nested.ok());
-    auto unknown = engine.execute("native::print(\"x\")\nreturn 1\n");
+    auto unknown = engine.execute("native::length(\"x\")\nreturn 1\n");
     CHECK(!unknown.ok());
-    CHECK(unknown.error().message.find("native::print is not a native function") != std::string::npos);
+    CHECK(unknown.error().message.find("native::length is not a native function") != std::string::npos);
     CHECK(unknown.stdout_output().find('x') == std::string::npos);
     auto spaced = engine.execute("native :: touch(\"e3\")\nreturn 1\n");
     CHECK(!spaced.ok() && !fs::exists("e3"));  // rejected, nothing ran (no prevalidation here: legacy's own text)

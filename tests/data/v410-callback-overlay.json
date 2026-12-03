@@ -41,9 +41,16 @@
       "source": "f := x => (y => x+y); a := [1,2].map(f); first := a[0]; second := a[1]; print(first(7)); print(second(7)); print(first==second)",
       "exit": 0,
       "stdout": "8\n9\nfalse\n",
+      "stderr": ""
+    },
+    {
+      "name": "reserved-invocation-binding",
+      "source": "fn(f()) { args := 1; return args }; print(f())",
+      "exit": 0,
+      "stdout": "1\n",
       "stderr": "",
-      "vm_guard": "1:42: not compiled for the VM (binding-name-reserved)",
-      "vm_control_source": "f := x => (y => x+y); a := [1,2].map(f); first_callback := a[0]; second := a[1]; print(first_callback(7)); print(second(7)); print(first_callback==second)"
+      "vm_guard": "1:11: not compiled for the VM (binding-name-reserved)",
+      "vm_control_source": "fn(f()) { argv := 1; return argv }; print(f())"
     },
     {
       "name": "local-capture-declaration",

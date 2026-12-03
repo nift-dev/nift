@@ -21,6 +21,8 @@ import tempfile
 
 MODULE = "fn(answer()) { return 42 }\nexport(answer)\n"
 
+_DEEP_CALLS = 'print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(print(1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))'
+
 CASES = [
     # (name, main.f, expected VM reason)
     ("template text in an uncalled lambda", 'f := () => { <b>$[nope()]</b> }\nprint("n")\n', "opaque:template-text"),
@@ -42,7 +44,7 @@ CASES = [
      "opaque:struct-body"),
     ("legacy run-time parse (opaque) in an untaken if", 'if (false) {\n  a := [1]\n  print(a [0])\n}\nprint("n")\n',
      "opaque:legacy-runtime-error"),
-    ("nesting beyond the parser (opaque) in an untaken if", 'if (false) {\n  print(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\n}\nprint("n")\n',
+    ("nesting beyond the parser (opaque) in an untaken if", 'if (false) {\n  ' + _DEEP_CALLS + '\n}\nprint("n")\n',
      "opaque:nesting-limit"),
     ("nested import in an uncalled lambda", 'f := () => {\n  import("./m.f")\n}\nprint("n")\n', "import-nested"),
     ("nested import in an uncalled module function", 'import("./t.f")\nprint("n")\n', "import-nested",

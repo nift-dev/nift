@@ -1,2 +1,2 @@
 print("module runs")
-try { throw error("m") } catch (print) { print("caught") }
+try { throw error("m") } catch (args) { args("caught") }

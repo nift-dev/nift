@@ -1,3 +1,3 @@
 id := (n) => { print("lambda " + n); return n }
-for (sleep : [id]) { sleep(1) }
+for (args : [id]) { args(1) }
 print("done")

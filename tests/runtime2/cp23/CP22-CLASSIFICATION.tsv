@@ -20,7 +20,7 @@ r_await_plain.f	await-outside-coroutine-unit	require-error	await-outside-corouti
 r_return_top.f	coro-future-flow:Return	require-error	coro-future-flow:Return	preserved-refusal
 # r_module.f: weekend coro-module admits the coroutine unit with imports (no task touches module state);
 # the unit now stops at an unrelated pre-existing refusal: its module binds `mv`, a built-in name.
-r_module.f	coro-module	require-error	binding-name-reserved	preserved-refusal
+r_module.f	coro-module	vm	-	legacy-golden
 r_future_result.f	coro-future-flow:Return	require-error	coro-future-flow:Return	preserved-refusal
 # CP25-R (D-057): a statically certain arity mismatch now raises legacy's fatal Error on the VM when reached.
 err_arity.f	static-error:arity	vm-error	callable argument count mismatch: f	legacy-golden
@@ -72,15 +72,15 @@ r_f5_array_join.f	coro-task-native:join	vm	-	legacy-golden
 r_f4_continue.f	coro-task-loop	vm	-	legacy-golden
 r_f4_branch_sleep.f	coro-task-loop	vm	-	legacy-golden
 r_f4_nested.f	coro-task-loop	vm	-	legacy-golden
-r_r2_forbind_loop.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_forbind_int.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_catch_loop.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_forpair.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_setenv_task.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_epoch_task.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_catch_sync.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_forbind_int_sync.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
-r_r2_forbind_sync.f	binding-call-reserved	require-error	binding-call-reserved	preserved-refusal
+r_r2_forbind_loop.f	coro-task-loop	vm	-	legacy-golden
+r_r2_forbind_int.f	coro-task-loop	vm-error	future: undefined callable: sleep	qualified:r6-shadow
+r_r2_catch_loop.f	coro-task-loop	vm-error	future: undefined callable: sleep	qualified:r6-shadow
+r_r2_forpair.f	coro-task-loop	vm	-	legacy-golden
+r_r2_setenv_task.f	r6-shadow	vm	-	qualified:r6-shadow
+r_r2_epoch_task.f	r6-shadow	vm	-	qualified:r6-shadow
+r_r2_catch_sync.f	r6-shadow	vm-error	undefined callable: sleep	qualified:r6-shadow
+r_r2_forbind_int_sync.f	r6-shadow	vm-error	undefined callable: sleep	qualified:r6-shadow
+r_r2_forbind_sync.f	r6-shadow	vm	-	qualified:r6-shadow
 r_r2_lexical_mixed.f	free-name	require-error	free-name	preserved-refusal
 r_r2_lexical_named.f	free-name	require-error	free-name	preserved-refusal
 r_r2_identity_user_fn.f	coro-task-loop	vm	-	legacy-golden

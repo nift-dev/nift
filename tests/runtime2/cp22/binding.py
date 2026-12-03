@@ -97,7 +97,7 @@ def main():
             # An imported module is validated when the import runs: what ran
             # before the import stays; nothing of the module runs.
             before = b"before\n" if name.startswith("bad_module") else b""
-            if want[0] != before or want[2] != 1 or b"has the name of a built-in and is called in its scope" not in want[1]:
+            if want[0] != before or want[2] != 1 or (b"has the name of a built-in and is called in its scope" not in want[1] and b"has a reserved name and is called in its scope" not in want[1]):
                 problems.append(f"golden is not the binding diagnostic: {want!r}")
         if want is not None and name.startswith("ok_") and want[2] != 0:
             problems.append(f"valid program golden fails: {want!r}")

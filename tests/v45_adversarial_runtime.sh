@@ -91,11 +91,12 @@ NIFT
 fail_case async_error 'future:' "$TMP/async-error.f"
 # Churn handles and shutdown paths repeatedly; success is bounded completion/no signal.
 cat >"$TMP/churn.f" <<'NIFT'
-@fn[async](id(x)) { return x }
+fn(worker(x)) { return x }
+@fn[async](aworker(x)) { return x }
 i := 0
 while(i < 50) {
-  t := thread(id, i); t.join()
-  f := id(i); r := await f
+  t := thread(worker, i); t.join()
+  f := aworker(i); r := await f
   i += 1
 }
 NIFT

@@ -195,18 +195,10 @@ SHAPES.update({
         "m.f": 'struct(Box) { fn(count(value)) { len := value.length(); return len } }\nexport(Box)\n',
         "main.f": 'import("m.f")\nb := Box()\nprint(b.count("abc"))\n',
     }, "vm"),
-    "struct-method-local-len-callee-refusal": ({
-        "m.f": 'struct(Box) { fn(count(value)) { len := value.length(); return len() } }\nexport(Box)\n',
-        "main.f": 'import("m.f")\nb := Box()\nprint(b.count("abc"))\n',
-    }, "binding-name-reserved"),
     "struct-method-local-size-value": ({
         "m.f": 'struct(Box) { fn(size()) { return "method" }\nfn(render()) { size := ""; size = "large"; return size + this.size() } }\nexport(Box)\n',
         "main.f": 'import("m.f")\nb := Box()\nprint(b.render())\n',
     }, "vm"),
-    "struct-method-local-size-callee-refusal": ({
-        "m.f": 'struct(Box) { fn(render()) { size := ""; return size() } }\nexport(Box)\n',
-        "main.f": 'import("m.f")\nprint("must not execute")\n',
-    }, "binding-name-reserved"),
     "imported-prepared-integer-copy": ({
         "m.f": 'fn(count_cost()) {\n'
                'row := [3]\nk := 0\nwhile(k < 1) {\n deletion_cost := row[k] + 1\n'
@@ -416,7 +408,7 @@ SHAPES.update({
 # Expected outcomes of the legacy probes and fixtures (directory -> outcome).
 PROBES = {
     "cycle": "import-error:cycle", "diamond": "import-reinitialised", "dynamic_path": "import-dynamic",
-    "export_collision": "import-scope:collision", "export_copy": "binding-name-reserved", "export_missing": "module-error:export-missing",
+    "export_collision": "import-scope:collision", "export_copy": "vm", "export_missing": "module-error:export-missing",
     "in_block": "import-nested", "in_function": "import-nested", "missing": "import-error:missing",
     "module_bare_return": "module-bare-return", "module_error": "type:-", "module_free_unbound": "free-name",
     # D-182: module-private hidden and the importer binding stay distinct.
@@ -424,7 +416,7 @@ PROBES = {
     "module_vs_caller_local": "import-scope", "nested_relative": "vm", "not_reexported": "import-scope",
     "package_missing": "import-error:package", "repeated": "import-reinitialised",
     "same_file_two_spellings": "import-reinitialised", "self_cycle": "import-error:cycle", "side_effect_order": "vm",
-    "struct_export": "vm", "template_import": "binding-name-reserved",
+    "struct_export": "vm", "template_import": "vm",
 }
 
 

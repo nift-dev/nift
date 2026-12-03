@@ -56,12 +56,13 @@ bool admit_function(const Ast& ast, NodeId id, UnitPlan& plan) {
     if (fn.flags & kFlagAsync) plan.coroutines = true;
     if (fn.a == kNoNode || fn.b == kNoNode) return reject(plan, fn, "fn-shape");
     const std::string_view name = ast.text(ast.at(fn.a));
-    // L6 (D-075 #2): the seven natives are `native::<name>` in VM-default execution, so a user function may
-    // take their names under ordinary rules.
+    // R6: a user function may take a registered native's name (it shadows the
+    // native); only language syntax and the args/cmd invocation bindings stay
+    // reserved. The L6 seven are ordinary public natives for admission.
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 4)  // test-only: those names stay reserved
-    if (reserved_name(name) && !native_function_name(name)) return reject(plan, fn, "fn-name-reserved");
-#else
     if (reserved_name(name)) return reject(plan, fn, "fn-name-reserved");
+#else
+    if (reserved_name(name) || native_function_name(name)) return reject(plan, fn, "fn-name-reserved");
 #endif
     if (plan.index.count(name)) return reject(plan, fn, "fn-redeclared");
     const NodeId* params = ast.list(fn);
@@ -131,6 +132,127 @@ bool check_declaration_order(const Ast& ast, NodeId root, UnitPlan& plan, const 
     return true;
 }
 
+// R6/CP22: whether a `thread(…)` call really is the spawn construct depends
+// on the call site, not on a name anywhere in the unit. `thread` resolves to a
+// user function (plan.index), else to a binding visible before/at the call,
+// else to the built-in. The same declaration-order rule decides whether a
+// zero-argument map/set/stack call constructs a collection. Declarations enter
+// scope after their initialiser, so `thread := thread(work)` still spawns.
+class CallTierScan {
+public:
+    CallTierScan(const Ast& ast, const UnitPlan& plan) : ast_(ast), plan_(plan) {}
+    void run(NodeId root) { scan(root); }
+    bool coroutines = false;
+    bool collections = false;
+
+private:
+    bool shadowed(std::string_view name) const {
+        for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope)
+            if (scope->count(name)) return true;
+        return false;
+    }
+    bool builtin_tier(std::string_view name) const {
+        return !plan_.index.count(name) && !shadowed(name);
+    }
+    void add_params(const Node& fn) {
+        const NodeId* params = ast_.list(fn);
+        for (std::uint32_t k = 0; k < fn.count; ++k) {
+            const Node& param = ast_.at(params[k]);
+            if (param.kind == NodeKind::Param) scopes_.back().insert(ast_.text(param));
+        }
+    }
+    void scan_children(const Node& n) {
+        scan(n.a); scan(n.b); scan(n.c);
+        const NodeId* list = ast_.list(n);
+        for (std::uint32_t k = 0; k < n.count; ++k) scan(list[k]);
+    }
+    void scan_function(const Node& fn) {
+        scopes_.emplace_back();
+        add_params(fn);
+        scan(fn.b);
+        scopes_.pop_back();
+    }
+    void scan_for(const Node& n) {
+        const Node& header = ast_.at(n.a);
+        if (header.kind == NodeKind::ForBinding) {
+            scan(header.a);
+            scopes_.emplace_back();
+            const NodeId* names = ast_.list(header);
+            for (std::uint32_t k = 0; k < header.count; ++k) scopes_.back().insert(ast_.text(ast_.at(names[k])));
+            scan(n.b);
+            scopes_.pop_back();
+        } else {
+            scan(n.a);
+            scan(n.b);
+        }
+    }
+    void scan_try(const Node& n) {
+        scan(n.a);
+        scopes_.emplace_back();
+        if (n.b != kNoNode && ast_.at(n.b).kind == NodeKind::Ident) scopes_.back().insert(ast_.text(ast_.at(n.b)));
+        scan(n.c);
+        scopes_.pop_back();
+    }
+    void scan(NodeId id) {
+        if (id == kNoNode) return;
+        const Node& n = ast_.at(id);
+        switch (n.kind) {
+            case NodeKind::Program: case NodeKind::Block: {
+                scopes_.emplace_back();
+                const NodeId* statements = ast_.list(n);
+                for (std::uint32_t k = 0; k < n.count; ++k) scan(statements[k]);
+                scopes_.pop_back();
+                return;
+            }
+            case NodeKind::Declare: {
+                scan(n.b);  // the initialiser runs before the name is declared
+                if (n.a != kNoNode && ast_.at(n.a).kind == NodeKind::Ident)
+                    scopes_.back().insert(ast_.text(ast_.at(n.a)));
+                return;
+            }
+            case NodeKind::FnDecl: scan_function(n); return;
+            case NodeKind::StructDecl: {
+                const NodeId* members = ast_.list(n);
+                for (std::uint32_t k = 0; k < n.count; ++k)
+                    if (ast_.at(members[k]).kind == NodeKind::FnDecl) scan_function(ast_.at(members[k]));
+                return;
+            }
+            case NodeKind::For: scan_for(n); return;
+            case NodeKind::Try: scan_try(n); return;
+            case NodeKind::Lambda: {
+                if (n.flags & kFlagAsync) coroutines = true;
+                scopes_.emplace_back();
+                add_params(n);
+                scan(n.b);
+                scopes_.pop_back();
+                return;
+            }
+            case NodeKind::Call: {
+                if (n.a != kNoNode && ast_.at(n.a).kind == NodeKind::Ident) {
+                    const std::string_view name = ast_.text(ast_.at(n.a));
+                    if (builtin_tier(name)) {
+                        if (name == "thread") coroutines = true;  // rt-lint: allow-string-compare cold path
+                        if (n.count == 0) {
+                            collections = collections || name == "map";  // rt-lint: allow-string-compare cold path
+                            collections = collections || name == "set";  // rt-lint: allow-string-compare cold path
+                            collections = collections || name == "stack";  // rt-lint: allow-string-compare cold path
+                        }
+                    }
+                }
+                scan(n.a);  // a member/index callee can carry another call (thread(...).join())
+                const NodeId* args = ast_.list(n);
+                for (std::uint32_t k = 0; k < n.count; ++k) scan(args[k]);
+                return;
+            }
+            default: scan_children(n); return;
+        }
+    }
+
+    const Ast& ast_;
+    const UnitPlan& plan_;
+    std::vector<std::unordered_set<std::string_view>> scopes_;
+};
+
 } // namespace
 
 UnitPlan plan_unit(const Ast& ast, NodeId root, const std::unordered_set<std::string>* existing_functions,
@@ -165,21 +287,12 @@ UnitPlan plan_unit(const Ast& ast, NodeId root, const std::unordered_set<std::st
     }
     // Declarations after statements: admitted when no call can run first.
     if (late && !check_declaration_order(ast, root, plan, position, existing_functions)) return plan;
-    for (NodeId id = 0; !plan.coroutines && id < ast.size(); ++id) {  // CP22: async lambdas, `thread(…)` calls
-        const Node& n = ast.at(id);
-        plan.coroutines = (n.kind == NodeKind::Lambda && (n.flags & kFlagAsync)) ||
-                          (n.kind == NodeKind::Call && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Ident &&
-                           ast.text(ast.at(n.a)) == "thread" &&  // rt-lint: allow-string-compare compile time
-                           !plan.index.count("thread"));
-    }
-    for (NodeId id = 0; !plan.collections && id < ast.size(); ++id) {  // D-063
-        const Node& n = ast.at(id);
-        if (n.kind != NodeKind::Call || n.count != 0 || n.a == kNoNode || ast.at(n.a).kind != NodeKind::Ident)
-            continue;
-        const std::string_view name = ast.text(ast.at(n.a));
-        // rt-lint: allow-string-compare compile time
-        plan.collections = name == "map" || name == "set" || name == "stack";  // rt-lint: allow-string-compare
-    }
+    // R6/CP22: call-site/declaration-order resolution for the spawn and
+    // collection-constructor tiers (see CallTierScan).
+    CallTierScan calls(ast, plan);
+    calls.run(root);
+    plan.coroutines = plan.coroutines || calls.coroutines;
+    plan.collections = plan.collections || calls.collections;
     plan.method_of.assign(plan.functions.size(), -1);
     if (!plan_structs(ast, root, plan, linked)) return plan;  // CP12b: methods appended to functions
     if (plan.functions.size() >= 0x7fff) reject(plan, program, "too-many-functions");

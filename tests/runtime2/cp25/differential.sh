@@ -50,11 +50,11 @@ run --cases "$D/const/operation-cases.txt" --values "$D/const/values.txt" --cont
 run --cases "$D/interp/cases.txt" --values "$D/interp/values.txt" --contexts "$D/interp/contexts.txt"
 run --cases "$D/interp/int-cases.txt" --contexts "$D/interp/contexts.txt"
 run --cases "$D/interp/refused-cases.txt" --expect-refusal
-# A user function's parameter with a reserved built-in name, never called in
-# the function's body: an ordinary parameter in legacy (reads, writes, every
-# context). Called there (legacy calls the built-in, D-009 #3) it stays refused.
+# R6: a user function's parameter with a registered built-in name is an
+# ordinary parameter that shadows the native, read/write/call included. The
+# deliberate VM-only shadowing differences are covered by
+# tests/runtime2/r6_shadowing.py, not this legacy-parity differential.
 run --cases "$D/param/cases.txt" --values "$D/param/names.txt" --contexts "$D/param/contexts.txt"
-run --cases "$D/param/refused-cases.txt" --values "$D/param/names.txt" --expect-refusal
 # Arithmetic inside `$[...]`: compiled like any other arithmetic (inference
 # now visits interpolations). Errors raised there are reported at the failing
 # operation (D-059, policy "D-018c interpolation"); everything else is

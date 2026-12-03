@@ -263,11 +263,9 @@ UNSUPPORTED = [
     ("hex-literal", "print(0x10)\n", "opaque:legacy-runtime-error"),
     ("overflow-exponent", "print(1e309)\n", "number-literal"),
     ("escaped-dollar", 'print("a\\$[1]")\n', "opaque:irregular-legacy-parse"),
-    # Names legacy dispatches specially.
-    ("builtin-fn-name", "fn(is_null(x)) { return 1 }\nprint(is_null(2))\n", "fn-name-reserved"),
-    ("reserved-binding", "title := 1\nprint(title)\n", "binding-name-reserved"),
-    # CP25-R: refused only when the reserved parameter is called in the body.
-    ("reserved-param", "fn(f(print)) { print(1)\nreturn 0 }\nprint(f(1))\n", "param-name-reserved"),
+    # R6: user functions, bindings and parameters may take registered
+    # native/built-in names (shadowing); those deliberate differences are
+    # covered by tests/runtime2/r6_shadowing.py, not this parity suite.
     # Methods and natives.
     # CP14 wiring: split is a bound built-in; replace_once is batch C (CP16).
     ("method", 'x := "a,b"\nprint(x.replace_once("a", "b"))\n', "method:replace_once"),

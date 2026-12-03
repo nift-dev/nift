@@ -1,1 +1,1 @@
-try { throw error("x") } catch (type) { print(type(1)) }
+try { throw error("x") } catch (args) { print(args(1)) }

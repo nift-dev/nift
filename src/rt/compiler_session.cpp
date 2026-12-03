@@ -32,8 +32,7 @@ void UnitCompiler::set_session(SessionCompileContext* session, const std::vector
 bool UnitCompiler::session_render(NodeId id) {
     const auto& node = ast_.at(id);
     const auto expression = node.a;
-    // D-063: legacy shows a map/set/stack statement value (or one inside an array/object) by its stringify form.
-    // B4 (b4-dispatch.md 6): shown as itself (compact form); inside an array or object, refused.
+    // D-063/B4: show a map/set/stack as itself; inside an array or object it is refused.
     if (unit_makes_collections() && kinds_.collection_holders.count(expression) && (kinds(expression) & kKindAggregate))
         return fail(ast_.at(expression), "session:collection-result");
     std::uint16_t value = 0;
@@ -46,8 +45,7 @@ bool UnitCompiler::session_render(NodeId id) {
     return true;
 }
 bool UnitCompiler::session_admit() {
-    // Admission precedes prepare_captures, which later populates the member
-    // top-level set used for lowering. Build the syntax-only set locally.
+    // Admission precedes prepare_captures; build the syntax-only member set locally.
     std::unordered_set<NodeId> top_level;
     for (std::uint32_t k = 0; k < ast_.at(root_).count; ++k) {
         const auto id = ast_.list(ast_.at(root_))[k];
@@ -80,8 +78,7 @@ bool UnitCompiler::session_admit() {
         for (const auto& name : schema.second->dynamic_fields) retained_struct_fields.insert(name);
     std::unordered_set<std::string_view> dynamic_reads;
     if (globals_) for (std::size_t f = 0; f < globals_->free.size(); ++f) {
-        // Imported lambda wrappers only seed inference. Their free names never
-        // participate in legacy named-function caller lookup.
+        // Imported lambda wrappers only seed inference; their free names never participate in caller lookup.
 #if !defined(NIFT_SESSION_ADMISSION_MUTANT) || NIFT_SESSION_ADMISSION_MUTANT != 1
         if (session_->template_wrappers.count(plan_.functions[f])) continue;
 #endif
@@ -132,7 +129,9 @@ bool UnitCompiler::session_admit() {
                         top = top || ast_.list(ast_.at(root_))[k] == id;
                     if (!top) continue;
                 }
-                if (n.kind == NodeKind::Declare && symbol.defined)
+                if (n.kind == NodeKind::Declare && symbol.defined &&
+                    !(symbol.function_decl && (ast_.at(n.b).kind == NodeKind::Lambda ||
+                                               (kinds(n.b) & kKindFunction))))
                     return fail(n, "session:shadow-or-redeclare");
                 if (!symbol.defined && session_->reserved_rebindings.count(symbol.name)) continue;
 #if defined(NIFT_SESSION_ADMISSION_MUTANT) && NIFT_SESSION_ADMISSION_MUTANT == 4
@@ -224,8 +223,7 @@ bool UnitCompiler::session_call_types(const Node& node, NodeId callee, std::uint
             const auto argument = ast_.list(node)[k];
             if (!symbol.params[k] || (kinds(argument) & ~symbol.params[k]))
                 return fail(ast_.at(argument), "session:call-kind-contract");
-            // Existing parameter alias admission cannot be weakened across a unit boundary. Places stay refused until
-            // their escape summary is carried along with the compiled callable's signature.
+            // Places stay refused until their escape summary is carried with the callable's signature.
             if (ast_.at(argument).kind == NodeKind::Index || ast_.at(argument).kind == NodeKind::Member)
                 return fail(ast_.at(argument), "session:call-alias-contract");
         }
@@ -264,8 +262,10 @@ bool UnitCompiler::session_call_types(const Node& node, NodeId callee, std::uint
 bool UnitCompiler::session_publish(std::string_view name, const Binding& binding) {
     const auto existing = std::find_if(session_->symbols.begin(), session_->symbols.end(),
         [&](const auto& symbol) { return symbol.name == name; });
-    if (existing != session_->symbols.end() && existing->defined &&
-        !(binding.readonly && binding.decl_kinds == kKindFunction && existing->readonly && existing->callable))
+    const bool replaces_function = existing != session_->symbols.end() && existing->defined &&
+        existing->function_decl && (binding.decl_kinds & kKindFunction) != 0;
+    if (existing != session_->symbols.end() && existing->defined && !replaces_function && !(binding.readonly &&
+        binding.decl_kinds == kKindFunction && existing->readonly && existing->callable))
         return fail(ast_.at(root_), "session:redeclared");
     if (existing != session_->symbols.end() && !existing->defined &&
         !session_->reserved_rebindings.count(std::string(name)) &&
@@ -305,7 +305,7 @@ bool UnitCompiler::session_publish(std::string_view name, const Binding& binding
     if (existing == session_->symbols.end()) session_->symbols.push_back(std::move(symbol));
     else {
         const bool fresh = !existing->defined && session_->reserved_rebindings.count(std::string(name));
-        if (!fresh) symbol.contract = existing->contract;
+        if (!fresh && !replaces_function) symbol.contract = existing->contract;
         // Older closures were compiled against the reserved slot's complete
         // bounds, including mutations after its original declaration.
         if (!existing->defined && !fresh) symbol.structure = existing->structure;

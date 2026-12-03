@@ -309,7 +309,6 @@ bool UnitCompiler::compile_function(std::size_t f, std::unique_ptr<Proto>& out) 
                     return fail(param, "param-name-reserved");
             }
         }
-        if (session_ && plan_.index.count(name)) return fail(param, "param-shadows-fn");
         Binding binding;
         binding.reg = regs[k];
         binding.decl_node = node_id(param);

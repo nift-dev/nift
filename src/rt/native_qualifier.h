@@ -1,11 +1,16 @@
 #pragma once
-// L6 `native::` (D-042, D-044 #2, D-075 #2, D-095): Option B for exactly seven shell-colliding filesystem functions.
-// `native::<name>(...)`, written with nothing around `::` and the `(` straight after the name, calls Nift's own
-// native; the VM lexes `native::<name>` as one identifier, so the qualifier is resolved at compile time to the
-// existing native id. In VM-default execution the unqualified seven are not built-ins (a user function of that name
-// is an ordinary function; without one the program is refused, `native-unqualified`); legacy keeps them, as the
-// historical reference. `native` is reserved only as this qualifier: no namespace objects or general namespaces.
-// Header-only: the CP13 prevalidator (src/rt/parser-sources.txt) uses it too.
+// `native::` (D-042, D-044 #2, D-075 #2, D-095; R6): explicit access to the
+// public registered native functions, including ones shadowed by user code.
+// `native::<name>(...)`, written with nothing around `::` and the `(` straight
+// after the name, calls Nift's own native; the VM lexes `native::<name>` as one
+// identifier, so the qualifier is resolved at compile time to the existing
+// native id. The seven L6 filesystem names keep mandatory qualification in
+// VM-default execution; legacy keeps their historical unqualified forms.
+// Compiler-internal operator entries (empty names and `<process-...>`) are not
+// public: they can never be named after the qualifier.
+// `native` is reserved only as this qualifier: no namespace objects or general
+// namespaces. Header-only: the CP13 prevalidator (src/rt/parser-sources.txt)
+// uses it too.
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -26,23 +31,39 @@ inline std::string_view native_qualified(std::string_view name) {
                                                                         : std::string_view();
 }
 
+// True for a public registered native a script may name: a free function in
+// the built-in table (receiver None) with a source name, plus `print` (the
+// VM's original native). Internal operators have empty names or names in
+// angle brackets and are never public.
+inline bool native_public_name(std::string_view name) {
+    if (name.empty() || name.front() == '<') return false;  // rt-lint: allow-string-compare cold path
+    if (name == "print") return true;  // rt-lint: allow-string-compare cold path
+    bool found = false;
+    constexpr std::string_view none_receiver = "None";
+#define NIFT_RT_BUILTIN(id, n, receiver, min, max, result, rule, may_fail, guard) \
+    if (std::string_view(n) == name && std::string_view(#receiver) == none_receiver) found = true;
+#include "rt/natives/builtin_list.inc"
+#undef NIFT_RT_BUILTIN
+    return found;
+}
+
 // The diagnostics both engines give for a qualifier they cannot use (same text, at the `native` position).
 inline const char* native_not_a_function_suffix() {
-    return " is not a native function (native:: names cat, cp, mv, rm, ls, mkdir and touch)";
+    return " is not a native function";
 }
 constexpr const char* kNativeMalformed = "malformed native:: call: write native::name(...)";
 
 // The CP13 prevalidator's rule, in both engines before anything runs (empty: no problem). A qualified identifier
-// node is allowed only as a call's callee and only for the seven.
+// node is allowed only as a call's callee and only for a public native.
 inline std::string native_node_problem(std::string_view text, bool callee) {
     const std::string_view qualified = native_qualified(text);
     if (qualified.empty()) return {};
     if (!callee) return kNativeMalformed;
-    return native_function_name(qualified) ? std::string() : std::string(text) + native_not_a_function_suffix();
+    return native_public_name(qualified) ? std::string() : std::string(text) + native_not_a_function_suffix();
 }
 
 // Inside a region the VM parser could not structure: `native` then `:` (any spacing), or a qualified head outside
-// the seven. Legacy ignores a trailing comment, so a token inside one (from `begin`, quote-aware) is not checked.
+// the public natives. Legacy ignores a trailing comment, so a token inside one is not checked.
 inline std::string native_token_problem(std::string_view src, std::uint32_t begin, std::uint32_t at,
                                         std::uint32_t end, bool colon_next) {
     const std::string_view text = src.substr(at, end - at);

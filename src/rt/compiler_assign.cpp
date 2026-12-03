@@ -7,7 +7,7 @@
 #include "rt/native.h"
 namespace nift::rt::detail {
 bool UnitCompiler::new_binding(std::string_view name, const Node& at, std::uint16_t& reg, Binding& binding) {
-    if (session_ && plan_.index.count(name)) return fail(at, "binding-shadows-fn");
+    static_cast<void>(name);
     // The type register comes first so the value register is the newest one
     // (a call initialiser then returns in place).
     binding.typed = true;  // every binding: assignments check it, bare references propagate it
@@ -47,19 +47,6 @@ bool UnitCompiler::declare(const Node& node) {
     }
     const std::string_view name = text(target);
     const Node& init = ast_.at(node.b);
-    const bool same_value = name == "same" && init_kinds == kKindBool &&  // rt-lint: allow-string-compare compile time
-        init.kind == NodeKind::Binary && (init.op == Op::Eq || init.op == Op::Ne) &&
-        !session_ && !in_function_ && !in_lambda_ && !plan_.coroutines &&
-        (!module_names_ || module_names_->empty());
-    const bool size_value = name == "size" && init.kind == NodeKind::String &&  // rt-lint: allow-string-compare
-        init_kinds == kKindString;
-    const bool length_value = name == "len" &&  // rt-lint: allow-string-compare
-        init.kind == NodeKind::Call && init.count == 0 && ast_.at(init.a).kind == NodeKind::Member &&
-        text(ast_.at(ast_.at(init.a).b)) == "length" &&  // rt-lint: allow-string-compare
-        !assigned_.count(name);
-    const bool method_value = (size_value || length_value) && !session_ && in_function_ && !in_lambda_ &&
-        plan_.is_method(function_) && imported_module_data(plan_, node) && !captured_binding(node_id(target)) &&
-        !reserved_name_called_in(ast_, name, ast_.at(ast_.at(plan_.functions[function_]).b));
     // A local value binding named `args` in an imported struct method is an
     // ordinary binding in legacy (a parameter-level exception already covers
     // methods, a top-level one covers the entry script). It shadows the
@@ -71,15 +58,10 @@ bool UnitCompiler::declare(const Node& node) {
         (!plan_.linked ||
          plan_.linked->graph.modules[plan_.linked->locate(node.begin).module]->generated_names.empty()) &&
         !reserved_name_called_in(ast_, name, ast_.at(ast_.at(plan_.functions[function_]).b));
-    // A local value binding in a function may take a built-in's name when it is
-    // never called there (legacy resolves the binding; the call split is the
-    // same rule as for-loop/catch bindings). `this`/`self` stay receiver names.
-    const bool local_reserved_value = reserved_name(name) && in_function_ && !in_lambda_ &&
-        name != "this" && name != "self" &&  // rt-lint: allow-string-compare compile time
-        plan_.is_method(function_) && plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
-        !reserved_name_called_in(ast_, name, ast_.at(ast_.at(plan_.functions[function_]).b));
-    if (reserved_name(name) && !same_value && !method_value && !method_args_binding && !local_reserved_value &&
-        !invocation_shadows_.count(node_id(target)))
+    // R6: a registered native/built-in name is an ordinary binding that shadows
+    // the native. Only language syntax and the args/cmd invocation bindings are
+    // reserved (with the entry script's top-level shadow exception).
+    if (reserved_name(name) && !method_args_binding && !invocation_shadows_.count(node_id(target)))
         return fail(target, "binding-name-reserved");
     const Binding* parameter = in_lambda_ ? scopes_.find(name) : nullptr;
     if (parameter && parameter->decl_node != kNoNode &&

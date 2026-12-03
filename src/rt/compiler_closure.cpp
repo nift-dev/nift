@@ -81,6 +81,8 @@ bool UnitCompiler::lambda_value(const Node& node, std::uint16_t dst) {
         const Node& param = ast_.at(params[k]);
         if (param.kind != NodeKind::Param) return fail(param, "lambda-param");
         if ((param.flags & kFlagVariadic) && (session_ || plan_.coroutines)) return fail(param, "lambda-variadic");
+        // R6: built-in names are ordinary parameters (they shadow the
+        // native); only language syntax and args/cmd stay reserved.
         if (reserved_name(text(param))) return fail(param, "param-name-reserved");
     }
     std::vector<std::string_view> names;

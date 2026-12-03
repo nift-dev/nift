@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""A legacy built-in name declared by the user keeps legacy's built-in precedence (D-073 #5, owner 2026-11-11 22:23).
+"""R6: a registered built-in name is shadowable by user definitions (owner ruling, Phase III).
 
 `sorted_set` is a legacy built-in (ParserExpression.cpp lists the collection constructors as
-`{std::string("stack"), ..., std::string("sorted_set")}`), which tools/rt-vm/legacy_names.py did not extract before
-C136. The VM then compiled a user `fn(sorted_set())`, a `sorted_set := ...` binding or a parameter named
-`sorted_set` as the user's callable, while legacy's built-in wins (it returns a sorted set, which print cannot show).
-Since C136 the name is in legacy_special_name, so those programs are refused before they run, as `sorted_map` is;
-member names (a struct field, a struct method called as a method) are not affected and run legacy-equal.
+`{std::string("stack"), ..., std::string("sorted_set")}`). Its registration in legacy_special_name still describes
+legacy's own precedence, but R6 says built-in membership alone does not reserve a name: a user
+`fn(sorted_set())`, a `sorted_set := ...` binding or a parameter named `sorted_set` is the user's callable on the
+VM (legacy's built-in still wins there, the historical reference). Member names (a struct field, a struct method
+called as a method) are ordinary on both engines.
 
 Each case records legacy's exact bytes (stdout, stderr with the path removed, exit status), and the VM outcome:
-  "vm"      the VM runs it and its bytes equal legacy's
-  <reason>  the VM refuses before running anything, with that reason and position (line, column)
+  "vm"         the VM runs it and its bytes equal legacy's
+  "vm-shadow"  the VM runs it with its own expected bytes (the deliberate D-009 #3/R6 difference)
+  <reason>     the VM refuses before running anything, with that reason and position (line, column)
 
   legacy_name_registration.py --nift NIFT            the cases
-  legacy_name_registration.py --mutants              NIFT_LEGACY_NAMES_MUTANT=1 (the registration removed, built by
-                                                     sanctioned_mutant.py) must fail every refused case
+  legacy_name_registration.py --mutants              NIFT_LEGACY_NAMES_MUTANT=1 (the registration removed) must not
+                                                     change the R6 shadowing outcomes
 The mutant directory is deleted afterwards.
 """
 import argparse
@@ -29,19 +30,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 UNRENDERABLE = b"print: value is not directly renderable\n"
 CASES = {
-    # name: (program, legacy (rc, stdout, stderr suffix after "main.f:"), VM outcome, VM line:column)
+    # name: (program, legacy (rc, stdout, stderr suffix after "main.f:"), VM outcome, VM bytes/reason)
     "user-fn": ('fn(sorted_set()) {\n  return 9\n}\nprint(sorted_set())\n',
-                (1, b"", b"4:1: " + UNRENDERABLE), "fn-name-reserved", "1:1"),
+                (1, b"", b"4:1: " + UNRENDERABLE), "vm-shadow", (0, b"9\n", b"")),
     "binding": ('sorted_set := () => 9\nprint(sorted_set())\n',
-                (1, b"", b"2:1: " + UNRENDERABLE), "binding-name-reserved", "1:1"),
+                (1, b"", b"2:1: " + UNRENDERABLE), "vm-shadow", (0, b"9\n", b"")),
     "parameter": ('fn(f(sorted_set)) {\n  return sorted_set()\n}\nprint(f(() => 9))\n',
-                  (1, b"", b"4:1: " + UNRENDERABLE), "param-name-reserved", "1:6"),
+                  (1, b"", b"4:1: " + UNRENDERABLE), "vm-shadow", (0, b"9\n", b"")),
     "struct-field": ('struct(S) {\n  sorted_set := 1\n  fn(run()) {\n    return 2\n  }\n}\ns := S()\nprint(s.run())\n',
                      (0, b"2\n", b""), "vm", None),
     "struct-method": ('struct(S) {\n  k := 1\n  fn(sorted_set()) {\n    return 9\n  }\n}\ns := S()\nprint(s.sorted_set())\n',
                       (0, b"9\n", b""), "vm", None),
 }
-MUTANT_CAUGHT_BY = ["user-fn", "binding", "parameter"]
+MUTANT_CASES = ["user-fn", "binding", "parameter", "struct-field", "struct-method"]
 
 
 def run(nift, src, mode):
@@ -72,6 +73,11 @@ def check(nift):
         if want == "vm":
             if st.get("outcome") != "vm" or (vrc, vout, verr) != (rc, out, err):
                 problems.append("VM %r %r, legacy %r" % (st.get("outcome"), (vrc, vout, verr), (rc, out, err)))
+        elif want == "vm-shadow":
+            erc, eout, eerr = at
+            if st.get("outcome") != "vm" or st.get("legacy_executions") != 0 or \
+                    (vrc, vout, verr) != (erc, eout, eerr):
+                problems.append("VM %r %r, expected shadow %r" % (st.get("outcome"), (vrc, vout, verr), at))
         else:
             got = "%s %s:%s" % (st.get("reason"), st.get("line"), st.get("column"))
             if got != "%s %s" % (want, at) or vrc != 1 or vout:
@@ -94,11 +100,10 @@ def mutants():
             print("FAIL legacy-names mutant: harness: build failed: %s" % (b.stderr[-400:] or b.stdout[-400:]))
             return 1
         failing = check(os.path.join(out, "nift"))
-        missed = [c for c in MUTANT_CAUGHT_BY if c not in failing]
-        if missed:
-            print("FAIL legacy-names mutant 1: not caught by %s" % missed)
+        if failing:
+            print("FAIL legacy-names mutant 1: shadowing changed when sorted_set unregistered: %s" % failing)
             return 1
-        print("PASS legacy-names mutant 1 (sorted_set unregistered): caught by %s" % ", ".join(MUTANT_CAUGHT_BY))
+        print("PASS legacy-names mutant 1 (sorted_set unregistered): R6 shadowing unchanged")
         return 0
     finally:
         shutil.rmtree(out, ignore_errors=True)

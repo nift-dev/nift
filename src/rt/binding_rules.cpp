@@ -32,18 +32,6 @@ bool first_call(const Ast& ast, std::string_view name, const Node& scope, std::u
     return found;
 }
 
-// Never an ordinary parameter name on the VM: language words, `this`/`self`
-// (struct instances) and `args` (the script invocation binding).
-bool special_parameter_name(std::string_view name) {
-    static const std::string_view words[] = {
-        "fn", "struct", "enum", "import", "export", "return", "throw", "try", "catch", "if", "else", "while",
-        "for", "break", "continue", "const", "immut", "true", "false", "null", "this", "self", "lambda",
-        "async", "await", "args"};
-    for (std::string_view w : words)
-        if (w == name) return true;  // rt-lint: allow-string-compare cold path, once per parameter
-    return false;
-}
-
 }  // namespace
 
 bool reserved_name_called_in(const Ast& ast, std::string_view name, const Node& scope) {
@@ -52,8 +40,11 @@ bool reserved_name_called_in(const Ast& ast, std::string_view name, const Node& 
 }
 
 bool refused_parameter_name(const Ast& ast, const Node& parameter, const Node& body) {
-    const std::string_view name = ast.text(parameter);
-    return reserved_name(name) && (special_parameter_name(name) || reserved_name_called_in(ast, name, body));
+    static_cast<void>(body);
+    // R6: registered native/built-in names are ordinary parameters that shadow
+    // the native, whether or not they are called in the body. Only language
+    // syntax and the args/cmd invocation bindings stay refused.
+    return reserved_name(ast.text(parameter));
 }
 
 BindingCallViolation reserved_binding_call(const Ast& ast) {
@@ -80,7 +71,7 @@ BindingCallViolation reserved_binding_call(const Ast& ast) {
         result.offset = name.begin;
         result.call = call;
         result.message = std::string(binding.what) + " binding '" + std::string(text) +
-                         "' has the name of a built-in and is called in its scope; rename the binding";
+                         "' has a reserved name and is called in its scope; rename the binding";
     }
     return result;
 }

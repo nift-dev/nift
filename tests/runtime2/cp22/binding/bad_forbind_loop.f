@@ -1,3 +1,3 @@
 id := (n) => { return n }
-fn[async](spin(fs)) { i := 0; for (sleep : fs) { sleep(1); while (i < 300) { sleep(1); i += 1 } }; return i }
+fn[async](spin(fs)) { i := 0; for (args : fs) { args(1); while (i < 300) { args(1); i += 1 } }; return i }
 print(await spin([id]))

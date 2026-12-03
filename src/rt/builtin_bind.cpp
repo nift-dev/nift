@@ -99,14 +99,20 @@ bool session_method_candidates(KindSet kinds, std::string_view name, std::vector
     return out.size() > 1;
 }
 
-// L6 (D-075 #2): `native::<name>` binds only the seven natives; in VM-default execution the unqualified seven bind
-// no built-in (a user function, or the `native-unqualified` refusal). Every name-based analysis goes through here.
+// R6: `native::<name>` binds any public registered native function (a free
+// built-in with a source name, `print` handled by lookup_native); internal
+// operator entries can never be named. In VM-default execution the unqualified
+// seven L6 natives bind no built-in (a user function, or the
+// `native-unqualified` refusal). Every name-based analysis goes through here.
 const BuiltinSpec* bind_function(std::string_view name, std::uint32_t argc) {
     if (const std::string_view qualified = native_qualified(name); !qualified.empty()) {
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 1)  // test-only: the qualifier accepts any built-in name
-        if (!native_function_name(qualified)) return nullptr;
+        if (!native_public_name(qualified)) return nullptr;
 #endif
-        return natives::find_builtin(Receiver::None, qualified);
+        const BuiltinSpec* spec = natives::find_builtin(Receiver::None, qualified);
+        if (spec && spec->id == natives::BuiltinId::FnCopy && argc >= 2)
+            return &natives::builtin_spec(natives::BuiltinId::HostCopy);
+        return spec;
     }
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 2)  // test-only: the unqualified seven stay bound
     if (native_function_name(name)) return nullptr;

@@ -1,1 +1,1 @@
-try { throw error("x") } catch (sleep) { sleep(1); print("slept") }
+try { throw error("x") } catch (args) { args(1); print("slept") }

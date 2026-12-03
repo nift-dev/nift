@@ -113,7 +113,7 @@ void check_fallbacks() {
         {"x := 1\nif (x > 5) { print(f()) }\nfn(f()) { return 1 }\n", "fn-called-before-declaration"},
         // Const object admission is scoped to standalone script code.
         {"fn(f()) { const c := {\"a\": 1}; return c.a }\nprint(f())\n", "declare-const"},
-        {"fn(min(a, b)) { return 0 }\nprint(min(1, 2))\n", "fn-name-reserved"},
+        {"fn(loop(a, b)) { return 0 }\nprint(loop(1, 2))\n", "fn-name-reserved"},
         {"x := \"a\"\nprint(x.replace_once(\"a\", \"b\"))\n", "method:replace_once"},  // CP14: split is bound
         {"print(args)\n", "unresolved-name"},
         {"a := [1]\nprint(a [0])\n", "opaque:legacy-runtime-error"},
@@ -128,13 +128,13 @@ void check_fallbacks() {
         {"i := 0\nwhile(i < 3) { i += 1; break; print(\"after\") }\n", "jump-not-last"},
         {"i := 0\nwhile(i < 3) { i += 1; if(true) { continue; print(\"x\") } }\n", "jump-not-last"},
         // D4/D5: names legacy dispatches specially (generated from its source).
-        {"fn(is_null(x)) { return 42 }\nprint(is_null(1))\n", "fn-name-reserved"},
-        {"fn(is_enum(x)) { return 42 }\nprint(is_enum(1))\n", "fn-name-reserved"},
-        {"title := 1\nprint(title)\n", "binding-name-reserved"},
+        {"fn(args(x)) { return 42 }\nprint(args(1))\n", "fn-name-reserved"},
+        {"fn(cmd(x)) { return 42 }\nprint(cmd(1))\n", "fn-name-reserved"},
+        {"fn(f()) { args := 1\nreturn args }\nprint(f())\n", "binding-name-reserved"},
         {"loop := 1\nprint(loop)\n", "binding-name-reserved"},
         // CP25-R: a reserved parameter name is refused only when it is called
         // in the body (legacy calls the built-in there).
-        {"fn(f(print)) { print(1)\nreturn 0 }\nprint(f(1))\n", "param-name-reserved"},
+        {"fn(f(args)) { args(1)\nreturn 0 }\nprint(f(1))\n", "param-name-reserved"},
         // D6: a place argument to a parameter the callee mutates (legacy alias).
         {"fn(f(p)) { p.push(9) }\no := {\"k\": [1]}\nf(o.k)\n", "alias-argument"},
         {"fn(f(p)) { p[0] = 5 }\na := [[1]]\nf(a[0])\n", "alias-argument"},

@@ -1584,11 +1584,11 @@ std::optional<nift::detail::EvalOutcome<nift::RuntimeValue>> Parser::evaluate_so
                 return Outcome::value(std::move(result));
 }
 
-// L6 (rt/native_qualifier.h; D-075 #2, D-095): `native::name(` is evaluated as `name(`, which this evaluator already
+// `native::name(` (rt/native_qualifier.h; D-075 #2, D-095, R6): evaluated as `name(`, which this evaluator already
 // resolves natively before user, module and host callables (canonical_native_call). The rewrite keeps the length
 // (the qualifier becomes spaces after the `(`), so every position is unchanged; only qualifiers outside string
-// literals are rewritten, each where it stands, so arguments keep their ordinary meaning. A name outside the seven,
-// or any other spelling of `native::`, is an error with the prevalidator's text.
+// literals are rewritten, each where it stands, so arguments keep their ordinary meaning. A name outside the public
+// registered natives, or any other spelling of `native::`, is an error with the prevalidator's text.
 static bool native_unqualified_text(const std::string& in, std::string& out, std::string& error) {
     out = in;
     char quote = 0;
@@ -1613,7 +1613,7 @@ static bool native_unqualified_text(const std::string& in, std::string& out, std
             return false;
         }
 #if !(defined(NIFT_L6_MUTANT) && NIFT_L6_MUTANT == 6)  // test-only: legacy accepts any name after the qualifier
-        if (!nift::rt::native_function_name(name)) {
+        if (!nift::rt::native_public_name(name)) {
             error = "native::" + name + nift::rt::native_not_a_function_suffix();
             return false;
         }

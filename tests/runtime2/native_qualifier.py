@@ -26,7 +26,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 SEVEN = ["cat", "cp", "mv", "rm", "ls", "mkdir", "touch"]
-UNKNOWN = " is not a native function (native:: names cat, cp, mv, rm, ls, mkdir and touch)"
+UNKNOWN = " is not a native function"
 MALFORMED = "malformed native:: call: write native::name(...)"
 REFUSED = "not compiled for the VM (native-unqualified)"
 CALLS = {  # the seven, qualified; each check reads the effect in the fixture directory
@@ -190,6 +190,21 @@ def both_equal(src, files=None, extra=None, want=None, check=None):
     return f
 
 
+# R6: `native::` reaches any public registered native function, including
+# shadowed ones, and internal/method-only entries stay unnameable.
+CASES["qualified-public-min"] = both_equal(
+    'print(native::min(1, 2))\n', want=lambda rc, out, err: rc == 0 and out == "1\n")
+CASES["qualified-public-type"] = both_equal(
+    'print(native::type(1))\n', want=lambda rc, out, err: rc == 0 and out == "int\n")
+CASES["qualified-public-sha"] = both_equal(
+    'print(native::sha256("a"))\n',
+    want=lambda rc, out, err: rc == 0 and len(out.splitlines()) == 1 and len(out.splitlines()[0]) == 64)
+CASES["qualified-public-print"] = both_equal(
+    'print(native::print("x"))\n', want=lambda rc, out, err: rc == 0 and out == "x\nnull\n")
+CASES["qualified-public-copy"] = both_equal(
+    'native::copy("a.txt", "c.txt")\nprint("ok")\n',
+    want=lambda rc, out, err: rc == 0 and out == "ok\n", check=lambda d: read(d, "c.txt") == "A")
+
 # D-096 3b: native::<name> reaches the Nift native even when a user function of that name exists (both engines,
 # the same output; the user function never runs).
 for _n in SEVEN:
@@ -201,9 +216,9 @@ for _n in SEVEN:
 
 # A name outside the seven, every other spelling: reported before anything runs, same text and position.
 for _name, _src, _message, _pos in (
-        ("unknown-print", 'print("first")\nnative::print("x")\n', "native::print" + UNKNOWN, "main.f:2:1"),
-        ("unknown-copy", 'print("first")\nx := native::copy("a.txt", "c.txt")\n', "native::copy" + UNKNOWN, "main.f:2:6"),
         ("unknown-foo", 'print("first")\nnative::foo()\n', "native::foo" + UNKNOWN, "main.f:2:1"),
+        ("unknown-method", 'print("first")\nnative::length("ab")\n', "native::length" + UNKNOWN, "main.f:2:1"),
+        ("unknown-method-read", 'print("first")\nnative::read_val()\n', "native::read_val" + UNKNOWN, "main.f:2:1"),
         ("spelling-spaced", 'print("first")\nnative :: cp("a.txt", "c.txt")\n', MALFORMED, "main.f:2:1"),
         ("spelling-space-before-paren", 'print("first")\nnative::cp ("a.txt", "c.txt")\n', MALFORMED, "main.f:2:1"),
         ("spelling-space-after", 'print("first")\nnative::  cp("a.txt", "c.txt")\n', MALFORMED, "main.f:2:1"),
@@ -403,10 +418,9 @@ def _unvalidated(nift, vm):
     never the call; legacy's text and position."""
     d = fixture()
     try:
-        rc, out, err = run(nift, d, 'print("first")\nnative::copy("a.txt", "c.txt")\n', vm,
+        rc, out, err = run(nift, d, 'print("first")\nnative::length("ab")\n', vm,
                            extra={"NIFT_PREVALIDATE": "off"})
-        return ok(rc == 1 and out == "first\n" and "main.f:2:1: native::copy" + UNKNOWN in err, show(rc, out, err)) + \
-            ok(read(d, "c.txt") is None, "copy ran")
+        return ok(rc == 1 and out == "first\n" and "main.f:2:1: native::length" + UNKNOWN in err, show(rc, out, err))
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -463,12 +477,11 @@ def embed():
 
 # mutant: the cases that must fail
 MUTANTS = {
-    1: ["vm unknown-unvalidated"],  # the VM qualifier binds a name outside the seven
     2: ["vm unqualified-%s-%s" % (n, w) for n in SEVEN for w in ("top", "unreached", "function")],  # still bound
-    3: ["both spelling-spaced", "both spelling-no-call", "both unknown-print"],  # no rule before running
+    3: ["both spelling-spaced", "both spelling-no-call", "both unknown-foo"],  # no rule before running
     4: ["vm user-function-%s" % n for n in SEVEN],  # the seven stay reserved function names
     5: ["both arguments-and-nesting"],  # the receiver test reads `::` as an operator
-    6: ["legacy unknown-unvalidated"],  # legacy binds a name outside the seven
+    6: ["legacy unknown-unvalidated"],  # legacy accepts a non-public qualified name
 }
 
 

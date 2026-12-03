@@ -33,7 +33,7 @@ fallback_large_literal.f vm
 # CP13 integration (D-022 #3): syntax errors are rejected before engine selection (same output).
 fallback_parse_error.f prevalidated
 fallback_postfix_space.f fallback opaque:legacy-runtime-error
-fallback_shadow_native.f fallback fn-name-reserved
+fallback_shadow_native.f vm approved=R6
 fallback_shebang_mid.f vm
 # CP12b structs compile (instances used only as receivers, compiler_structs.cpp).
 fallback_struct.f vm
@@ -80,8 +80,8 @@ top_return.f vm
 review_d1_zero_literals.f vm
 review_d2_jump_not_last.f fallback jump-not-last
 review_d3_string_size.f fallback type:length
-review_d4_builtin_name.f fallback fn-name-reserved
-review_d5_reserved_binding.f fallback binding-name-reserved
+review_d4_builtin_name.f vm approved=R6
+review_d5_reserved_binding.f vm approved=R6
 review_d6_alias_argument.f fallback alias-argument
 review_d6_alias_readonly.f fallback path-in-call-argument
 review_r1_frame_memory.f vm-error callable recursion depth exceeded

@@ -24,7 +24,7 @@ A difference is approved only through a named policy of vm_policies.py
 (D-001#4 recursion budget; D-018c diagnostics checked against the program; no D-018a numbers policy, review round 2). Exit 1 on any
 other difference or expectation mismatch.
 """
-import argparse, collections, json, os, resource, shutil, subprocess, sys, tempfile
+import argparse, collections, json, os, re, resource, shutil, subprocess, sys, tempfile
 from child_address_limit import address_limited
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -177,6 +177,15 @@ def legacy_golden(name):
             int(open(stem + ".exit").read().strip()))
 
 
+def legacy_golden_matches(name, result):
+    """Corpus legacy goldens spell the fixture root `$ROOT`; normalize the
+    temp path of this run before comparing an approved R6 difference."""
+    want = legacy_golden(name)
+    pattern = re.compile(rb"(?m)^error: .*/" + re.escape(name.encode()) + rb":")
+    stderr = pattern.sub(b"error: $ROOT/" + name.encode() + b":", result[1])
+    return (result[0], stderr, result[2]) == want
+
+
 def corpus(args, work):
     expect, approved = {}, {}
     for line in open(os.path.join(CORPUS, "EXPECT")):
@@ -202,8 +211,8 @@ def corpus(args, work):
         tally[got] += 1
         if name in approved:
             r2 = r2_golden(name)
-            ok = (single_execution(st) and b == r2 and (c is None or c == r2) and a == legacy_golden(name)
-                  and r2 != a and approved[name] in ("Q3",))
+            ok = (single_execution(st) and b == r2 and (c is None or c == r2) and legacy_golden_matches(name, a)
+                  and r2 != a and approved[name] in ("Q3", "R6"))
             v = f"approved B5 {approved[name]}" if ok else "diff"
             if not ok:
                 print(f"FAIL corpus {name}: approved {approved[name]}: VM {b!r:.200} != r2 {r2!r:.200}")
@@ -312,6 +321,9 @@ def rt_diff(args, work):
            # B5 (owner 2026-11-08 06:46): the 30 approved shared-reference differences
            # (combined-b3-b5.md section 23.1), exact rules; approved changes, not legacy parity.
            "--policy", "tools/rt-diff/policies/b5-refsem-vm.json",
+           # R6 (owner Phase III): registered built-in names are shadowed by
+           # lexical user definitions; R11's thread-async correction is pinned too.
+           "--policy", "tools/rt-diff/policies/r6-shadowing-vm.json",
            # B07 option 2 (owner 2026-11-10, combined-b3-b5.md section 60): the sharing oracle
            # classifies the remaining B5 shared-reference differences of generated and corpus
            # scripts (attribution, not correctness; fail closed). The 28 seed-1 exact rules it

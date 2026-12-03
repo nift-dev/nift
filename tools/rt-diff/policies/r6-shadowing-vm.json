@@ -1,0 +1,122 @@
+[
+ {
+  "id": "r6-loop_native_shadow-stdout",
+  "decision": "D-009#3,#4",
+  "entry": "semantics/loop_native_shadow.f",
+  "source_sha256": "07dbe843a22470a242de31f25a1faff757355485ed6e7ed20a839196dd7a48ae",
+  "channel": "stdout",
+  "old": "3\nint\n0\nuser\n",
+  "new": "0\nuser\n0\nuser\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-loop_native_shadow-combined",
+  "decision": "D-009#3,#4",
+  "entry": "semantics/loop_native_shadow.f",
+  "source_sha256": "07dbe843a22470a242de31f25a1faff757355485ed6e7ed20a839196dd7a48ae",
+  "channel": "combined",
+  "old": "3\nint\n0\nuser\n",
+  "new": "0\nuser\n0\nuser\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-natives_vs_user-stdout",
+  "decision": "D-009#3",
+  "entry": "semantics/natives_vs_user.f",
+  "source_sha256": "bb86e0752f4ebbcdbd8a73514c26c9c0acb677fc92e37e3b814d0e224325a19b",
+  "channel": "stdout",
+  "old": "user:e\n3\n",
+  "new": "user:e\n0\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-natives_vs_user-combined",
+  "decision": "D-009#3",
+  "entry": "semantics/natives_vs_user.f",
+  "source_sha256": "bb86e0752f4ebbcdbd8a73514c26c9c0acb677fc92e37e3b814d0e224325a19b",
+  "channel": "combined",
+  "old": "user:e\n3\n",
+  "new": "user:e\n0\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-fallback_shadow_native-stdout",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/fallback_shadow_native.f",
+  "source_sha256": "8d76ced801533e677afff82dbcc226d93fb9c8fcd92e3ab31d0ca05cbf6740ee",
+  "channel": "stdout",
+  "old": "1\n",
+  "new": "0\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-fallback_shadow_native-combined",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/fallback_shadow_native.f",
+  "source_sha256": "8d76ced801533e677afff82dbcc226d93fb9c8fcd92e3ab31d0ca05cbf6740ee",
+  "channel": "combined",
+  "old": "1\n",
+  "new": "0\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-review_d4_builtin_name-stdout",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/review_d4_builtin_name.f",
+  "source_sha256": "1f11fd8fdbc567cd4287f63f8e7bf4384a75e09969482031f39839e9c49dac2d",
+  "channel": "stdout",
+  "old": "false\ntrue\n",
+  "new": "42\n42\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-review_d4_builtin_name-combined",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/review_d4_builtin_name.f",
+  "source_sha256": "1f11fd8fdbc567cd4287f63f8e7bf4384a75e09969482031f39839e9c49dac2d",
+  "channel": "combined",
+  "old": "false\ntrue\n",
+  "new": "42\n42\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-review_d5_reserved_binding-stdout",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/review_d5_reserved_binding.f",
+  "source_sha256": "7738a199babed35ed267030b47c6de88c6246a39c8645080e3fcfae3da2f4101",
+  "channel": "stdout",
+  "old": "1\n",
+  "new": "3\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r6-review_d5_reserved_binding-combined",
+  "decision": "D-009#3",
+  "entry": "vm-corpus/cp11/review_d5_reserved_binding.f",
+  "source_sha256": "7738a199babed35ed267030b47c6de88c6246a39c8645080e3fcfae3da2f4101",
+  "channel": "combined",
+  "old": "1\n",
+  "new": "3\n",
+  "count": 1,
+  "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
+  "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ }
+]

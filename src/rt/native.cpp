@@ -1,5 +1,6 @@
 #include "rt/native.h"
 
+#include "rt/native_qualifier.h"
 #include "rt/render.h"
 
 
@@ -8,7 +9,12 @@
 namespace nift::rt {
 
 bool lookup_native(std::string_view name, NativeInfo& info) {
-    if (name == "print") { info = NativeInfo{NativeId::Print, 1}; return true; }
+    const std::string_view qualified = native_qualified(name);
+    const std::string_view leaf = qualified.empty() ? name : qualified;
+    if (leaf == "print" && (qualified.empty() || native_public_name(leaf))) {
+        info = NativeInfo{NativeId::Print, 1};
+        return true;
+    }
     return false;
 }
 

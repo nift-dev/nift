@@ -61,12 +61,12 @@ err() {
 ok "bare import" "$T/scripts" bare.f 42
 ok "spaced import" "$T/scripts" spaced.f 42
 ok "@import" "$T/scripts" legacy.f 42
-# D-078 #1 approves fn-name-reserved by name. The exact REPL member was
-# recorded in combined-b3-b5.md §85, and §3.3 of the post-CP1 rescan
-# identifies script_import_syntax as a gate of that family.
+# R6 leaves only genuine language reservations: `import` is still a keyword,
+# so `fn(import(...))` stays fn-name-reserved, now an approved refusal rather
+# than a post-certification deferral.
 status=$(python3 -B "$(dirname "$0")/runtime2/approved_refusal.py" status fn-name-reserved)
-if [ "$status" != deferred-post-cert ]; then
-    fail "REPL fn named import: expected the D-078 deferral, got $status"
+if [ "$status" != approved ]; then
+    fail "REPL fn named import: expected the approved language reservation, got $status"
 fi
 rc=0
 printf '%s\n' 'fn(import(x)) { return 99 }' 'import("module.f")' 'answer()' > "$T/repl.in"
