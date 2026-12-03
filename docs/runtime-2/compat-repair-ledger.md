@@ -22,7 +22,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
-| R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8` + working tree | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
+| R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8`, `3dbef8e4` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
 
 ## R1 detail
 
@@ -374,8 +374,7 @@ R11 task identity/cancellation (commit `3ed0a9b8`):
   sanitize+tsan, cancellation, 10 mutants/120 controls, allocation all modes,
   coro-module + sanitize/tsan, cp25r, vm-default, rt-lint all PASS.
 
-R11 async values and persistent sessions (2026-12-03, uncommitted at this
-review point):
+R11 async values and persistent sessions (commit `3dbef8e4`):
 
 - Named async functions are first-class values alongside async lambdas:
   store/assign, arguments, returns, captures, object/array storage and calls
@@ -424,11 +423,6 @@ R11 is complete for async values, persistent-session execution and the
 module-composition investigation. Proceed to R6 shadowing under the owner
 ruling, then R1 general argument evaluation, R2 process APIs, R3 declarations,
 R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
-
-
-R10: streams and remaining host APIs. Map remaining stream/host refusals
-(`read_val`, stream insertion/write_val, handle flow, host observer/ownership)
-and implement the smallest sound general increment with tests and review.
 
 ## Continuation rules
 
