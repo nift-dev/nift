@@ -167,9 +167,9 @@ Status obj_get(const Context&, const Value* args, std::uint32_t argc, Value& out
     if (!args[1].is(Kind::String)) return fail(error, "get: key must be a string");
     Atom key;
     const Value* found = AtomTable::current().find(string_view_of(args[1]), key) ? object_get(args[0], key) : nullptr;
-    // Legacy evaluates the default only when the key is missing; the compiler
-    // admits a default argument only when evaluating it early cannot be
-    // observed (design record, wiring rule W4).
+    // Legacy evaluates the default only when the key is missing. The compiler
+    // lowers a two-argument get() to a presence check and evaluates the default
+    // only on the absent branch (rt/compiler_native_contract.cpp, R1).
     out = found ? *found : (argc == 3 ? args[2] : Value());
     return Status::Ok;
 }

@@ -27,11 +27,6 @@ bool literal_octets(const Ast& ast, const Node& array) {
     return true;
 }
 } // namespace
-bool nonnegative_integer_literal(const Ast& ast, const Node& node) {
-    if (node.kind != NodeKind::Number) return false;
-    const auto text = ast.text(node);
-    return !text.empty() && text.find_first_not_of("0123456789") == std::string_view::npos;
-}
 bool plain_readonly_arity_string(const Ast& ast, const Node& receiver, const Binding* binding) {
     const Node* source = &receiver;
     if (binding) {
@@ -87,33 +82,25 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
         return fail(node, "builtin-arity:" + std::string(spec.name));
     const auto literal_write = write_literal_argument(ast_, node, spec);
     if (literal_write != kNoNode) return fail(ast_.at(literal_write), "host-literal-arg");
-    // W2 / W4: legacy validates lazily and may never evaluate later arguments.
-    // setenv is admitted when argument 0 is proved string; its legacy path
-    // then evaluates argument 1 once. Runtime 2.0 may report a more precise
-    // underlying argument error than legacy's generic setenv diagnostic.
-    const bool eager_setenv = spec.id == natives::BuiltinId::HostSetenv && node.count == 2 &&
-                              kinds(args[0]) != 0 && (kinds(args[0]) & ~kKindString) == 0;
-    const bool eager_all_args = spec.id == natives::BuiltinId::StrReplace ||
-                                spec.id == natives::BuiltinId::FnValidate;
-    const bool eager_numeric_first = node.count >= 2 && nonnegative_integer_literal(ast_, ast_.at(args[0])) &&
-                                     (spec.id == natives::BuiltinId::StrSubstr ||
-                                      spec.id == natives::BuiltinId::ArrSlice ||
-                                      spec.id == natives::BuiltinId::BytesSlice ||
-                                      (spec.id == natives::BuiltinId::FnRange &&
-                                       (node.count == 2 || nonnegative_integer_literal(ast_, ast_.at(args[1])))));
-    if (spec.may_fail && !eager_setenv && !eager_all_args && !eager_numeric_first)
-        for (std::uint32_t k = 1; k < node.count; ++k)
-            if (!unobservable_argument(args[k]))
-                return fail(ast_.at(args[k]), spec.id == natives::BuiltinId::ObjGet
-                                                  ? "builtin-default:get"
-                                                  : "builtin-lazy-args:" + std::string(spec.name));
+    // R1: arguments whose legacy evaluation validates an earlier operand before
+    // the next (sequential), may skip the trailing default (get), or stages
+    // path operands (cp/mv/rm) are lowered by builtin_call::*_call below, so a
+    // computed argument is admitted. Every other native evaluates its whole
+    // window eagerly and keeps the fast path.
     // D2 ruling (VM subset; register L56): in textual code legacy swallows a
     // fault while evaluating a checked method argument and reports the
     // method's type message instead (`s.contains(o.zz)`: "contains: argument
     // must be a string"), in loop code the fault itself. Refused there when
     // the argument can fault; later arguments are unobservable (above), and
     // methods that accept any value (may_fail false) report the fault too.
-    if (receiver != kNoNode && spec.may_fail && !loop_reachable() && node.count > 0 && may_fault(args[0])) {
+    // R1: natives with a sequential/lazy/staged contract evaluate each
+    // operand explicitly; a fault there short-circuits before the next
+    // operand, so the conservative D2 refusal is no longer needed.
+    const bool contract_evaluates = natives::sequential_arguments(spec.id) ||
+        (natives::lazy_default_argument(spec.id) && node.count == 2) ||
+        natives::staged_path_arguments(spec.id);
+    if (!contract_evaluates && receiver != kNoNode && spec.may_fail && !loop_reachable() && node.count > 0 &&
+        may_fault(args[0])) {
         const auto& arg = ast_.at(args[0]);
         // file().write(bytes([literal octets])) can only fail constructing
         // the argument on a resource limit. Keep the guard for constructors
@@ -361,6 +348,10 @@ bool UnitCompiler::builtin_call(const Node& node, const natives::BuiltinSpec& sp
     if (spec.id == natives::BuiltinId::StreamReadVal || spec.id == natives::BuiltinId::FileReadVal)
         return read_val_with_environment(node, spec, receiver, dst, dynamic);
     if (!builtin_arguments_ok(node, spec, receiver)) return false;
+    if (natives::staged_path_arguments(spec.id)) return staged_paths_call(node, spec, dst);
+    if (natives::lazy_default_argument(spec.id) && node.count == 2)
+        return lazy_get_call(node, spec, receiver, dst, dynamic);
+    if (natives::sequential_arguments(spec.id)) return sequential_builtin_call(node, spec, receiver, dst, dynamic);
     const NodeId* args = ast_.list(node);
     const std::uint32_t window = node.count + (receiver != kNoNode ? 1u : 0u);
     if (window > 0x7fff) return fail(node, "limit:arguments");

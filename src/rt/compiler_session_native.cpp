@@ -5,6 +5,11 @@ namespace nift::rt::detail {
 int UnitCompiler::session_native_call(const Node& node, NodeId receiver, std::string_view name, std::uint16_t dst) {
     std::vector<SessionMethodCandidate> candidates;
     if (!session_method_candidates(kinds(receiver), name, candidates)) return -1;
+    // R1: a lazy get() needs the receiver-family check before arguments; let
+    // the general dynamic lowering handle it rather than the eager branch
+    // emission below.
+    for (const auto& candidate : candidates)
+        if (candidate.spec->id == natives::BuiltinId::ObjGet && node.count == 2) return -1;
     for (const auto& candidate : candidates)
         if (!builtin_arguments_ok(node, *candidate.spec, receiver)) return 0;
     const auto mark = fb_->top();

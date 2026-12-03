@@ -148,8 +148,7 @@ private:
     bool indexed_binding(const Binding& b, std::uint16_t& reg);
     bool store_indexed_binding(const Binding& b, std::uint16_t value);
     bool store_binding(const Binding& b, std::uint16_t value, std::uint16_t text_type);
-    bool expr_to(NodeId id, std::uint16_t dst);
-    bool expr_any(NodeId id, std::uint16_t& operand);
+    bool expr_to(NodeId id, std::uint16_t dst); bool expr_any(NodeId id, std::uint16_t& operand);
     bool reg_any(NodeId id, std::uint16_t& reg);
     bool constant_of(const Node& node, Value& value, bool& is_constant);
     // CP15B: lower an interpolated String node (children: StringPart/literal
@@ -184,11 +183,14 @@ private:
     bool builtin_arguments_ok(const Node&, const natives::BuiltinSpec&, NodeId);
     bool builtin_call(const Node& node, const natives::BuiltinSpec& spec, NodeId receiver, std::uint16_t dst,
                       bool dynamic = false);
+    bool sequential_builtin_call(const Node&, const natives::BuiltinSpec&, NodeId, std::uint16_t, bool dynamic);
+    bool lazy_get_call(const Node&, const natives::BuiltinSpec&, NodeId, std::uint16_t, bool dynamic);
+    bool staged_paths_call(const Node&, const natives::BuiltinSpec&, std::uint16_t);
+    bool native_arg_check(std::uint16_t value, std::uint16_t receiver, bool has_receiver, natives::BuiltinId id,
+                          std::int32_t index, const Node& at);
     bool unobservable_argument(NodeId id);
-    bool array_literal(const Node& node, std::uint16_t dst);
-    bool object_literal(const Node& node, std::uint16_t dst);
-    bool member(const Node& node, std::uint16_t dst);
-    bool index(const Node& node, std::uint16_t dst);
+    bool array_literal(const Node& node, std::uint16_t dst); bool object_literal(const Node& node, std::uint16_t dst);
+    bool member(const Node& node, std::uint16_t dst); bool index(const Node& node, std::uint16_t dst);
     bool local_register(const Node& node, std::uint16_t& reg);
     bool lambda_value(const Node& node, std::uint16_t dst);
     std::uint32_t collection_offset(const Node&) const;
@@ -271,14 +273,12 @@ private:
     // mode only); outside the probe it records that Unknown decided a refusal.
     bool unknown_defers(KindSet k) const;
     bool no_trailing_comma(const Node& node);
-    bool temp(std::uint16_t& reg);
-    bool operand_window(std::uint16_t base, std::uint32_t count);
+    bool temp(std::uint16_t& reg); bool operand_window(std::uint16_t base, std::uint32_t count);
     bool window_value(NodeId value, std::uint16_t dst);
     const Binding* find_binding(std::string_view name) const;
     const Binding* find_lambda_binding(std::string_view name) const;
     void note_global_declaration(const Node& node, const Binding& binding);
     bool propagate_global_doubles();
-    // Reads a global's value (or type) slot into a fresh temporary.
     bool global_read(std::uint16_t slot, std::uint16_t& reg);
     bool global_read_value(std::uint16_t slot, std::uint16_t& reg, std::string_view name);
     bool global_check_defined(std::uint16_t slot, std::string_view name);
@@ -391,8 +391,7 @@ private:
     void block_clear(const BlockRegs& regs);      // emits the clears (at each normal exit)
     bool block_holds_handles(NodeId block) const;
     std::uint32_t error_call_offset_ = kNoNode, error_call_offset_saved_ = kNoNode;  // `throw error(...)`: the throw
-    bool in_function_ = false, in_lambda_ = false;
-    int depth_ = 0;
+    bool in_function_ = false, in_lambda_ = false; int depth_ = 0;
     static constexpr int kMaxExpressionNesting = 256;  // kMaxUnitTreeDepth
     std::string reason_; DeferredSites deferred_; bool deferred_call(const Node&, std::string_view, std::uint16_t);
     std::uint32_t offset_ = 0; bool positioned_ = false;  // positioned_: offset_ recorded by fail()

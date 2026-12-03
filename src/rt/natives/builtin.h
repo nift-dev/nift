@@ -163,6 +163,62 @@ struct BuiltinSpec {
 
 inline constexpr std::uint8_t kVariadic = 255;
 
+// R1: per-native argument-evaluation contracts shared by admission and the
+// compiler lowering. An ordinary native evaluates every argument eagerly in
+// source order (the fast window path). The helpers below name the natives
+// whose legacy path validates an earlier operand before evaluating a later one,
+// may skip a trailing argument, or resolves/validates path operands one at a
+// time. The compiler lowers exactly these; every other native keeps the eager
+// window.
+
+// Arguments are evaluated one at a time and each is validated (including the
+// receiver's own handle state) before the next is evaluated.
+inline bool sequential_arguments(BuiltinId id) {
+    switch (id) {
+        case BuiltinId::FnRange:
+        case BuiltinId::StrSubstr:
+        case BuiltinId::ArrSlice:
+        case BuiltinId::BytesSlice:
+        case BuiltinId::HostSetenv:
+        case BuiltinId::HostUnsetenv:
+        case BuiltinId::FnMinify:
+        case BuiltinId::FileInsert:
+        case BuiltinId::FileInsertBefore:
+        case BuiltinId::FileInsertAfter:
+        case BuiltinId::FileReplace:
+        case BuiltinId::FileReplaceOnce:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// The trailing argument is evaluated only when the receiver/key misses.
+inline bool lazy_default_argument(BuiltinId id) { return id == BuiltinId::ObjGet; }
+
+// Path operands are evaluated and validated (type, authority, glob) one at a
+// time; the operation runs only after every operand has been staged.
+inline bool staged_path_arguments(BuiltinId id) {
+    return id == BuiltinId::HostRemove || id == BuiltinId::HostRm || id == BuiltinId::HostCp ||
+           id == BuiltinId::HostCopy || id == BuiltinId::HostMv || id == BuiltinId::HostMove;
+}
+
+// Staged-path operation tag: 0 remove, 1 copy, 2 move.
+inline std::uint8_t staged_path_operation(BuiltinId id) {
+    switch (id) {
+        case BuiltinId::HostRemove: case BuiltinId::HostRm: return 0;
+        case BuiltinId::HostCp: case BuiltinId::HostCopy: return 1;
+        case BuiltinId::HostMv: case BuiltinId::HostMove: return 2;
+        default: return 0xff;
+    }
+}
+
+// Validates one staged argument of a sequential native. `receiver` is the
+// method receiver (null for a free function); `index` is the source argument
+// index, or kReceiverArg for the receiver's own state. Declared in
+// native_contract.h.
+inline constexpr std::uint32_t kReceiverArg = 0xffffffffu;
+
 // Classify Host effects for admission, linked units and worker blocking
 // compensation. The last-ID check requires a deliberate decision for each
 // appended group without moving existing instruction IDs.
@@ -172,7 +228,7 @@ static_assert(static_cast<std::uint16_t>(BuiltinId::StreamExtractValue) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::FnMinify));
 static_assert(static_cast<std::uint16_t>(BuiltinId::FnMinify) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::FileWriteVal));
-static_assert(static_cast<std::uint16_t>(BuiltinId::ProcessInjectJson) + 1 ==
+static_assert(static_cast<std::uint16_t>(BuiltinId::NativeFamilyCheck) + 1 ==
                   static_cast<std::uint16_t>(BuiltinId::Count),
               "builtin_list.inc: update this assert when appending built-ins");
 inline constexpr bool host_builtin(BuiltinId id) {
@@ -182,9 +238,10 @@ inline constexpr bool host_builtin(BuiltinId id) {
            id == BuiltinId::StreamExtractValue || id == BuiltinId::FileWriteVal || id == BuiltinId::FileReadVal ||
            id == BuiltinId::FileAppend || id == BuiltinId::FilePrepend || id == BuiltinId::FileInsert ||
            id == BuiltinId::FileInsertBefore || id == BuiltinId::FileInsertAfter ||
-           id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce || id == BuiltinId::FreeRead ||
-           id == BuiltinId::ProcessInjectJson ||
-           id == BuiltinId::ProcessCheck || id == BuiltinId::ProcessRun || id == BuiltinId::ProcessRunStdout;
+           id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce ||
+           id == BuiltinId::FreeRead || id == BuiltinId::ProcessInjectJson ||
+           id == BuiltinId::ProcessCheck || id == BuiltinId::ProcessRun || id == BuiltinId::ProcessRunStdout ||
+           id == BuiltinId::PathStageAdd || id == BuiltinId::PathStageCommit;
 }
 
 // The whole table, indexed by BuiltinId.

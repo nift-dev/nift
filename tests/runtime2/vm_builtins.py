@@ -194,6 +194,9 @@ SUPPORTED_TOP = [
     ("r1-range-computed", 'fn(f()) { print("f"); return 3 }\nr := range(0, f())\nprint(r.size())\n'),
     ("r1-slice-computed", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(1, f()).stringify())\n'),
     ("r1-validate-computed", 'fn(f()) { print("f"); return 1 }\nprint(validate({"type": "number"}, f()))\n'),
+    ("w4-get-present-default", 'fn(f()) { print("f"); return 1 }\no := {"a": 1}\nprint(o.get("a", f()))\n'),
+    ("w4-get-present-null", 'fn(f()) { print("f"); return 1 }\no := {"a": null}\nprint(o.get("a", f()))\n'),
+    ("w4-get-absent-default", 'fn(f()) { print("f"); return 1 }\no := {"a": 1}\nprint(o.get("z", f()))\n'),
     # Reconciled: length() of an object in loop code counts members in both
     # engines; the old context:object-length refusal was a VM limitation.
     ("q3-object-length-loop", 'o := {"a": 1}\ni := 0\nwhile (i < 1) { i += 1\nprint(o.length()) }\n'),
@@ -278,6 +281,16 @@ ERRORS = [
     ("negzero-div-json-double", 'o := {"b": -0.0}\nprint(1 / o.b)\n'),
     ("negzero-div-arith", "x := -0.5 * 0\nprint(1 / x)\n"),
     ("validate-bad-schema", 'schema := {"type": 5}\nv := 5\nr := validate(schema, v)\nprint(r)\n'),
+    ("r1-setenv-nonstring-first", 'fn(g()) { print("g"); return "v" }\nsetenv(1, g())\n'),
+    ("r1-setenv-faulting-value", 'setenv(1, 1 / 0)\n'),
+    ("r1-substr-nonnumeric-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr("x", f()))\n'),
+    ("r1-range-nonnumeric-first", 'fn(f()) { print("f"); return 3 }\nr := range("x", f())\nprint(r.size())\n'),
+    ("r1-slice-nonnumeric-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice("x", f()).stringify())\n'),
+    ("r1-substr-negative-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(-1, f()))\n'),
+    ("r1-substr-fractional-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(1.5, f()))\n'),
+    ("r1-slice-negative-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(-1, f()).stringify())\n'),
+    ("r1-range-fractional-first", 'fn(f()) { print("f"); return 3 }\nr := range(1.5, f())\nprint(r.size())\n'),
+    ("r1-range-invalid-stop", 'fn(f()) { print("F"); return 3 }\nr := range(0, "x", f())\nprint(r.size())\n'),
 ]
 
 UNSUPPORTED = [
@@ -286,19 +299,6 @@ UNSUPPORTED = [
     ("w1-presentation-arity", 'o := {"a": 1}\nprint(o.stringify(1))\n', "builtin-arity:stringify"),
     ("w1-trim-arity", 's := "a"\nprint(s.trim(1))\n', "builtin-arity:trim"),
     # W2 lazy later arguments (Q11).
-    ("r1-setenv-nonstring-first", 'fn(g()) { print("g"); return "v" }\nsetenv(1, g())\n', "builtin-lazy-args:setenv"),
-    ("r1-setenv-faulting-value", 'setenv(1, 1 / 0)\n', "builtin-lazy-args:setenv"),
-    ("r1-substr-nonnumeric-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr("x", f()))\n', "builtin-lazy-args:substr"),
-    ("r1-range-nonnumeric-first", 'fn(f()) { print("f"); return 3 }\nr := range("x", f())\nprint(r.size())\n', "builtin-lazy-args:range"),
-    ("r1-slice-nonnumeric-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice("x", f()).stringify())\n', "builtin-lazy-args:slice"),
-    ("r1-substr-negative-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(-1, f()))\n', "builtin-lazy-args:substr"),
-    ("r1-substr-fractional-first", 'fn(f()) { print("f"); return 1 }\ns := "abc"\nprint(s.substr(1.5, f()))\n', "builtin-lazy-args:substr"),
-    ("r1-slice-negative-first", 'fn(f()) { print("f"); return 2 }\nr := [1, 2, 3]\nprint(r.slice(-1, f()).stringify())\n', "builtin-lazy-args:slice"),
-    ("r1-range-fractional-first", 'fn(f()) { print("f"); return 3 }\nr := range(1.5, f())\nprint(r.size())\n', "builtin-lazy-args:range"),
-    ("r1-range-invalid-stop", 'fn(f()) { print("F"); return 3 }\nr := range(0, "x", f())\nprint(r.size())\n', "builtin-lazy-args:range"),
-    # W4 get default.
-    ("w4-get-default", 'fn(f()) { print("f")\nreturn 1 }\no := {"a": 1}\nprint(o.get("a", f()))\n',
-     "builtin-default:get"),
     # W3 receiver kinds.
     # (w3-mixed, formerly "builtin-receiver:empty": supported since B4a, see SUPPORTED_TOP.)
     ("w3-family", 's := "a"\nprint(s.keys())\n', "builtin-receiver:keys"),

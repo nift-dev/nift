@@ -35,6 +35,7 @@ BuiltinEffect builtin_effect(natives::BuiltinId id) {
     case I::FnStack: case I::MapGet: case I::MapContains:
     case I::MapSize: case I::MapEmpty: case I::SetContains: case I::SetSize: case I::SetEmpty: case I::StackTop:
     case I::StackFront: case I::StackContains: case I::StackSize: case I::StackEmpty: case I::FnSame:
+    case I::NativeArgCheck: case I::NativeFamilyCheck:
         return BuiltinEffect::Pure;
     // Host: the CP16 block (files, directories, environment, clock, handles, streams).
     case I::HostOpen: case I::HostOpenBytes: case I::HostCat: case I::HostSha256File: case I::HostExists:
@@ -56,6 +57,7 @@ BuiltinEffect builtin_effect(natives::BuiltinId id) {
     case I::FileAppend: case I::FilePrepend: case I::FileInsert: case I::FileInsertBefore: case I::FileInsertAfter:
     case I::FileReplace: case I::FileReplaceOnce: case I::FreeRead:
     case I::StreamWriteBytes: case I::StreamWriteLine: case I::StreamFlush: case I::StreamEof:
+    case I::PathStageAdd: case I::PathStageCommit:
         return BuiltinEffect::Host;
     // Shared: synchronisation and channels (may block or observe other tasks).
     case I::SharedMutex: case I::SharedAtomicInt: case I::SharedAtomicBool: case I::SharedChannel:

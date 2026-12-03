@@ -13,6 +13,7 @@
 #include "rt/natives/host_stream_extract.h"
 #include "rt/natives/json_methods.h"
 #include "rt/natives/minify_builtin.h"
+#include "rt/natives/native_contract.h"
 #include "rt/natives/number_methods.h"
 #include "rt/natives/format_methods.h"
 #include "rt/natives/object_methods.h"
@@ -64,6 +65,7 @@ constexpr NativeFn kFunctions[] = {
     file_append, file_prepend, file_insert, file_insert_before, file_insert_after, file_replace, file_replace_once,
     free_read, fn_sorted_map, fn_sorted_set,
     process_check, process_argument, process_spread, process_run, process_run_stdout, host_inject_json,
+    native_arg_check, path_stage_add, path_stage_commit, native_family_check,
 };
 
 constexpr BuiltinSpec kSpecs[] = {

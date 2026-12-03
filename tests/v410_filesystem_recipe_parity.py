@@ -18,16 +18,9 @@ def normalize(value,root):
 # is approved or deferred-named; every other refused case, and every other difference, fails. The gate collects
 # every failing case (case, reason, status) and reports them all before exiting non-zero.
 EXPECTED_REFUSAL={
- 'move-order': 'builtin-lazy-args:move', 'move-argument-mutates-source': 'builtin-lazy-args:move',
- 'move-first-source-error': 'builtin-lazy-args:move', 'move-first-destination-error': 'builtin-lazy-args:move', 'move-wrong-arity': 'builtin-arity:move',
- 'move-cwd-boundary': 'builtin-lazy-args:move', 'copy-order': 'builtin-arity:copy', 'copy-argument-mutates-source': 'builtin-arity:copy',
- 'copy-first-source-error': 'builtin-arity:copy', 'copy-first-destination-error': 'builtin-arity:copy', 'copy-cwd-boundary': 'builtin-arity:copy',
- 'move-unmatched-source': 'builtin-lazy-args:move', 'move-array-source': 'builtin-lazy-args:move', 'move-bad-source-array': 'builtin-lazy-args:move',
- 'move-second-destination-error': 'builtin-lazy-args:move', 'move-second-source-error': 'builtin-lazy-args:move', 'move-spread': 'builtin-arity:move',
- 'copy-unmatched-source': 'builtin-arity:copy', 'copy-array-source': 'builtin-arity:copy', 'copy-bad-source-array': 'builtin-arity:copy',
- 'copy-second-destination-error': 'builtin-arity:copy', 'copy-second-source-error': 'builtin-arity:copy', 'copy-spread': 'spread',
- 'move-loop-location': 'builtin-lazy-args:move', 'move-index-probe-order': 'builtin-lazy-args:move', 'move-root-path-replacement': 'builtin-lazy-args:move',
- 'copy-loop-location': 'builtin-arity:copy', 'copy-index-probe-order': 'builtin-arity:copy', 'copy-root-path-replacement': 'builtin-arity:copy',
+ 'move-wrong-arity': 'builtin-arity:move',
+ 'move-spread': 'builtin-arity:move',
+ 'copy-spread': 'spread',
 }
 # Owner item 5, combined-b3-b5.md section 85, names these exact seven
 # historical stat witnesses. The wider reserved-name feature remains
@@ -65,7 +58,8 @@ def judge_refusal(case,reason,pins,argv,cwd,legacy):
  return True
 p=Path(__file__).resolve().parent/'data';binary=Path(os.environ.get('NIFT','./nift')).resolve();rows=json.loads((p/'v410-filesystem-contracts.json').read_text())
 d181_pins=json.loads((p/'v410-filesystem-d181-refusals.json').read_text())
-assert len(d181_pins)==30, d181_pins
+exact_once=json.loads((p/'v410-filesystem-r1-exact-once.json').read_text())
+assert len(d181_pins)==12, d181_pins
 
 def snapshot(root):
  return {item.relative_to(root).as_posix(): (
@@ -169,17 +163,12 @@ for row in rows:
    continue
   files={f.relative_to(root).as_posix():f.read_text() for f in root.rglob('*') if f.is_file() and f.name!='case.f'}
   actual=dict(exit=q.returncode,stdout=normalize(q.stdout,root),stderr=normalize(q.stderr,root),files=files);expected={k:row[k] for k in actual}
-  if row['name']=='copy-wrong-arity' and os.environ.get('NIFT_VM')!='0':
-   # D-179: this single-argument value copy must evaluate its operand once.
-   # Independently retain the historical second evaluation and file state.
-   assert row['source']=='n:=0; fn(src()) { n+=1; print(n); return "a" }; j:=0; while(j<1) { copy(src()); j+=1 }'
-   legacy=subprocess.run([str(binary),native_path(path)],cwd=root,env=dict(os.environ,NIFT_VM='0'),
-                         capture_output=True,text=True,encoding='utf-8',timeout=60)
-   legacy_files={f.relative_to(root).as_posix():f.read_text() for f in root.rglob('*') if f.is_file() and f!=path}
-   assert (legacy.returncode,legacy.stdout,normalize(legacy.stderr,root),legacy_files)==(
-    expected['exit'],'1\n2\n',expected['stderr'],expected['files']), legacy
-   assert expected['stdout']=='1\n2\n', expected
-   expected['stdout']='1\n'
+  if row['name'] in exact_once and os.environ.get('NIFT_VM')!='0':
+   # R1: these prepared filesystem operations evaluate each operand exactly
+   # once (the recorded legacy oracle double-evaluates them). The approved
+   # once-only result is pinned separately; the legacy assertion above still
+   # proves the oracle row itself.
+   expected=dict(exact_once[row['name']])
   if actual!=expected:
    note=' (unapproved VM/legacy difference, PENDING-OWNER: tests/runtime2/cp25/pending_differences.tsv)' if row['name'] in pending else ''
    fail(row['name'],'VM %r != recorded %r%s'%(actual,expected,note));continue

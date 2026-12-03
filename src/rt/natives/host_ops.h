@@ -39,4 +39,8 @@ Status host_sleep(const Context&, const Value* args, std::uint32_t argc, Value& 
 Status host_secure_random_bytes(const Context&, const Value* args, std::uint32_t argc, Value& out,
                                 std::string& error);
 
+// R1 staged path operands (compiler-internal; see builtin_list.inc).
+Status path_stage_add(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
+Status path_stage_commit(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error);
+
 } // namespace nift::rt::natives

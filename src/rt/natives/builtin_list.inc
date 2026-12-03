@@ -266,3 +266,13 @@ NIFT_RT_BUILTIN(ProcessSpread, "<process-spread>", None, 1, 2, kArray, Fixed, tr
 NIFT_RT_BUILTIN(ProcessRun, "<process-run>", None, 1, 255, kObject, Fixed, true, 100)
 NIFT_RT_BUILTIN(ProcessRunStdout, "<process-run-stdout>", None, 2, 255, kObject, Fixed, true, 100)
 NIFT_RT_BUILTIN(ProcessInjectJson, "<process-inject-json>", None, 1, 1, kScalar | kArray | kObject, Fixed, true, 100)
+
+// R1: internal lowering for native argument contracts. These are never
+// script-visible (angle-bracket names are not public native functions).
+// NativeArgCheck validates one sequential argument (or receiver state) before
+// the next argument is evaluated. PathStage* resolve and validate filesystem
+// path operands one at a time and then run copy/move/remove on the staged set.
+NIFT_RT_BUILTIN(NativeArgCheck, "<native-arg-check>", None, 4, 4, kNull, Fixed, true, 60)
+NIFT_RT_BUILTIN(PathStageAdd, "<path-stage-add>", None, 3, 3, kArray, Fixed, true, 100)
+NIFT_RT_BUILTIN(PathStageCommit, "<path-stage-commit>", None, 3, 3, kNull, Fixed, true, 100)
+NIFT_RT_BUILTIN(NativeFamilyCheck, "<native-family-check>", None, 2, 2, kBool, Fixed, false, 60)

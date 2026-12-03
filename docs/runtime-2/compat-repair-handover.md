@@ -12,11 +12,22 @@
 
 ## R1 status
 
-- `setenv`, `replace`, `validate`: accepted eager computed arguments.
-- `substr`, `range`, `slice`: accepted only with a proven safe first/stop literal; otherwise refused.
-- Still refused: `move`, `get()` defaults, and any additional registry entries.
-- Error wording need not match legacy; successful behavior, order, side effects,
-  exactly-once evaluation and safe error propagation must match.
+- Implemented in the working tree (no commit): a general native argument
+  contract with eager fast-path calls, sequential evaluate+validate, lazy
+  `get()` defaults, and staged filesystem path operands.
+- `setenv`, `unsetenv`, `range`, `substr`, slice (array/bytes), `minify` and
+  file-buffer edits use sequential validation; `obj.get(key, default)` is lazy;
+  `cp`/`copy`/`mv`/`move`/`rm`/`remove` stage and validate each operand before
+  the next and run exactly once.
+- Removed the literal-only admissions (`eager_setenv`, `eager_all_args`,
+  `eager_numeric_first`) and the `builtin-default:get`/`builtin-lazy-args:*`
+  refusals. Pinned refusals now execute; the prepared-loop filesystem recipes
+  pin the approved once-only result in
+  `tests/data/v410-filesystem-r1-exact-once.json`.
+- Tests: `tests/runtime2/r1_native_args.py` plus updates to `vm_builtins.py`,
+  `vm_host.py`, the v410 parity/pins and read-limit mutant list.
+- `test-rt-vm` still reports only the pre-existing b4_dispatch (7) and safety
+  suite failures; no R1 family remains on a literal proof.
 
 ## R2-R11
 
@@ -38,9 +49,7 @@ Not implemented: script-only `fn name(args)` and `nift run taskname`.
 
 ## Next executable action
 
-1. Classify remaining R1 builtin argument-evaluation contracts from
-   `src/ParserExpression.cpp`; implement only proven eager/deferred behavior.
-2. Add positive/negative regressions to `tests/runtime2/vm_builtins.py`.
-3. Run builtins, evalorder, lint and independent review.
-4. Proceed to R2 process host APIs. Use isolated worktree/binaries; do not modify
-   benchmark fixtures or shared work directories.
+1. Independent review of the R1 implementation and its exact-once filesystem
+   pins; then proceed to R2 process host APIs.
+2. Keep using isolated worktrees/binaries; do not modify benchmark fixtures or
+   shared work directories.

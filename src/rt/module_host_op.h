@@ -26,7 +26,10 @@ inline bool first_module_host_op(const Program& program, std::string& reason, st
             if (in.op != OpCode::CallNative || in.b < kFirstBuiltin) continue;
             const auto id = static_cast<natives::BuiltinId>(in.b - kFirstBuiltin);
             if (!natives::host_builtin(id)) continue;
-            reason = "module-host-op:" + std::string(natives::builtin_spec(id).name);
+            std::string_view name = natives::builtin_spec(id).name;
+            if (id == natives::BuiltinId::PathStageAdd || id == natives::BuiltinId::PathStageCommit)
+                if (const Note* note = proto->note(pc)) name = note->text;
+            reason = "module-host-op:" + std::string(name);
             offset = pc < proto->offsets.size() ? proto->offsets[pc] : 0;
             if (positioned) *positioned = pc < proto->offsets.size();
             return true;

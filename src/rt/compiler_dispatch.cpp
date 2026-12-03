@@ -45,7 +45,11 @@ int UnitCompiler::dynamic_method_call(const Node& node, NodeId receiver, std::st
     }
     for (const DispatchCandidate& branch : admitted.branches)
         if (branch.spec && !builtin_arguments_ok(node, *branch.spec, receiver)) return 0;
-    if (admitted.fails()) {
+    // R1: a lazy get() lowers to a receiver-family check before the key or the
+    // default is evaluated, so a failing (non-object) family has no argument
+    // side effects even when the args are observable.
+    const bool lazy_get = admitted.spec && admitted.spec->id == natives::BuiltinId::ObjGet && node.count == 2;
+    if (admitted.fails() && !lazy_get) {
         // Legacy reports a family without the method before evaluating any
         // argument: arguments must be unobservable (W2/W4's rule), and a
         // malformed-expression report quotes the call's text on one line.

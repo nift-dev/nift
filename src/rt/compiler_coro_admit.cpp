@@ -134,8 +134,12 @@ private:
             const auto id = static_cast<BuiltinId>(in.b - kFirstBuiltin);
             if (id == BuiltinId::HostEpoch && !observe_) return fail(p, pc, "coro-observe:epoch", reason, offset);
 #if NIFT_CORO_MUTANT != 14
-            if (natives::host_builtin(id) && !host_allowed(id))
-                return fail(p, pc, "coro-blocking-host:" + native_name(in.b), reason, offset);
+            if (natives::host_builtin(id) && !host_allowed(id)) {
+                std::string_view name = native_name(in.b);
+                if (id == BuiltinId::PathStageAdd || id == BuiltinId::PathStageCommit)
+                    if (const Note* note = proto(p).note(pc)) name = note->text;
+                return fail(p, pc, "coro-blocking-host:" + std::string(name), reason, offset);
+            }
 #endif
         }
         return true;

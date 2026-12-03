@@ -1,0 +1,217 @@
+{
+  "copy-argument-mutates-source": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "dest\n"
+  },
+  "copy-array-source": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "A",
+      "one/b": "B",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "s1\nd2\n"
+  },
+  "copy-bad-source-array": {
+    "exit": 1,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO"
+    },
+    "stderr": "error: <ORACLE_ROOT>/case.f:1:129: copy: path arrays must contain strings\n",
+    "stdout": "s1\n"
+  },
+  "copy-cwd-boundary": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO",
+      "two/out": "A"
+    },
+    "stderr": "",
+    "stdout": "1\n<ORACLE_ROOT>/two\n"
+  },
+  "copy-index-probe-order": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "i1\nd2\n2\n"
+  },
+  "copy-loop-location": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "1\n1\n"
+  },
+  "copy-order": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "s1\nd2\n2\n"
+  },
+  "copy-root-path-replacement": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "dest\n"
+  },
+  "copy-unmatched-source": {
+    "exit": 1,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO"
+    },
+    "stderr": "error: <ORACLE_ROOT>/case.f:1:133: copy: glob matched no source files\n",
+    "stdout": "s1\n"
+  },
+  "copy-wrong-arity": {
+    "exit": 0,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "1\n"
+  },
+  "move-argument-mutates-source": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "dest\n"
+  },
+  "move-array-source": {
+    "exit": 0,
+    "files": {
+      "one/a": "A",
+      "one/b": "B",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "s1\nd2\n"
+  },
+  "move-bad-source-array": {
+    "exit": 1,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO"
+    },
+    "stderr": "error: <ORACLE_ROOT>/case.f:1:129: move: path arrays must contain strings\n",
+    "stdout": "s1\n"
+  },
+  "move-cwd-boundary": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO",
+      "two/out": "A"
+    },
+    "stderr": "",
+    "stdout": "1\n<ORACLE_ROOT>/two\n"
+  },
+  "move-index-probe-order": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "i1\nd2\n2\n"
+  },
+  "move-loop-location": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "1\n1\n"
+  },
+  "move-order": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "s1\nd2\n2\n"
+  },
+  "move-root-path-replacement": {
+    "exit": 0,
+    "files": {
+      "b": "B",
+      "one/a": "ONE",
+      "out": "A",
+      "two/a": "TWO"
+    },
+    "stderr": "",
+    "stdout": "dest\n"
+  },
+  "move-unmatched-source": {
+    "exit": 1,
+    "files": {
+      "a": "A",
+      "b": "B",
+      "one/a": "ONE",
+      "two/a": "TWO"
+    },
+    "stderr": "error: <ORACLE_ROOT>/case.f:1:133: move: glob matched no source files\n",
+    "stdout": "s1\n"
+  }
+}

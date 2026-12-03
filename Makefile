@@ -1120,6 +1120,12 @@ test-runtime2-b5-evalorder: $(TARGET)
 	$(PYTHON) -I tests/runtime2/b5/gen/gen_operators.py --nift "$(CURDIR)/$(TARGET)" --negative-controls
 test-rt-vm: test-runtime2-b5-evalorder
 
+# R1: general native argument evaluation (get default laziness, sequential
+# validation, staged filesystem path operands, exactly-once effects).
+.PHONY: test-runtime2-r1-native-args
+test-runtime2-r1-native-args: $(TARGET)
+	$(PYTHON) tests/runtime2/r1_native_args.py --nift "$(CURDIR)/$(TARGET)"
+
 # R9: expression-depth boundaries and clean refusal under a 1 MiB stack.
 .PHONY: test-runtime2-vm-depth
 test-runtime2-vm-depth: $(TARGET)
@@ -1260,7 +1266,7 @@ RT_VM_SUITE_STATUS = $(TEST_DIR)/test-rt-vm.suites
 RT_VM_SUITE_LOGS = $(TEST_DIR)/test-rt-vm-logs
 RT_VM_SUITE = bash tests/runtime2/suite_status.sh run "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
 RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm-prepared rt-lint legacy-names vm-parity \
-	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins vm-host \
+	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
@@ -1288,6 +1294,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 		--count $${RT_VM_SUBSET_GEN:-500}
 	-@$(RT_VM_SUITE) vm-arity-safety -- $(MAKE) --no-print-directory test-runtime2-vm-arity-safety
 	-@$(RT_VM_SUITE) vm-builtins -- python3 tests/runtime2/vm_builtins.py --nift "$(CURDIR)/$(TARGET)"
+	-@$(RT_VM_SUITE) r1-native-args -- $(MAKE) --no-print-directory test-runtime2-r1-native-args
 	-@$(RT_VM_SUITE) vm-host -- python3 tests/runtime2/vm_host.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-process -- python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-json -- bash -c 'python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" && $(HARNESS_TOOLCHAIN_ENV) python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" --mutant' 
@@ -2972,7 +2979,7 @@ CERTIFY_CI_TARGETS := bh2-test-integrity test-build-boundary-nondestructive test
 # sanitizer; the local precert checks this list against the plan).
 CERTIFY_RUNTIME2_GATES := test-rt-builtins test-rt-builtins-sanitize test-rt-host-mutants test-rt-host-sanitize \
 	test-rt-value-sanitize test-rt-vm-sanitize test-runtime2-host-memory test-runtime2-inventory-host-mutant \
-	test-runtime2-module-host-order-mutant
+	test-runtime2-module-host-order-mutant test-runtime2-r1-native-args
 .PHONY: certify certify-targets
 # The certified set: test-all plus every suite the CI workflows run, plus the
 # Runtime 2.0 gates above.

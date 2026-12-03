@@ -103,7 +103,7 @@ void table() {
     CHECK(find_builtin(Receiver::Object, "length") == nullptr);   // context-dependent in legacy (refused)
     // Every built-in in builtin_list.inc, in table order (the sections are
     // pinned by builtins_diff.cpp's static asserts and the Host set check).
-    CHECK(builtin_count() == 216);
+    CHECK(builtin_count() == 220);
     CHECK(!host_builtin(BuiltinId::FnMinify));
     CHECK(host_builtin(BuiltinId::StreamReadBytes));
     CHECK(host_builtin(BuiltinId::StreamReadAllBytes));

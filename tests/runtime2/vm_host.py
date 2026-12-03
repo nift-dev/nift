@@ -82,6 +82,8 @@ SUPPORTED = [
                        'print(a); print(b)'),
     ("run_process", 'r := run("echo", "hi"); print(r.exit_code); print(r.launched); print(r.stdout.trim()); '
                     'print(r.stderr == "")'),
+    ("copy_computed_later", 'copy("text.txt", "out" + ".txt"); print(open("out.txt"))'),
+    ("cp_computed_later", 'native::cp("text.txt", "out" + ".txt"); print(open("out.txt"))'),
 ]
 
 SYMLINK = [
@@ -125,8 +127,6 @@ UNSUPPORTED = [
     ("timer_handle", 't := timer()', "callable:timer"),
     ("run_computed", 'program := "echo"\nr := run(program)', "callable:run"),
     ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
-    ("copy_computed_later", 'fn(dest()) { return "out.txt" }\ncopy("text.txt", dest())', "builtin-lazy-args:copy"),
-    ("cp_computed_later", 'fn(dest()) { return "out.txt" }\nnative::cp("text.txt", dest())', "builtin-lazy-args:cp"),
 ]
 
 

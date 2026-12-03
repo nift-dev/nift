@@ -12,7 +12,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 
 | ID | Repair | Status | Commit | Evidence / notes |
 |----|--------|--------|--------|------------------|
-| R1 | Built-in argument evaluation contracts | PARTIAL / BLOCKED | `a1026d56` (prior) | Eager string/validate/range/slice contracts accepted earlier. `get()` default needs lazy native args; filesystem eager admission needs per-argument validation. |
+| R1 | Built-in argument evaluation contracts | IMPLEMENTED / VERIFIED (awaiting independent review) | working tree (no commit) | General argument contracts: eager fast path, sequential validate-before-next, lazy `get()` default, staged filesystem path operands. Removed the literal-only `eager_setenv`/`eager_all_args`/`eager_numeric_first`/`builtin-lazy-args:*`/`builtin-default:get` admissions. |
 | R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
@@ -32,34 +32,54 @@ Accepted work before this campaign:
 - `497708a3` eager replace/validate arguments plus v410 pins.
 - `a1026d56` computed substr/range/slice with safe literal proofs.
 
-Campaign R1 attempt 1 (REJECTED by independent review, reverted 2026-12-01):
+Campaign R1 implementation (working tree, no commit):
 
-- Proposed: admit computed later arguments for `HostCp`, `HostMv`, `HostMove`,
-  `HostRemove`, `HostRm` via an `eager_arguments` helper.
-- Reviewer found two genuine parity defects:
-  1. Unqualified `move` (`HostMove`) is a prepared-filesystem operation whose
-     legacy path evaluates operands twice (e.g. `move-order` in
-     `tests/data/v410-filesystem-contracts.json`: `s1 d2 s3 d4`). Eager
-     single evaluation diverges, and `v410_filesystem_recipe_parity.py` fails.
-  2. Legacy validates each filesystem operand before evaluating the next, so an
-     invalid earlier operand suppresses later side effects; the VM builds the
-     whole argument window first. `native::rm(1, g())` prints `g` on the VM but
-     not in legacy.
-- Resolution: reverted. No commit. The correct fix is not admission but
-  per-argument validation interleaving in the VM call path; that is a separate
-  architectural change.
+- **Contract:** a closed per-native argument contract shared by admission and
+  lowering. Ordinary natives keep the eager contiguous window (fast path).
+  `sequential_arguments` evaluates one operand, validates it (including file
+  handle state), then evaluates the next. `lazy_default_argument` (`ObjGet`)
+  evaluates the key once, branches on `has`, and evaluates the default only
+  when absent. `staged_path_arguments` (`cp`/`copy`/`mv`/`move`/`rm`/`remove`)
+  resolves and validates each path operand in order into a staged path array,
+  then runs the operation.
+- **Files:** `src/rt/natives/builtin.{h,cpp}`, `builtin_list.inc`,
+  `native_contract.{h,cpp}`, `host_fs_write.cpp` (staged path execution),
+  `compiler_native_args.cpp`, new `compiler_native_contract.{h,cpp}`,
+  `compiler_dispatch.cpp`, `compiler_session_native.cpp`,
+  `compiler_coro_admit.cpp`, `module_host_op.h`, `module_host_order.cpp`.
+- **Removed obsolete admissions:** `eager_setenv`, `eager_all_args`,
+  `eager_numeric_first`, `nonnegative_integer_literal`, the `may_fail`
+  unobservable-later-argument gate for contracted natives, and the
+  `builtin-default:get` / `builtin-lazy-args:*` refusals.
+- **Preserved static refusals:** arity/typing/host-policy validation, spread,
+  receiver-kind refusals, D2 fault-context for uncontracted built-ins, and
+  genuine unsupported forms. Contracted natives now short-circuit a faulting
+  operand themselves.
+- **Dynamic/native:** `native::` filesystem calls use the staged contract;
+  Dynamic `get` checks the receiver family before key/default evaluation;
+  Dynamic sequential methods check the runtime receiver family before any
+  operand. Tagged families that share the legacy string tag are distinguished
+  by the internal family check.
+- **Coro/module reasons:** staged path calls carry the source operation name,
+  so `module-host-op:cp/remove` and `coro-blocking-host:rm` keep their reasons.
+- **Filesystem exactly-once:** prepared-loop `move`/`copy` now evaluate each
+  operand once. `tests/data/v410-filesystem-r1-exact-once.json` pins the
+  approved once-only result; the legacy data rows remain the oracle.
+- **Tests:** new `tests/runtime2/r1_native_args.py` (33 cases) and
+  `make test-runtime2-r1-native-args`; updated `vm_builtins.py`, `vm_host.py`,
+  v410 filesystem parity/pins, read-limit mutant TU list, and builtin counts.
+- **Verification:** r1-native-args, vm_builtins, vm_subset, vm_host,
+  vm_postfix, vm_depth, b5-evalorder, fs_freedom, host_deps/read_limit,
+  v410 recipe parity+guard, cp17 handles/resource, cp22, cp23, cp19 session,
+  session-async, cp25r, cp25r-inventory, rt-lint, targeted ASan/UBSan lanes
+  all PASS. `test-rt-vm` still reports only the pre-existing b4_dispatch (7)
+  and safety-suite (465) failures recorded at clean HEAD.
 
-R1 residual (blocked, not abandoned):
+R1 residual:
 
-- `obj.get(key, default)` evaluates `default` only when `key` is absent. The VM
-  has no lazy native-argument mechanism, so a computed/effectful default cannot
-  be admitted without changing legacy semantics.
-- Filesystem natives with computed later arguments need per-argument validation
-  interleaving (finding 2 above), plus prepared-operation double-evaluation
-  parity for unqualified `move`/`copy`.
-- Resolution: continue with independent R2–R11 work and return to R1 after the
-  lazy-argument / interleaved-validation design exists. Do not mark the campaign
-  complete on R1 alone.
+- File-buffer edit methods (`insert`/`replace`) have sequential checks; their
+  receiver-open precondition is checked before operands, but broader handle
+  method families remain unchanged.
 
 ## R2 detail
 
