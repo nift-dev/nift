@@ -17,7 +17,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
-| R6 | Function shadowing | AUTHORIZED / NOT STARTED | — | Owner ruling (Phase III): user functions/bindings may shadow built-ins; `native::` exposes shadowed natives; keep L6 seven qualification, args/cmd, keywords; remove `first` reservation. |
+| R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
@@ -417,11 +417,40 @@ test-runtime2-session-async-sanitize` and `-tsan`), coro-module review updates,
 and cp22/cp23 inventory updates. No new task-group/select features.
 `test-runtime2-deferral-dependencies` remains a pre-existing closeout item.
 
+## R6 detail
+
+Closed at commit `1e421964`.
+
+- Reservation categories separated (syntax/metadata/invocation/public natives);
+  ordinary built-in names no longer reserved for user functions or bindings;
+  `first` un-reserved; L6 seven, args/cmd, keywords and `loop` preserved.
+- `native::` reaches public registered natives (including shadowed and `print`);
+  internal operators and method-only names remain unnameable; argument/host/
+  resource/concurrency checks still apply.
+- Compiler/inference/module/session resolution aligned; non-callable shadow
+  produces undefined-callable after argument effects; session callable
+  replacement and schema/value coexistence preserved.
+- `thread`/`map`/`set`/`stack` resolution is lexical/call-site/declaration-order
+  aware; a later binding no longer changes an earlier call; RHS constructor
+  calls still spawn/construct.
+- New r6_shadowing suite; vm_subset_gen, vm_unit, cp11 corpus, v410 callback/
+  filesystem pins, v48, script_import_syntax and rt-diff policy reconciled.
+- Independent review: first FAIL (unit-wide thread resolution + stale gates),
+  fixed and re-reviewed PASS.
+- Verification: r6-shadowing, vm_subset_gen seeds, vm-unit 40432, vm-parity 819,
+  v410 callback/filesystem, v48, script_import_syntax, b3/b4b, cp22/cp23,
+  session suites, args_cmd+mutants, native-qualifier+mutants,
+  legacy-name-registration, deadcode, module-host-order mutants, b5-evalorder,
+  vm_subset/builtins/modules/globals/structs, cp25r+inventory, rt-lint,
+  vm-default all PASS. `test-rt-vm` still has pre-existing b4_dispatch (7) and
+  safety-suite failures identical at clean HEAD; reconcile during closeout.
+
 ## Next executable action
 
-R11 is complete for async values, persistent-session execution and the
-module-composition investigation. Proceed to R6 shadowing under the owner
-ruling, then R1 general argument evaluation, R2 process APIs, R3 declarations,
+R1: general native argument evaluation. Implement a coherent eager/sequential/
+conditional/lazy contract with shared lowering, preserve fast eager paths, cover
+get() defaults, range/substr/slice, environment and filesystem families, and
+remove obsolete literal-only admissions. Then R2 process APIs, R3 declarations,
 R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
 
 ## Continuation rules
