@@ -12,7 +12,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 
 | ID | Repair | Status | Commit | Evidence / notes |
 |----|--------|--------|--------|------------------|
-| R1 | Built-in argument evaluation contracts | IMPLEMENTED / VERIFIED (awaiting independent review) | working tree (no commit) | General argument contracts: eager fast path, sequential validate-before-next, lazy `get()` default, staged filesystem path operands. Removed the literal-only `eager_setenv`/`eager_all_args`/`eager_numeric_first`/`builtin-lazy-args:*`/`builtin-default:get` admissions. |
+| R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
@@ -467,11 +467,12 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R1: general native argument evaluation. Implement a coherent eager/sequential/
-conditional/lazy contract with shared lowering, preserve fast eager paths, cover
-get() defaults, range/substr/slice, environment and filesystem families, and
-remove obsolete literal-only admissions. Then R2 process APIs, R3 declarations,
-R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
+R2: general process execution. Implement computed executables/paths, first-class
+cmd() builder values, reusable configurations, env/cwd/stdio redirection,
+multi-stage pipelines and result objects using the Host process layer, handle
+propagation and task cancellation, without package-specific recognition. Then
+R3 declarations, R4 injection, remaining R5/R7/R8/R9/R10 residuals, and
+integrated closeout (b4_dispatch/safety/deferral-dependencies).
 
 ## Continuation rules
 
