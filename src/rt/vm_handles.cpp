@@ -1,4 +1,5 @@
 #include "rt/vm_handles.h"
+#include "rt/vm_coro.h"
 #include "rt/parallel_task.h"
 
 #include "rt/handles/file_resource.h"
@@ -21,8 +22,17 @@ namespace nift::rt {
 
 VmResult Vm::finish_session_resources(bool cancelled) {
     VmResult result;
-    // Item 4: no worker may outlive the session's resource contexts. Session
-    // coroutine units are refused (session:coroutine), so normally none exist.
+    // Item 4: no worker may outlive the session's resource contexts. A
+    // persistent session may still hold parked tasks: cancel them on an
+    // interrupted close, otherwise let structured completion finish. Output
+    // produced while draining goes through the session's output sink.
+    if (coro_ && session_globals_) {
+        if (cancelled) Coro::cancel_descendants(*this, 0);
+        std::string output;
+        VmResult drained = session_finish_coroutines(output);
+        if (result.reason == StopReason::None && drained.reason != StopReason::None) result = std::move(drained);
+        if (!output.empty() && options_.flush) options_.flush(output, options_.flush_context);
+    }
     coro_abort_parallel();
     if (cancelled && handle_context_open_) handle_table_.cancel_context(handle_context_);
     if (options_.return_value) *options_.return_value = Value();

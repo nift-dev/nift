@@ -22,7 +22,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
-| R11 | Concurrency | PARTIAL / ACCEPTED INCREMENTS | `e639b077`, `3ed0a9b8` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix. Async values/sessions and module composition remain. |
+| R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8` + working tree | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
 
 ## R1 detail
 
@@ -374,17 +374,56 @@ R11 task identity/cancellation (commit `3ed0a9b8`):
   sanitize+tsan, cancellation, 10 mutants/120 controls, allocation all modes,
   coro-module + sanitize/tsan, cp25r, vm-default, rt-lint all PASS.
 
-R11 residual: async function/lambda values, async execution in sessions,
-module-init ownership/composition, and remaining genuine future-flow
-restrictions. No new task-group/select features in this campaign.
+R11 async values and persistent sessions (2026-12-03, uncommitted at this
+review point):
+
+- Named async functions are first-class values alongside async lambdas:
+  store/assign, arguments, returns, captures, object/array storage and calls
+  through a binding or aggregate member return real futures. The legacy
+  named-async-value defect (`future: invalid async callable`) is corrected;
+  cp22's six `r_async_value*` fixtures and `r_thread_async` are reclassified
+  or qualified, with positive `av_*` fixtures and stress.
+- A persistent session owns one cooperative scheduler across inputs. It
+  retains suspended tasks and their compiled units, snapshots session globals
+  per task (cell values are copied, not shared), supports `await`/`done()`/
+  `status()`/`join()` and cancellation on futures from earlier inputs, keeps
+  transactional admission, recovers after a caught task Error, drains parked
+  tasks at close (cancelling them on an interrupted close), and tears down with
+  no surviving task. Session fresh-capture closures remain a narrow safe
+  refusal (`coro-capture`): a task's captured cell would share the session's
+  cell on the cooperative path.
+- Re-review fixes (2026-12-03): the session spawn snapshot now writes through
+  the task stack/window (high-slot session globals are no longer dropped);
+  CP25-R removes the stale `coro-async-value` row, classifies
+  `coro-future-flow:Return`, and clears the two remaining PENDING-OWNER rows
+  into the authorized R6/module-name implementation queue; `Masker::unchain`
+  copies AST nodes before `spill_arguments` can reallocate the AST (fixes the
+  CP19 ASan use-after-free).
+- Module-init ownership/composition investigation: D-064 #2
+  (`coro-module-init-task`) and #3 (`coro-module-capture`) remain intentional
+  ownership/order refusals, not missing async-value plumbing.
+  `coro-module-private-async` remains because legacy itself rejects
+  module-private async callables; `coro-module-before-import` remains its
+  conservative order witness. Legitimate module-level async calls, tasks
+  after module init, nested cross-module tasks and cancellation are covered by
+  `tests/runtime2/coro_module` (including the new async-value/non-import
+  review witnesses).
+- Future-flow residual: a sync lambda's expression body may return a future
+  (legacy supports it). Async-task returns of another future and raw
+  print/concat/interpolation of futures stay refused (legacy leaks raw tags).
+
+Tests: `tests/runtime2/cp22/cases/av_*.f`,
+`tests/runtime2/cp19/session_async.py` (normal plus `make
+test-runtime2-session-async-sanitize` and `-tsan`), coro-module review updates,
+and cp22/cp23 inventory updates. No new task-group/select features.
 `test-runtime2-deferral-dependencies` remains a pre-existing closeout item.
 
 ## Next executable action
 
-Continue R11: async function/lambda values, async session execution, and
-module-init ownership/composition. Then close R11 and proceed to R6 shadowing
-under the owner ruling, then R1 general argument evaluation, R2 process APIs,
-R3 declarations, R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
+R11 is complete for async values, persistent-session execution and the
+module-composition investigation. Proceed to R6 shadowing under the owner
+ruling, then R1 general argument evaluation, R2 process APIs, R3 declarations,
+R4 injection, and remaining R5/R7/R8/R9/R10 residuals.
 
 
 R10: streams and remaining host APIs. Map remaining stream/host refusals

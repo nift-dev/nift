@@ -25,6 +25,7 @@ void Vm::clear_session_execution() {
     global_taken_ = 0;
 }
 VmResult Vm::run_session_unit(const Program& unit, const std::vector<const Proto*>& linked, std::string& output) {
+    if (session_globals_) options_.session_globals = session_globals_;
     if (!options_.session_globals) throw std::logic_error("missing session namespace");
     clear_session_execution();
     protos_ = linked;
@@ -46,6 +47,7 @@ VmResult Vm::run_session_unit(const Program& unit, const std::vector<const Proto
     large_lines_.clear(); derived_lines_.clear();
     evidence_truncated_ = beyond_legacy_depth_ = false;
     next_frame_check_ = std::min(kLegacyMaxDepth, options_.max_frames);
+    if (session_globals_) session_begin_coroutines(&unit.main());
     const auto budget = options_.heap_budget;
     const auto storage = options_.session_globals->capacity() * sizeof(Value);
     options_.heap_budget = storage < budget ? budget - storage : 0;

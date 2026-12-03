@@ -9,8 +9,7 @@
 // rt-lint: cold-file compile-time coroutine admission, once per unit
 
 // Test-only deliberate defects (`-DNIFT_CORO_MUTANT=n`, tests/runtime2/cp22):
-// 18 captured cells admitted (coro-capture off); 25 an object literal's value
-// skipped by coro-async-value. Normal builds contain none.
+// 18 captured cells admitted (coro-capture off). Normal builds contain none.
 #ifndef NIFT_CORO_MUTANT
 #define NIFT_CORO_MUTANT 0
 #endif
@@ -56,7 +55,7 @@ int UnitCompiler::coro_call(const Node& node, std::string_view name, const nativ
 // `p.done()`, `p.status()` (FutureOp); a thread handle's `t.join()` is an
 // Await of the thread (c = 1: legacy's `thread: ` failures).
 int UnitCompiler::future_method(const Node& node, std::uint16_t dst) {
-    if (!plan_.coroutines) return -1;
+    if (!plan_.coroutines && !session_) return -1;
     const Node& callee = ast_.at(node.a);
     const KindSet k = kinds(callee.a);
     if (!(k & kKindTask)) return -1;
@@ -152,40 +151,10 @@ private:
 
     bool check(NodeId id, NodeId parent, int in_function, std::string& reason) const {
         const Node& n = ast_.at(id);
-        // A named async function is only ever called directly (legacy L14:
-        // as a value its future fails with "invalid async callable").
-        if (n.kind == NodeKind::Ident && value_position(id, parent) && !kinds_.bindings.count(id) &&
-            is_async_function(ast_.text(n)) &&
-            !(ast_.at(parent).kind == NodeKind::Call && ast_.at(parent).a == id)) {
-            reason = "coro-async-value";
-            return false;
-        }
         if (parent == kNoNode || !holds(id) || n.kind == NodeKind::Param) return true;  // a parameter's name
         if (allowed(id, parent, ast_.at(parent), in_function)) return true;
         reason = std::string("coro-future-flow:") + node_kind_name(ast_.at(parent).kind);
         return false;
-    }
-
-    // An identifier read as a value (not a declaration's, parameter's,
-    // member's or property's name, nor an assignment target). A property's,
-    // a struct field's initialiser and a for loop's iterated expression are
-    // values: `{"f": asq}` stores the function (review coro-module R2 B1;
-    // mutant 25: an object literal's value skipped).
-    bool value_position(NodeId id, NodeId parent) const {
-        if (parent == kNoNode) return false;
-        const Node& p = ast_.at(parent);
-        switch (p.kind) {
-            case NodeKind::FnDecl: case NodeKind::Param: case NodeKind::Pattern: case NodeKind::StructDecl:
-            case NodeKind::Import: case NodeKind::Export: case NodeKind::Try:
-                return false;
-            case NodeKind::Property: return p.b == id && NIFT_CORO_MUTANT != 25;
-            case NodeKind::StructField: return p.b == id;
-            case NodeKind::ForBinding: return p.a == id;
-            case NodeKind::Member: case NodeKind::SafeMember: return p.a == id;
-            case NodeKind::Declare: case NodeKind::Assign: case NodeKind::CompoundAssign: case NodeKind::IncDec:
-                return p.a != id;
-            default: return true;
-        }
     }
 
     bool allowed(NodeId id, NodeId parent, const Node& p, int in_function) const {
@@ -200,6 +169,10 @@ private:
             // a future created in the task ("await: invalid future").
             case NodeKind::Return: return p.a == id && in_function == 1;
             case NodeKind::Array: case NodeKind::Await: return true;
+            // A sync lambda's expression body may return a future (legacy
+            // returns it as the callable's value; only async task returns are
+            // refused).
+            case NodeKind::Lambda: return p.b == id;
             case NodeKind::Property: return p.b == id;  // an object-literal value
             case NodeKind::Coalesce: case NodeKind::Logical: return true;  // `p` is non-null; `&&`/`||` yield bool
             case NodeKind::Binary: return p.op == Op::Eq || p.op == Op::Ne;  // identity; ordering stays refused
@@ -342,7 +315,8 @@ bool check_coroutine_unit(const Ast& ast, NodeId root, const UnitPlan& plan, con
                           bool& positioned) {
     positioned = false;
     if (!plan.coroutines) return true;
-    for (NodeId id = 0; !(limits.cooperative_threads || limits.parallel_tasks) && id < ast.size(); ++id) {
+    for (NodeId id = 0; !(limits.cooperative_threads || limits.parallel_tasks || limits.session) &&
+         id < ast.size(); ++id) {
         const Node& n = ast.at(id);
         if (n.kind == NodeKind::Call && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Ident &&
             ast.text(ast.at(n.a)) == "thread" && !plan.index.count("thread"))
@@ -368,7 +342,7 @@ bool check_coroutine_unit(const Ast& ast, NodeId root, const UnitPlan& plan, con
 }
 
 bool check_coroutine_program(const Program& program, std::string& reason, std::uint32_t& offset, bool& positioned,
-                             bool parallel) {
+                             bool parallel, bool session) {
     positioned = false;
     for (std::size_t p = 0; p < program.protos.size(); ++p) {
         const Proto& proto = *program.protos[p];
@@ -379,7 +353,7 @@ bool check_coroutine_program(const Program& program, std::string& reason, std::u
                 case OpCode::Closure: if (in.c != 0 && !parallel && NIFT_CORO_MUTANT != 18) why = "coro-capture"; break;
                 case OpCode::NewCell: case OpCode::NewSourceSlot: case OpCode::CopyCellLocation:
                 case OpCode::CellAnchor: case OpCode::CellSlot:
-                    if (p == 0 && !parallel) why = "coro-main-cell";
+                    if (p == 0 && !parallel && !session) why = "coro-main-cell";
                     break;
                 case OpCode::CollectionCall: case OpCode::CollectionSort: case OpCode::CollectionStep:
                     if (!parallel) why = "coro-collection-callback";

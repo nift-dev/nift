@@ -1211,15 +1211,15 @@ def main():
         check(f"error: {first}:1:1: NIFT_VM session refused: callable:run" in out and "no exact position" not in out
               and "PROMPT\n" in out and "\nafter" not in out,
               "has_position: a genuine 1:1 refusal in a tty -i file is reported exactly as :1:1", f"out={out!r}")
-        # (session:coroutine is a whole-unit refusal: no recorded position.)
+        # An async function declaration is no longer a whole-unit session
+        # refusal (R11 persistent coroutines): the session keeps its prompt.
         status, out = run_tty(nift, d, [], {}, ['run("x")', 'fn(f(a)) { return a.size() }', "f(3)",
                                                 "fn[async](g()){return 6}", 'print("PROMPT")', "exit"])
         check("error: <stdin>:1:1: NIFT_VM session refused: callable:run" in out and
               "<stdin>: in earlier input, at line 1, column 19 of the unit that defined it" in out and
-              "error: <stdin>:4 (the start line of the refused input; the VM gave no exact position): NIFT_VM "
-              "session refused: session:coroutine" in out and "<stdin>:4:1" not in out and "PROMPT\n" in out,
+              "session:coroutine" not in out and "PROMPT\n" in out,
               "has_position in a persistent tty session: exact 1:1, a recorded position inside an earlier unit, and "
-              "an unpositioned limit labelled", f"out={out[:1200]!r}")
+              "an admitted async declaration", f"out={out[:1200]!r}")
 
         # 18h. Whole-program refusals of linked units (Review 8, release
         # obligations 1-3): a refusal with no recorded position says so; one
@@ -1258,14 +1258,15 @@ def main():
             check(proc.returncode == 0 and proc.stdout == "6\n" and proc.stderr == "",
                   f"coro-module ({name}): the parallel default runs the linked coroutine unit (D-064)",
                   f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr[:300]!r}")
-        # The genuine 1:1 of a coroutine refusal (an async function's value at 1:1).
-        (d / "genuine.f").write_text('g\n' + coro)
+        # A genuine 1:1 refusal alongside a coroutine unit keeps its exact
+        # position (the coroutine itself is now admitted, not refused).
+        (d / "genuine.f").write_text('run("" + "x")\n' + coro)
         proc, rows = run(nift, d, ["genuine.f"], {})
-        refused(proc, f"{(d / 'genuine.f').resolve().as_posix()}:1:1", "coro-async-value",
-                "coroutine refusal at a genuine 1:1 is reported exactly as :1:1", rows)
-        check(nopos not in proc.stderr, "coroutine refusal at a genuine 1:1: no 'no exact position' label")
-        proc, rows = run(nift, d, ["-e", 'g\n' + coro], {})
-        refused(proc, "<command-line>:1:1", "coro-async-value", "coroutine refusal at a genuine 1:1 (-e): exact :1:1")
+        refused(proc, f"{(d / 'genuine.f').resolve().as_posix()}:1:1", "callable:run",
+                "genuine 1:1 alongside a coroutine unit is reported exactly as :1:1", rows)
+        check(nopos not in proc.stderr, "genuine 1:1 alongside a coroutine unit: no 'no exact position' label")
+        proc, rows = run(nift, d, ["-e", 'run("" + "x")\n' + coro], {})
+        refused(proc, "<command-line>:1:1", "callable:run", "genuine 1:1 alongside a coroutine unit (-e): exact :1:1")
 
         d = work / "positions-name-clash"
         d.mkdir()

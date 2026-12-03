@@ -229,9 +229,12 @@ def review_cases():
     for line in (REVIEW / "EXPECT.tsv").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        name, kind, reason, at = line.split("\t")
+        cols = line.split("\t")
+        name, kind, reason, at = cols[:4]
         files = {f.name: f.read_bytes().decode() for f in sorted((REVIEW / name).glob("*.f"))}  # bytes: CRLF kept
         expect = {"reason": reason, "at": at, "legacy": "(review case)"} if kind == "refuse" else {}
+        if kind == "inline":  # a legacy failure the VM now executes (qualified result)
+            expect = {"stdout": cols[4].replace("\\n", "\n"), "exit": int(cols[5])}
         out.append(("review/" + name, kind, files, expect))
     return out
 
@@ -370,15 +373,20 @@ def extras(nift, work):
     # Persistent sessions are out of scope: a piped session refuses an import
     # statement itself (statement:Import) and any coroutine unit
     # (session:coroutine); nothing of the refused unit runs, the session stops.
-    for label, text, reason in [("import", 'import("clean.f")\nw := thread(target, 2)\nprint(w.join())\n',
-                                 "statement:Import"),
-                                ("coroutine", 'fn(two()) { return 2 }\nw := thread(two)\nprint(w.join())\n',
-                                 "session:coroutine")]:
-        got, rows = run(nift, d, {}, args=(), stdin=text)
-        reasons = [r.get("reason") for r in rows]
-        check(got.returncode == 1 and reason in reasons and "2" not in got.stdout.split() and
-              "4" not in got.stdout.split(), f"piped session ({label}): refused as {reason}, nothing of it ran",
-              repr((reasons, got.stdout, got.stderr)))
+    got, rows = run(nift, d, {}, args=(),
+                    stdin='import("clean.f")\nw := thread(target, 2)\nprint(w.join())\n')
+    reasons = [r.get("reason") for r in rows]
+    check(got.returncode == 1 and "statement:Import" in reasons and "4" not in got.stdout.split(),
+          "piped session (import): refused as statement:Import, nothing of it ran",
+          repr((reasons, got.stdout, got.stderr)))
+    # R11: an importing session still refuses imports, but a non-importing
+    # coroutine unit runs on the persistent session scheduler.
+    got, rows = run(nift, d, {}, args=(),
+                    stdin='fn(two()) { return 2 }\nw := thread(two)\nprint(w.join())\n')
+    check(got.returncode == 0 and got.stdout == "2\n" and all(
+          r.get("outcome") == "vm" for r in rows),
+          "piped session (coroutine): runs on the persistent scheduler",
+          repr(([r.get("reason") for r in rows], got.stdout, got.stderr)))
 
 
 def main():

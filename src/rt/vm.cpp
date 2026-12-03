@@ -48,6 +48,7 @@ Vm::Vm(const Program& program, VmOptions options)
     : program_(program), options_(options),
       handle_table_owner_(std::make_shared<handles::HandleTable>(handles::table_options_from_environment())),
       handle_table_(*handle_table_owner_) {
+    session_globals_ = options_.session_globals;
     reset_collection_tag_serial();
     if (!options_.cooperative_tasks && !options_.parallel) {
         const char* cooperative = std::getenv("NIFT_VM_COOPERATIVE_THREADS");
@@ -222,10 +223,9 @@ VmResult Vm::run(std::string& output) {
 }
 VmResult Vm::run_loop(std::string& output) {
     VmResult result; Fault fault; coro_output_ = &output;
-    const Proto* proto = protos_.front();
-    std::size_t base = 0;
-    if (!reserve_registers(proto->nregs + 1u)) return register_budget_exceeded();
-    Value* R = stack_.data(); const Value* K = proto->constants.data(); const Instr* pc = proto->code.data();
+    const Proto* proto = nullptr; std::size_t base = 0; Value* R = nullptr;
+    const Value* K = nullptr; const Instr* pc = nullptr;
+    if (!run_start(R, K, proto, base, pc, fault, result)) { finish_run(result, output); return result; }
 #if NIFT_RT_COMPUTED_GOTO
 #define NIFT_RT_LABEL(name) &&L_##name,  // rt-lint: paste-ok dispatch labels
     static const void* const kLabels[] = {NIFT_RT_OPCODES(NIFT_RT_LABEL)};

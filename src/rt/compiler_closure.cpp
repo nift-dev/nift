@@ -353,7 +353,9 @@ bool UnitCompiler::call_value(const Node& node, NodeId callee_id, bool member, s
     fb_->set_offset(site(node));
     const std::uint8_t saved = fb_->flags();
     if (member) fb_->set_flags(static_cast<std::uint8_t>(fb_->flags() | kInstrCallMember));
-    const OpCode op = plan_.coroutines ? OpCode::CallValueAny : OpCode::CallValue;  // CP22: may spawn
+    // A session binding may hold an async value from an earlier input: use
+    // the runtime-dispatching form whenever the persistent scheduler exists.
+    const OpCode op = (plan_.coroutines || session_) ? OpCode::CallValueAny : OpCode::CallValue;
     const std::size_t at = fb_->emit(op, base, callee_reg, static_cast<std::uint16_t>(node.count));
     fb_->set_flags(saved);
     fb_->note(at, member ? std::string(text(node)) : std::string(text(callee)), false, false, numeric_return);

@@ -19,7 +19,6 @@ attachments 3d29daee and 83af45ff).
 
 `--check` exits 3 and prints `INVENTORY: BLOCKED: 11 PENDING-OWNER reason(s), not adjudicated: …` (exit 3). The report classifies this as **Inventory incomplete: 11 open reasons**:
 - `callable:minify`
-- `coro-async-value`
 - `method:catch`, `method:error`, `method:throw`
 - `method:sort_by`
 - `method:to_string`
@@ -29,6 +28,22 @@ attachments 3d29daee and 83af45ff).
 - `unresolved-name`
 
 These stay OPEN (D-078 #3). None was converted to make the gate green.
+
+## R11 update (2026-12-03; current working tree)
+
+R11 first-class async values retire `coro-async-value`: async function and
+async-lambda values are stored, passed, returned, captured and called through
+bindings/aggregate members, and the old pre-effect refusal is no longer
+emitted. The six `tests/runtime2/cp22/refuse/r_async_value*` fixtures were
+removed from the pre-execution refusal inventory; `r_thread_async` moved to a
+positive VM runtime-error case (`av_thread_async_invalid.f`). `coro-future-flow:Return`
+is separately classified as an intentional refusal (an async task may not
+return another future; legacy's later use leaks raw future tags) with class I /
+status `approved`. This also retires the open `coro-async-value` row below.
+
+`import-name-clash` and `param-name-reserved` are no longer PENDING-OWNER:
+both remain refused but are approved for implementation in the authorized R6
+shadowing/module-name follow-up.
 
 **What D-078 changed:**
 - **#1: four rows approved by name, citing D-077 and D-078.** These are `alias-argument`, `type:push`, `method:push` and `fn-name-reserved`.
@@ -164,7 +179,7 @@ the `docs/evidence/cp410-competitiveness/probes` corpus:
 | 4 | `callable:minify` | PENDING-OWNER | **PENDING-OWNER (open)** | — | not covered: minify() is a pure built-in usable in a plain script without a project (row: not template-only); no deferral (D-053, D-065, D-067 #2, D-076) names it. Owner decision: defer by name, or implement. Refusal: `error: s.f:1:6: not compiled for the VM (callable:minify): the call `minify()` is not supported by the Runtime 2.0 VM yet` on smoke/v44_minify_script_smoke/001-s/s.f; legacy exit 0. |
 | 5 | `context:assignment-error` | PENDING-OWNER | **deferred-post-cert** | D-009 #1; D-014 (class 2, CP11 N1/M1); D-018 (context-dependent legacy behaviour is refused and recorded for later checkpoints); D-076 (legacy quirks); D-077 #1 | program semantics/loop_type_mismatch.f; first diagnostic: error: loop_type_mismatch.f:3:16: not compiled for the VM (context:assignment-error): a context-dependent legacy behaviour (assignment-error) is not supported by the Runtime 2.0 VM yet; classify-all: context:assignment-error at 3:16 (scope: 7 unit(s)) |
 | 6 | `context:assignment-type` | PENDING-OWNER | **deferred-post-cert** | D-014 (class 2); D-018; D-076 (legacy quirks); D-077 #1 | program vm-corpus/cp11/replay_loop_type_change.f; first diagnostic: error: replay_loop_type_change.f:3:16: not compiled for the VM (context:assignment-type): a context-dependent legacy behaviour (assignment-type) is not supported by the Runtime 2.0 VM yet; classify-all: context:assignment-type at 3:16 (scope: 1 unit(s)) |
-| 7 | `coro-async-value` | PENDING-OWNER | **PENDING-OWNER (open)** | — | not covered: an async function used as a value is coroutine capability, which D-076 does not defer; legacy runs the scoped unit (churn.f, exit 0). Owner decision. Refusal: `error: churn.f:4:15: not compiled for the VM (coro-async-value): this coroutine or async usage is not supported by the Runtime 2.0 VM yet` on smoke/v45_adversarial_runtime/007-churn/churn.f; legacy exit 0. |
+| 7 | `coro-async-value` | PENDING-OWNER | **resolved (R11)** | R11 first-class async values (2026-12-03) | No longer emitted: async function/lambda values are first-class. Superseded by `coro-future-flow:Return` (intentional nested-future refusal, approved). |
 | 8 | `coro-future-flow:Member` | PENDING-OWNER | **deferred-post-cert** | D-067 #11; D-068 #1; D-076 (unimplemented dead-code admission); D-077 #1 | program vm-corpus/cp04/async_future.f; first diagnostic: error: async_future.f:3:7: not compiled for the VM (coro-future-flow:Member): this coroutine or async usage is not supported by the Runtime 2.0 VM yet; classify-all: coro-future-flow:Member at 3:7 (scope: 1 unit(s)) |
 | 9 | `error-result-expression` | PENDING-OWNER | **deferred-post-cert** | D-067 #11; D-018 (loop sub-case); D-076 (unimplemented dead-code admission, legacy quirks); D-077 #1 | program vm-corpus/cp04/render_error.f; first diagnostic: error: render_error.f:2:1: not compiled for the VM (error-result-expression): a statement whose result is an Error value is not supported by the Runtime 2.0 VM yet; classify-all: error-result-expression at 2:1 (scope: 1 unit(s)) |
 | 10 | `fn-name-reserved` | PENDING-OWNER | **deferred-post-cert** | D-009 #3; D-014 (class 2, CP11 D4: to be implemented as its own compatibility change); D-076 (legacy quirks); D-077 #1 | program semantics/loop_builtin_shadow.f; first diagnostic: error: loop_builtin_shadow.f:1:1: not compiled for the VM (fn-name-reserved): a function named like a built-in is not supported by the Runtime 2.0 VM yet; classify-all: fn-name-reserved at 1:1 (scope: 13 unit(s)) |
@@ -265,7 +280,7 @@ Both are generic in name, but their scope differs.
 - **Catch-all or generic reasons: `opaque:legacy-runtime-error`, `unresolved-name`.**
   - These need splitting into specific reasons before any deferral.
   - `method:catch`, `method:error`, `method:throw` and `method:to_string` depend on `opaque:legacy-runtime-error`.
-- **Not covered by any deferral: `callable:minify`, `statement:Command`, `coro-async-value`, `shebang-statement`.**
+- **Not covered by any deferral: `callable:minify`, `statement:Command`, `shebang-statement`.**
   - For each: defer by name, or implement.
   - `statement:Command` is also one of the host-deps 24.
 - **`method:sort_by`.** It has a recorded non-masked sighting in the sort-factory gate, so deferring the reason would

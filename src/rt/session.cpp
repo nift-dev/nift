@@ -315,8 +315,8 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
         proto->session_source = source_map;
         proto->session_owner = owned;
         for (auto& instruction : proto->code)
-            if (instruction.op == OpCode::Call || instruction.op == OpCode::LoadFunction ||
-                instruction.op == OpCode::Closure) instruction.b = slots.at(instruction.b);
+            if (instruction.op == OpCode::Call || instruction.op == OpCode::Spawn || instruction.op ==
+                OpCode::LoadFunction || instruction.op == OpCode::Closure) instruction.b = slots.at(instruction.b);
     }
     // Allocate all publication containers before admitting execution. Refusal
     // above has neither published bindings nor touched the live cell graph.

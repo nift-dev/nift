@@ -36,9 +36,10 @@ Nift 4.x. Website builds keep the existing template renderer (D-053).
 
 ## Nift v4.13.0 compatibility decisions
 
-- Async function values cannot be stored or indirectly invoked on the VM
-  (`coro-async-value`). Use explicit legacy execution for scripts that require
-  this value flow.
+- Async function and async-lambda values are first class on the VM: stored,
+  passed, returned, captured and called through a binding or an aggregate
+  member. Legacy's named-async-value defect (`future: invalid async callable`)
+  is corrected, not reproduced; see `tests/runtime2/cp22/cases/av_*.f`.
 - Bare shell-command statements in scripts are refused (`statement:Command`).
   Run those scripts with `NIFT_VM=0 nift …`.
 - The VM supports in-memory `minify(source, format)` with a string format.

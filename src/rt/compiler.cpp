@@ -255,12 +255,17 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
         return result;
     }
     const auto* phased = limits.session ? &limits.session->phased_functions : nullptr;
-    const UnitPlan plan = plan_unit(ast, root, phased, limits.link);
+    UnitPlan plan = plan_unit(ast, root, phased, limits.link);
     if (!plan.ok) {
         result.reason = plan.reason;
         result.offset = plan.offset; result.positioned = true;
         return result;
     }
+    // A session may hold futures created by an earlier input: `await` in a
+    // later unit still needs the persistent scheduler and its admission.
+    if (limits.session && !plan.coroutines)
+        for (NodeId id = 0; id < ast.size(); ++id)
+            if (ast.at(id).kind == NodeKind::Await) { plan.coroutines = true; break; }
     // Code whose legacy meaning depends on the prepared evaluator is refused
     // before anything runs (rt/prepared.h).
     // The kinds are inferred first (stage 4: outer bindings of a parameter
@@ -291,14 +296,8 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
         result.offset = handle_offset; result.positioned = true;
         return result;
     }
-    // Persistent task/global snapshots require CP22's separate lifecycle
-    // reconciliation. Refuse atomically rather than run coroutine opcodes
-    // without the bootstrap VM's scheduler or share another task's cells.
-    if (limits.session && plan.coroutines) {
-        result.reason = "session:coroutine";
-        result.offset = ast.at(root).begin;
-        return result;
-    }
+    // R11: a persistent session owns one scheduler across its inputs (see
+    // Vm::session_begin_coroutines); coroutine units are admitted here.
     if (!check_coroutine_modules(ast, root, plan, kinds, limits, result)) return result;  // imports + tasks
     // CP22: a coroutine unit's futures and excluded constructs (compiler_coro.h).
     if (!check_coroutine_unit(ast, root, plan, kinds, limits, result.reason, result.offset, result.positioned))
@@ -333,9 +332,9 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
         program->has_coroutines = true;
         // Both checks report whether the refused instruction has a recorded source offset.
         if (!check_coroutine_program(*program, result.reason, result.offset, result.positioned,
-                                     limits.parallel_tasks))
+                                     limits.parallel_tasks, limits.session != nullptr))
             return result;
-        if (!limits.parallel_tasks &&
+        if (!limits.parallel_tasks && !limits.session &&
             !check_cooperative_admission(*program, limits.cooperative_observe, result.reason, result.offset,
                                          result.positioned))
             return result;

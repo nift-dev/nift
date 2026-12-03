@@ -2,6 +2,7 @@
 
 #include "HostTrace.h"
 #include "rt/aggregate.h"
+#include "rt/cell.h"
 #include "rt/copy_graph.h"
 #include "rt/error.h"
 #include "rt/heap.h"
@@ -51,10 +52,27 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     // allocation leaves the scheduler unchanged. Callables and handles keep
     // their identity (the existing handle restrictions stay in force).
     std::vector<Value> seeds;
+    // In a persistent session, main reads the live namespace cells while a
+    // task reads its own snapshot registers. Unwrap a copied cell's value so
+    // the spawn gives the task a private cell (never the session's own).
+    const bool from_session = vm.options_.session_globals != nullptr;
+    const bool session = vm.session_globals_ != nullptr;
+    std::vector<std::int64_t> cell_types;
     const std::vector<std::uint16_t>& globals = coro.snapshot[index->second];
     seeds.reserve(argc + globals.size());
+    cell_types.assign(argc + globals.size(), -1);
     for (std::uint16_t k = 0; k < argc; ++k) seeds.push_back(R[in.a + k]);
-    for (std::uint16_t slot : globals) seeds.push_back(slot < vm.stack_.size() ? vm.stack_[slot] : Value());
+    for (std::size_t k = 0; k < globals.size(); ++k) {
+        const std::uint16_t slot = globals[k];
+        Value value = from_session && vm.session_globals_ && slot < vm.session_globals_->size()
+                          ? vm.session_globals_->at(slot)
+                          : (slot < vm.stack_.size() ? vm.stack_[slot] : Value());
+        if (session && is_cell(value)) {
+            cell_types[argc + k] = cell_binding_type(*cell_of(value));
+            value = cell_load(value);
+        }
+        seeds.push_back(std::move(value));
+    }
     bool shared = false;
     // B2: an array or object is a reference too (copied, like a collection).
     for (const Value& seed : seeds)
@@ -68,6 +86,8 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
             return raise(fault, StopReason::Internal, "memory budget exceeded");
         seeds.swap(copies);
     }
+    for (std::size_t k = 0; k < seeds.size(); ++k)
+        if (cell_types[k] != -1) seeds[k] = make_cell(std::move(seeds[k]), cell_types[k]);
     std::uint32_t id = 0;
     if (!coro.free_ids.empty()) {
         id = coro.free_ids.back();
@@ -82,8 +102,11 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     task.ready.assign(vm.global_ready_.size(), 0);
     for (std::size_t k = 0; k < globals.size(); ++k) {
         const std::uint16_t slot = globals[k];
-        if (slot < vm.stack_.size()) task.stack[slot] = std::move(seeds[argc + k]);
-        if (slot < vm.global_ready_.size()) task.ready[slot] = vm.global_ready_[slot];
+        // The task stack is the destination: in a persistent session it is
+        // sized by the session global window, which may be wider than main's
+        // current register stack.
+        if (slot < task.stack.size()) task.stack[slot] = std::move(seeds[argc + k]);
+        if (slot < task.ready.size()) task.ready[slot] = vm.global_ready_[slot];
     }
     for (std::uint16_t k = 0; k < argc; ++k) {
         task.stack[g + k] = std::move(seeds[k]);
@@ -93,6 +116,7 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     task.handlers.clear();
     task.function = function;
     task.closure = function.is(Kind::Function) ? function.heap_as<FunctionObject>() : nullptr;
+    task.owner = callee->session_owner.lock();
     task.proto = callee;
     task.base = g;
     task.pc = callee->code.data();

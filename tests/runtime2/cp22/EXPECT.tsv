@@ -19,3 +19,11 @@ sem_lexical_lambda_caller.f	correction:lexical-scope
 sem_lambda_eq.f	correction:lambda-identity
 sem_lambda_eq_main.f	correction:lambda-identity
 sem_lambda_wrong_id.f	correction:lambda-identity
+av_named_store_call.f	R11:async-value-first-class
+av_named_arg.f	R11:async-value-first-class
+av_named_return.f	R11:async-value-first-class
+av_named_object_member.f	R11:async-value-first-class
+av_named_object_nested.f	R11:async-value-first-class
+av_named_storage.f	R11:async-value-first-class
+av_named_stress.f	R11:async-value-first-class
+av_thread_async_invalid.f	R11:thread-async-runtime-error

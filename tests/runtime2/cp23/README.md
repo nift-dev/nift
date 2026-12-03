@@ -44,9 +44,9 @@ python3 tests/runtime2/cp23/compatibility.py --nift .build/cp13b/nift-switch --o
 python3 tests/runtime2/cp23/mutations.py --evidence /tmp/cp23-mutants
 ```
 
-The 85-row `CP22-CLASSIFICATION.tsv` preserves the historical CP22 corpus.
+The `CP22-CLASSIFICATION.tsv` preserves the historical CP22 corpus and the R11 async-value reclassification.
 Every newly admitted fixture requires one VM execution and zero legacy
-executions. Four differences are named qualifications; historical goldens are
+executions. The recorded differences are named qualifications; historical goldens are
 unchanged. In particular `r_f3_member_print_default` remains an output-order
 qualification; its event multiset is checked without prescribing inter-worker
 order. Keep the inherited legacy-oracle golden discrepancy visible.

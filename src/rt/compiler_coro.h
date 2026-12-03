@@ -26,6 +26,6 @@ bool check_coroutine_unit(const Ast& ast, NodeId root, const UnitPlan& plan, con
 // collection callback in a coroutine program. True: ok. `positioned`: on a
 // refusal, whether `offset` is the instruction's recorded source offset.
 bool check_coroutine_program(const Program& program, std::string& reason, std::uint32_t& offset, bool& positioned,
-                             bool parallel = false);
+                             bool parallel = false, bool session = false);
 
 }  // namespace nift::rt

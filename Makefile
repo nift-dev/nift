@@ -5526,7 +5526,7 @@ $(CP22_MUTANT_DIR)/nift-%: $(filter-out $(CP22_CORO_SOURCES:.cpp=.o),$(CLI_OBJEC
 		$(addprefix $(CP22_MUTANT_DIR)/$*/,$(notdir $(CP22_CORO_SOURCES:.cpp=.o))) $(LDLIBS) -o $@
 test-runtime2-cp22-mutants: $(TARGET)
 	set -e; normal=$$(sha256sum "$(CURDIR)/$(TARGET)" | cut -d' ' -f1); \
-	for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do \
+	for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do \
 	  $(MAKE) "$(CP22_MUTANT_DIR)/nift-$$n" >/dev/null; \
 	  sha=$$(sha256sum "$(CP22_MUTANT_DIR)/nift-$$n" | cut -d' ' -f1); \
 	  objs=""; for f in $(CP22_CORO_SOURCES); do o=$$(basename $$f .cpp).o; \
@@ -5558,10 +5558,8 @@ test-runtime2-coro-module-tsan: $(TSAN_TARGET)
 	env -u LD_PRELOAD TSAN_OPTIONS=halt_on_error=1 \
 		$(PYTHON) tests/runtime2/coro_module/coro_module.py --nift "$(CURDIR)/$(TSAN_TARGET)"
 test-rt-vm-sanitize: test-runtime2-coro-module-sanitize test-runtime2-coro-module-tsan
-# compiler_coro.cpp (the base coro-async-value check) is built with CP22's
-# mutant 25 (an object literal's value skipped) for mutants 16-18: 16 is that
-# base hole alone; 17 and 18 reopen the module rules' own through-value
-# checks on top of it, so their witnesses run (review 2 B1).
+# Module-coroutine mutation controls (tests/runtime2/coro_module/mutants.sh).
+# CP22 mutant 25 (the base coro-async-value hole) was retired with that rule.
 CORO_MODULE_SOURCES := src/rt/compiler_coro_module.cpp src/rt/compiler_coro_module_effects.cpp \
 	src/rt/compiler_coro_admit.cpp src/rt/compiler_coro.cpp
 CORO_MODULE_MUTANT_DIR := $(TEST_DIR)/coro-module-mutants
@@ -5570,7 +5568,7 @@ $(CORO_MODULE_MUTANT_DIR)/nift-%: $(filter-out $(CORO_MODULE_SOURCES:.cpp=.o),$(
 	@bash scripts/build/check-config.sh --sets $(TEST_DIR) $(filter %.o,$^)
 	mkdir -p "$(CORO_MODULE_MUTANT_DIR)/$*"
 	set -e; for f in $(CORO_MODULE_SOURCES); do \
-	  $(CXX) $(CPPFLAGS) $(CXXFLAGS) -DNIFT_CORO_MODULE_MUTANT=$* -DNIFT_CORO_MUTANT=$(if $(filter 16 17 18,$*),25,0) \
+	  $(CXX) $(CPPFLAGS) $(CXXFLAGS) -DNIFT_CORO_MODULE_MUTANT=$* \
 	    -c $$f -o "$(CORO_MODULE_MUTANT_DIR)/$*/$$(basename $$f .cpp).o"; done
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(filter-out $(CORO_MODULE_SOURCES:.cpp=.o),$(CLI_OBJECTS)) \
 		$(addprefix $(CORO_MODULE_MUTANT_DIR)/$*/,$(notdir $(CORO_MODULE_SOURCES:.cpp=.o))) $(LDLIBS) -o $@
@@ -5744,6 +5742,15 @@ $(TEST_DIR)/cp19/session-m7$(EXEEXT): tests/runtime2/cp19/session_mutants.cpp $(
 .PHONY: test-cp19-session-mutants
 test-cp19-session-mutants: $(TEST_DIR)/cp19/session-control$(EXEEXT) $(TEST_DIR)/cp19/session-m1$(EXEEXT) $(TEST_DIR)/cp19/session-m2$(EXEEXT) $(TEST_DIR)/cp19/session-m3$(EXEEXT) $(TEST_DIR)/cp19/session-m4$(EXEEXT) $(TEST_DIR)/cp19/session-m5$(EXEEXT) $(TEST_DIR)/cp19/session-m6$(EXEEXT) $(TEST_DIR)/cp19/session-m7$(EXEEXT)
 	$(PYTHON) tests/runtime2/cp19/session_mutants.py --dir "$(CURDIR)/$(TEST_DIR)/cp19" --out "$(TEST_DIR)/cp19/session-mutants.json"
+.PHONY: test-runtime2-session-async test-runtime2-session-async-sanitize test-runtime2-session-async-tsan
+test-runtime2-session-async: $(TARGET)
+	$(PYTHON) tests/runtime2/cp19/session_async.py --nift "$(CURDIR)/$(TARGET)"
+test-runtime2-session-async-sanitize: $(SAN_TARGET)
+	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+	  $(PYTHON) tests/runtime2/cp19/session_async.py --nift "$(CURDIR)/$(SAN_TARGET)"
+test-runtime2-session-async-tsan: $(TSAN_TARGET)
+	env -u LD_PRELOAD TSAN_OPTIONS=halt_on_error=1 \
+	  $(PYTHON) tests/runtime2/cp19/session_async.py --nift "$(CURDIR)/$(TSAN_TARGET)"
 .PHONY: test-cp19-session-cli
 test-cp19-session-cli: $(TARGET) $(CP13B_SWITCH_NIFT)
 	$(PYTHON) tests/runtime2/cp19/session_cli.py --nift "$(CURDIR)/$(TARGET)" --out "$(TEST_DIR)/cp19/session-cli.jsonl"
@@ -5761,6 +5768,7 @@ test-cp19-session-cli: $(TARGET) $(CP13B_SWITCH_NIFT)
 	$(PYTHON) tests/runtime2/cp19/session_namespaces.py --nift "$(CURDIR)/$(TARGET)" --out "$(TEST_DIR)/cp19/session-namespaces.json"
 	$(PYTHON) tests/runtime2/cp19/session_namespaces.py --nift "$(CURDIR)/$(CP13B_SWITCH_NIFT)" --out "$(TEST_DIR)/cp19/session-namespaces-switch.json"
 	$(PYTHON) tests/runtime2/cp19/widening_error_boundary.py --legacy "$(CURDIR)/$(TARGET)" --nift "$(CURDIR)/$(TARGET)" --switch "$(CURDIR)/$(CP13B_SWITCH_NIFT)" --out "$(TEST_DIR)/cp19/widening-errors.json"
+	$(PYTHON) tests/runtime2/cp19/session_async.py --nift "$(CURDIR)/$(TARGET)"
 
 include tests/runtime2/cp19/proof.mk
 include tests/runtime2/cp19/admission_mutants.mk

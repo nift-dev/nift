@@ -103,12 +103,6 @@ MUTANTS = {
         "refuse/r_r3_sleep_ternary_join.f": {"stdout": b"20000\n", "exit": 0, "outcome": "vm"}}),
     24: ("A3 handler edge dropped (a throw in try skips the Sleep)", {
         "refuse/r_r3_handler_skips_sleep.f": {"stdout": b"20000\n", "exit": 0, "outcome": "vm"}}),
-    # coro-module review 2 (B1, pre-existing): a named async function stored
-    # as an object literal's value escaped coro-async-value; legacy fails it
-    # ("future: invalid async callable"), the VM ran it.
-    25: ("coro-async-value skips an object literal's value", {
-        "refuse/r_async_value_object.f": {"stdout": b"9\n", "exit": 0, "outcome": "vm"},
-        "refuse/r_async_value_object_alias.f": {"stdout": b"9\n", "exit": 0, "outcome": "vm"}}),
     # A5 is a cooperative-model rule: CP23's parallel default skips cooperative
     # admission, so it admits these `_default` fixtures on the oracle too
     # (tests/runtime2/cp23/CP22-CLASSIFICATION.tsv: vm, legacy-golden) and M13
@@ -305,6 +299,14 @@ def correction_ok(policy, legacy, vm):
 
 
 def policy_ok(policy, legacy, vm):
+    """R11 first-class async values: legacy's named-async-value defect (the
+    future fails with `invalid async callable`) is not reproduced; the VM
+    returns a real future and the .r2 golden defines the result."""
+    if policy == "R11:async-value-first-class":
+        return legacy != vm and vm[2] == 0 and (
+            legacy[2] == 1 or b"invalid async callable" in legacy[1])
+    if policy == "R11:thread-async-runtime-error":
+        return legacy != vm and legacy[2] == 0 and vm[2] == 1 and b"thread: invalid async callable" in vm[1]
     """D-009#5 through await (`future: `) or a thread's join (`thread: `):
     legacy reports a task's fatal error at the task's return statement with a
     `return: ` prefix after the task prefix; the VM at the failing expression

@@ -46,6 +46,7 @@ void Vm::Coro::release(Task& task) noexcept {
     std::vector<Handler>().swap(task.handlers);
     task.function = Value();
     task.closure = nullptr;
+    task.owner.reset();
     charge(task, false);
 }
 
@@ -104,6 +105,7 @@ void Vm::Coro::build_snapshot(Coro& coro, const std::vector<const Proto*>& proto
     std::vector<bool> dynamic(n, false);
     std::vector<std::uint32_t> values;  // protos made function values anywhere
     for (std::size_t p = 0; p < n; ++p) {
+        if (protos[p] == nullptr) continue;
         for (const Instr& in : protos[p]->code) {
             switch (in.op) {
                 case OpCode::GetGlobal: case OpCode::GetGlobalChecked: add_slot(direct[p], in.b); break;
@@ -132,7 +134,7 @@ void Vm::Coro::build_snapshot(Coro& coro, const std::vector<const Proto*>& proto
         while (!work.empty()) {
             const std::uint32_t p = work.back();
             work.pop_back();
-            if (p >= n || seen[p]) continue;
+            if (p >= n || seen[p] || protos[p] == nullptr) continue;
             seen[p] = true;
             for (std::uint16_t slot : direct[p]) add_slot(slots, slot);
             for (std::uint32_t q : edges[p]) work.push_back(q);
@@ -174,6 +176,9 @@ void Vm::Coro::load(Vm& vm, std::uint32_t id, Value*& R, const Value*& K, const 
     vm.global_ready_.swap(task.ready);
     vm.closure_ = task.closure;
     vm.next_frame_check_ = task.next_frame_check;
+    // A session's main task reads the live namespace; every task it spawns
+    // runs on its own snapshot in its register stack.
+    if (vm.session_globals_) vm.options_.session_globals = id == 0 ? vm.session_globals_ : nullptr;
     proto = task.proto;
     base = task.base;
     pc = task.pc;
@@ -219,6 +224,9 @@ int Vm::Coro::next(Vm& vm, Value*& R, const Value*& K, const Proto*& proto, std:
             load(vm, id, R, K, proto, base, pc);
             return 1;
         }
+        // A session input ends when its main task ends and no task is ready;
+        // suspended (sleeping/waiting) tasks stay parked for a later input.
+        if (coro.session_pump) return 2;
         // A cancellation request wakes this task's own await/join so the
         // opcode can raise the catchable runtime.cancelled Error at its site.
         if ((coro.current != 0 || vm.options_.current_task) && vm.cancellation_requested() &&

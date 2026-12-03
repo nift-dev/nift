@@ -135,6 +135,10 @@ bool Vm::coro_uncaught(Fault& fault, VmResult& result, Value*& R, const Value*& 
         }
         error_result(result, fault, proto, pc);
         task_position(result);
+        if (session_globals_) {
+            coro.tasks.front().body_done = true;
+            coro.tasks.front().state = Coro::State::Finishing;
+        }
     } else {
         VmResult stop;
         error_result(stop, fault, proto, pc);
@@ -183,6 +187,18 @@ int Vm::coro_main_end(Value*& R, const Value*& K, const Proto*& proto, std::size
         }
         result.returned = false;
         result.return_text.clear();
+    }
+    // A persistent session keeps its scheduler across inputs: end this input
+    // when main ends, then run only the tasks already ready (sleeping and
+    // awaiting tasks stay parked). Session close drains the remainder.
+    if (session_globals_) {
+        coro.tasks.front().body_done = true;
+        Coro::save(*this, proto, base, pc);
+        Coro::end_body(*this, 0);
+        coro.session_pump = true;
+        const int step = Coro::next(*this, R, K, proto, base, pc, fault);
+        if (step != 1) coro.session_pump = false;
+        return step;
     }
 #if NIFT_CORO_MUTANT == 7
     return 2;  // M7: the tasks still running are not drained

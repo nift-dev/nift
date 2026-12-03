@@ -89,7 +89,7 @@ o5	parity	-	-
 p1	refuse	coro-module-private-async	pa.f:2:28
 p2	refuse	coro-module-private-async	pa.f:2:19
 p3	refuse	coro-module-private-async	pa.f:3:20
-p3i	refuse	coro-async-value	main.f:3:12
+p3i	inline	-	-	pre\n9\n	0
 p4	refuse	coro-module-private-async	pa.f:1:23
 p5	refuse	struct-after-statement	pa.f:2:1
 p6	refuse	coro-module-private-async	main.f:3:8
@@ -116,8 +116,8 @@ t4	refuse	coro-module-capture	main.f:4:6
 tabpos	refuse	coro-module-capture	main.f:3:8
 v1	refuse	opaque:legacy-runtime-error	main.f:3:1
 v2	refuse	opaque:legacy-runtime-error	main.f:3:1
-v3	refuse	coro-async-value	main.f:2:12
-v4	refuse	coro-async-value	main.f:2:12
+v3	inline	-	-	9\n	0
+v4	inline	-	-	9\n	0
 lam-entry-to-mod	parity	-	-
 lam-entry-free-in-mod	refuse	import-scope	pa.f:1:26
 lam-mod-export	parity	-	-

@@ -200,6 +200,21 @@ int main() {
         CHECK(bounded.find("round-limit") != std::string::npos && bounded.find("callable:unknown") == std::string::npos);
     }
     {
+        // Regression: Masker::spill_arguments appends AST nodes while unchain
+        // holds a node reference; a grown AST must not leave a dangling read.
+        std::string source;
+        for (int i = 0; i < 128; ++i) source += "1+1;";
+        source += "\"A\".encode(\"utf-8\");unknown(1)";
+        Ast ast(source);
+        const auto parsed = parse_script(ast);
+        CHECK(parsed.ok);
+        SessionCompileContext original;
+        const auto map = SourceMap::single("inventory-spill", source);
+        const auto spilled = session_inventory_json(ast, parsed.root, parsed.ok, original, map, false);
+        CHECK(spilled.find("builtin-bytes:encode") != std::string::npos &&
+              spilled.find("callable:unknown") != std::string::npos);
+    }
+    {
         VmOptions options; options.heap_budget = 1;
         VmSession session(options); session.initialize_invocation("budget", {});
         std::string output;

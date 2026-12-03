@@ -50,6 +50,7 @@ struct Vm::Coro {
         std::vector<Handler> handlers;     // CP13B handlers of its frames
         const FunctionObject* closure = nullptr;
         Value function;  // the callee value (keeps an async lambda alive)
+        std::shared_ptr<const Program> owner;  // session: keeps a suspended task's compiled unit alive
         Value future;    // its FutureObject (main's is internal: memory accounting only)
         const Proto* proto = nullptr;
         std::size_t base = 0;
@@ -106,6 +107,11 @@ struct Vm::Coro {
     std::vector<ForeignWait> foreign_waits;
     std::deque<std::shared_ptr<ParallelTaskRecord>> parallel_output;
     bool trace = false;
+    // Persistent session scheduler (options_.session_globals): stop after the
+    // input's main task and at quiescence instead of draining every task; a
+    // close drains the remaining tasks before teardown.
+    bool session_pump = false;
+    bool draining = false;
     // A fatal failure re-raised by `await` reports the task's position.
     bool pending_report = false;
     std::uint32_t report_offset = 0;
@@ -154,6 +160,10 @@ struct Vm::Coro {
     static bool spawn_parallel(Vm& vm, const Instr& in, const Proto* callee,
                                const Value& function, Value* R, Fault& fault,
                                bool thread);
+    // Session persistence: rebuild the scheduler's index, start one input's
+    // main task, and drain every remaining task at session close.
+    static void session_sync(Vm& vm);
+    static void session_begin(Vm& vm, const Proto* main);
     static bool create_parallel(Vm& vm, const Instr& in, const Proto* callee,
                                const Value& function, Value* R, Fault& fault,
                                bool thread);  // C140a: spawn_parallel's body

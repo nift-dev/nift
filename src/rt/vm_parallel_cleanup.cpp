@@ -18,7 +18,8 @@ Vm::~Vm() {
 // session's context open across commands (finish_session_resources closes it).
 void Vm::finish_run(VmResult& result, std::string& output) {
     coro_output_ = nullptr;
-    if (coro_) coro_teardown(result);
+    if (session_globals_) options_.session_globals = session_globals_;  // a task may have been running
+    if (coro_ && (!session_globals_ || coro_->draining)) coro_teardown(result);
     drain_parallel_output(output);
     complete_run(result);
 }

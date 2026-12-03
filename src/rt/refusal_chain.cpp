@@ -58,7 +58,9 @@ void Masker::become(NodeId target, NodeId source) {
 
 bool Masker::unchain(std::uint32_t offset) {
     for (NodeId id = 0; id < ast_.size(); ++id) {
-        const Node& n = ast_.at(id);
+        // `spill_arguments` appends nodes and may reallocate the AST vector:
+        // keep a copy, never a reference that the append can invalidate.
+        const Node n = ast_.at(id);
         if (!reachable_[id] || n.begin != offset || masked_.count(id)) continue;
         if (n.kind != NodeKind::Member && n.kind != NodeKind::Index) continue;
         const NodeKind left = ast_.at(n.a).kind;
@@ -66,10 +68,10 @@ bool Masker::unchain(std::uint32_t offset) {
         const NodeId p = parent_[id];
         NodeId target = id;
         // Shape of the refused access, for the inventory: receiver -> access.
-        const Node& recv = ast_.at(n.a);
+        const Node recv = ast_.at(n.a);
         std::string shape = node_kind_name(recv.kind);
         if (recv.kind == NodeKind::Call && recv.a != kNoNode) {
-            const Node& callee = ast_.at(recv.a);
+            const Node callee = ast_.at(recv.a);
             if (callee.kind == NodeKind::Ident) shape = "call(" + std::string(ast_.text(callee)) + ")";
             else if ((callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) && callee.b != kNoNode)
                 shape = "method(" + std::string(ast_.text(ast_.at(callee.b))) + ")";

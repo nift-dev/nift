@@ -1555,27 +1555,35 @@ coro-module records were updated.)
    one such function value anywhere makes every call through a value suspect.
    It is also refused when a module binding may hold a handle.
 4. Out of scope, unchanged:
-   - persistent-session coroutines (`session:coroutine`);
    - CP24;
    - metadata Stage A/B;
    - the `Value` redesign;
    - package resolution;
    - `args`/`cmd` in modules.
 
+R11 implementation update (2026-12-03): persistent-session coroutines are no
+longer out of scope. A session owns one cooperative scheduler across inputs;
+suspended tasks, retained compiled units, Error recovery, cross-input
+cancellation and close-time draining are covered by
+`tests/runtime2/cp19/session_async.py`. Module-init and module-capture
+ownership refusals below are unchanged.
+
 The independent review of `fff92edd` added two refusals of programs that
 legacy itself fails: `coro-module-private-async` and
 `coro-module-before-import`. Their classification is pending an owner ruling.
 
-Review of `32537bb6` (owner ruling 2026-11-01): a named async function used as
-a value, including stored in an object literal, stays refused before execution
-(`coro-async-value`, a base CP22 rule; the object-literal form had escaped it).
-Independently of that base rule, the module rules treat such a value as a task
-start and a task root wherever it is called, and `coro-module-private-async`
-also refuses a call through a value in module code while one exists, or
-anywhere while a module's one does (legacy: "module-private async callables are
-unsupported", also for `o.f(3)` from the entry). Async lambdas are not refused
-for being called from module code: legacy runs them. Direct calls of exported
-async functions from the entry stay admitted.
+Review of `32537bb6` (owner ruling 2026-11-01) originally kept a named async
+function used as a value, including in an object literal, refused as
+`coro-async-value`. R11 supersedes that base rule: async named functions and
+async lambdas are first-class values (store, pass, return, capture, aggregate
+member, call through a binding), and a call returns a future. The module rules
+are otherwise unchanged: they still treat such a value as a task start and a
+task root wherever it is called, and `coro-module-private-async` still refuses
+a call through a value in module code while one exists, or anywhere while a
+module's one does (legacy: "module-private async callables are unsupported",
+also for `o.f(3)` from the entry). Async lambdas are not refused for being
+called from module code: legacy runs them. Direct calls of exported async
+functions from the entry stay admitted.
 
 Record: `checkpoints/weekend-coro-module.md`. Witnesses:
 `tests/runtime2/coro_module/` (`make test-runtime2-coro-module`, mutants

@@ -332,13 +332,15 @@ private:
 #endif
     bool memory_exceeded(Fault& fault);
     void update_heap_limit();
-
     // CP22 (vm_coro*.cpp). op_coro runs the coroutine opcodes and may switch
     // tasks (it reloads R/K/proto/base/pc): 0 = fault, 1 = dispatch, 2 = the run
     // ended. coro_uncaught completes a task's future with an uncaught stop (or
     // starts the drain after main's) and switches; coro_main_end does the same
     // for main's normal end; coro_teardown abandons what is left (exactly once).
     void coro_init();
+    void session_begin_coroutines(const Proto* main); VmResult session_finish_coroutines(std::string& output);
+    bool run_start(Value*& R, const Value*& K, const Proto*& proto, std::size_t& base, const Instr*& pc, Fault& fault,
+                   VmResult& result);
     int op_coro(const Instr& in, Value*& R, const Value*& K, const Proto*& proto, std::size_t& base,
                 const Instr*& pc, std::string& output, VmResult& result, Fault& fault);
     bool coro_uncaught(Fault& fault, VmResult& result, Value*& R, const Value*& K, const Proto*& proto,
@@ -349,10 +351,9 @@ private:
     void coro_abort_parallel() noexcept;
     int coro_call_value(const Instr& in, Value*& R, const Value*& K, const Proto*& proto, std::size_t& base,
                         const Instr*& pc, Fault& fault);
-    std::unique_ptr<Coro, CoroDelete> coro_;
+    std::unique_ptr<Coro, CoroDelete> coro_; std::vector<Value>* session_globals_ = nullptr;  // session globals
     std::shared_ptr<const TransferProtoMap> transfer_map_owner_;
     const TransferProtoMap* transfer_map_ = nullptr;
-
     VmResult run_loop(std::string& output);  // run()'s dispatch loop
     bool drain_collection_boundaries(const Fault&, std::size_t retained_depth,
                                       const Proto*, std::size_t base, const Instr* pc);
@@ -396,5 +397,4 @@ private:
     std::uint64_t next_callable_display_id_ = 1;
     std::uint64_t next_session_callable_id_ = 1;
 };
-
 } // namespace nift::rt
