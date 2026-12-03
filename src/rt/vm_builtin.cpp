@@ -160,6 +160,14 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
         if (const Note* note = proto->note(static_cast<std::size_t>(&in - proto->code.data())))
             context.process_legacy = note->process_legacy;
     }
+    // R2: synchronous process waits participate in R11 task cancellation while
+    // a parallel worker drives them (cooperative schedulers keep their own
+    // safepoints).
+    if (spec.id == natives::BuiltinId::ProcessRun || spec.id == natives::BuiltinId::ProcessRunStdout ||
+        spec.id == natives::BuiltinId::ProcessCmdRun) {
+        context.task_state = current_task_state();
+        context.parallel = options_.parallel.get();
+    }
     if (spec.id >= natives::BuiltinId::SharedMutex && spec.id <= natives::BuiltinId::AtomicCompareExchange) {
         context.protos = transfer_map_;
         context.task = options_.current_task; context.parallel = options_.parallel.get();

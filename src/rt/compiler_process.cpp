@@ -172,14 +172,14 @@ bool UnitCompiler::package_json_source(const Node& node) const {
 }
 
 int UnitCompiler::process_call(const Node& node, const Node& command, NodeId output, std::uint16_t dst) {
-    if (session_ || !process_program_literal(ast_, command)) return -1;
-    // Entry scripts admit only literal-program run(); cmd()/pipelines stay in
-    // imported-module scope (D-065 package amendment).
+    // R2: any computed program is admitted; the native validates the reached
+    // value and renders scalar arguments. cmd() builders take the separate
+    // process_command_call path below.
+    if (output != kNoNode) return -1;
     const bool package = package_process_scope(plan_, node);
-    if (output != kNoNode && !package) return -1;
-    const bool legacy_run = output == kNoNode && !package;
+    const bool legacy_run = !package;
     const auto* args = ast_.list(command);
-    const std::uint32_t count = command.count + (output != kNoNode);
+    const std::uint32_t count = command.count;
     const auto base = fb_->top();
     if (count > kCallWindowMask) return fail(node, "limit:arguments");
     if (!operand_window(base, count)) return 0;
@@ -188,39 +188,57 @@ int UnitCompiler::process_call(const Node& node, const Node& command, NodeId out
         fb_->set_offset(site(origin));
         return fb_->emit(OpCode::CallNative, slot, kFirstBuiltin + static_cast<std::uint16_t>(id), argc);
     };
-    if (output == kNoNode) native(BuiltinId::ProcessCheck, base, 0, node);
-    if (!window_value(args[0], base)) return 0;
-    for (std::uint32_t k = 1; k < command.count; ++k) {
+    native(BuiltinId::ProcessCheck, base, 0, node);
+    for (std::uint32_t k = 0; k < command.count; ++k) {
         const Node& arg = ast_.at(args[k]);
         const bool spread = arg.kind == NodeKind::Spread;
         const auto slot = static_cast<std::uint16_t>(base + k);
         if (!window_value(spread ? arg.a : args[k], slot)) return 0;
-        // The extra slot is still vacant. It selects the cmd() diagnostic;
-        // the next operand overwrites it after validation.
-        if (output != kNoNode) fb_->emit(OpCode::LoadNull, static_cast<std::uint16_t>(slot + 1));
-        native(spread ? BuiltinId::ProcessSpread : BuiltinId::ProcessArg, slot,
-               output == kNoNode ? 1 : 2, arg);
+        native(spread ? BuiltinId::ProcessSpread : BuiltinId::ProcessArg, slot, 1, arg);
     }
-    if (output != kNoNode && !window_value(output, static_cast<std::uint16_t>(base + command.count)))
-        return 0;
-    const std::size_t run_at = native(output == kNoNode ? BuiltinId::ProcessRun : BuiltinId::ProcessRunStdout,
-                                      base, static_cast<std::uint16_t>(count), node);
+    const std::size_t run_at = native(BuiltinId::ProcessRun, base, static_cast<std::uint16_t>(count), node);
     if (legacy_run) fb_->mark_process_legacy(fb_->note(run_at, std::string()));
     if (dst != base) fb_->emit(OpCode::Move, dst, base);
     fb_->release_to(base);
     return builder_ok();
 }
 
+int UnitCompiler::process_command_call(const Node& node, std::uint16_t dst) {
+    // cmd(program, args...): evaluate and validate operands left to right with
+    // the same argument helpers as run(), then build a first-class Command
+    // value. Construction is allowed under NIFT_NO_PROCESS; only run() refuses.
+    const std::uint32_t count = node.count;
+    const auto base = fb_->top();
+    if (count > kCallWindowMask || count + 1u > kCallWindowMask) return fail(node, "limit:arguments");
+    // ProcessArg/ProcessSpread take argc=2 to select the cmd() diagnostic. The
+    // extra register is part of the call window, so reserve and initialize it:
+    // otherwise the VM would release an uninitialized slot.
+    if (!operand_window(base, static_cast<std::uint16_t>(count + 1u))) return 0;
+    using natives::BuiltinId;
+    const auto native = [&](BuiltinId id, std::uint16_t slot, std::uint16_t argc, const Node& origin) {
+        fb_->set_offset(site(origin));
+        return fb_->emit(OpCode::CallNative, slot, kFirstBuiltin + static_cast<std::uint16_t>(id), argc);
+    };
+    const auto* args = ast_.list(node);
+    for (std::uint32_t k = 0; k < count; ++k) {
+        const Node& arg = ast_.at(args[k]);
+        const bool spread = arg.kind == NodeKind::Spread;
+        const auto slot = static_cast<std::uint16_t>(base + k);
+        if (!window_value(spread ? arg.a : args[k], slot)) return 0;
+        fb_->emit(OpCode::LoadNull, static_cast<std::uint16_t>(slot + 1));
+        native(spread ? BuiltinId::ProcessSpread : BuiltinId::ProcessArg, slot, 2, arg);
+    }
+    native(BuiltinId::ProcessCmd, base, static_cast<std::uint16_t>(count), node);
+    if (dst != base) fb_->emit(OpCode::Move, dst, base);
+    fb_->release_to(base);
+    return builder_ok();
+}
+
 int UnitCompiler::process_pipeline(const Node& node, std::uint16_t dst) {
-    NodeId output;
-    const Node* command = process_pipeline_command(ast_, node, output);
-    if (!command || plan_.index.count("cmd")) return -1;
-    const Node& redirect = ast_.at(ast_.at(node.a).a);
-    const Node& redirect_method = ast_.at(redirect.a);
-    const Binding* binding = find_binding("cmd");
-    if (binding && !binding->invocation && !invocation_shadows_.count(binding->decl_node)) return -1;
-    if (!plain_postfix(redirect) || !plain_postfix(redirect_method) || !plain_postfix(*command) ||
-        !no_trailing_comma(redirect) || !no_trailing_comma(*command)) return 0;
-    return process_call(node, *command, output, dst);
+    // R2 replaced the literal pipeline shape with first-class Command values;
+    // method calls on a Command now bind through the ordinary method path.
+    (void)node;
+    (void)dst;
+    return -1;
 }
 } // namespace nift::rt::detail

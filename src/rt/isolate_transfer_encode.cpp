@@ -150,7 +150,7 @@ private:
             case HandleKind::File: return "file";
             case HandleKind::Stream: return "stream";
             case HandleKind::Process: return "process";
-            case HandleKind::Command: return "process";
+            case HandleKind::Command: return "command";
             case HandleKind::Timer: return "timer";
             case HandleKind::Module: return "module";
             case HandleKind::Ffi: return "ffi";

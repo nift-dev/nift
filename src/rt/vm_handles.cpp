@@ -3,6 +3,7 @@
 #include "rt/parallel_task.h"
 
 #include "rt/handles/file_resource.h"
+#include "rt/host/process_handles.h"
 #include "rt/cell.h"
 #include "rt/natives/host_file_handles.h"
 #include "rt/natives/host_stream_handles.h"
@@ -63,6 +64,8 @@ void Vm::open_handle_runtime() {
     stream_spec.name = "stream";
     stream_spec.cleanup = natives::cleanup_stream;
     handle_table_.register_typed_kind<handles::StreamResource>(HandleKind::Stream, stream_spec);
+    host::register_command_kind(handle_table_);
+    host::register_process_kind(handle_table_);
     handle_context_open_ =
         handle_table_.open_context(handles::ContextKind::Script, handles::kDetached, handle_context_, "script") ==
         HandleStatus::Ok;

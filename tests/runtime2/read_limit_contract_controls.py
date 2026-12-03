@@ -66,28 +66,13 @@ def main():
         stdin_over = work / "stdin.txt"
         stdin_over.write_bytes(b"s" * (SMALL + 1) + b"\n")
         head = shutil.which("head")
+        # R2: run() and cmd() execute on the VM, so they have no deferred refusal contract; their supported-path
+        # limit invariants are checked below with every other operation.
+        # 2. supported-path invariants, one byte over SMALL; the limit "removed" by raising it past the input.
         programs = {
             "callable:run": 'r := run("" + "%s", "-c", "%d", "/dev/zero")\nprint("AFTER")\n' % (head, SMALL + 1),
             "callable:cmd": 'r := cmd("%s", "-c", "%d", "/dev/zero").run()\nprint("AFTER")\n' % (head, SMALL + 1),
         }
-        reasons = sorted(programs)
-        for reason in reasons:
-            script = programs[reason]
-            proc = rl.run(script, work, limit=SMALL)
-            outcome("refusal contract control: %s" % reason, not contract_fails("control", reason, proc, script))
-            other = reasons[(reasons.index(reason) + 1) % len(reasons)]
-            outcome("refusal contract detects a changed reason: %s checked as %s" % (reason, other),
-                    contract_fails("changed reason", other, proc, script))
-            shifted = script.replace(":= ", ":=  ", 1)
-            outcome("refusal contract detects a changed position: %s" % reason,
-                    contract_fails("changed position", reason, rl.run(shifted, work, limit=SMALL), script))
-
-            def legacy_run():
-                with stdin_over.open("rb") as handle:
-                    return rl.run(script, work, limit=SMALL, stdin=handle)
-            outcome("refusal contract detects execution instead of refusal: %s" % reason,
-                    contract_fails("executed", reason, on_legacy(legacy_run), script))
-        # 2. supported-path invariants, one byte over SMALL; the limit "removed" by raising it past the input.
         invariants = [
             ("open_bytes", 'x := open_bytes("%s")\nprint("AFTER")\n' % over, False, None),
             ("read", 'x := read()\nprint("AFTER")\n', False, stdin_over),

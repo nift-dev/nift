@@ -100,6 +100,7 @@ bool UnitCompiler::builtin_arguments_ok(const Node& node, const natives::Builtin
         (natives::lazy_default_argument(spec.id) && node.count == 2) ||
         natives::staged_path_arguments(spec.id);
     if (!contract_evaluates && receiver != kNoNode && spec.may_fail && !loop_reachable() && node.count > 0 &&
+        spec.receiver != natives::Receiver::Command && spec.receiver != natives::Receiver::Process &&
         may_fault(args[0])) {
         const auto& arg = ast_.at(args[0]);
         // file().write(bytes([literal octets])) can only fail constructing

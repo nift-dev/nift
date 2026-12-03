@@ -67,6 +67,8 @@ SUPPORTED = [
     ("mv", 'native::mv("text.txt", "moved.txt"); print(open("moved.txt"))'),
     ("move", 'move("text.txt", "moved.txt"); print(open("moved.txt"))'),
     ("which", 'print(which("ls")); print(which("nope-not-a-command"))'),
+    ("cmd_handle", 'c := cmd("echo", "host"); print(c.run().stdout.trim())'),
+    ("run_computed", 'program := "echo"\nprint(run(program, "host").stdout.trim())'),
     ("getenv", 'print(getenv("NIFT_HOST_TEST_UNSET")); setenv("NIFT_HOST_TEST", "v"); '
                'print(getenv("NIFT_HOST_TEST")); unsetenv("NIFT_HOST_TEST"); '
                'print(getenv("NIFT_HOST_TEST"))'),
@@ -123,9 +125,7 @@ ERRORS = [
 ]
 
 UNSUPPORTED = [
-    ("cmd_handle", 'c := cmd("echo")', "callable:cmd"),
     ("timer_handle", 't := timer()', "callable:timer"),
-    ("run_computed", 'program := "echo"\nr := run(program)', "callable:run"),
     ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
 ]
 

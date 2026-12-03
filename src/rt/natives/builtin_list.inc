@@ -259,6 +259,22 @@ NIFT_RT_BUILTIN(FreeRead, "read", None, 0, 0, kString | kNull, Fixed, true, 100)
 NIFT_RT_BUILTIN(FnSortedMap, "sorted_map", None, 0, 0, kMap, Fixed, false, 100)
 NIFT_RT_BUILTIN(FnSortedSet, "sorted_set", None, 0, 0, kSet, Fixed, false, 100)
 
+// R2: first-class cmd() builder and its methods. The constructor is internal
+// (the compiler lowers cmd(...) with R1's ordered argument validation); the
+// methods are ordinary Command-receiver natives.
+NIFT_RT_BUILTIN(ProcessCmd, "<process-cmd>", None, 1, 255, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdArg, "arg", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdSpread, "spread", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdCwd, "cwd", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdEnv, "env", Command, 2, 2, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdStdin, "stdin", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdStdinText, "stdin_text", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdStdout, "stdout", Command, 1, 2, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdStderr, "stderr", Command, 1, 2, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdStderrToStdout, "stderr_to_stdout", Command, 0, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdPipe, "pipe", Command, 1, 1, kCommand, Fixed, true, 100)
+NIFT_RT_BUILTIN(ProcessCmdRun, "run", Command, 0, 0, kObject, Fixed, true, 100)
+
 // Internal to the compiler's synchronous process-call lowering.
 NIFT_RT_BUILTIN(ProcessCheck, "<process-check>", None, 0, 0, kNull, Fixed, true, 60)
 NIFT_RT_BUILTIN(ProcessArg, "<process-argument>", None, 1, 2, kAny, Fixed, true, 100)

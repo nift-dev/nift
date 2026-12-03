@@ -78,7 +78,7 @@ def main():
             if not mode:
                 assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
             assert (allowed / "launches").read_text() == "child\n"
-            (allowed / "launches").unlink()
+            (allowed / "launches").unlink(missing_ok=True)
 
         entry = (
             f'r := run({launcher}, "child.py", "entry")\n'
@@ -90,7 +90,7 @@ def main():
             if not mode:
                 assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
             assert (allowed / "launches").read_text() == "child\n"
-            (allowed / "launches").unlink()
+            (allowed / "launches").unlink(missing_ok=True)
 
         missing = (
             'r := run("nift-command-does-not-exist-r2")\n'
@@ -152,14 +152,123 @@ def main():
         assert proc.returncode == 1 and "exceeds the read limit of 4 bytes" in proc.stderr, proc
         assert not (allowed / "late-marker").exists()
 
-        for source, reason in (
-            ('print("before")\nprogram := "echo"\nr := run(program, "hi")\n', "callable:run"),
-            (f'print("before")\nc := cmd({launcher}, "child.py")\nc.run()\n', "callable:cmd"),
-        ):
-            for imported in (True, False):
-                proc, row = run(source, imported=imported)
-                assert proc.returncode == 1 and not proc.stdout and f"({reason})" in proc.stderr, proc
-                assert (row.get("vm_executions"), row.get("legacy_executions")) == (0, 0), row
+        # R2: computed executables and first-class cmd() values execute on the VM.
+        computed = 'program := "echo"\nr := run(program, "hi")\nprint(r.stdout.trim())\n'
+        for imported in (True, False):
+            for mode in ({}, {"NIFT_VM": "0"}):
+                proc, row = run(computed, imported=imported, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "hi\n", ""), (imported, mode, proc)
+                if not mode:
+                    assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+
+        (allowed / "launches").unlink(missing_ok=True)
+        command_value = (
+            f'c := cmd({launcher}, "child.py", "stored")\n'
+            'a := c.run()\n'
+            'b := c.run()\n'
+            'print(a.stdout.trim())\nprint(b.stdout.trim())\n'
+        )
+        for imported in (True, False):
+            for mode in ({}, {"NIFT_VM": "0"}):
+                (allowed / "launches").unlink(missing_ok=True)
+                proc, row = run(command_value, imported=imported, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "stored\nstored\n", ""), (
+                    imported, mode, proc)
+                if not mode:
+                    assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+                assert (allowed / "launches").read_text() == "child\nchild\n"
+
+        # arg/spread mutate the same builder identity (a Runtime 2.0 addition).
+        for imported in (True, False):
+            (allowed / "launches").unlink(missing_ok=True)
+            proc, row = run(
+                f'c := cmd({launcher}, "child.py")\n'
+                'c.arg("one").spread(["two words", "three"])\n'
+                'print(c.run().stdout.trim())\n', imported=imported)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (
+                0, "one|two words|three\n", ""), (imported, proc)
+            assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+
+        if os.name != "nt":
+            # Pipelines, redirection and legacy-compatible builder methods.
+            pipeline = (
+                'r := cmd("printf", "x").pipe(cmd("cat")).pipe(cmd("tr", "x", "y")).run()\n'
+                'print(r.stdout)\nprint(r.exit_code)\nprint(r.stages.length())\n'
+            )
+            for mode in ({}, {"NIFT_VM": "0"}):
+                proc, row = run(pipeline, imported=False, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "y\n0\n3\n", ""), (mode, proc)
+                if not mode:
+                    assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+            partial = (
+                'r := cmd("true").pipe(cmd("definitely-missing-r2")).pipe(cmd("cat")).run()\n'
+                'print(r.launched)\nprint(r.exit_code)\n'
+                'print(r.stages[1].launched)\nprint(r.stages[1].exit_code)\n'
+                'print(r.stages[1].error)\n'
+            )
+            proc, _ = run(partial, imported=False)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (
+                0, "true\n0\nfalse\n127\nexecutable not found: definitely-missing-r2\n", ""), proc
+            redirection = (
+                'cmd("printf", "one").stdout("red.txt").run()\n'
+                'cmd("printf", "two").stdout("red.txt", "append").run()\n'
+                'cmd("sh", "-c", "printf in").stdin("in.txt").run()\n'
+                'cmd("sh", "-c", "printf err >&2").stderr("err.txt").run()\n'
+                'cmd("sh", "-c", "printf merged; printf bad >&2").stderr_to_stdout().run()\n'
+                'print(open("red.txt"))\nprint(open("err.txt"))\n'
+            )
+            (allowed / "in.txt").write_text("ignored\n", encoding="utf-8")
+            for mode in ({}, {"NIFT_VM": "0"}):
+                for name in ("red.txt", "err.txt"):
+                    (allowed / name).unlink(missing_ok=True)
+                if mode:
+                    proc, _ = run(redirection, imported=False, **mode)
+                    # The legacy engine does not know the R2-only stderr_to_stdout/stdin_text spellings.
+                    assert proc.returncode == 1 and "stderr_to_stdout" in proc.stderr, proc
+                    continue
+                proc, row = run(redirection, imported=False, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "onetwo\nerr\n", ""), proc
+                assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+            legacy_redirection = (
+                'cmd("printf", "one").stdout("red.txt").run()\n'
+                'cmd("printf", "two").stdout("red.txt", "append").run()\n'
+                'cmd("sh", "-c", "echo ignored").stdin("in.txt").run()\n'
+                'cmd("sh", "-c", "printf err >&2").stderr("err.txt").run()\n'
+                'print(open("red.txt"))\nprint(open("err.txt"))\n'
+            )
+            for mode in ({}, {"NIFT_VM": "0"}):
+                for name in ("red.txt", "err.txt"):
+                    (allowed / name).unlink(missing_ok=True)
+                proc, row = run(legacy_redirection, imported=False, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "onetwo\nerr\n", ""), (mode, proc)
+                if not mode:
+                    assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+            # R11 cancellation while a worker waits for a process: no leftover child.
+            cancel_source = (
+                'fn(work()) { r := run("sleep", "5"); return r.exit_code }\n'
+                't := thread(work)\n'
+                'sleep(50)\n'
+                'cancel(t)\n'
+                'try { print(t.join()) } catch(e) { print(e.code) }\n'
+            )
+            started = __import__("time").monotonic()
+            proc, _ = run(cancel_source, imported=False)
+            elapsed = __import__("time").monotonic() - started
+            assert proc.returncode == 0 and proc.stdout == "runtime.cancelled\n" and proc.stderr == "", proc
+            assert elapsed < 4, ("cancellation waited for the child", elapsed)
+
+        returned = (
+            f'fn(make_command()) {{ return cmd({launcher}, "child.py", "returned") }}\n'
+            'fn(use_command(c)) { return c.run().stdout.trim() }\n'
+            'print(use_command(make_command()))\n'
+        )
+        for imported in (True, False):
+            (allowed / "launches").unlink(missing_ok=True)
+            proc, row = run(returned, imported=imported)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (0, "returned\n", ""), (imported, proc)
+            assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
+            assert (allowed / "launches").read_text() == "child\n"
+            (allowed / "launches").unlink(missing_ok=True)
 
 
         base["PATH"] = str(allowed) + os.pathsep + base["PATH"]
@@ -189,6 +298,45 @@ def main():
                 (allowed / "shell-fallback").unlink()
         assert not (allowed / "shell-fallback").exists()
         assert not (allowed / "launches").exists()
+
+        # R2 handle lifetime: every Command value is a boxed counted handle, so
+        # repeated construction in a loop, a session or through a caught unwind
+        # must release the previous value under a deliberately small limit.
+        handle_loop = (
+            'i := 0\nwhile(i < 100) { c := cmd("true"); i += 1 }\nprint("ok")\n'
+        )
+        for imported in (True, False):
+            proc, row = run(handle_loop, imported=imported, NIFT_HANDLE_LIMIT="8")
+            assert (proc.returncode, proc.stdout, proc.stderr) == (0, "ok\n", ""), (imported, proc, row)
+        handle_unwind = (
+            'i := 0\nwhile(i < 100) {\n'
+            '  c := cmd("true")\n'
+            '  if(i == 50) { try { throw error("x") } catch(e) { } }\n'
+            '  i += 1\n}\nprint("ok")\n'
+        )
+        proc, row = run(handle_unwind, imported=False, NIFT_HANDLE_LIMIT="8")
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, "ok\n", ""), (proc, row)
+        session_env = {**base, "NIFT_HANDLE_LIMIT": "4", "NIFT_VM": "require"}
+        session_proc = subprocess.run([str(binary)], cwd=allowed, capture_output=True, text=True, timeout=45,
+                                      input='i := 0\nwhile(i < 100) { c := cmd("true"); i += 1 }\nprint("ok")\n',
+                                      env=session_env)
+        assert (session_proc.returncode, session_proc.stdout, session_proc.stderr) == (0, "ok\n", ""), session_proc
+
+        # Zero-argument run is an ordinary program error, never exit 70. The
+        # public native spelling is refused before execution; both stay normal.
+        for source in ('run()\n', 'native::run()\n'):
+            proc, _ = run(source, imported=False)
+            assert proc.returncode in (1, 2) and proc.returncode != 70, (source, proc)
+            assert "internal failure" not in proc.stderr and "compiler defect" not in proc.stderr, (source, proc)
+        # cmd()'s extra ProcessArg diagnostic register is initialized: an
+        # invalid earlier operand refuses before the later operand runs.
+        invalid_cmd = (
+            'fn(later()) { print("late")\nreturn "x" }\n'
+            'cmd("echo", [{"bad": true}], later())\n'
+        )
+        proc, _ = run(invalid_cmd, imported=False)
+        assert proc.returncode == 1 and not proc.stdout and "cmd: arguments must be scalar" in proc.stderr, proc
+
         (allowed / "stream_writer.f").write_text(
             'struct(Box) {\n'
             'fn(save(path, value)) { h := ofstream(path); h.write_bytes(value); close(h) }\n'

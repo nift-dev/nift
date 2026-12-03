@@ -44,6 +44,9 @@ BuiltinEffect builtin_effect(natives::BuiltinId id) {
     case I::HostCopy:
     case I::HostMv: case I::HostMove: case I::HostWhich: case I::HostGetenv: case I::HostEnv: case I::HostSetenv:
     case I::HostUnsetenv: case I::HostOs: case I::HostArch: case I::HostPlatform: case I::HostHardwareConcurrency:
+    case I::ProcessCmd: case I::ProcessCmdArg: case I::ProcessCmdSpread: case I::ProcessCmdCwd:
+    case I::ProcessCmdEnv: case I::ProcessCmdStdin: case I::ProcessCmdStdinText: case I::ProcessCmdStdout:
+    case I::ProcessCmdStderr: case I::ProcessCmdStderrToStdout: case I::ProcessCmdPipe: case I::ProcessCmdRun:
     case I::ProcessCheck: case I::ProcessRun: case I::ProcessRunStdout: case I::ProcessInjectJson:
     case I::HostEpoch: case I::HostSleep: case I::HostSecureRandomBytes: case I::HandleFile: case I::HandleIfstream:
     case I::HandleOfstream: case I::HandleClose: case I::FileOpen: case I::FileClose: case I::FileRead:

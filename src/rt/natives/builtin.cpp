@@ -9,6 +9,7 @@
 #include "rt/natives/host_file_handles.h"
 #include "rt/natives/host_ops.h"
 #include "rt/natives/host_process.h"
+#include "rt/natives/host_process_command.h"
 #include "rt/natives/host_stream_handles.h"
 #include "rt/natives/host_stream_extract.h"
 #include "rt/natives/json_methods.h"
@@ -64,6 +65,9 @@ constexpr NativeFn kFunctions[] = {
     stream_extract_value, fn_minify, file_write_val, file_read_val,
     file_append, file_prepend, file_insert, file_insert_before, file_insert_after, file_replace, file_replace_once,
     free_read, fn_sorted_map, fn_sorted_set,
+    process_cmd, process_cmd_arg, process_cmd_spread, process_cmd_cwd, process_cmd_env, process_cmd_stdin,
+    process_cmd_stdin_text, process_cmd_stdout, process_cmd_stderr, process_cmd_stderr_to_stdout,
+    process_cmd_pipe, process_cmd_run,
     process_check, process_argument, process_spread, process_run, process_run_stdout, host_inject_json,
     native_arg_check, path_stage_add, path_stage_commit, native_family_check,
 };
@@ -190,6 +194,8 @@ Receiver receiver_of(const Value& value) noexcept {
                 case HandleKind::Mutex: return Receiver::Mutex;
                 case HandleKind::Atomic: return Receiver::Atomic;
                 case HandleKind::Channel: return Receiver::Channel;
+                case HandleKind::Command: return Receiver::Command;
+                case HandleKind::Process: return Receiver::Process;
                 default: return Receiver::None;
             }
         default: return Receiver::None;

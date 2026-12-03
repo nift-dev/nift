@@ -8,7 +8,6 @@
 // rt-lint: cold-file callable inference worklist and lexical environments
 namespace nift::rt::infer_detail {
 TyRef Inference::process_call(const Node& call) {
-    if (session_) return {};
     const bool imported = imported_module_data(plan_, call);
     const auto& callee = ast_.at(call.a);
     const int owner = current_struct();
@@ -23,39 +22,34 @@ TyRef Inference::process_call(const Node& call) {
         !find("bytes") && !plan_.index.count("bytes") && !plan_.struct_index.count("bytes") &&
         module_ascii_literal(ast_, call))
         return kinds_ty(kKindString);
-    NodeId output = kNoNode;
-    const Node* command = nullptr;
-    if (callee.kind == NodeKind::Ident && ast_.text(callee) == "run" &&
-        !plan_.index.count("run") && !find("run")) {
-        command = &call;
-    } else if (callee.kind == NodeKind::Member && !plan_.index.count("cmd")) {
-        command = detail::process_pipeline_command(ast_, call, output);
-        if (command) {
-            if (const TyRef* binding = find_binding("cmd")) {
-                const auto slot = static_cast<std::size_t>(binding - vars_.data());
-                const auto installed = external_.find("cmd");
-                const auto declaration = binding_decls_.find(slot);
-                const bool invocation = installed != external_.end() && installed->second == slot;
-                const bool shadow = invocation_ && declaration != binding_decls_.end() &&
-                    std::any_of(invocation_->begin(), invocation_->end(), [&](const auto& entry) {
-                        return entry.shadow == declaration->second;
-                    });
-                if (!invocation && !shadow) return {};
-            }
+    if (callee.kind != NodeKind::Ident) return {};
+    const std::string_view name = ast_.text(callee);
+    const bool is_run = name == "run" && !plan_.index.count("run") && !find("run");  // rt-lint: allow-string-compare
+    bool is_cmd = name == "cmd" && !plan_.index.count("cmd");  // rt-lint: allow-string-compare
+    if (!is_run && !is_cmd) return {};
+    if (is_cmd) {
+        if (const TyRef* binding = find_binding("cmd")) {
+            const auto slot = static_cast<std::size_t>(binding - vars_.data());
+            const auto installed = external_.find("cmd");
+            const auto declaration = binding_decls_.find(slot);
+            const bool invocation = installed != external_.end() && installed->second == slot;
+            const bool shadow = invocation_ && declaration != binding_decls_.end() &&
+                std::any_of(invocation_->begin(), invocation_->end(), [&](const auto& entry) {
+                    return entry.shadow == declaration->second;
+                });
+            if (!invocation && !shadow) is_cmd = false;
         }
     }
-    if (!command) return {};
-    // cmd()/pipelines keep the imported-module scope; entry-script run() is
-    // admitted for a literal program.
-    if (output != kNoNode && !imported) return {};
-    if (!detail::process_program_literal(ast_, *command)) return {};
-    for (std::uint32_t k = 0; k < command->count; ++k) {
-        const auto id = ast_.list(*command)[k];
+    if (!is_run && !is_cmd) return {};
+    for (std::uint32_t k = 0; k < call.count; ++k) {
+        const auto id = ast_.list(call)[k];
         const auto& arg = ast_.at(id);
         expr(arg.kind == NodeKind::Spread ? arg.a : id);
     }
-    if (output != kNoNode) expr(output);
-    return fresh(static_cast<NodeId>(&call - &ast_.at(0)), process_result());
+    if (is_run) return fresh(static_cast<NodeId>(&call - &ast_.at(0)), process_result());
+    auto command = std::make_shared<Ty>();
+    command->kinds = kKindCommand;
+    return fresh(static_cast<NodeId>(&call - &ast_.at(0)), command);
 }
 
 std::size_t Inference::lambda_unit(NodeId node) {

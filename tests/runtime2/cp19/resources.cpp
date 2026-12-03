@@ -120,7 +120,7 @@ int main(int argc,char** argv) {
         auto anchor=session.value("anchor");auto* box=anchor.heap_as<HandleBoxObject>();
         auto& table=*static_cast<handles::HandleTable*>(box->table);handles::ContextId owner=0;
         CHECK(table.owner_of(anchor,HandleKind::File,owner)==HandleStatus::Ok);
-        CHECK(host::register_process_kind(table)==HandleStatus::Ok);
+        const auto process_kind=host::register_process_kind(table);CHECK(process_kind==HandleStatus::Ok||process_kind==HandleStatus::KindRegistered);
         host::SpawnRequest request;host::SpawnStage stage;stage.program="sh";stage.args={"-c","sleep 20"};
         request.stages.push_back(std::move(stage));request.mode=host::OutputMode::Interactive;
         request.terminal=host::TerminalPolicy::Never;
@@ -130,7 +130,8 @@ int main(int argc,char** argv) {
         CHECK(status==host::HostStatus::Ok && group!=nullptr);
         Value process;
         CHECK(host::create_process_handle(table,owner,group,process)==HandleStatus::Ok);
-        auto reference=handles::box_counted_handle(table,process);
+        CHECK(process.boxed_handle());
+        Value reference=process;  // a second VM reference to the same boxed counted handle
         run(session,"tick:=1");CHECK(group->state()==host::GroupState::Running);
         const auto result=session.finish(true);CHECK(result.reason==StopReason::None);
         CHECK(table.stats().live==0);CHECK(table.stats().pending_obligations==0);

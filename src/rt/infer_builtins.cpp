@@ -74,6 +74,7 @@ TyRef builtin_result(const Ast& ast_, const natives::BuiltinSpec& spec, const Ty
         case natives::ResultRule::Fixed: break;
     }
     switch (spec.id) {
+        case BuiltinId::ProcessCmdRun: return process_result();
         case BuiltinId::StrSplit: case BuiltinId::ObjKeys: return array_of(kinds_ty(kKindString));
         case BuiltinId::ObjValues: return array_of(members(recv));
         case BuiltinId::ObjEntries: {
@@ -172,6 +173,12 @@ TyRef process_result() {
     result->fields["stderr"] = kinds_ty(kKindString);
     result->fields["launched"] = kinds_ty(kKindBool);
     result->fields["error"] = kinds_ty(kKindString | kKindNull);
+    auto stage = std::make_shared<Ty>();
+    stage->kinds = kKindObject;
+    stage->fields["launched"] = kinds_ty(kKindBool);
+    stage->fields["exit_code"] = kinds_ty(kKindInt);
+    stage->fields["error"] = kinds_ty(kKindString | kKindNull);
+    result->fields["stages"] = array_of(stage);
     return result;
 }
 

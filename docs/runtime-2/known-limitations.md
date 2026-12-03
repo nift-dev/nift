@@ -63,7 +63,6 @@ platforms it prints a SKIP line.
 | Construct | VM refusal reason | Still works with |
 | --- | --- | --- |
 | A delayed import inside a function: `fn(f()) { import("./m.f"); … }` | `import-nested` | `NIFT_VM=0`. Top-level, relative, chained and package imports run on the VM. |
-| General process execution outside the v4.13.0 package scope | `callable:run`, `callable:cmd`, `method:run`, `method:pipe`, … | `NIFT_VM=0` (D-029, D-030, D-034, D-065) |
 | FFI: `ffi_open` and FFI calls | `callable:ffi_open` | `NIFT_VM=0`, and the non-VM paths (docs/ffi.md, D-036) |
 | Timers: `timer()` and its handle methods | `callable:timer`, `method:start`, `method:stop`, `method:elapsed`, … | `NIFT_VM=0` |
 | `project_root()` | `callable:project_root` | `NIFT_VM=0`, and project builds (the template compiler, CP24, is deferred: D-053) |
@@ -111,10 +110,17 @@ This construct is refused on the VM by an owner decision. It is not pending work
   same output and effects as the unqualified form. Every other built-in is unchanged.
 - **No implicit external program (scope, D-101 F4).** Function-call syntax never falls back to running a program
   found on PATH: a call is a native, a user function, or refused. This is about implicit dispatch only. The explicit
-  process APIs launch programs by design. Under the v4.13.0 package amendment to D-065, imported-module code supports
-  synchronous `run("program", ...argv)` and `cmd("program", ...argv).stdout(path).run()` with a literal executable name
-  resolved on PATH, scalar or array arguments, and no retained command handle. On Windows the executable must be native.
-  The entry-script, interactive, and handle-based forms retain their existing refusals. Since C144 and C144b the
+  process APIs launch programs by design. R2 restores the general process API: `run()` accepts computed executable
+  names, executable paths and scalar/array/spread arguments; `cmd()` is a first-class, reusable Command value with
+  `arg`/`spread`, `cwd`/`env`, `stdin`/`stdin_text`, `stdout`/`stderr` (append or overwrite), `stderr_to_stdout`,
+  `pipe` and `run` over the CP16/CP17 Host process layer. It runs in scripts, functions, loops, imported modules and
+  sessions, subject to the existing module read-order and handle-flow rules. On Windows the executable must be native.
+  Intentional Runtime 2.0 differences from the legacy builder: `.env` and `.cwd` apply to every pipeline stage;
+  the configured filesystem-root path policy constrains redirection targets (`stdin`/`stdout`/`stderr`) only, not the
+  executable, argv or cwd; stdout/stderr bind to the final stage at `run()` time (legacy bound them at call time);
+  `.arg`/`.spread`/`.stdin_text`/`.stderr_to_stdout` are additions; and `cmd().run()` uses the Host safety defaults
+  (own process group, die-with-parent, no implicit `/bin/sh` ENOEXEC fallback) while entry-script `run()` keeps the
+  historical legacy exception. Since C144 and C144b the
   no-implicit-launch rule holds in the interactive and piped shell too, for a call whose head is
   an identifier, `native::name` or a dotted member head (`o.f`): written with a blank before `(` (`cp ("a.txt",
   "c.txt")`, `o.f ("x")`) it is Nift, not a command line. A line whose first word is a shell built-in, `command`, or

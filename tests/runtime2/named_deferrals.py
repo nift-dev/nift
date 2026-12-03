@@ -8,8 +8,8 @@ ran" note, a statistics row with no VM and no legacy execution (no silent fallba
 result on a second run. The legacy channel (NIFT_VM=0) must still run the construct: the feature
 is deferred on the VM, not removed.
 
-Linux only (review of C83-C99, L-2): the FFI case opens `libc.so.6` and the process cases run
-`echo`. On another platform the script prints a SKIP line saying so and exits 0; the gate is
+Linux only (review of C83-C99, L-2): the FFI case opens `libc.so.6`. run()/cmd() are no longer
+deferred (R2). On another platform the script prints a SKIP line saying so and exits 0; the gate is
 certified on the Linux host only (docs/runtime-2/known-limitations.md).
 
 usage: named_deferrals.py --nift NIFT
@@ -30,11 +30,6 @@ CASES = {
     "delayed import inside a function": (
         {"m.f": MODULE, "main.f": 'print("before")\nfn(f()) { import("./m.f"); return add(2, 3) }\nprint(f())\n'},
         "import-nested", "before\n5\n", False),
-    "run() with a computed executable": (
-        {"main.f": 'print("before")\nprogram := "echo"\nr := run(program, "hi")\nprint("done")\n'},
-        "callable:run", "before\ndone\n", False),
-    "cmd()": ({"main.f": 'print("before")\nc := cmd("echo", "hi")\nc.run()\nprint("done")\n'}, "callable:cmd",
-              "before\ndone\n", False),
     "VM-native FFI (ffi_open)": ({"main.f": 'print("before")\nlib := ffi_open("libc.so.6")\nprint(type(lib))\n'},
                                  "callable:ffi_open", "before\nstring\n", False),
     "VM-native timers (timer)": ({"main.f": 'print("before")\nt := timer()\nt.start()\nprint(t.elapsed() >= 0)\n'},

@@ -726,6 +726,7 @@ void handle_lifecycle() {
     // close returns once every group settled -- one grace period for all three
     const auto ctx = tb.open(handles::ContextKind::Script, "script");
     std::vector<ProcessGroupPtr> groups;
+    std::vector<Value> handles;  // boxed counted handles: keep the VM references alive until context end
     for (int i = 0; i < 3; ++i) {
         auto p = req({"sh", "-c", "trap '' TERM; sleep 30"}, OutputMode::Interactive, tag);
         add_stage(p, {"sleep", "30"}, tag);
@@ -733,6 +734,8 @@ void handle_lifecycle() {
         groups.push_back(start_ok(p));
         Value hg;
         CHECK(create_process_handle(t, ctx, groups.back(), hg) == HandleStatus::Ok);
+        CHECK(hg.boxed_handle());
+        handles.push_back(std::move(hg));
     }
     std::this_thread::sleep_for(milliseconds(100));
     warnings.clear();

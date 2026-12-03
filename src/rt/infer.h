@@ -101,6 +101,11 @@ inline constexpr KindSet kKindCollection = kKindMap | kKindSet | kKindStack;
 // value operation admits one; the struct rules (compiler_structs.cpp) and the
 // identity built-ins do. UnitKinds::struct_ids names the struct.
 inline constexpr KindSet kKindStruct = 1u << 23;
+// R2: first-class process values. Command is the mutable cmd() builder;
+// Process is a started process handle. Both refine kKindHandle, so the R10
+// handle-flow rules (calls, returns, captures, unwind) apply unchanged.
+inline constexpr KindSet kKindCommand = kKindHandle | (1u << 24);
+inline constexpr KindSet kKindProcess = kKindHandle | (1u << 25);
 // Values legacy represents as tagged strings with identity (its collections
 // and struct instances): the tag-observing refusals (D-063 section 3) apply.
 inline constexpr KindSet kKindTagged = kKindCollection | kKindStruct;
@@ -121,6 +126,8 @@ static_assert(kKindMutex == (1u << 16) && kKindAtomicInt == (1u << 17) &&
               kKindAtomicBool == (1u << 18) && kKindChannel == (1u << 19));
 static_assert((kKindAll & kKindShared) == 0 && (kKindUnknown & kKindShared) == 0);
 static_assert((kKindAll & kKindStruct) == 0 && (kKindStruct & (kKindCollection | kKindShared | kKindTask)) == 0);
+static_assert((kKindCommand & kKindHandle) == kKindHandle && (kKindProcess & kKindHandle) == kKindHandle);
+static_assert((kKindCommand & kKindProcess) == kKindHandle);
 static_assert((kKindAll & kKindCollection) == 0 && (kKindShared & kKindCollection) == 0 &&
               (kKindCollection & (kKindHandle | kKindFile | kKindStream | kKindTask | kKindUnknown)) == 0);
 

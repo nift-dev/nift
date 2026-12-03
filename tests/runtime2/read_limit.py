@@ -16,7 +16,7 @@ assert that peak RSS stays within baseline + limit + slack (the coordinator's
 
 D-077 #3 (owner 2026-11-12 04:25): the test contract distinguishes approved refusals from read-limit
 failures, case by case (docs/runtime-2/host-deps-test-contract.md has the table of the 24):
-  - a case of a capability whose VM refusal is an owner decision (DEFERRED below: run()/cmd(), D-065 #2)
+  - a case of a capability whose VM refusal is an owner decision (none for run()/cmd() since R2)
     runs its original program and assertions on the legacy channel (NIFT_VM=0, the supported path that keeps
     the capability: the read-limit invariant), and a refusal contract under the VM default: exit 1 before any
     part runs, the exact documented diagnostic at the callee's position. A refusal-contract pass is not
@@ -52,12 +52,7 @@ FSIZE_LIMIT = 512 * MiB
 failures = []
 not_run = []
 # D-077 #3: reason -> (decision, the documented refusal text, the callee token the diagnostic points at)
-DEFERRED = {
-    "callable:run": ("R2: literal-program run() executes on the VM; run() with a computed executable stays deferred",
-                     "the call `run()` is not supported by the Runtime 2.0 VM yet", "run("),
-    "callable:cmd": ("D-065 #2: run() and cmd() deferred from the initial release",
-                     "the call `cmd()` is not supported by the Runtime 2.0 VM yet", "cmd("),
-}
+DEFERRED = {}  # R2: run() and cmd() execute on the VM; no process capability is deferred here.
 READ_VAL_CASE = "ifstream(/dev/zero).read_val"
 READ_VAL_BODY = 's := ifstream("/dev/zero")\nx := s.read_val()'
 # Case-name tags (review of the cert-prep work, C4 / F-P2-1): a tag is a PREFIX, never a suffix. certify's case-ID
@@ -470,9 +465,12 @@ def cases(work, address_space, rss_bound):
                    work, address_space, rss_bound, small)
         legacy_channel(run_capture)
         run_capture()
-        deferred("callable:cmd", lambda: exceed("cmd().run(): capture of %d MiB" % (2 * LIMIT // MiB), "run",
-                                                'r := cmd("%s", "-c", "%d", "/dev/zero").run()' % (head, 2 * LIMIT),
-                                                work, address_space, rss_bound))
+        def cmd_capture():
+            exceed("cmd().run(): capture one byte over", "run",
+                   'r := cmd("%s", "-c", "%d", "/dev/zero").run()' % (head_program, small + 1),
+                   work, address_space, rss_bound, small)
+        legacy_channel(cmd_capture)
+        cmd_capture()
     else:
         not_run_case("process capture", "no head")
 
@@ -694,9 +692,8 @@ def capture_cases(work, address_space, rss_bound):
         return
     # R2: literal-program run() executions on the VM (and the legacy control);
     # cmd() stays deferred.
-    legacy_channel(lambda: capture_run(work, address_space, rss_bound, [0, 1, 3, 4]))
-    capture_run(work, address_space, rss_bound, [0, 1, 3, 4])
-    deferred("callable:cmd", lambda: capture_run(work, address_space, rss_bound, [2]))
+    legacy_channel(lambda: capture_run(work, address_space, rss_bound, [0, 1, 2, 3, 4]))
+    capture_run(work, address_space, rss_bound, [0, 1, 2, 3, 4])
     # Children reaped: no zombie children of this test (each nift reaped its own).
     zombies = [e for e in os.listdir("/proc") if e.isdigit() and _state(e) == "Z" and _ppid(e) == os.getpid()]
     check("no zombie processes left by the capture cases", not zombies, str(zombies))

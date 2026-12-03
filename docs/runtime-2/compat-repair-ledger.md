@@ -13,7 +13,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | ID | Repair | Status | Commit | Evidence / notes |
 |----|--------|--------|--------|------------------|
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
-| R2 | Process APIs (`run`/`cmd`) | PARTIAL / ACCEPTED INCREMENT | `581128b4` | Entry-script literal `run()` executes with legacy semantics. `cmd`/pipelines and computed/non-basename programs remain. |
+| R2 | Process APIs (`run`/`cmd`) | CLOSED | working tree | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
@@ -83,41 +83,45 @@ R1 residual:
 
 ## R2 detail
 
-Accepted increment (commit `581128b4`):
+Closed in the working tree (on top of the accepted `581128b4` increment).
 
-- Entry-script, non-session, literal-program `run(...)` now executes on the VM.
-  Imported-module `cmd(...)`/pipeline behavior is unchanged.
-- Admission: `src/rt/compiler_process.cpp` and `src/rt/infer_callable.cpp`.
-  `cmd` pipelines still require imported-module scope; sessions still refuse.
-- Legacy process semantics: an explicit per-call `process_legacy` flag
-  (`src/rt/proto.h`, `codegen.h`, `vm_builtin.cpp`, `natives/builtin.h`) makes
-  entry-script run use `own_group=false`, `die_with_parent=false`,
-  `exec_report_optional=true`, `terminal=Auto`, and `allow_enoexec_shell=true`,
-  matching `ParserHost::run_host_pipeline`. Imported-module calls keep Host
-  safety defaults.
-- Tests: `tests/runtime2/vm_package_process.py` (entry argv/spread/result
-  fields, missing executable 127, invalid scalar, `NIFT_NO_PROCESS`
-  short-circuit, entry ENOEXEC shell fallback), plus reclassification in
-  `vm_host.py`, `args_cmd.py`, `named_deferrals.py`, `read_limit*.py`,
-  `vm_default.py`, and the cp25 baseline row.
-- Verification (independently reviewed PASS):
-  `vm_package_process`, `vm_host`, `vm_package_json`, `args-cmd`,
-  `named-deferrals`, `read_limit` + controls, both `vm_default` invocations,
-  `test-cp25r`, `test-rt-vm` (42/42), `rt-lint` all PASS.
-- Review finding fixed: entry-script `run` must keep legacy's ENOEXEC
-  `/bin/sh` fallback (`allow_enoexec_shell = legacy`); regression added.
+- **General run():** any computed executable expression and executable path is admitted. Arguments use the R1 ordered
+  helpers (`ProcessArg`/`ProcessSpread`), so scalar/array/spread rendering and validation are exactly run()'s existing
+  rules; an invalid earlier operand suppresses later effects. Entry-script calls keep the historical legacy process
+  flags; imported-module calls keep the Host safety defaults. `process_run` result objects are unchanged
+  (`exit_code`, `stdout`, `stderr`, `launched`, `error`).
+- **First-class cmd():** `cmd(...)` constructs a counted `HandleKind::Command` (`CommandResource`) through the CP17
+  table. Counted Command/Process handles are returned as boxed VM values (`box_counted_handle`), so the script value's
+  last reference drops the table reference and low `NIFT_HANDLE_LIMIT` loops/sessions/unwinds do not accumulate slots.
+  Command values assign, pass, return, capture and run with handle identity/ownership; `.pipe(cmd(...))` copies
+  stages. `.run()` consumes a snapshot and launches through `host::start_traced`; the builder is reusable and
+  mutable after a run. Methods: `arg`, `spread`, `cwd`, `env`, `stdin`, `stdin_text`, `stdout`, `stderr` (second
+  argument `"append"`, otherwise overwrite), `stderr_to_stdout`, `pipe`, `run`.
+- **Pipelines and redirection:** 1..n `SpawnStage`s, cwd/env on every stage, stdin on the first, stdout/stderr on the
+  last, per-stage stderr_to_stdout. Multi-stage results include `stages` with `launched`/`exit_code`/`error`; the
+  top-level exit_code is the last stage. Partial exec failures are values, not launch errors. stdin/stdout/stderr
+  paths pass the configured path policy.
+- **Cancellation/resources:** a parallel worker's synchronous process wait polls R11 task cancellation and terminates
+  the pipeline (`runtime.cancelled`) without leaking children; `NIFT_NO_PROCESS` short-circuits before side effects
+  (cmd() construction remains allowed); `NIFT_READ_LIMIT` and heap capture bounds apply to the builder too. Zero-argument
+  `run()` is a normal program error (never the internal-failure exit 70), and the cmd() argument diagnostic register is
+  initialized/reserved before `ProcessArg`/`ProcessSpread`.
+- **Intentional differences:** redirection is path-policy constrained; stdout/stderr bind at run() rather than at
+  method-call time; `.arg`/`.spread`/`.stdin_text`/`.stderr_to_stdout` are R2 additions; cmd() uses Host safety
+  defaults (own group, die-with-parent, no ENOEXEC shell fallback), while entry-script run() keeps the legacy exception.
+- **Files:** `src/rt/host/process_handles.{h,cpp}` (CommandResource/kind), `src/rt/natives/host_process.{h,cpp}`,
+  new `host_process_command.{h,cpp}` and `host_process_internal.h`, `builtin_list.inc`/`builtin.{h,cpp}`,
+  `builtin_bind.cpp`, `infer.h`/`infer_callable.cpp`/`infer_builtins.cpp`, `compiler_process.cpp`,
+  `compiler_call.cpp`, `compiler_native_args.cpp`, `compiler_rules.cpp`, `compiler_handles.cpp`, `expr_postfix.cpp`,
+  `module_host_order.cpp`, `vm_builtin.cpp`, `vm_handles.cpp`, and the R2 test/inventory updates.
+- **Tests:** extended `tests/runtime2/vm_package_process.py` (computed/path executables, scalar/array/spread,
+  builder store/pass/return/reuse, arg/spread, pipelines, partial launch, redirection, cancellation, result fields,
+  `NIFT_NO_PROCESS`, ENOEXEC, read limits); `vm_host.py`, `args_cmd` and mutants, `read_limit*`, `named_deferrals`,
+  cp25 classification/deferrals, host-set, module-host-order, cp19 session/session-async, cp17/cp22/cp23 and their
+  sanitizer lanes.
 
-R2 residual (not abandoned):
-
-- `cmd(...)` builder, pipelines, `method:run`/`method:pipe`, and process-handle
-  methods remain unsupported (no Command handle model yet).
-- Computed/non-basename executable programs still refuse `callable:run`;
-  path literals such as `"/bin/echo"` are not admitted by
-  `process_program_literal`.
-- Invalid spread/array argument diagnostics differ in position/text (both
-  refuse before launch).
-- Imported-module text executables intentionally keep the stricter VM 126
-  behavior.
+R2 residual: interactive/stream/start/detach process modes and run() option objects are not part of this increment.
+The legacy builder's bind-at-call-time ordering is intentionally not reproduced.
 
 ## R3 detail
 

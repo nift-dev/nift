@@ -24,6 +24,8 @@ Receiver receiver_family(KindSet kinds) {
     if (kinds == kKindMap) return Receiver::Map;      // D-063
     if (kinds == kKindSet) return Receiver::Set;
     if (kinds == kKindStack) return Receiver::Stack;
+    if (kinds == kKindCommand) return Receiver::Command;  // R2
+    if (kinds == kKindProcess) return Receiver::Process;
     return Receiver::None;
 }
 

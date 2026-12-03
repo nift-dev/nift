@@ -30,7 +30,7 @@ bool ExprParser::whole_output_call() const {
 
 bool known_method(std::string_view name) {
     static constexpr std::string_view kKnown[] = {
-        "abs", "all", "any", "append", "cat", "ceil", "chunk", "close", "compare_exchange", "contains", "copy",
+        "abs", "all", "any", "append", "arg", "cat", "ceil", "chunk", "close", "compare_exchange", "contains", "copy",
         "count", "count_by", "cwd", "decode", "done", "drop", "elapsed", "empty", "encode", "ends_with", "entries",
         "env", "eof", "exchange", "exists", "fetch_add", "fetch_sub", "filter", "find", "find_index", "first",
         "flatten", "floor", "flush", "from_entries", "get", "group_by", "group_by_each", "has", "indexOf",
@@ -39,7 +39,8 @@ bool known_method(std::string_view name) {
         "modified", "move", "omit", "open", "partition", "path", "pause", "paused", "pick", "pipe", "prepend",
         "read", "read_all", "read_all_bytes", "read_bytes", "read_line", "read_val", "reduce", "remove", "replace",
         "replace_once", "reset", "resume", "revert", "round", "run", "running", "save", "seek", "set", "size",
-        "slice", "sort_by", "split", "start", "starts_with", "status", "stderr", "stdin", "stdout", "stop", "store",
+        "slice", "sort_by", "split", "spread", "start", "starts_with", "status", "stderr", "stderr_to_stdout",
+        "stdin", "stdin_text", "stdout", "stop", "store",
         "substr", "sum", "take", "tell", "to_double", "to_int", "to_lower", "to_string", "to_upper", "trim",
         "trim_end", "trim_start", "try_lock", "unique", "unique_by", "unlock", "values", "write", "write_bytes",
         "write_line", "write_val"};

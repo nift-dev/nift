@@ -162,8 +162,27 @@ bool UnitCompiler::plain_postfix(const Node& node) {
     // wording (member()); in loop code, where legacy words it differently,
     // refused (no context-dependent wording, owner decision).
     const bool path = left.kind == NodeKind::Ident || left.kind == NodeKind::Member || left.kind == NodeKind::Index;
+    // R2: a process result object has a closed, known field set, so reading
+    // one of those fields has no context-dependent legacy wording.
+    const auto process_result_field = [&] {
+        if (left.kind != NodeKind::Call) return false;
+        const auto field = text(ast_.at(node.b));
+        if (field != "exit_code" &&  // rt-lint: allow-string-compare
+            field != "stdout" && field != "stderr" &&  // rt-lint: allow-string-compare
+            field != "launched" && field != "error" &&  // rt-lint: allow-string-compare
+            field != "stages")  // rt-lint: allow-string-compare
+            return false;
+        const auto& callee = ast_.at(left.a);
+        if (callee.kind == NodeKind::Ident && text(callee) == "run" &&  // rt-lint: allow-string-compare
+            !plan_.index.count("run"))
+            return true;
+        if (callee.kind == NodeKind::Member && text(ast_.at(callee.b)) == "run" &&  // rt-lint: allow-string-compare
+            kinds(callee.a) == kKindCommand)
+            return true;
+        return false;
+    };
     if (node.kind == NodeKind::Member && !path && (node.end >= src.size() || src[node.end] != '(') &&
-        (loop_region() || loop_type_error_ambiguous()))
+        (loop_region() || loop_type_error_ambiguous()) && !process_result_field())
         return fail(node, "postfix-receiver:member");
     return true;
 }

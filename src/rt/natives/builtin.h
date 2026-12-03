@@ -122,13 +122,18 @@ inline constexpr KindSet kChannel = 1u << 19;
 inline constexpr KindSet kMap = 1u << 20;
 inline constexpr KindSet kSet = 1u << 21;
 inline constexpr KindSet kStack = 1u << 22;
+// R2: process handle refinements (the compiler's inferred kinds use the same
+// bits: rt/infer.h kKindCommand/kKindProcess).
+inline constexpr KindSet kCommand = kHandle | (1u << 24);
+inline constexpr KindSet kProcess = kHandle | (1u << 25);
 
 // The receiver a built-in is called on: a method of a string, array,
 // object, number, bool or null, a method of any value (Any: the presentation
 // methods), or a free function (None).
 enum class Receiver : std::uint8_t {
     None, String, Array, Object, Number, Bool, Null, Any, Bytes, File, Stream, Mutex, Atomic, Channel,
-    Map, Set, Stack  // D-063
+    Map, Set, Stack,  // D-063
+    Command, Process  // R2
 };
 
 // How the result kinds follow from the argument kinds (for kind inference).
@@ -240,6 +245,7 @@ inline constexpr bool host_builtin(BuiltinId id) {
            id == BuiltinId::FileInsertBefore || id == BuiltinId::FileInsertAfter ||
            id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce ||
            id == BuiltinId::FreeRead || id == BuiltinId::ProcessInjectJson ||
+           (id >= BuiltinId::ProcessCmd && id <= BuiltinId::ProcessCmdRun) ||
            id == BuiltinId::ProcessCheck || id == BuiltinId::ProcessRun || id == BuiltinId::ProcessRunStdout ||
            id == BuiltinId::PathStageAdd || id == BuiltinId::PathStageCommit;
 }
@@ -264,7 +270,7 @@ bool is_recoverable_code(std::string_view code);
 // that family), or nullptr. Both are table lookups (no name comparison).
 Receiver receiver_of(const Value& value) noexcept;
 const BuiltinSpec* dispatch_sibling(const BuiltinSpec& spec, Receiver family) noexcept;
-inline constexpr std::size_t kReceiverCount = static_cast<std::size_t>(Receiver::Stack) + 1;
+inline constexpr std::size_t kReceiverCount = static_cast<std::size_t>(Receiver::Process) + 1;
 // The dispatch precondition's fast test: bit k set when a value of rt::Kind k
 // may be a receiver of `id`'s family; kAcceptSubkind: the family is one sub-kind
 // of a Collection or Handle value (receiver_of decides). 0: no receiver (a free

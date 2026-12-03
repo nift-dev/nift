@@ -1,5 +1,6 @@
 #include "rt/host/process_handles.h"
 
+#include "rt/handles/handle_box.h"
 #include "rt/host/process_cleanup.h"
 #include "rt/host/process_runtime.h"
 
@@ -120,10 +121,16 @@ HandleStatus create_process_handle(handles::HandleTable& table, handles::Context
     auto resource = std::make_shared<ProcessResource>(group);
     handles::CreateOptions options;
     options.counted = true;  // abandonment by reference count (D-035); detachable (R14)
-    const HandleStatus status = table.create(context, HandleKind::Process, resource, out, options);
+    Value plain;
+    const HandleStatus status = table.create(context, HandleKind::Process, resource, plain, options);
     if (status != HandleStatus::Ok) return status;
-    resource->bind(&table, out);
+    // Bind the plain identity: the resource must not own a heap box (that would
+    // keep a script-visible reference alive through the table).
+    resource->bind(&table, plain);
     group->set_lifecycle_sink(resource);
+    // A counted table reference is one VM reference: box it so the script
+    // value's lifetime (and abandonment/unwind) drops exactly that reference.
+    out = handles::box_counted_handle(table, plain);
     return HandleStatus::Ok;
 }
 
@@ -132,20 +139,23 @@ HandleStatus create_detached_handle(handles::HandleTable& table, handles::Contex
     auto resource = std::make_shared<ProcessResource>(group);
     handles::CreateOptions options;
     options.counted = true;  // only counted handles can be detached (R14)
-    HandleStatus status = table.create(context, HandleKind::Process, resource, out, options);
+    Value plain;
+    HandleStatus status = table.create(context, HandleKind::Process, resource, plain, options);
     if (status != HandleStatus::Ok) {
         group->cancel(CancelScope::Pipeline, CancelReason::Explicit);  // never left running unowned
         runtime::reaper_adopt(group);
         return status;
     }
-    resource->bind(&table, out);
-    status = table.detach_as(out, HandleKind::Process, context);
+    resource->bind(&table, plain);
+    status = table.detach_as(plain, HandleKind::Process, context);
     if (status != HandleStatus::Ok) {
         group->cancel(CancelScope::Pipeline, CancelReason::Explicit);
         runtime::reaper_adopt(group);
-        table.close(out, HandleKind::Process, context);
+        table.close(plain, HandleKind::Process, context);
+        return status;
     }
-    return status;
+    out = handles::box_counted_handle(table, plain);
+    return HandleStatus::Ok;
 }
 
 HandleStatus register_run_residue(handles::HandleTable& table, handles::ContextId context, const ProcessGroupPtr& group,
@@ -185,6 +195,30 @@ HandleStatus cancel_process(handles::HandleTable& table, const Value& handle, ha
 
 HandleStatus detach_refused_here(const handles::HandleTable& table, handles::ContextId context, bool& refused) {
     return table.context_in_build(context, refused);
+}
+
+namespace {
+
+// A Command handle is pure builder data: cleanup is just dropping the payload.
+handles::CleanupOutcome command_hook(handles::CleanupEvent&) { return handles::CleanupOutcome::completed(); }
+
+} // namespace
+
+HandleStatus register_command_kind(handles::HandleTable& table) {
+    handles::KindSpec spec;
+    spec.name = "command";
+    spec.cleanup = command_hook;
+    return table.register_typed_kind<CommandResource>(HandleKind::Command, std::move(spec));
+}
+
+HandleStatus create_command_handle(handles::HandleTable& table, handles::ContextId context,
+                                   std::shared_ptr<CommandResource> resource, Value& out) {
+    handles::CreateOptions options;
+    options.counted = true;
+    Value plain;
+    const HandleStatus status = table.create(context, HandleKind::Command, std::move(resource), plain, options);
+    if (status == HandleStatus::Ok) out = handles::box_counted_handle(table, plain);
+    return status;
 }
 
 } // namespace nift::rt::host

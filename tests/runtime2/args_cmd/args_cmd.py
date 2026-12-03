@@ -266,9 +266,8 @@ def suite(root):
     status, out = run_tty(NIFT, work, [], {}, ["print(cmd)", "print(args.size())", 'print("x"); c := cmd("echo")',
                                                 'print("after " + cmd)', "exit"])
     check(status == 0 and "<repl>\n" in out and "\n0\n" in out, "tty REPL: cmd and args", repr((status, out)))
-    check("(callable:cmd)" in out or "callable:cmd:" in out, "tty REPL: cmd(...) refused", out)
-    check("\nx\n" not in out and "after <repl>" in out,
-          "tty REPL: the refused statement left no effect; the session continues", out)
+    check("callable:cmd" not in out and "\nafter <repl>" in out,
+          "tty REPL: cmd(...) builds a Command and the session continues", out)
     (home / ".niftrc").unlink(missing_ok=True)
     status, out = run_tty(NIFT, work, ["-i", "sess.f", "k"], {}, ["print(args.join(\"+\") + \"!\")", "exit"])
     check(status == 0 and "cmd=sess.f" in out and "fn=1" in out and "k!" in out, "tty -i file: cmd and args",
@@ -318,8 +317,23 @@ def suite(root):
 
     # 3. Refused before any effect (NIFT_VM=0 shows the effect is real).
     touch = 'native::touch("side.txt")\nprint("before")\n'
-    refused("cmd(...) builder", touch + 'c := cmd("echo", "hi")\n', work, home, "callable:cmd")
-    refused("cmd(...).run()", touch + 'r := cmd("ls").run()\n', work, home, "callable:cmd")
+    for label, body, expected in (
+        ("cmd(...) builder", 'c := cmd("echo", "hi")\nprint("built")\n', "before\nbuilt\n"),
+        ("cmd(...).run()", 'r := cmd("echo", "hi").run()\nprint(r.exit_code)\nprint(r.stdout.trim())\n',
+         "before\n0\nhi\n"),
+    ):
+        positive = Path(tempfile.mkdtemp(dir=work))
+        (positive / "main.f").write_text(touch + body)
+        legacy, _ = run([NIFT, "main.f"], positive, "0", home)
+        vm, rows = run([NIFT, "main.f"], positive, None, home)
+        check((legacy.returncode, legacy.stdout, legacy.stderr) == (vm.returncode, vm.stdout, vm.stderr),
+              label + ": same stdout/stderr/exit as NIFT_VM=0",
+              "legacy=%r vm=%r" % ((legacy.returncode, legacy.stdout, legacy.stderr),
+                                   (vm.returncode, vm.stdout, vm.stderr)))
+        check(on_vm(rows), label + ": ran on the VM", repr(rows))
+        check(vm.stdout == expected and (positive / "side.txt").exists(),
+              label + ": legacy effect and result", repr((vm.stdout, sorted(p.name for p in positive.iterdir()))))
+        shutil.rmtree(positive)
     positive = Path(tempfile.mkdtemp(dir=work))
     (positive / "main.f").write_text(touch + 'r := run("echo", "hi")\nprint(r.exit_code)\nprint(r.stdout.trim())\n')
     legacy, _ = run([NIFT, "main.f"], positive, "0", home)
@@ -357,7 +371,15 @@ def suite(root):
             home, "binding-name-reserved")
     refused("function reading a shadowed args before its declaration",
             'fn(f()) { return args.size() }\n' + touch + 'print(f())\nargs := ["k"]\n', work, home, "free-name")
-    refused("cmd(...) with cmd shadowed", touch + 'cmd := "q"\nc := cmd("echo")\n', work, home, "callable:cmd")
+    shadowed = Path(tempfile.mkdtemp(dir=work))
+    (shadowed / "main.f").write_text(touch + 'cmd := "q"\nc := cmd("echo")\nprint("shadowed")\n')
+    legacy, _ = run([NIFT, "main.f"], shadowed, "0", home)
+    vm, rows = run([NIFT, "main.f"], shadowed, None, home)
+    check((legacy.returncode, legacy.stdout, legacy.stderr) == (vm.returncode, vm.stdout, vm.stderr) and
+          vm.stdout == "before\nshadowed\n" and (shadowed / "side.txt").exists() and on_vm(rows),
+          "cmd(...) with a top-level cmd shadow: the invocation builder wins, as legacy",
+          repr((vm.returncode, vm.stdout, vm.stderr, rows)))
+    shutil.rmtree(shadowed)
     refused("function named args", touch + 'fn(args(x)) { return x }\nprint(args(1))\n', work, home,
             "fn-name-reserved")
     refused("struct method reading args", 'struct(P) { fn(m()) { return args.size() } }\n' + touch +
@@ -428,23 +450,21 @@ def suite(root):
     (work / "lib2.f").write_text('v := 1\n')
     parity("an import does not hide the entry's bindings", [NIFT, "m.f", "a", "b"], work, home, expect=["2\n"])
 
-    # 4. Sessions: cmd(...) is the built-in's, refused before the statement runs.
+    # 4. Sessions: cmd(...) is the built-in's and builds a real Command value.
     line = 'print("before"); c := cmd("echo", "hi"); print("after")\nprint("next")\n'
-    vm, _ = run([NIFT], work, None, home, line)
-    check(vm.returncode == 1 and "callable:cmd" in vm.stderr and "undefined callable" not in vm.stderr,
-          "piped session: cmd(...) refused (not a call of the string)", repr((vm.returncode, vm.stderr)))
-    check("before" not in vm.stdout and "next" not in vm.stdout,
-          "piped session: nothing of the refused line ran; the session stopped", repr(vm.stdout))
     legacy, _ = run([NIFT], work, "0", home, line)
-    check("before\nafter\n" in legacy.stdout, "control: NIFT_VM=0 session runs the line", repr(legacy.stdout))
-    vm, _ = run([NIFT, "-i", "-e", 'x := 1', "a"], work, None, home, 'print(args[0]); r := cmd("ls").run()\n')
-    # The session reports the first refusal its compiler meets (here the outer `.run()`).
-    check(vm.returncode == 1 and ("callable:cmd" in vm.stderr or "method:run" in vm.stderr) and
-          "undefined callable" not in vm.stderr and "a\n" not in vm.stdout,
-          "-i -e session: cmd(...).run() refused before effect", repr((vm.returncode, vm.stdout, vm.stderr)))
-    vm, _ = run([NIFT, "-i", "-e", 'x := 1', "a"], work, None, home, 'print(args[0]); c := cmd("ls")\n')
-    check(vm.returncode == 1 and "callable:cmd" in vm.stderr and "a\n" not in vm.stdout,
-          "-i -e session: cmd(...) refused before effect", repr((vm.returncode, vm.stdout, vm.stderr)))
+    vm, _ = run([NIFT], work, None, home, line)
+    check((legacy.returncode, legacy.stdout, legacy.stderr) == (vm.returncode, vm.stdout, vm.stderr) and
+          "callable:cmd" not in vm.stderr and "undefined callable" not in vm.stderr,
+          "piped session: cmd(...) runs as legacy", repr((vm.returncode, vm.stdout, vm.stderr)))
+    vm, _ = run([NIFT, "-i", "-e", 'x := 1', "a"], work, None, home,
+                'print(args[0]); r := cmd("echo", "session").run(); print(r.stdout.trim())\n')
+    check(vm.returncode == 0 and "a\nsession\n" in vm.stdout and "callable:cmd" not in vm.stderr,
+          "-i -e session: cmd(...).run() executes", repr((vm.returncode, vm.stdout, vm.stderr)))
+    vm, _ = run([NIFT, "-i", "-e", 'x := 1', "a"], work, None, home,
+                'print(args[0]); c := cmd("echo", "held")\n')
+    check(vm.returncode == 0 and vm.stdout.startswith("a\n") and "callable:cmd" not in vm.stderr,
+          "-i -e session: cmd(...) builds before effect", repr((vm.returncode, vm.stdout, vm.stderr)))
 
     vm, _ = run([NIFT], work, None, home, 'native::touch("s.txt"); cmd = "x"\nprint("next")\n')
     check(vm.returncode == 1 and "NIFT_VM session refused: invocation-assign:cmd: cannot assign to `cmd`" in vm.stderr

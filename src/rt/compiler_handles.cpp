@@ -118,6 +118,7 @@ bool call_accepts_handle(const Ast& ast, const Node& call, const UnitPlan& plan,
         if (aggregate_mutator(receiver, method)) return false;  // aggregate storage
         const natives::BuiltinSpec* spec = nullptr;
         const MethodBinding binding = bind_method(receiver, method, spec);
+        if (binding == MethodBinding::Bound && spec && spec->id == natives::BuiltinId::ProcessCmdPipe) return true;
         return binding == MethodBinding::NotBuiltin || binding == MethodBinding::Receiver;
     }
     return true;  // an index/call result/lambda: a dynamically bound callable
@@ -290,7 +291,6 @@ bool UnitCompiler::read_val_with_environment(const Node& node, const natives::Bu
             fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
         fb_->release_to(before);
     }
-
     fb_->set_offset(node.begin);
     const std::uint16_t window = 2 | (dynamic ? kDynamicDispatch : 0u);
     const std::size_t at = fb_->emit(OpCode::CallNative, base,

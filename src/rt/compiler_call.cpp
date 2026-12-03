@@ -29,13 +29,14 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     if (!(session_ && plan_.struct_index.count(name)) && bound && (!(session_ && plan_.index.count(name)) ||
         session_->phased_functions.count(std::string(name)))) return call_value(node, node.a, false, dst);
     NativeInfo native{}; const auto fn = plan_.index.find(name);
-    if (fn != plan_.index.end() && indexed_return(fn->second))
-        return indexed_call_value(node, fn->second, dst);
+    if (fn != plan_.index.end() && indexed_return(fn->second)) return indexed_call_value(node, fn->second, dst);
     if (fn == plan_.index.end() && name == "error")  // rt-lint: allow-string-compare Error constructor
         return error_new(node, dst);  // a user function/binding named error shadows it
     if (fn == plan_.index.end()) if (const int r = struct_callee(node, name, dst); r >= 0) return r == 1;
     if (fn == plan_.index.end() && name == "run")  // rt-lint: allow-string-compare compile time
         if (const int result = process_call(node, node, kNoNode, dst); result >= 0) return result == 1;
+    if (fn == plan_.index.end() && name == "cmd" && !bound)  // rt-lint: allow-string-compare compile time
+        if (const int result = process_command_call(node, dst); result >= 0) return result == 1;
     if (fn == plan_.index.end() && name == "inject" && package_json_source(node))  // rt-lint: allow-string-compare
         return builtin_call(node, natives::builtin_spec(natives::BuiltinId::ProcessInjectJson), kNoNode, dst);
     const bool is_native = fn == plan_.index.end() && lookup_native(name, native);
