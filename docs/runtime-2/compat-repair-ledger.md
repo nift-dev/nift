@@ -15,7 +15,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
-| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (closed under narrowed contract) | `4a8e974b` + working tree | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
+| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (narrowed contract) | `d32a4959` | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
@@ -561,9 +561,12 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R5/R7/R8/R9/R10 residuals and integrated closeout (pre-existing b4_dispatch,
-safety, cp19-resources, handles and deferral-dependencies failures). R4 is
-recorded above.
+Reconcile and close R5/R7/R8/R9/R10 against accepted work. Prioritize R5+R10
+host/filesystem/observer/ownership/path gaps together, then R7 inference/postfix,
+R8 session residuals (fresh closure captures, persistent handles), then R9
+closeout. Finally resolve integrated failures (pre-existing b4_dispatch, safety,
+vm-default, vm-former-replay, cp19-resources, handles, deferral-dependencies)
+and review the 3,220 R3 exact pins for coherent intentional semantics.
 
 ## Continuation rules
 
