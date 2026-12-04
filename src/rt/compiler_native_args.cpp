@@ -348,6 +348,8 @@ bool UnitCompiler::builtin_call(const Node& node, const natives::BuiltinSpec& sp
     // a snapshot of them to the native (see read_val_with_environment).
     if (spec.id == natives::BuiltinId::StreamReadVal || spec.id == natives::BuiltinId::FileReadVal)
         return read_val_with_environment(node, spec, receiver, dst, dynamic);
+    // R4: inject(path) also passes the caller's binding snapshot (arg 2).
+    if (spec.id == natives::BuiltinId::Inject) return inject_with_environment(node, spec, dst);
     if (!builtin_arguments_ok(node, spec, receiver)) return false;
     if (natives::staged_path_arguments(spec.id)) return staged_paths_call(node, spec, dst);
     if (natives::lazy_default_argument(spec.id) && node.count == 2)

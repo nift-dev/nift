@@ -149,8 +149,12 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
     const natives::BuiltinSpec& spec = *chosen;
     natives::Context context;
     context.heap_limit = heap_limit_;
-    context.host.trace = nift::trace::enabled() ? &nift::rt::host::TraceChannel::process_default() : nullptr;
-    context.host.paths = &vm_path_policy();
+    if (options_.host_env) {
+        context.host = *options_.host_env;  // R4: nested injection keeps the caller's Host context
+    } else {
+        context.host.trace = nift::trace::enabled() ? &nift::rt::host::TraceChannel::process_default() : nullptr;
+        context.host.paths = &vm_path_policy();
+    }
     context.host.error_code = &context.host_error_code;  // N1: per-call Host code
     context.handles =
         handles::HandleAccess{&handle_table_, handle_context_open_ ? handle_context_ : handles::kDetached};

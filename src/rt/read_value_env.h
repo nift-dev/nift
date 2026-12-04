@@ -4,9 +4,12 @@
 // are never re-parsed or interpolated.
 #include "rt/value.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace nift::rt { class Program; }
 
@@ -25,6 +28,24 @@ struct EnvironmentText {
 
 bool append_environment_literal(const Value& value, int depth, std::string& out, EnvironmentText& env,
                                 std::string& error);
+
+struct OmittedBinding {
+    std::string name;
+    std::string why;
+};
+
+// Builds the child-scope source: literal declarations for representable
+// bindings, then `return (token)`. Reserved/invocation names and names in the
+// compiler's protection list are omitted and returned for a pre-evaluation
+// refusal.
+bool build_environment_source(const Value& environment, std::string_view token, EnvironmentText& env,
+                              std::size_t budget, std::string& source, std::vector<OmittedBinding>& omitted,
+                              std::string& error);
+
+// The names a nested evaluation must continue to protect: the current
+// protection list plus reserved and non-serializable caller bindings.
+void collect_environment_protected_names(const Value& environment, std::vector<std::string>& out);
+
 void substitute_constants(Program& program, const EnvironmentText& env);
 
 } // namespace nift::rt::natives

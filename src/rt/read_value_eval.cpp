@@ -8,6 +8,7 @@
 #include "rt/collection.h"
 #include "rt/compiler.h"
 #include "rt/compiler_eval.h"
+#include "rt/compiler_inject.h"
 #include "rt/heap_account.h"
 #include "rt/literal.h"
 #include "rt/module_host_order.h"
@@ -79,35 +80,6 @@ bool contains_forbidden_value(const Value& value, int depth) {
     }
 }
 
-bool environment_serializable(const Value& value, int depth) {
-    if (depth > 128) return false;
-    switch (value.kind()) {
-        case Kind::Null: case Kind::Bool: case Kind::Int: case Kind::Double: case Kind::Decimal:
-        case Kind::String:
-            return true;
-        case Kind::Array: {
-            for (const Value& item : array_items(value))
-                if (!environment_serializable(item, depth + 1)) return false;
-            return true;
-        }
-        case Kind::Object: {
-            for (const auto& entry : object_entries(value))
-                if (!environment_serializable(entry.second, depth + 1)) return false;
-            return true;
-        }
-        default: return false;
-    }
-}
-
-bool valid_binding_name(std::string_view name) {
-    if (name.empty()) return false;
-    const auto first = static_cast<unsigned char>(name.front());
-    if (!(std::isalpha(first) || first == '_')) return false;
-    for (const unsigned char c : name)
-        if (!(std::isalnum(c) || c == '_')) return false;
-    return true;
-}
-
 const std::unordered_set<std::string_view>& mutating_methods() {
     static const std::unordered_set<std::string_view> names = {
         "append", "clear", "erase", "fill", "insert", "insert_after", "insert_before", "merge",
@@ -161,6 +133,14 @@ bool token_mentions_identifier(std::string_view token, std::string_view name) {
     return false;
 }
 
+struct ProtectedScope {
+    const std::vector<std::string>* saved = nift::rt::detail::inject_protected_names();
+    ProtectedScope(bool active, const std::vector<std::string>& names) {
+        if (active) nift::rt::detail::set_inject_protected_names(&names);
+    }
+    ~ProtectedScope() { nift::rt::detail::set_inject_protected_names(saved); }
+};
+
 bool program_has_mutation(const Program& program) {
     for (const auto& proto : program.protos) {
         if (!proto) continue;
@@ -177,84 +157,44 @@ bool program_has_mutation(const Program& program) {
     return false;
 }
 
-bool program_has_host_effect(const Program& program) {
+bool program_has_disallowed_host_effect(const Program& program, bool allow_inject) {
     for (const auto& proto : program.protos) {
         if (!proto) continue;
         for (const Instr& in : proto->code) {
             if (in.op != OpCode::CallNative || in.b < kFirstBuiltin) continue;
             const auto id = static_cast<BuiltinId>(in.b - kFirstBuiltin);
             if (id >= BuiltinId::Count) continue;
-            if (builtin_effect(id) != BuiltinEffect::Pure) return true;
+            if (builtin_effect(id) == BuiltinEffect::Pure) continue;
+            // Nested inject is the one host operation an injected expression may perform.
+            if (allow_inject && (id == BuiltinId::Inject || id == BuiltinId::InjectPrepare ||
+                                 id == BuiltinId::InjectEval)) continue;
+            return true;
         }
     }
     return false;
 }
 
-struct OmittedBinding {
-    std::string name;
-    std::string why;
-};
-
-bool build_environment_source(const Value& environment, std::string_view token, EnvironmentText& env,
-                              std::size_t budget, std::string& source, std::vector<OmittedBinding>& omitted,
-                              std::string& error) {
-    std::size_t remaining = budget;
-    for (const auto& entry : object_entries(environment)) {
-        const std::string_view name = atom_text(entry.first);
-        if (!valid_binding_name(name)) continue;
-        if (!environment_serializable(entry.second, 0)) {
-            omitted.push_back({std::string(name), "not representable as a literal value"});
-            continue;
-        }
-        EnvironmentText piece;
-        piece.prefix = env.prefix;
-        piece.token_text = env.token_text;
-        piece.next = env.next;
-        piece.limit = remaining;
-        std::string binding = std::string(name) + " := ";
-        const std::size_t prefix_bytes = binding.size();
-        if (!append_environment_literal(entry.second, 0, binding, piece, error) ||
-            binding.size() - prefix_bytes > remaining) {
-            omitted.push_back({std::string(name),
-                               error == "read_val: snapshot budget exceeded" ? "too large for the snapshot budget"
-                                                                            : "not representable as a literal value"});
-            error.clear();
-            continue;
-        }
-        remaining -= binding.size() - prefix_bytes;
-        env.next = piece.next;
-        env.strings.insert(piece.strings.begin(), piece.strings.end());
-        env.keys.insert(piece.keys.begin(), piece.keys.end());
-        source.append(binding);
-        source.push_back('\n');
-    }
-    source.append("return (\n");
-    source.append(token);
-    source.append("\n)\n");
-    return true;
-}
-
 } // namespace
 
-Status eval_read_token(const Context& context, std::string_view token, const Value* environment, Value& out,
-                       std::string& error) {
-    if (evaluating_token >= 8) {
-        error = "read_val: evaluation nesting is too deep";
+Status eval_dynamic(const Context& context, std::string_view token, const Value* environment, bool inject,
+                    Value& out, std::string& error) {
+    const std::string label = inject ? "inject" : "read_val";
+    const auto fail_dynamic = [&](std::string message) {
+        error = message.rfind(label + ": ", 0) == 0 ? std::move(message) : label + ": " + std::move(message);
         return Status::Error;
-    }
+    };
+    if (evaluating_token >= 8) return fail_dynamic("evaluation nesting is too deep");
     struct Guard {
         Guard() { ++evaluating_token; }
         ~Guard() { --evaluating_token; }
     } guard;
-
-    if (token_has_mutation(token)) {
-        error = "read_val: mutation in a value token is not supported";
-        return Status::Error;
-    }
+    if (token_has_mutation(token))
+        return fail_dynamic(inject ? "declaration or mutation in an injected expression is not supported"
+                                   : "mutation in a value token is not supported");
 
     const nift::readlimit::Setting setting = nift::readlimit::current();
     if (!setting.valid) {
-        error = nift::readlimit::invalid_message("read_val", setting);
+        error = nift::readlimit::invalid_message(label, setting);
         if (context.host.error_code) *context.host.error_code = "runtime.invalid_argument";
         return Status::Error;
     }
@@ -263,7 +203,7 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
     std::size_t budget = live <= static_cast<std::size_t>(-1) - extra ? live + extra : static_cast<std::size_t>(-1);
     if (context.heap_limit != Context::kNoHeapLimit && context.heap_limit < budget) budget = context.heap_limit;
     const auto limit_error = [&](std::string why) {
-        error = nift::readlimit::exceeded_message("read_val", why, setting.bytes);
+        error = nift::readlimit::exceeded_message(label, why, setting.bytes);
         if (context.host.error_code) *context.host.error_code = "limit.exceeded";
         return Status::Limit;
     };
@@ -272,9 +212,16 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
                                            : (context.heap_limit > live ? context.heap_limit - live : 0);
     const std::size_t snapshot_budget =
         std::min({static_cast<std::size_t>(setting.bytes), available_heap, kSnapshotSourceCap});
+    if (inject && token.size() > snapshot_budget) {
+        error = label + ": source is too large for the evaluation snapshot (" + std::to_string(token.size()) +
+                " bytes, limit " + std::to_string(snapshot_budget) + " bytes)";
+        if (context.host.error_code) *context.host.error_code = "limit.exceeded";
+        return Status::Limit;
+    }
 
     const auto evaluate = [&](const std::string& source, bool script, const EnvironmentText* env, Value& value,
-                              std::string& why, bool& internal) -> bool {
+                              std::string& why, bool& internal, bool& ran) -> bool {
+        ran = false;
         Ast ast(source);
         ParseResult parsed;
         if (script) parsed = parse_script(ast);
@@ -289,7 +236,7 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
                                         : compile_eval_program(ast, make_eval_program(ast, parsed.root));
         if (!compiled.program) { why = compiled.reason; return false; }
         if (env) substitute_constants(*compiled.program, *env);
-        if (program_has_host_effect(*compiled.program)) {
+        if (program_has_disallowed_host_effect(*compiled.program, inject)) {
             why = "evaluating this expression would run a host operation";
             return false;
         }
@@ -299,10 +246,12 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
         }
         VmOptions options;
         options.heap_budget = budget;
+        options.host_env = &context.host;  // nested injection keeps trace/path policy/observation
         Value returned;
         options.return_value = &returned;
         Vm vm(*compiled.program, options);
         std::string output;
+        ran = true;
         const VmResult result = vm.run(output);
         if (result.reason == StopReason::Internal) {
             why = result.message;
@@ -315,7 +264,6 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
         return true;
     };
 
-    // Prefer the caller-scope form when the compiler supplied an environment.
     if (environment && environment->is(Kind::Object)) {
         EnvironmentText env;
         static std::atomic<std::uint64_t> nonce{0};
@@ -327,64 +275,66 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
         std::string why;
         std::vector<OmittedBinding> omitted;
         build_environment_source(*environment, token, env, snapshot_budget, source, omitted, why);
+        for (const auto& binding : omitted) {
+            if (token_mentions_identifier(token, binding.name))
+                return fail_dynamic("binding '" + binding.name + "' was omitted from the caller snapshot: " +
+                                    binding.why);
+        }
+        std::vector<std::string> inherited_protected;
+        if (inject) collect_environment_protected_names(*environment, inherited_protected);
+        ProtectedScope restore_protected(inject, inherited_protected);
         {
             Value value;
             bool internal = false;
-            if (evaluate(source, true, &env, value, why, internal)) {
+            bool ran = false;
+            if (evaluate(source, true, &env, value, why, internal, ran)) {
                 if (contains_forbidden_value(value, 0)) {
                     if (value.is(Kind::Bytes))
-                        error = "read_val: bytes values are not serializable";
-                    else
-                        error = "read_val: opaque runtime value is not serializable";
-                    return Status::Error;
+                        return fail_dynamic("bytes values are not serializable");
+                    return fail_dynamic("opaque runtime value is not serializable");
                 }
                 out = std::move(value);
                 return Status::Ok;
             }
             if (internal && why == "memory budget exceeded") return limit_error("the value produced by a token");
-            if (internal) { error = "read_val: " + why; return Status::Internal; }
-            for (const auto& binding : omitted) {
-                if (token_mentions_identifier(token, binding.name)) {
-                    error = "read_val: binding '" + binding.name + "' was omitted from the caller snapshot: " +
-                            binding.why;
-                    return Status::Error;
-                }
-            }
+            if (internal) { error = label + ": " + why; return Status::Internal; }
+            if (ran) return fail_dynamic(why);
             if (why == "evaluating this expression would run a host operation" ||
                 why == "evaluating this expression would mutate a binding" ||
-                why == "expression produced output") {
-                error = "read_val: " + why;
-                return Status::Error;
-            }
-            // A token that needs no caller binding still evaluates in the plain
-            // form; a token that does need one fails there with the compiler's
-            // precise free-name reason.
+                why == "expression produced output")
+                return fail_dynamic(why);
         }
     }
 
     Value value;
     std::string why;
     bool internal = false;
-    if (!evaluate(std::string(token), false, nullptr, value, why, internal)) {
+    bool ran = false;
+    if (!evaluate(std::string(token), false, nullptr, value, why, internal, ran)) {
         if (internal && why == "memory budget exceeded") return limit_error("the value produced by a token");
-        if (internal) { error = "read_val: " + why; return Status::Internal; }
+        if (internal) { error = label + ": " + why; return Status::Internal; }
         if (why == "evaluating this expression would run a host operation" ||
             why == "evaluating this expression would mutate a binding" ||
             why == "expression produced output")
-            error = "read_val: " + why;
-        else
-            error = "read_val: cannot evaluate value '" + std::string(token) + "': " + why;
-        return Status::Error;
+            return fail_dynamic(why);
+        return fail_dynamic("cannot evaluate " + std::string(inject ? "injected expression" : "value") + " '" +
+                            std::string(token) + "': " + why);
     }
     if (contains_forbidden_value(value, 0)) {
-        if (value.is(Kind::Bytes))
-            error = "read_val: bytes values are not serializable";
-        else
-            error = "read_val: opaque runtime value is not serializable";
-        return Status::Error;
+        if (value.is(Kind::Bytes)) return fail_dynamic("bytes values are not serializable");
+        return fail_dynamic("opaque runtime value is not serializable");
     }
     out = std::move(value);
     return Status::Ok;
 }
 
+Status eval_read_token(const Context& context, std::string_view token, const Value* environment, Value& out,
+                       std::string& error) {
+    return eval_dynamic(context, token, environment, false, out, error);
+}
+
+Status eval_inject_source(const Context& context, std::string_view source, const Value* environment, Value& out,
+                          std::string& error) {
+    return eval_dynamic(context, source, environment, true, out, error);
+}
 } // namespace nift::rt::natives

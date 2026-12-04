@@ -244,7 +244,8 @@ inline constexpr bool host_builtin(BuiltinId id) {
            id == BuiltinId::FileAppend || id == BuiltinId::FilePrepend || id == BuiltinId::FileInsert ||
            id == BuiltinId::FileInsertBefore || id == BuiltinId::FileInsertAfter ||
            id == BuiltinId::FileReplace || id == BuiltinId::FileReplaceOnce ||
-           id == BuiltinId::FreeRead || id == BuiltinId::ProcessInjectJson ||
+           id == BuiltinId::FreeRead || id == BuiltinId::Inject || id == BuiltinId::InjectPrepare ||
+           id == BuiltinId::InjectEval ||
            (id >= BuiltinId::ProcessCmd && id <= BuiltinId::ProcessCmdRun) ||
            id == BuiltinId::ProcessCheck || id == BuiltinId::ProcessRun || id == BuiltinId::ProcessRunStdout ||
            id == BuiltinId::PathStageAdd || id == BuiltinId::PathStageCommit;

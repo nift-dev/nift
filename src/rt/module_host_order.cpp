@@ -47,7 +47,8 @@ BuiltinEffect builtin_effect(natives::BuiltinId id) {
     case I::ProcessCmd: case I::ProcessCmdArg: case I::ProcessCmdSpread: case I::ProcessCmdCwd:
     case I::ProcessCmdEnv: case I::ProcessCmdStdin: case I::ProcessCmdStdinText: case I::ProcessCmdStdout:
     case I::ProcessCmdStderr: case I::ProcessCmdStderrToStdout: case I::ProcessCmdPipe: case I::ProcessCmdRun:
-    case I::ProcessCheck: case I::ProcessRun: case I::ProcessRunStdout: case I::ProcessInjectJson:
+    case I::ProcessCheck: case I::ProcessRun: case I::ProcessRunStdout: case I::Inject:
+    case I::InjectPrepare: case I::InjectEval:
     case I::HostEpoch: case I::HostSleep: case I::HostSecureRandomBytes: case I::HandleFile: case I::HandleIfstream:
     case I::HandleOfstream: case I::HandleClose: case I::FileOpen: case I::FileClose: case I::FileRead:
     case I::FileReadAll: case I::FileReadLine: case I::FileReadBytes: case I::FileReadAllBytes:

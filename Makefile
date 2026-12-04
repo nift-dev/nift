@@ -1131,6 +1131,11 @@ test-runtime2-r1-native-args: $(TARGET)
 test-runtime2-r3-declarations: $(TARGET)
 	$(PYTHON) tests/runtime2/vm_r3_declarations.py --nift "$(CURDIR)/$(TARGET)"
 
+# R4: general JSON injection and bounded non-JSON expression injection.
+.PHONY: test-runtime2-r4-injection
+test-runtime2-r4-injection: $(TARGET)
+	$(PYTHON) tests/runtime2/r4_injection.py --nift "$(CURDIR)/$(TARGET)"
+
 # R9: expression-depth boundaries and clean refusal under a 1 MiB stack.
 .PHONY: test-runtime2-vm-depth
 test-runtime2-vm-depth: $(TARGET)
@@ -1271,7 +1276,7 @@ RT_VM_SUITE_STATUS = $(TEST_DIR)/test-rt-vm.suites
 RT_VM_SUITE_LOGS = $(TEST_DIR)/test-rt-vm-logs
 RT_VM_SUITE = bash tests/runtime2/suite_status.sh run "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
 RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm-prepared rt-lint legacy-names vm-parity \
-	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args r3-declarations vm-host \
+	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args r3-declarations r4-injection vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
@@ -1301,6 +1306,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) vm-builtins -- python3 tests/runtime2/vm_builtins.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) r1-native-args -- $(MAKE) --no-print-directory test-runtime2-r1-native-args
 	-@$(RT_VM_SUITE) r3-declarations -- $(MAKE) --no-print-directory test-runtime2-r3-declarations
+	-@$(RT_VM_SUITE) r4-injection -- $(MAKE) --no-print-directory test-runtime2-r4-injection
 	-@$(RT_VM_SUITE) vm-host -- python3 tests/runtime2/vm_host.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-process -- python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-json -- bash -c 'python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" && $(HARNESS_TOOLCHAIN_ENV) python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" --mutant' 
@@ -1372,6 +1378,8 @@ test-rt-vm-sanitize: $(SAN_TARGET) $(TEST_DIR)/rt-parse-dump$(EXEEXT) $(RT_OBJEC
 		python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(SAN_TARGET)"
 	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(SAN_TARGET)"
+	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		python3 tests/runtime2/r4_injection.py --nift "$(CURDIR)/$(SAN_TARGET)"
 	python3 tests/runtime2/vm_records_coverage.py --nift "$(CURDIR)/$(SAN_TARGET)" --timeout 300
 	env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		python3 tests/runtime2/vm_path_wording.py --nift "$(CURDIR)/$(SAN_TARGET)" --timeout 300

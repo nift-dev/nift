@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Bounded process-produced JSON injection through the default VM."""
+"""Process-produced JSON injection through the default VM (R4 general inject).
+
+The old package admission only admitted a guarded, literal-stdout-target
+inject. Ordinary inject(path) now reads the produced file directly, so the
+critical property here is that process-generated JSON still runs on the VM
+with zero legacy executions, independent of the process success guard.
+"""
 import argparse
 import json
 import os
@@ -20,24 +26,23 @@ def main():
         return
     if opts.mutant:
         from sanctioned_mutant import build
-        mutants = (
-            ("guardless injection ran", [
-                ("src/rt/compiler_process.cpp", "            return succeeded;",
-                 "            return succeeded || process_result != nullptr;"),
-            ]),
-            ("mismatched-literal injection ran", [
-                ("src/rt/compiler_process.cpp", "        if (!matches) return false;",
-                 "        if (false) return false;"),
-            ]),
-        )
-        for verdict, edits in mutants:
-            with tempfile.TemporaryDirectory(prefix="nift-package-json-mutant-") as scratch:
-                mutant = build(Path(scratch) / "object", edits=edits)
-                proc = subprocess.run([sys.executable, "-B", __file__, "--nift", str(mutant)],
-                                      capture_output=True, text=True, timeout=90)
-                if proc.returncode != 1 or verdict not in proc.stderr:
-                    raise SystemExit(f"package JSON admission mutant lacked its expected verdict: {proc.stderr}")
-        print("PASS package JSON admission mutant")
+        # Negative control: if the general inject read is broken, the ordinary
+        # file-backed JSON case must fail instead of silently succeeding.
+        edits = [("src/rt/natives/host_fs_read.cpp",
+                  'Status host_inject_prepare(const Context& context, const Value* args, std::uint32_t argc, Value& out,\n'
+                  '                           std::string& error) {',
+                  'Status host_inject_prepare(const Context& context, const Value* args, std::uint32_t argc, Value& out,\n'
+                  '                           std::string& error) {\n'
+                  '    return fail(error, "inject: source is not readable");')]
+        with tempfile.TemporaryDirectory(prefix="nift-package-json-mutant-") as scratch:
+            root = Path(scratch)
+            mutant = build(root / "object", edits=edits)
+            (root / "data.json").write_text('{"v": 7}', encoding="utf-8")
+            (root / "main.f").write_text('print(inject("data.json").v)\n', encoding="utf-8")
+            proc = subprocess.run([str(mutant), "main.f"], cwd=root, capture_output=True, text=True, timeout=30)
+            if proc.returncode == 0 or "inject: source is not readable" not in proc.stderr:
+                raise SystemExit(f"inject read mutant lacked its expected verdict: {proc.stderr}")
+        print("PASS package process JSON admission mutant")
         return
     with tempfile.TemporaryDirectory(prefix="nift-package-json-") as scratch:
         root = Path(scratch)
@@ -91,27 +96,29 @@ def main():
                                             for line in (root / "trace").read_text().splitlines())
             return proc, counters
 
-        outputs = set()
         positive = [
-            (backend, inject, mode)
+            (backend, inject, guard, mode, "")
             for backend in ("redis-cli", "sqlite3")
             for inject in ("inject(temp)", 'inject("stdout.json")')
+            for guard in (True, False)
             for mode in ({}, {"NIFT_VM": "0"})
         ]
-        for backend, inject, mode in positive:
-            result, stats = run("good", backend=backend, inject=inject, **mode)
+        positive.append(("redis-cli", "inject(temp)", True, {}, 'print("unexpected")\n'))
+        for backend, inject, guard, mode, intervening in positive:
+            result, stats = run("good", backend=backend, inject=inject, guard=guard,
+                                intervening=intervening, **mode)
+            expected = "unexpected\ntrue\n" if intervening else "true\n"
             assert result.returncode == 0 and not result.stderr, (result, stats)
-            outputs.add(result.stdout)
-            assert result.stdout == "true\n", (result, stats)
+            assert result.stdout == expected, (result, stats)
             assert (root / "launches").read_text() == "launch\n"
             if not mode:
                 assert (stats["vm_executions"], stats["legacy_executions"], stats["inject_reads"]) == (1, 0, 1), stats
-        assert outputs == {"true\n"}, outputs
         for scalar, output in (("string", "true\n"), ("escape", "true\n"), ("del", "\x7f\n")):
             for mode in ({}, {"NIFT_VM": "0"}):
                 result, stats = run(scalar, **mode)
                 assert (result.returncode, result.stdout, result.stderr) == (0, output, ""), (result, stats)
-        for kind, diagnostic in (("bad", "inject:"), ("expression", "inject: JSON string interpolation is unsupported"),
+        for kind, diagnostic in (("bad", "inject:"),
+                                 ("expression", "inject: cannot evaluate injected expression"),
                                  ("missing", "inject: source is not readable")):
             result, stats = run(kind)
             assert result.returncode != 0 and not result.stdout and diagnostic in result.stderr, (result, stats)
@@ -120,23 +127,11 @@ def main():
         result, stats = run("large", NIFT_VM_HEAP_BUDGET="150000")
         assert result.returncode != 0 and not result.stdout and "memory" in result.stderr.lower(), (result, stats)
         assert stats["legacy_executions"] == 0 and (root / "launches").read_text() == "launch\n"
-        for settings in ({"guard": False}, {"intervening": 'print("unexpected")\n'}):
-            result, stats = run("good", **settings)
-            assert result.returncode != 0 and stats["reason"] == "callable:inject", (
-                "guardless injection ran" if settings == {"guard": False} and result.returncode == 0 else settings,
-                result, stats)
-            assert not result.stdout and not (root / "launches").exists()
         for literal in ('inject("other.json")', r'inject("stdout\.json")'):
             result, stats = run("good", inject=literal)
-            assert result.returncode != 0 and stats.get("reason") == "callable:inject", (
-                "mismatched-literal injection ran", literal, result, stats)
-            assert not result.stdout and not (root / "launches").exists()
-        (root / "~").mkdir()
-        (root / "nested").mkdir()
-        for path in ("~/redirect.json", "nested/../redirect.json"):
-            result, stats = run("good", path=path)
-            assert result.returncode != 0 and "unambiguous process output path" in result.stderr, (result, stats)
-            assert not result.stdout
+            assert result.returncode != 0 and "inject: source is not readable" in result.stderr, (
+                literal, result, stats)
+            assert not result.stdout and stats["legacy_executions"] == 0
         result, stats = run("good", path="../escaped.json", NIFT_FS_ROOT=str(root))
         assert result.returncode != 0 and "path escapes configured filesystem root" in result.stderr, (result, stats)
         assert not (root / "launches").exists()

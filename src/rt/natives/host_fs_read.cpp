@@ -3,7 +3,9 @@
 #include "rt/natives/host_fs_read.h"
 
 #include "rt/natives/host_fs_internal.h"
+#include "rt/build.h"
 #include "rt/natives/json_methods.h"
+#include "rt/read_value_eval.h"
 #include "ParserParameterEscaping.h"
 
 namespace nift::rt::natives {
@@ -27,7 +29,7 @@ Status read_source(const Context& context, const Value* args, std::uint32_t argc
         if (!setting.valid)
             return read_failure(call, ReadOutcome::InvalidLimit, name,
                                 nift::readlimit::invalid_message("inject", setting), error);
-        if (!fs::is_regular_file(fs::symlink_status(call.target().path, regular_error)))
+        if (!fs::is_regular_file(call.target().path, regular_error))  // follow symlinks, like open/legacy
             return fail_host(call, host::HostStatus::Fatal,
                              host_error("runtime.invalid_operation", "inject: source is not readable"), error);
     }
@@ -87,38 +89,82 @@ Status read_source(const Context& context, const Value* args, std::uint32_t argc
 
 } // namespace
 
-Status host_inject_json(const Context& context, const Value* args, std::uint32_t argc, Value& out,
-                        std::string& error) {
+namespace {
+
+Status inject_read_source(const Context& context, const Value* args, std::uint32_t argc, std::string& source,
+                          std::string& error) {
+    Value value;
+    const Status read = read_source(context, args, argc, value, error, "inject", ReadMode::JsonText);
+    if (read != Status::Ok) return read;
+    source = std::string(string_view_of(value));
+    return Status::Ok;
+}
+
+Value inject_pair(bool json, Value payload) {
+    build::Array result(2);
+    result.push(Value::boolean(json));
+    result.push(std::move(payload));
+    return std::move(result).publish();
+}
+
+} // namespace
+
+Status host_inject_prepare(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                           std::string& error) {
     std::string spelling;
     if (!string_arg(args, argc, 0, spelling)) return fail(error, "inject: expected string path");
-    const auto candidate = fs::u8path(spelling);
-    if (spelling.empty() || spelling.front() == '~' ||
-        std::any_of(candidate.begin(), candidate.end(), [](const auto& part) { return part == ".."; }))
-        return fail(error, "inject: expected an unambiguous process output path");
-    Value source;
-    const Status read = read_source(context, args, argc, source, error, "inject", ReadMode::JsonText);
+    std::string source;
+    const Status read = inject_read_source(context, args, argc, source, error);
     if (read != Status::Ok) return read;
     Value result;
-    const Status parsed = json_parse(context, string_view_of(source), result, error);
-    if (parsed != Status::Ok) {
-        if (parsed == Status::Error) error.insert(0, "inject: ");
-        return parsed;
+    const Status parsed = json_parse(context, source, result, error);
+    if (parsed == Status::Ok && !result.is(Kind::String)) {
+        out = inject_pair(true, std::move(result));
+        return Status::Ok;
     }
-    // Legacy handles top-level strings as literals after the strict JSON
-    // check. Reuse its escape rules without running the expression evaluator.
-    if (result.is(Kind::String)) {
-        const auto text = string_view_of(source);
+    // A resource failure while materialising strict JSON is the injection's
+    // own limit/memory failure; only an ordinary parse error falls through to
+    // the expression evaluator.
+    if (parsed != Status::Ok && parsed != Status::Error) return parsed;
+    const std::string_view text = source;
+    if (parsed == Status::Ok && text.find("$[") == std::string_view::npos) {
         const auto first = text.find_first_not_of(" \t\r\n");
         const auto last = text.find_last_not_of(" \t\r\n");
-        if (text.find("$[") != std::string_view::npos)
-            return fail(error, "inject: JSON string interpolation is unsupported");
-        result = Value::null();
+        if (first == std::string_view::npos || last <= first)
+            return fail(error, "inject: source is not readable");
         if (!reserve_result(context, size_mul(text.size(), 2))) return Status::Memory;
-        const auto body = text.substr(first + 1, last - first - 1);
-        result = make_string(nift::detail::unescape_parameter_string(std::string(body)));
+        out = inject_pair(true, make_string(nift::detail::unescape_parameter_string(
+                                  std::string(text.substr(first + 1, last - first - 1)))));
+        return Status::Ok;
     }
-    out = std::move(result);
+    // Non-JSON source, or a top-level JSON string with interpolation: the
+    // caller snapshot is built only after this branch is chosen.
+    out = inject_pair(false, make_string(std::move(source)));
     return Status::Ok;
+}
+
+Status host_inject_eval(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                        std::string& error) {
+    if (argc != 2 || !args[0].is(Kind::String) || !args[1].is(Kind::Object))
+        return fail(error, "inject: cannot evaluate injected expression");
+    return eval_inject_source(context, string_view_of(args[0]), &args[1], out, error);
+}
+
+Status host_inject(const Context& context, const Value* args, std::uint32_t argc, Value& out,
+                   std::string& error) {
+    Value prepared;
+    const Status status = host_inject_prepare(context, args, argc, prepared, error);
+    if (status != Status::Ok) return status;
+    const auto pair = array_items(prepared);
+    if (pair.size() != 2) return fail(error, "inject: cannot prepare source");
+    if (pair[0].is(Kind::Bool) && pair[0].as_bool()) {
+        out = pair[1];
+        return Status::Ok;
+    }
+    Value eval_args[2];
+    eval_args[0] = pair[1];
+    eval_args[1] = argc >= 2 && args[1].is(Kind::Object) ? args[1] : make_object();
+    return host_inject_eval(context, eval_args, 2, out, error);
 }
 
 Status host_open(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {

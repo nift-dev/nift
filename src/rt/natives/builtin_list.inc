@@ -281,7 +281,15 @@ NIFT_RT_BUILTIN(ProcessArg, "<process-argument>", None, 1, 2, kAny, Fixed, true,
 NIFT_RT_BUILTIN(ProcessSpread, "<process-spread>", None, 1, 2, kArray, Fixed, true, 100)
 NIFT_RT_BUILTIN(ProcessRun, "<process-run>", None, 1, 255, kObject, Fixed, true, 100)
 NIFT_RT_BUILTIN(ProcessRunStdout, "<process-run-stdout>", None, 2, 255, kObject, Fixed, true, 100)
-NIFT_RT_BUILTIN(ProcessInjectJson, "<process-inject-json>", None, 1, 1, kScalar | kArray | kObject, Fixed, true, 100)
+// General injection (R4): reads a file through the Host layer. JSON objects,
+// arrays and scalars use the strict JSON fast path; a top-level JSON string or
+// any non-JSON source is evaluated by the bounded Runtime 2.0 expression
+// evaluator (the compiler supplies the caller binding snapshot as arg 2).
+NIFT_RT_BUILTIN(Inject, "inject", None, 1, 1, kScalar | kArray | kObject, Fixed, true, 100)
+// R4 lowering: prepare reads/classifies JSON without a caller snapshot; eval
+// only runs when the source is an expression and receives the snapshot then.
+NIFT_RT_BUILTIN(InjectPrepare, "<inject-prepare>", None, 1, 1, kArray, Fixed, true, 100)
+NIFT_RT_BUILTIN(InjectEval, "<inject-eval>", None, 2, 2, kScalar | kArray | kObject, Fixed, true, 100)
 
 // R1: internal lowering for native argument contracts. These are never
 // script-visible (angle-bracket names are not public native functions).

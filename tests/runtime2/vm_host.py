@@ -32,6 +32,9 @@ def setup_files(root):
     (root / "text.txt").write_text("one\ntwo\n")
     (root / "bin.dat").write_bytes(b"a\x00b\xff")
     (root / "data.json").write_text('{"a": 1, "b": [true, null]}')
+    (root / "expr.f").write_text("40 + 2\n")
+    (root / "scalar.json").write_text('"hello"')
+    (root / "array.json").write_text('[{"v": 1}, {"v": 2}]')
     (root / "sub").mkdir()
     (root / "sub" / "inner.txt").write_text("inner\n")
     (root / "sub" / "z.txt").write_text("z\n")
@@ -86,6 +89,11 @@ SUPPORTED = [
                     'print(r.stderr == "")'),
     ("copy_computed_later", 'copy("text.txt", "out" + ".txt"); print(open("out.txt"))'),
     ("cp_computed_later", 'native::cp("text.txt", "out" + ".txt"); print(open("out.txt"))'),
+    ("inject_json", 'a := inject("data.json"); print(a.a); print(a.b[0]); print(a.b[1] == null)'),
+    ("inject_scalar", 'print(inject("scalar.json"))'),
+    ("inject_expression", 'print(inject("expr.f"))'),
+    ("inject_computed_path", 'p := "array" + ".json"; a := inject(p); print(a[1].v)'),
+    ("inject_loop", 'for(k : [1, 2]) { print(inject("array.json")[1].v) }'),
 ]
 
 SYMLINK = [
@@ -126,7 +134,6 @@ ERRORS = [
 
 UNSUPPORTED = [
     ("timer_handle", 't := timer()', "callable:timer"),
-    ("inject_dynamic", 'print(inject("data.json"))', "callable:inject"),
 ]
 
 

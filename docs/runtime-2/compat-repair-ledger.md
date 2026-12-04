@@ -15,7 +15,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
-| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
+| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (closed under narrowed contract) | `4a8e974b` + working tree | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
@@ -197,7 +197,7 @@ R3 completion (working tree):
 
 Accepted increment (commit `4a8e974b`):
 
-- The guarded imported-package process-JSON admission additionally accepts
+- The guarded imported-package process-JSON admission additionally accepted
   `inject("path")` when the path is a plain string literal (no backslash, no
   `$[`) whose decoded bytes equal the decoded initializer of the stable local
   used by `cmd(...).stdout(local)`.
@@ -211,11 +211,56 @@ Accepted increment (commit `4a8e974b`):
 - Independent review: PASS. Verification: vm_package_json, package-json mutant,
   vm_host, deadcode admission, cp25r, rt-lint all PASS.
 
-R4 residual: direct/entry-script `inject(path)`, computed paths, non-process
-files and legacy non-JSON expression injection remain refused. Full `inject`
-needs dynamic expression evaluation; the JSON-only process path is the safe
-subset. Runtime path policy (`..`, `~`) still rejects some admitted spellings
-at run time (pre-existing for the ident form too).
+General R4 (working tree, no commit):
+
+- **JSON:** `inject(path)` is an ordinary Host read (`BuiltinId::Inject`), no
+  process/package guard. Literal and computed paths; strict JSON
+  objects/arrays/scalars; top-level JSON strings keep legacy's scalar/escape
+  and `$[...]` semantics; read limits, `NIFT_FS_ROOT`, Host `inject` trace and
+  dependency observation; scripts/functions/loops/modules/sessions and
+  process/filesystem-produced files. The old package process-success /
+  literal-stdout-target admission (`package_json_source`,
+  `ProcessInjectJson`, `host_inject_json`) is removed.
+- **Expressions:** non-JSON sources run on the Runtime 2.0 VM through
+  `eval_inject_source` (shared R10 evaluator) with a literal snapshot of the
+  caller's visible bindings. Reads/literals/arithmetic/pure calls are
+  supported; declarations, assignments/mutations, caller-defined callables and
+  host effects other than nested `inject` are refused clearly. 64 KiB
+  source/snapshot cap, read/heap budgets, eight-level nesting.
+- **Contract:** `docs/runtime-2/checkpoints/r4-injection.md`.
+- **Tests:** `tests/runtime2/r4_injection.py` (permanent positive/negative/
+  composed suite), `vm_host.py` inject cases, updated `vm_package_json.py`.
+- **Review fixes:** the caller snapshot is now built only on the expression
+  branch, so ordinary JSON injection ignores even very large caller scopes.
+  Reserved invocation names (`args`/`cmd`) are excluded from synthetic
+  declarations and referenced ones get a targeted refusal; caller-defined
+  callables and handles are protected before evaluation, so they can never
+  fall through to same-named built-ins or a nested Host read. That protection
+  list is inherited through nested/deeper evaluation. Inject follows symlinks
+  to regular files like `open`/legacy. Regressions cover session
+  binding reads, args/cmd scopes, shadowed `copy`/`inject`, caller handles,
+  top-level JSON string interpolation, symlinks and a 4,200-binding JSON
+  injection.
+- **Inventory:** the inject union now surfaces `type:for-source-union` for the
+  JSON probes; it and `method:sort_by` are recorded as named
+  deferred-post-cert capabilities with their new roots (still refused, not
+  claimed as working). `cp25r-inventory` is green.
+
+R4 residual (documented, refused; the increment is accepted closed under this
+narrowed contract):
+
+- no non-JSON mutation/declarations and no caller-callable execution (both
+  refused before evaluation, never run against a snapshot);
+- injected union values keep the conservative `for`/arithmetic/collection
+  method refusals (`type:for-source-union`, `context:assignment-error`,
+  `type:element-assignment` as recorded);
+- an `inject` during module initialisation keeps the R1 module-host-order
+  refusal (a linked module's top-level read cannot be ordered against later
+  imports);
+- `~` expansion: ordinary VM Host path policy expands `~` in standalone
+  scripts, while the legacy `inject` built-in joins the project root without
+  expanding it; this pre-existing path-policy difference is recorded, not
+  silently changed.
 
 ## R5 detail
 
@@ -516,13 +561,9 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R4: general injection. Implement ordinary JSON injection (literal/computed
-paths, scripts/functions/loops/modules/sessions, objects/arrays/scalars), with
-path policy, dependency observations, read limits and errors; then intended
-non-JSON expression injection via the bounded R10 evaluator with its own scope/
-mutation contract. Then R5/R7/R8/R9/R10 residuals and integrated closeout
-(pre-existing b4_dispatch, safety, cp19-resources, handles and
-deferral-dependencies failures).
+R5/R7/R8/R9/R10 residuals and integrated closeout (pre-existing b4_dispatch,
+safety, cp19-resources, handles and deferral-dependencies failures). R4 is
+recorded above.
 
 ## Continuation rules
 

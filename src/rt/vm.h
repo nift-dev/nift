@@ -15,8 +15,7 @@
 // instruction. Output is streamed: the buffer is handed to `flush` whenever
 // it grows past `flush_threshold` and at the end of the run.
 //
-// Recursion (approved change D-001#4): the frame budget replaces legacy's
-// 64-frame limit; beyond it the run stops with the error "callable recursion
+// Recursion (D-001#4): the frame budget replaces legacy's 64-frame limit; it stops with the error
 // depth exceeded: <function>" (legacy fails the same program at depth 64
 // with that error family).
 //
@@ -27,8 +26,7 @@
 // the register and frame stacks. It is checked after every instruction that
 // can allocate (all on slow paths) and when the stacks grow. Exceeding it
 // deeper than legacy's 64 frames is the recursion error above; at a depth
-// legacy also reaches it is an Internal failure (exit 70). Either way the
-// process stops before the host runs out of memory.
+// legacy also reaches it is an Internal failure (exit 70).
 #include "rt/handles/table.h"
 #include "rt/heap_account.h"
 #include "rt/transfer_heap.h"
@@ -54,6 +52,7 @@ struct ParallelTaskRecord;
 struct ParallelWait;
 class ProgramTransferMap;
 class TransferProtoMap;
+namespace host { struct HostCallEnv; }
 inline constexpr std::size_t kMaxEvidenceLines = 4096;
 // Legacy limit of nested user-callable frames (ParserHelpers.cpp kMaxCallableDepth).
 inline constexpr std::size_t kLegacyMaxDepth = 64;
@@ -100,6 +99,7 @@ struct VmOptions {
     // TransferGraphs use the root program's proto indices at every depth, so
     // a transferred task result can be decoded in any isolate.
     std::shared_ptr<const TransferProtoMap> transfer_map;
+    const host::HostCallEnv* host_env = nullptr;  // R4: nested inject inherits Host trace/path/observer
 };
 
 struct VmResult {

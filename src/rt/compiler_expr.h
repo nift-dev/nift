@@ -26,8 +26,7 @@ public:
     bool compile_program(NodeId root, Program& program);
     const std::string& reason() const { return reason_; }
     std::uint32_t offset() const { return offset_; } bool positioned() const { return positioned_; }
-    // kKindUnknown (something the compiler refuses anyway) is never treated as acceptable (review CP12 round 1, D1).
-    // A unit whose refusal involved it is compiled a second time in probe mode, where Unknown defers as before, only
+    // kKindUnknown (refused anyway) is never acceptable (CP12 round 1, D1); such a unit recompiles in probe mode.
     // to report the underlying refusal reason; the probe's program is discarded even if it compiles (compiler.cpp).
     bool unknown_hit() const { return unknown_hit_; } const DeferredSites& deferred() const { return deferred_; }
     void probe_unknown() { probe_ = true; }
@@ -61,6 +60,7 @@ private:
     bool statements(const Node& block); bool statement(NodeId id);
     bool command_or_stream_extraction(const Node& node);
     bool read_val_with_environment(const Node&, const natives::BuiltinSpec&, NodeId, std::uint16_t, bool);
+    bool inject_with_environment(const Node&, const natives::BuiltinSpec&, std::uint16_t);  // R4
     bool stream_expression(const Node& node, std::uint16_t dst);
     bool declare(const Node& node);
     bool assignment_expr(const Node& node, std::uint16_t dst);
@@ -173,7 +173,7 @@ private:
     bool call(const Node& node, std::uint16_t dst);
     int process_call(const Node& node, const Node& command, NodeId output, std::uint16_t dst);
     int process_command_call(const Node& node, std::uint16_t dst);
-    bool package_json_source(const Node& node) const; int process_pipeline(const Node& node, std::uint16_t dst);
+    int process_pipeline(const Node& node, std::uint16_t dst);
     int imported_data_call(const Node& node, std::uint16_t dst);
     bool call_value(const Node& node, NodeId callee, bool member, std::uint16_t dst);
     bool method_call(const Node& node, std::uint16_t dst);

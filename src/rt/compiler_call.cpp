@@ -37,8 +37,6 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
         if (const int result = process_call(node, node, kNoNode, dst); result >= 0) return result == 1;
     if (fn == plan_.index.end() && name == "cmd" && !bound)  // rt-lint: allow-string-compare compile time
         if (const int result = process_command_call(node, dst); result >= 0) return result == 1;
-    if (fn == plan_.index.end() && name == "inject" && package_json_source(node))  // rt-lint: allow-string-compare
-        return builtin_call(node, natives::builtin_spec(natives::BuiltinId::ProcessInjectJson), kNoNode, dst);
     const bool is_native = fn == plan_.index.end() && lookup_native(name, native);
     const auto* builtin = fn == plan_.index.end() && !is_native ? bind_function(name, node.count) : nullptr;
     if (fn == plan_.index.end() && !is_native && !builtin) return thread_call(node, name, dst);  // or refused

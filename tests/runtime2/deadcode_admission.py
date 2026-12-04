@@ -100,7 +100,8 @@ CASES = {
     # Unsupported legacy built-ins keep the admission refusal even in dead code.
     "legacy-known-name": ({"main.f": 'if (false) {\n  prique()\n}\nprint("x")\n'}, "callable:prique"),
     "sorted-set-constructor": ({"main.f": 'if (false) {\n  sorted_set()\n}\nprint("x")\n'}, "vm"),
-    "legacy-special-name": ({"main.f": 'if (false) {\n  inject("x")\n}\nprint("x")\n'}, "callable:inject"),
+    # R4: inject is an ordinary supported built-in now; dead code stays dead.
+    "legacy-special-name": ({"main.f": 'if (false) {\n  inject("x")\n}\nprint("x")\n'}, "vm"),
     # Exclusions: arguments a compile could refuse (lambda), a return value in loop-evaluator code.
     "argument-lambda": ({"main.f": 'if (false) {\n  nope(() => 1)\n}\nprint("x")\n'}, "callable:nope"),
     "return-in-loop": ({"main.f": 'fn(f()) {\n  i := 0\n  while (i < 1) {\n    i += 1\n    return nope()\n  }\n'

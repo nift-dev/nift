@@ -68,7 +68,8 @@ constexpr NativeFn kFunctions[] = {
     process_cmd, process_cmd_arg, process_cmd_spread, process_cmd_cwd, process_cmd_env, process_cmd_stdin,
     process_cmd_stdin_text, process_cmd_stdout, process_cmd_stderr, process_cmd_stderr_to_stdout,
     process_cmd_pipe, process_cmd_run,
-    process_check, process_argument, process_spread, process_run, process_run_stdout, host_inject_json,
+    process_check, process_argument, process_spread, process_run, process_run_stdout, host_inject,
+    host_inject_prepare, host_inject_eval,
     native_arg_check, path_stage_add, path_stage_commit, native_family_check,
 };
 
