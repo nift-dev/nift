@@ -46,7 +46,7 @@ USES = {
     "field-type-error": ('c.n = "s"', {"*": "vm", "loop": "context:struct-field", "fnloop": "context:struct-field"}),
     # D-NEXT-refsem #4: an instance is a reference on the VM too (legacy
     # shares it), so the copy runs (it was refused as aliasing before).
-    "copy": ("d := c\n  print(1)", {"*": "vm", "fnloop": "prepared-decl-type"}),
+    "copy": ("d := c\n  print(1)", {"*": "vm"}),
     # CP25-R: print no longer refuses by kind; D-NEXT-refsem #4 made an
     # instance a first-class value (it was refused as struct-value before).
     "print": ("print(c)", {"*": "vm"}),

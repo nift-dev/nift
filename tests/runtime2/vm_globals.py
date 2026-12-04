@@ -57,9 +57,10 @@ SHAPES = [
      {"*": "vm", "loop": "context:assignment-error", "fnloop": "context:assignment-error",
       "inner": "context:assignment-error"}),
     ("assign-int-to-double", "g := 2.5", "g = 3\nreturn g", "g = 3", "print(g)", VM),
-    # Loop-called code: a declaration typed from another binding's text, as for a local.
+    # R3: a declaration typed from another binding is an ordinary lexical
+    # local in every context (the former prepared-decl-type refusal is gone).
     ("assign-from-text-binding", "g := 2", "x := g\nx = x + 1\ng = x\nreturn g", "x := g\ng = x + 1",
-     "print(g)", {"*": "vm", "loop": "prepared-decl-type", "fnloop": "prepared-decl-type"}),
+     "print(g)", VM),
     ("compound", "g := 5", "g += 2\ng -= 1\ng *= 3\nreturn g", "g += 2", "print(g)", VM),
     ("compound-self", "g := 3", "g += g\nreturn g", "g += g", "print(g)", VM),
     ("compound-double", "g := 1.5", "g += 1\nreturn g", "g += 1", "print(g)", VM),

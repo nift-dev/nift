@@ -210,12 +210,12 @@ SHAPES.update({
                ' deletion_cost := row[k] + 1\n best_cost := deletion_cost\n print(best_cost)\nk += 1\n }\n}\n'
                'export(count_cost)\n',
         "main.f": 'import("m.f")\ncount_cost()\n',
-    }, "prepared-decl-type"),
+    }, "vm"),
     "imported-prepared-fractional-declaration-copy": ({
         "m.f": 'fn(count_cost()) {\nk := 0\nwhile(k < 1) {\n deletion_cost := 2.0\n'
                'best_cost := deletion_cost\n print(best_cost)\n k += 1\n }\n}\nexport(count_cost)\n',
         "main.f": 'import("m.f")\ncount_cost()\n',
-    }, "prepared-decl-type"),
+    }, "vm"),
     "struct-method-owner-state": ({
         "m.f": 'counter_local := 6\nstruct(Box) {\nfn(read()) { return counter_local }\n'
                'fn(advance()) { counter_local += 1; return counter_local }\n}\nexport(Box)\n',

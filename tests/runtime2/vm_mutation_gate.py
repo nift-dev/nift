@@ -56,8 +56,7 @@ MUTANTS = {1: "Sub dispatched to Add in the checked table", 2: "large slow-path 
            5: "wrong error column", 6: "wrong index number in the index message",
            7: "wrong kinds in the assignment-type message", 8: "Mod fast path sign",
            9: "BindType ignores the text type register", 10: "path argument admitted whatever its kinds",
-           11: "value wording for a missing member in a path argument",
-           12: "double-typed outer binding of a copied parameter admitted"}
+           11: "value wording for a missing member in a path argument"}
 
 
 def suites(nift, rt_diff):

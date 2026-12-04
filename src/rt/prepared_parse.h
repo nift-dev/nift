@@ -6,8 +6,10 @@
 // condition of an `if`/`while` or a `return` expression of a function body,
 // the preparation of that function fails and legacy re-runs the whole call on
 // its textual evaluator after the arguments were already evaluated (they are
-// evaluated twice). The compiler refuses such functions where they can be
-// called from a loop (rt/prepared.h).
+// evaluated twice). R3 removed the prepared-fn-unprepared refusal: the VM now
+// evaluates such calls normally and exactly once. The port remains for the
+// unrelated loop/textual-context decisions that still depend on legacy's
+// prepared parser.
 //
 // The port follows the original branch by branch (same character classes:
 // <cctype> in the "C" locale, same limits: 8,192 bytes, bracket depth 256,

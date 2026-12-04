@@ -23,9 +23,6 @@ bool UnitCompiler::session_order_call_types(const Node& node, NodeId callee, std
                 const auto f = static_cast<std::size_t>(found - plan_.functions.begin());
                 if (f < plan_.escaping.size() && k < plan_.escaping[f].size() && plan_.escaping[f][k] &&
                     is_place_argument(ast_, argument)) return fail(ast_.at(argument), "alias-argument");
-                if (k < observable_[f].size() && observable_[f][k] && loop_reachable() &&
-                    type_mismatch_possible(text_type_at(argument), kinds(argument), scope_index()))
-                    return fail(ast_.at(argument), "context:parameter-type");
             }
             const auto destination = static_cast<std::uint16_t>(base + node.count + k);
             while (fb_->top() <= destination) { std::uint16_t reg = 0; if (!temp(reg)) return false; }

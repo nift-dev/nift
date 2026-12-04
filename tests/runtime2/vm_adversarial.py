@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vm_adversarial_gen as gen  # noqa: E402
 import vm_policies  # noqa: E402
+import vm_sites  # noqa: E402
 
 def base_env(cwd, extra):
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C", "LC_ALL": "C", "TZ": "UTC",

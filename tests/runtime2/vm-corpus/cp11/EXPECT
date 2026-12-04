@@ -85,14 +85,14 @@ review_d5_reserved_binding.f vm approved=R6
 review_d6_alias_argument.f fallback alias-argument
 review_d6_alias_readonly.f fallback path-in-call-argument
 review_r1_frame_memory.f vm-error callable recursion depth exceeded
-review_n1_loop_decl_type.f fallback prepared-decl-type
+review_n1_loop_decl_type.f vm approved=R3
 # CP11 review round 2 regressions.
-review2_m1_prepare_type.f fallback prepared-decl-type
-review2_m1_param_caller_scope.f fallback prepared-decl-type
+review2_m1_prepare_type.f vm approved=R3
+review2_m1_param_caller_scope.f vm approved=R3
 review2_m1_loop_global_ok.f vm
-review2_m2_dup_arg_eval.f fallback prepared-fn-unprepared
-review2_m3_string_arg_name.f fallback string-arg-type
-review2_m3_string_arg_number.f fallback string-arg-type
+review2_m2_dup_arg_eval.f vm approved=R3
+review2_m3_string_arg_name.f vm approved=R3
+review2_m3_string_arg_number.f vm approved=R3
 review2_m3_string_arg_ok.f vm
 review2_m4_formfeed.f fallback opaque:legacy-runtime-error
 review2_m4_vtab.f fallback opaque:legacy-runtime-error

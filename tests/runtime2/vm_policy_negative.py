@@ -19,11 +19,29 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vm_policies  # noqa: E402
+import json
+
+_R3_PINS = {row["name"]: row for row in
+            json.load(open(os.path.join(HERE, "r3", "approved.json")))}
+
+
+def _pin(name):
+    row = _R3_PINS[name]
+    src = bytes.fromhex(row["source"])
+    legacy = (bytes.fromhex(row["legacy"][0]), bytes.fromhex(row["legacy"][1]), row["legacy"][2])
+    vm = (bytes.fromhex(row["vm"][0]), bytes.fromhex(row["vm"][1]), row["vm"][2])
+    return src, legacy, vm, row.get("file", "")
+
+
+def _edit_vm(vm, stdout=None, stderr=None):
+    return (vm[0] if stdout is None else stdout, vm[1] if stderr is None else stderr, vm[2])
+
 
 A, C = "approved", "diff"
 NUM, DIAG, REC = "D-018a numbers", "D-018c diagnostics", "D-001#4 recursion"
 INTERP = "D-018c interpolation"
 TH = "CP23 thread host-error context"
+R3 = "R3 lexical declarations"
 
 
 def d(line, col, msg):
@@ -347,6 +365,47 @@ CASES += [
      b"a := [1]\nj := 2\nk := 3\ni := 0\nwhile (i < 1) { i += 1\nx := (!(a[j] + a[k]))\n}\n", C, None),
 ]
 
+
+
+
+# R3 is exact-pin-only. The positive controls are real pinned entries; each
+# negative is the same pinned source with one result field changed, or an
+# unlisted source, and must stay unapproved.
+R3 = "R3 lexical declarations"
+R3_FORWARD = "r3/review-parameter-forward"
+R3_INT_BOTH = "r3/parameter-lexical-int-error"
+_src_f, _leg_f, _vm_f, _file_f = _pin(R3_FORWARD)
+_src_i, _leg_i, _vm_i, _file_i = _pin(R3_INT_BOTH)
+CASES += [
+    ("R3 exact forward parameter pin", _leg_f, _vm_f,
+     st(outcome="vm-error", path="/x/" + _file_f), _src_f, A, R3),
+    ("R3 exact both-error parameter pin", _leg_i, _vm_i,
+     st(outcome="vm-error", path="/x/" + _file_i), _src_i, A, R3),
+    ("R3 pinned source: wrong VM stdout with same error",
+     _leg_f, _edit_vm(_vm_f, stdout=_vm_f[0] + b"WRONG\n"),
+     st(outcome="vm-error", path="/x/" + _file_f), _src_f, C, None),
+    ("R3 pinned source: wrong VM error position",
+     _leg_i, _edit_vm(_vm_i, stderr=_vm_i[1].replace(b":1:12:", b":9:9:")),
+     st(outcome="vm-error", path="/x/" + _file_i), _src_i, C, None),
+    ("R3 pinned source: wrong binding name",
+     _leg_i, _edit_vm(_vm_i, stderr=_vm_i[1].replace(b"binding 'x'", b"binding 'y'")),
+     st(outcome="vm-error", path="/x/" + _file_i), _src_i, C, None),
+    ("R3 pinned source: wrong category",
+     _leg_i, _edit_vm(_vm_i, stderr=_vm_i[1].replace(b"double to int", b"string to int")),
+     st(outcome="vm-error", path="/x/" + _file_i), _src_i, C, None),
+    ("R3 pinned source: wrong diagnostic file name",
+     _leg_i, _edit_vm(_vm_i, stderr=_vm_i[1].replace(b"/" + _file_i.encode(), b"/other.f")),
+     st(outcome="vm-error", path="/x/" + _file_i), _src_i, C, None),
+    ("R3 mixed parameter with global same name is unpinned",
+     (b"", d(3, 3, b"cannot change binding type: x"), 1),
+     (b"", d(2, 3, b"cannot assign double to int binding 'x'"), 1),
+     st(outcome="vm-error"), b"x := 1\nfn(f(x)) { x = 2.0\nprint(x) }\n"
+     b"f(1)\nf(\"s\")\ni := 0\nwhile (i < 1) { f(2.5); i += 1 }\n", C, None),
+    ("R3 unlisted source never approved",
+     (b"", d(4, 3, b"cannot change binding type: z"), 1),
+     (b"2\n", b"", 0), st(outcome="vm"),
+     b"i := 0\nwhile (i < 1) {\ni += 1\nz := 1\nz = 2\nprint(z)\n}\n", C, None),
+]
 
 def main():
     failures = 0

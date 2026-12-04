@@ -314,6 +314,7 @@ bool UnitCompiler::compile_function(std::size_t f, std::unique_ptr<Proto>& out) 
         binding.decl_node = node_id(param);
         binding.typed = true;
         binding.decl_kinds = kinds(params[k]);
+        binding.decl_from_expression = true;  // R3: parameter writes use its lexical type
         binding.decl_may_double = may_double_[f].count(name) != 0;
         if (session_ && !method) binding.type_reg = type_regs[k];
         else {
@@ -321,11 +322,11 @@ bool UnitCompiler::compile_function(std::size_t f, std::unique_ptr<Proto>& out) 
             type_regs[k] = binding.type_reg;
         }
         fb_->set_offset(param.begin);
-        // Canonical P5: a parameter is typed from the argument's text and
-        // value (bind_call_param); the caller leaves the text type in the
+        // R3: a parameter's lexical type comes from the argument's text and
+        // value (bind_call_param); the caller leaves that text type in the
         // parameter's type register (pass_param_types) and BindType combines
-        // it with the value. Where legacy's prepared path (value only) could
-        // differ, the call is refused (context:parameter-type).
+        // it with the value. Later writes use that declaration type. Legacy's
+        // prepared value-only typing is not reproduced.
         std::uint16_t text_type = 0;
         if (observable_[f][k]) text_type = binding.type_reg;
         else if (!fb_->constant(Value::integer(-1), text_type)) return builder_ok();

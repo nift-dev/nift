@@ -79,11 +79,9 @@ def check(args, work, item):
     verdict, policy = vm_policies.classify((a[1], a[2], a[0]), (b[1], b[2], b[0]), st, src)
     if verdict not in ("same", "approved"):
         problems.append(f"legacy {a[:3]!r} != vm {b[:3]!r}")
-    # Stage 4 (records20k ruling): a loop call to a function legacy cannot
-    # prepare is admitted when its arguments are literals or name reads
-    # (`fo(2)`: the double evaluation cannot be observed; an argument with an
-    # effect stays prepared-fn-unprepared, vm_records_coverage.py). So `fo`
-    # shapes keep their own expectation in loop contexts too.
+    # R3: a loop call to a function legacy cannot prepare runs normally with
+    # its arguments evaluated exactly once (the arguments are no longer a
+    # refusal input). `fo` shapes keep their own expectation in loop contexts.
     outcome = st.get("outcome")
     if want == "vm" and outcome not in ("vm", "vm-error"):
         problems.append(f"expected on the VM, got {outcome} {st.get('reason')}")

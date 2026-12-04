@@ -570,18 +570,9 @@ class Supported:
     def decl(self, scope, loop_names):
         k = self.r.choice(KINDS + ["i", "s"])
         v = self.name("v")
-        for _ in range(8):
-            x = self.typed(scope, k)
-            if self.in_fn:
-                ok = not refers_to_binding(x, self.fn_names)
-            elif loop_names is not None:
-                ok = not self._refers_to(x, loop_names)
-            else:
-                ok = True
-            if ok:
-                break
-        else:
-            x = self.literal(k, scope)
+        # R3: declarations from parameters/locals are ordinary lexical
+        # declarations in every context; no prepared-declaration narrowing.
+        x = self.typed(scope, k)
         if k in ("a", "o") and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x):
             x = self.literal(k, scope)  # never bind an aggregate from a place
         if k == "d" and text_type(x, self.bt) != "d":
@@ -903,24 +894,6 @@ INJECT = [
      "free-name"),
     ("arity", "fn(zg(x)) { return x }", "print(zg())", "loop", "static-error:arity"),  # CP25-R: loop code only
     ("alias-argument", "fn(zg(p)) { p.push(9)\nreturn 0 }", 'zo := {"k": [1]}\nzg(zo.k)', "any", "alias-argument"),
-    ("string-arg-number", "fn(zg(n)) { return n }", 'print(zg("2.5"))', "any", "string-arg-type"),
-    # Stage 4 (stage4e review): the parameter copy `zq := p` is admitted when
-    # every call passes untyped or int text (legacy types it from the value
-    # there, as the VM does); `zg(1)` therefore compiles and is pinned as
-    # supported in vm_records_coverage.py (pd_int_text_*). A fractional double
-    # (`zg(2.5)`) is admitted too (legacy value-types it as double); an
-    # integral-valued double (`zg(2.0)`) stays refused because legacy
-    # value-types it as int.
-    ("prepared-decl-fn", "fn(zg(p)) { zq := p\nreturn zq }", "zi := 0\nwhile (zi < 1) { zi += 1\nprint(zg(2.0)) }",
-     "any", "prepared-decl-type"),
-    ("prepared-decl-loop", "", "zi := 0\nwhile (zi < 1) { zi += 1\nzx := 2.5\nzy := zx\nprint(zy) }", "any",
-     "prepared-decl-type"),
-    # Stage 4 (records20k): admitted with literal or name-read arguments; an
-    # argument with an effect (zh prints) stays refused.
-    ("prepared-fn-ternary", 'fn(zh(x)) { print("h")\nreturn x }\nfn(zg(p)) { return (p > 0 ? 1 : 2) }',
-     "zi := 0\nwhile (zi < 1) { zi += 1\nprint(zg(zh(1))) }", "any", "prepared-fn-unprepared"),
-    ("prepared-fn-bare-return", 'fn(zh(x)) { print("h")\nreturn x }\nfn(zg(p)) { if (p > 0) { return }\nreturn 1 }',
-     "zi := 0\nwhile (zi < 1) { zi += 1\nprint(zg(zh(1))) }", "any", "prepared-fn-unprepared"),
     ("bang-precedence", "", "zx := 2\nprint(!zx + 1)", "any", "opaque:irregular-legacy-parse"),
     ("postfix-space", "", "za := [1]\nprint(za [0])", "any", "opaque:legacy-runtime-error"),
 ]

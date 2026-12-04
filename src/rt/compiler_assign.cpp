@@ -47,6 +47,9 @@ bool UnitCompiler::declare(const Node& node) {
     }
     const std::string_view name = text(target);
     const Node& init = ast_.at(node.b);
+    const bool init_is_literal = init.kind == NodeKind::Number || init.kind == NodeKind::String ||
+        init.kind == NodeKind::True || init.kind == NodeKind::False || init.kind == NodeKind::Null ||
+        (init.kind == NodeKind::Unary && init.op == Op::Neg && ast_.at(init.a).kind == NodeKind::Number);
     // A local value binding named `args` in an imported struct method is an
     // ordinary binding in legacy (a parameter-level exception already covers
     // methods, a top-level one covers the entry script). It shadows the
@@ -82,6 +85,15 @@ bool UnitCompiler::declare(const Node& node) {
     if (!new_binding(name, target, reg, binding)) return false;
     binding.const_array = (node.flags & kFlagConst) != 0 && !const_scalar;
     binding.const_scalar = const_scalar;
+#if defined(NIFT_B4_MUTANT) && NIFT_B4_MUTANT == 14
+    // A14 (B4 review): every declaration is treated as expression-initialised,
+    // so a literal-only outer binding skips the loop assignment admission
+    // (the pre-B4/`for`-callee gap in its R3 form).
+    static_cast<void>(init_is_literal);
+    binding.decl_from_expression = true;
+#else
+    binding.decl_from_expression = !init_is_literal;
+#endif
     // CP12b structs: `p := Name(args)` makes the instance the binding holds.
     const auto made = init.kind == NodeKind::Call && ast_.at(init.a).kind == NodeKind::Ident
                           ? plan_.struct_index.find(text(ast_.at(init.a)))
@@ -111,21 +123,17 @@ bool UnitCompiler::declare(const Node& node) {
         fb_->emit(op, binding.cell_reg, reg, binding.type_reg);
         if (binding.location_source) fb_->emit(OpCode::LoadNull, reg);
     }
-    // A declaration in loop code whose binding type legacy's prepared path
-    // would derive differently was refused (rt/prepared.h, prepared-decl-type).
+    // R3: the binding type comes from this declaration's own initializer and
+    // its lexical scope. Later assignments are checked against that type at
+    // run time; no caller-scope or preparation-time typing is involved.
     if (!scopes_.declare(name, binding)) return fail(node, "static-error:redeclared");
     note_global_declaration(node, binding);  // CP12b: a global some function reaches
     return reason_.empty();
 }
 
-// `x = e`: the canonical check of the type legacy derives from the text and
-// the value (nift_binding_type_from_text). Legacy's prepared path checks the
-// value's type only (P4); in loop code where the two could disagree the
-// assignment is refused (D-018, context:assignment-type). For a numeric
-// value they cannot disagree when the target's binding type is always double
-// (both verdicts accept any number) or when the text's type is the target's
-// own (`x = x`); a string held by a double-typed binding (`s := "" + 1.5`)
-// fails only the prepared check, so other values get no exemption.
+// `x = e`: the value's type is checked against the binding's declared type at
+// run time. R3 uses this one rule in every context instead of legacy's
+// text-at-top-level / value-in-loops split.
 bool UnitCompiler::assign_value(const Node& node, const Binding& b) {
     const TextType& type = text_type_at(node.b);
     const std::string_view target = text(ast_.at(node.a));
@@ -136,14 +144,21 @@ bool UnitCompiler::assign_value(const Node& node, const Binding& b) {
     const bool exempt = numeric && (own_type || always_double_[binding_scope(b)].count(target) ||
                                     int_into_maybe_double);
     const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
-    // Entry scripts keep the pre-campaign contracts; imported package code
-    // admits the unproved case and lets the loop's value-only check decide.
-    if (!package_scope && loop_reachable() && !exempt &&
-        type_mismatch_possible(type, kinds(node.b), scope_index()))
-        return fail(node, "context:assignment-type");
-    if (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.b)))
-                      : (loop_reachable() && binding_error_possible(b, kinds(node.b))))
-        return fail(node, "context:assignment-error");
+    // R3: a binding declared from an expression (a computed initializer, a
+    // binding/parameter reference, a call, an aggregate, ...) is an ordinary
+    // local, so its assignments are checked by its declared type at run time
+    // (CheckAssign/CheckType). The prepared-evaluator admission refusals only
+    // encoded legacy's loop-path differences; other bindings keep the
+    // conservative rule (with the established own-type/numeric exemptions).
+    const bool ordinary_local = b.decl_from_expression;
+    if (!ordinary_local) {
+        if (!package_scope && loop_reachable() && !exempt &&
+            type_mismatch_possible(type, kinds(node.b), scope_index()))
+            return fail(node, "context:assignment-type");
+        if (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.b)))
+                          : (loop_reachable() && binding_error_possible(b, kinds(node.b))))
+            return fail(node, "context:assignment-error");
+    }
     std::uint16_t value = 0;
     if (!temp(value) || !expr_to(node.b, value)) return false;
     std::uint16_t text_type = 0;
@@ -306,8 +321,10 @@ bool UnitCompiler::compound_op(const Node& node, const Binding& b) {
         }
     }
     const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
-    if (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
-                      : (loop_reachable() && binding_error_possible(b, kinds(node.a))))
+    const bool ordinary_local = b.decl_from_expression;
+    if (!ordinary_local &&
+        (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
+                       : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
         return fail(node, "context:assignment-error");
     if (indirect) {
         std::uint16_t untyped = 0;

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Regression tests for Decimal literals through observable typed parameters.
 
-The zero-valued decimal and huge-exponent spellings decode to Decimal. In loop
-and loop-called-function code, legacy's prepared path and the canonical path
-disagree about the parameter's type. The VM must either refuse with the named
-D-018 reason (context:parameter-type) or execute and match legacy exactly. It
-must never silently execute a divergent assignment.
+The zero-valued decimal and huge-exponent spellings decode to Decimal. R3 gives
+every declaration and parameter one lexical textual type, in loop code and at
+top level. A decimal-spelled parameter is therefore double-typed and a later
+`x = 1.5` prints 1.5 in every context (legacy's prepared value typing refused
+some of these). An int argument must still reject `x = 1.5`, and a string
+argument must reject it as a double-to-string write.
 """
 import argparse
 import os
@@ -14,11 +15,10 @@ import subprocess
 import sys
 import tempfile
 
-SPELLINGS = [
-    ("0.0", False),
-    ("1e300", False),
-    ("1.7976931348623157e308", False),
-    ("5e-324", True),
+SPELLINGS = ["0.0", "1e300", "1.7976931348623157e308", "5e-324"]
+NEGATIVE = [
+    ("int", "2", b"cannot assign double to int binding 'x'"),
+    ("string", '"s"', b"cannot assign double to string binding 'x'"),
 ]
 
 
@@ -39,17 +39,17 @@ def final_error(text):
     return re.sub(r"^error: .*?:\d+:\d+: ", "", text.strip())
 
 
-def contexts(spelling):
+def contexts(argument):
     loop = (
         "fn(f(x)) { x = 1.5; print(x) }\n"
         "i := 0\n"
-        f"while(i < 1) {{ f({spelling}); i += 1 }}\n"
+        f"while(i < 1) {{ f({argument}); i += 1 }}\n"
     )
     fn = (
         "fn(f(x)) { x = 1.5; print(x) }\n"
         "fn(case(v)) { f(v) }\n"
         "i := 0\n"
-        f"while(i < 1) {{ case({spelling}); i += 1 }}\n"
+        f"while(i < 1) {{ case({argument}); i += 1 }}\n"
     )
     return {"loop": loop, "fn-from-loop": fn}
 
@@ -62,49 +62,41 @@ def main():
     args = parser.parse_args()
     nift = os.path.abspath(args.nift)
     oracle = os.path.abspath(args.oracle) if args.oracle else nift
-    passed = failed = refused = 0
+    passed = failed = 0
 
-    for spelling, legacy_runs in SPELLINGS:
+    for spelling in SPELLINGS:
         for context, text in contexts(spelling).items():
             name = "decimal_param_%s_%s" % (
                 spelling.replace("-", "neg").replace(".", "_"), context.replace("-", "_"))
             legacy = run(oracle, text, vm=False)
             vm = run(nift, text, vm=True)
-
-            if legacy_runs:
-                if legacy[2] != 0 or legacy[0] != "1.5\n":
-                    failed += 1
-                    print(f"HARNESS {name}: unexpected legacy result rc={legacy[2]} out={legacy[0]!r}")
-                    print(f"  legacy err={legacy[1]!r}")
-                    continue
-            elif legacy[2] == 0 or "cannot change binding type" not in legacy[1]:
+            if vm[2] != 0 or vm[0] != "1.5\n" or vm[1] != "":
                 failed += 1
-                print(f"HARNESS {name}: unexpected legacy result rc={legacy[2]} out={legacy[0]!r}")
-                print(f"  legacy err={legacy[1]!r}")
+                print(f"FAIL {name}: VM rc={vm[2]} out={vm[0]!r} err={final_error(vm[1])!r}")
                 continue
-
-            if vm[2] == 0:
-                if legacy_runs and vm[0] == legacy[0] and vm[1] == legacy[1]:
-                    passed += 1
-                    if args.verbose:
-                        print(f"PASS {name}: VM execution matches legacy")
-                else:
-                    failed += 1
-                    print(f"FAIL {name}: SILENT DIVERGENCE (VM ran where legacy refused)")
-                    print(f"  legacy rc={legacy[2]} out={legacy[0]!r} err={legacy[1]!r}")
-                    print(f"  vm     rc={vm[2]} out={vm[0]!r} err={vm[1]!r}")
-            elif vm[2] != 70 and "not compiled for the VM" in vm[1] and \
-                    "context:parameter-type" in vm[1] and not legacy_runs:
-                refused += 1
-                if args.verbose:
-                    print(f"REFUSED {name}: context:parameter-type")
-            else:
+            if legacy[2] == 0 and (legacy[0] != vm[0] or legacy[1] != vm[1]):
                 failed += 1
-                print(f"FAIL {name}: unexpected VM result rc={vm[2]}")
-                print(f"  legacy rc={legacy[2]} out={legacy[0]!r} err={final_error(legacy[1])!r}")
-                print(f"  vm     rc={vm[2]} out={vm[0]!r} err={final_error(vm[1])!r}")
+                print(f"FAIL {name}: legacy ran differently: rc={legacy[2]} out={legacy[0]!r} "
+                      f"err={legacy[1]!r}")
+                continue
+            passed += 1
+            if args.verbose:
+                print(f"PASS {name}: R3 lexical parameter typing (1.5)")
 
-    print(f"PASS {passed}, FAIL {failed}, REFUSED {refused}")
+    for kind, argument, want in NEGATIVE:
+        for context, text in contexts(argument).items():
+            name = "decimal_param_negative_%s_%s" % (kind, context.replace("-", "_"))
+            vm = run(nift, text, vm=True)
+            if vm[2] == 0 or vm[0] != "" or want not in vm[1].encode():
+                failed += 1
+                print(f"FAIL {name}: expected a lexical binding-type error, got rc={vm[2]} "
+                      f"out={vm[0]!r} err={final_error(vm[1])!r}")
+                continue
+            passed += 1
+            if args.verbose:
+                print(f"PASS {name}: rejected with {want.decode()!r}")
+
+    print(f"PASS {passed}, FAIL {failed}")
     return 1 if failed else 0
 
 

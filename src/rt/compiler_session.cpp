@@ -230,8 +230,6 @@ bool UnitCompiler::session_call_types(const Node& node, NodeId callee, std::uint
         for (std::uint32_t k = 0; k < symbol.param_types.size(); ++k) {
             if (symbol.param_types[k] == 0xffff) continue;
             const auto argument = ast_.list(node)[k];
-            if (loop_reachable() && type_mismatch_possible(text_type_at(argument), kinds(argument), scope_index()))
-                return fail(ast_.at(argument), "context:parameter-type");
             const auto target = static_cast<std::uint16_t>(base + symbol.param_types[k]);
             while (fb_->top() <= target) { std::uint16_t reg = 0; if (!temp(reg)) return false; }
             const auto mark = fb_->top();

@@ -1,0 +1,9 @@
+[
+ {
+  "id": "r3-lexical-declarations",
+  "decision": "D-015#1",
+  "class": "r3-declarations",
+  "justification": "R3 approval is exact-pin-only. tests/runtime2/r3/approved.json pins each reviewed forward result by source sha256 and the complete legacy and VM results (stdout, path-normalised stderr, exit). Both sides must match byte for byte; there is no diagnostic/source-shape/category heuristic. Unpinned sources remain ordinary differences. Negative controls in tests/runtime2/vm_policy_negative.py pin wrong stdout, position, binding/category, mixed parameter/global names and unlisted sources as differences.",
+  "test": "tests/runtime2/vm_r3_declarations.py (R3 suite); tests/runtime2/vm_policy_negative.py (synthetic bugs rejected)"
+ }
+]

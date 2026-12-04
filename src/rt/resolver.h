@@ -57,6 +57,10 @@ struct Binding {
     std::uint16_t cell_reg = 0;
     std::uint16_t upvalue_index = 0;
     bool loop_binding = false;
+    // R3: the declaration's initializer is an expression (computed, a binding
+    // reference, a call, an aggregate, ...), not a plain literal. Such a local
+    // uses ordinary runtime binding checks for later assignments.
+    bool decl_from_expression = false;
     // A named iterable's slot is boxed only if an escaping selector needs it.
     // This internal owner does not imply mutation through a user closure.
     bool selector_root_only = false;

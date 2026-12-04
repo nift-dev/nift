@@ -85,7 +85,6 @@ constexpr Family kFamilies[] = {
     {"lambda-variadic", "a variadic lambda"},
     {"spread", "the spread operator"},
     {"prepared-", "a legacy prepared-declaration behaviour"},
-    {"string-arg-type", "a string literal argument typed by its text"},
     {"index-target", "this index assignment target"},
     {"index-assign-target", "this index assignment target"},
     {"compound-target", "this compound assignment target"},

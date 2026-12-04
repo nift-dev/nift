@@ -14,7 +14,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 |----|--------|--------|--------|------------------|
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
-| R3 | Prepared declarations | PARTIAL / ACCEPTED INCREMENT | `8dcd093b` | Fractional double parameter copies admitted; outer-binding proof closed. Broader prepared declarations remain. |
+| R3 | Prepared declarations | CLOSED (working tree; no commit) | after `7b9e2736` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
@@ -144,9 +144,54 @@ Accepted increment (commit `8dcd093b`):
 - Verification: vm_records_coverage, vm_subset, vm_subset_gen (500),
   vm_modules/globals/structs, b5-evalorder, cp25r, rt-lint, vm-unit all PASS.
 
-R3 residual: general prepared declarations (`b := a`, expression
-initializers, outer string bindings, integral double text) remain refused; the
-increment is deliberately conservative.
+R3 completion (working tree):
+
+- **Semantics:** a declaration is resolved and typed from its own lexical scope
+  and initializer on every path. Loop bodies and functions called from loops no
+  longer use legacy's caller/preparation-scope typing: `a := 2.5; b := a` binds
+  `b` from the local `a`, and a parameter copy `out := p` keeps `p`'s declared
+  type. Binding types remain the established textual declaration types (D-046
+  #1); the deliberate difference is that one lexical rule applies everywhere,
+  not legacy's prepared value typing/caller capture. Assignment checking uses
+  the declared binding type in loop code and at top level alike (`CheckAssign`
+  no longer value-types loop writes), and parameters are lexical declarations
+  for later writes (`fn(f(x)) { x = 1.5 }` runs with a double parameter and
+  rejects an int/string parameter). Literal-only outer bindings keep the
+  previous conservative admission where it protects a real diagnostic
+  difference.
+- **Removed:** prepared-decl-type, prepared-fn-unprepared, string-arg-type, the
+  outer-binding/fractional-double/module-integer proofs, the M12 mutant, the
+  parameter-copy and known-refused fixtures, and the generator's declaration
+  narrowing. `rt/prepared.cpp` now only marks loop-called functions and
+  prepared-lambda typing facts used as context information; `prepared_outer`
+  keeps only `prepared_lambda_literals`.
+- **Kept:** genuine language/safety refusals (patterns, const, alias
+  arguments, comparison chains, modulo/string-append context differences,
+  unsupported forms), the prepared parser port (still used by unrelated
+  context checks), and every module/session/host gate.
+- **Tests:** new `tests/runtime2/vm_r3_declarations.py` (ordinary/computed,
+  params/locals, nested scopes, aggregates, callables, numeric spellings,
+  valid/invalid writes, declared-type assignment consistency in loops and top
+  level, parameter lexical writes and negatives, exactly-once, strings, module
+  and session); `vm_subset`/generator (seeds 1-3, declaration narrowing
+  removed), `vm_records_coverage` (obsolete parameter/outer proofs removed),
+  `vm_modules/_globals/_structs`, cp11 corpus with `.r3` pins, vm_unit,
+  vm_known_refused, b4 A14 retargeted to the declaration logic plus a refuse
+  fixture, cp25 classification/deferrals, the R3 class policy in
+  `tools/rt-diff/policies/r3-declarations-vm.json`, and the R3
+  approved-difference policy in `vm_policies.py`/`vm_parity.py`.
+- **Verification:** R3 suite, vm_subset + gen seeds 1/2/3, vm_records,
+  vm_modules/globals/structs, vm_parity, prepared-parser unit, vm_unit, b5
+  evalorder, b3/b4b, b4 mutants (A1-A18 + S10), vm_builtins, cp19
+  sessions/session-async, cp25r + cp25r-inventory, rt-lint, the
+  website/template import/template smokes, and sanitizer R3/records/subset
+  lanes all PASS. `test-rt-vm` still has the pre-existing b4 dispatch (7) and
+  the clean-HEAD adversarial `names-*` differences; b4 itself was re-run and
+  shows the same seven unrelated mutex/atomic cases.
+- **Residual:** literal-only bindings from an outer scope retain the old
+  loop-context assignment refusal, and prepared analysis still marks loop
+  callers for unrelated wording/context decisions. Neither blocks an ordinary
+  declaration in a loop or function.
 
 ## R4 detail
 
@@ -471,12 +516,10 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R3: general declaration semantics. Support ordinary local declarations inside
-functions and loops with computed initializers, parameter/local references and
-coherent lexical typing, removing prepared-scope/caller-capture quirks and
-obsolete admission restrictions. Then R4 general injection, remaining
-R5/R7/R8/R9/R10 residuals, and integrated closeout (pre-existing b4_dispatch,
-safety, cp19-resources and deferral-dependencies failures).
+R4: general injection. Then the remaining R5/R7/R8/R9/R10 residuals and the
+integrated closeout (pre-existing b4_dispatch, safety, cp19-resources and
+deferral-dependencies failures). R3 is complete in the working tree; it is not
+committed.
 
 ## Continuation rules
 

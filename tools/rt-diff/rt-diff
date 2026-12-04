@@ -698,6 +698,7 @@ CLASS_RULES = {
     "recursion-budget": recursion_budget_matches,
     "d018-diagnostics": _d018("D-018c diagnostics"),
     "cp23-thread-host-context": _d018("CP23 thread host-error context"),  # D-060
+    "r3-declarations": _d018("R3 lexical declarations"),
 }
 
 

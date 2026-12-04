@@ -145,37 +145,6 @@ void check_fallbacks() {
         // legacy's arity Error at run time; loop code keeps the refusal.
         {"fn(f(a)) { return a }\ni := 0\nwhile(i < 1) { i += 1\nprint(f()) }\n", "static-error:arity"},
         {"o := {\"k\": 1}\no.k = 2\n", "static-error:member-assign"},
-        // M1/N1: declarations typed from another binding, in prepared-reachable code.
-        {"i := 0\nwhile(i < 1) { i += 1; a := 2.0; b := a; b = 2.5 }\n", "prepared-decl-type"},
-        {"a := \"s\"\ni := 0\nwhile(i < 1) { i += 1\na := 2.5\nb := (a)\nprint(b) }\n", "prepared-decl-type"},
-        // An integral-valued double argument text stays refused: legacy
-        // value-types `2.0` as int, unlike the declaration's double type.
-        {"fn(f(s)) {\n  out := s\n  print(out)\n  return 0\n}\ni := 0\nwhile(i < 1) { f(2.0); i += 1 }\n",
-         "prepared-decl-type"},
-        // A visible for-binding of the copied name blocks the outer proof.
-        {"fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\nfor (s : [\"x\"]) { f(2.5) }\n",
-         "prepared-decl-type"},
-        // Compound double text is not a literal proof: this value is integral.
-        {"fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\ny := 1e16\ni := 0\n"
-         "while(i < 1) { f(2.5 + y); i += 1 }\n", "prepared-decl-type"},
-        {"fn(f(a)) { b := a * 2\nreturn b }\ni := 0\nwhile(i < 1) { print(f(1)); i += 1 }\n", "prepared-decl-type"},
-        {"fn(g(a)) { b := a\nreturn b }\nfn(f(a)) { return g(a) }\ni := 0\nwhile(f(i) < 1) { i += 1 }\n",
-         "prepared-decl-type"},
-        // M2: a loop-called function legacy cannot prepare (arguments evaluated
-        // twice); stage 4 admits literal and name-read arguments, so these use
-        // an argument with an effect.
-        {"fn(g(x)) { print(x)\nreturn x }\nfn(f(p)) { return (true ? p : 0) }\ni := 0\nwhile(i < 1) { f(g(1)); i += 1 }\n",
-         "prepared-fn-unprepared"},
-        {"fn(g(x)) { print(x)\nreturn x }\nfn(f(p)) { if (p < 2 == true) { print(1) }\nreturn 0 }\ni := 0\n"
-         "while(i < 1) { f(g(1)); i += 1 }\n", "prepared-fn-unprepared"},
-        {"fn(g(x)) { print(x)\nreturn x }\nfn(f(p)) { if (p > 1) { return }\nreturn 0 }\ni := 0\n"
-         "while(i < 1) { f(g(1)); i += 1 }\n", "prepared-fn-unprepared"},
-        {"fn(g(x)) { print(x)\nreturn x }\nfn(f(p)) { return (p ?? 1) }\ni := 0\nwhile(i < 1) { f(g(1)); i += 1 }\n",
-         "prepared-fn-unprepared"},
-        // M3: string literal arguments typed from their text.
-        {"fn(f(s)) { return 0 }\nq := null\nprint(f(\"q\"))\n", "string-arg-type"},
-        {"fn(f(n)) { return n }\nprint(f(\"2.5\"))\n", "string-arg-type"},
-        {"fn(f(n)) { return n }\nprint(f(\"1 + 0.5\"))\n", "string-arg-type"},
     };
     for (const Case& c : cases) {
         const rt_vm_tool::Run r = rt_vm_tool::run(c.source);
@@ -246,18 +215,11 @@ void check_errors() {
     // refused before execution.
     const Case refused[] = {
         {"x := 1\ni := 0\nwhile(i < 2) { x = x + 0.5; i += 1 }\n", "context:assignment-type"},
-        // A double-typed binding holding a string: the prepared check fails,
-        // the canonical one passes (found by the adversarial gate).
-        {"i := 0\nwhile (i < 1) { i += 1\nb0 := \"\" + 1.5\nb1 := b0 + 0.5\nb1 = b0\nprint(b1) }\n",
-         "context:assignment-type"},
-        {"i := 0\nwhile (i < 1) { i += 1\nv := \"a\" + 1.0\nv = v\nprint(v) }\n", "context:assignment-type"},
         {"x := 0\ni := 0\nwhile(i < 1) { i += 1; print(-x) }\n", "context:negative-zero"},
         // A fused condition takes the comparison's kind check (an ordering
         // of a string and a number reached the VM as an internal failure).
         {"x := 7.5\ni := 0\nwhile(i < 1) { i += 1; x %= 2 }\n", "context:modulo-assignment"},
         {"s := \"a\" + 0.5\ni := 0\nwhile(i < 1) { i += 1; s += \"b\" }\n", "context:string-append-type"},
-        {"fn(f(p)) { p = 1\nreturn p }\ni := 0\nwhile(i < 1) { i += 1; print(f(2.0 * i)) }\n",
-         "context:parameter-type"},
         // Review round 2: a loop-code assignment whose binding-type check
         // could fail (legacy words that error differently there, D-018c).
         {"x := 0\ni := 0\nwhile (i < 1) { i += 1\nx = \"s\" }\n", "context:assignment-error"},

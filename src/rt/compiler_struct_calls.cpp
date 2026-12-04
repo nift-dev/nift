@@ -157,10 +157,6 @@ bool UnitCompiler::struct_call(const Node& node, int s, const StructMethodInfo& 
     path_chain_ = saved_chain;
     --call_args_;
     if (!ok) return false;
-    if (loop_region() || loop_type_error_ambiguous())
-        for (std::uint32_t k = 0; k < fixed; ++k)
-            if (observable_[f][k] && type_mismatch_possible(text_type_at(args[k]), kinds(args[k]), scope_index()))
-                return fail(ast_.at(args[k]), "context:parameter-type");
     if (!pass_param_types(f, fn.count, args, static_cast<std::uint16_t>(base + 1))) return false;
     fb_->set_offset(site(node));
     const std::size_t at = fb_->emit(OpCode::Call, base, static_cast<std::uint16_t>(f + 1),

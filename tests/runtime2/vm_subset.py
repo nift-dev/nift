@@ -179,6 +179,14 @@ while (i < 1) {
     # integral double such as 2.0 is refused: legacy value-types it as int).
     out.append(("prepared-param-copy-frac", "fn(f(s)) {\n  out := s\n  print(out)\n  out = 1.5\n  print(out)\n"
                                             "  return 0\n}\ni0 := 0\nwhile (i0 < 1) { f(2.5); i0 += 1 }\n"))
+    # R3: ordinary declarations are lexical in every context. These keep
+    # legacy-equal output (legacy happens to resolve the same binding).
+    out.append(("r3-param-assignment", "fn(f(p)) { p = 1\nreturn p }\ni := 0\n"
+                                        "while (i < 1) { print(f(2.0 * i)); i += 1 }\n"))
+    out.append(("r3-decl-paren", 'a := "s"\ni := 0\nwhile (i < 1) {\ni += 1\na := 2.5\nb := (a)\nprint(b)\n}\n'))
+    out.append(("r3-decl-nested-call", "fn(f(a)) { b := a * 1\nreturn b }\nfn(g(a)) { return f(2.5) }\ni := 0\n"
+                                        "while (i < 1) { print(g(7)); i += 1 }\n"))
+    out.append(("r3-string-arg-caller-local", 'fn(f(s)) { return s }\nfn(g(q)) { return f("q") }\nprint(g(1))\n'))
     out.append(("const-object", 'const c := {"a": 1}\nprint(c.a)\n'))
     out.append(("for-top", "for (x : [1, 2]) { print(x) }\n"))
     out.append(("for-in-loop", "i0 := 0\nwhile (i0 < 2) {\n  i0 += 1\n  for (x : [1, 2]) { print(x) }\n}\n"))
@@ -233,8 +241,6 @@ UNSUPPORTED = [
                               "i += 1 }\n", "context:object-length"),
     ("context-string-append", "s := \"a\" + 0.5\ni := 0\nwhile (i < 1) { s += \"b\"; i += 1 }\nprint(s)\n",
      "context:string-append-type"),
-    ("context-parameter", "fn(f(p)) { p = 1\nreturn p }\ni := 0\nwhile (i < 1) { print(f(2.0 * i)); i += 1 }\n",
-     "context:parameter-type"),
     # Review round 3 (F1): only a local name or an unsigned integer literal index.
     ("index-target-call", "fn(f()) { return 0 }\na := [1]\na[f()] = f()\n", "index-target"),
     ("index-target-dot", "a := [1, 2, 3]\na[a.length() - 1] = 9\nprint(a[2])\n", "index-target"),
@@ -277,39 +283,16 @@ UNSUPPORTED = [
     ("arity", "fn(f(a)) { return a }\ni := 0\nwhile (i < 1) { i += 1\nprint(f()) }\n", "static-error:arity"),
     ("member-assign", 'o := {"k": 1}\no.k = 2\n', "static-error:member-assign"),
     ("push-arity", "fn(zbadpush()) { a := [1]; a.push(1, 2) }\nwhile(false) { zbadpush() }\n", "static-error:push-arity"),
+    # R3: a comparison chain is still a genuine language-form refusal.
+    ("prepared-fn-chained-compare", 'fn(g(x)) { print("g")\nreturn x }\n'
+                                    "fn(f(p)) { if (p < 2 == true) { print(1) }\nreturn 0 }\nc := 0\n"
+                                    "while (c < 1) { c += 1\nf(g(1)) }\n", "comparison-chain"),
     # Parser (CP10): Opaque shapes.
     ("bang-precedence", "x := 2\nprint(!x + 1)\n", "opaque:irregular-legacy-parse"),
     ("postfix-space", "a := [1]\nprint(a [0])\n", "opaque:legacy-runtime-error"),
     ("form-feed", "print(1)\f\n", "opaque:legacy-runtime-error"),
     ("vertical-tab", "x := 2.5\v\nprint(x)\n", "opaque:legacy-runtime-error"),
     ("ternary-in-condition", "x := 1\nif ((x > 0 ? true : false)) { print(1) }\n", "opaque:irregular-legacy-parse"),
-    # Legacy's prepared evaluator (review round 2: M1, N1, M2, M3).
-    ("prepared-decl-shadow", 'a := "s"\ni := 0\nwhile (i < 1) {\ni += 1\na := 2.5\nb := a\nb = 1.5\nprint(b)\n}\n',
-     "prepared-decl-type"),
-    ("prepared-decl-paren", 'a := "s"\ni := 0\nwhile (i < 1) {\ni += 1\na := 2.5\nb := (a)\nprint(b)\n}\n',
-     "prepared-decl-type"),
-    ("prepared-decl-value", "i := 0\nwhile (i < 1) { i += 1; a := 2.0; b := a; b = 2.5 }\n", "prepared-decl-type"),
-    ("prepared-decl-param", 'fn(f(a)) {\nb := a\nb = 1.5\nreturn b\n}\na := "s"\ni := 0\n'
-                            "while (i < 1) { print(f(2.5)); i += 1 }\n", "prepared-decl-type"),
-    ("prepared-decl-nested-call", "fn(f(a)) { b := a * 1\nreturn b }\nfn(g(a)) { return f(2.5) }\ni := 0\n"
-                                  "while (i < 1) { print(g(7)); i += 1 }\n", "prepared-decl-type"),
-    ("prepared-fn-ternary-return", 'fn(g(x)) { print("g")\nreturn x }\nfn(f(p)) { return (true ? p : 0) }\n'
-                                   "c := 0\nwhile (c < 1) { c += 1\nf(g(1)) }\n", "prepared-fn-unprepared"),
-    # Stage 4 (records20k): with literal or name-read arguments these calls are
-    # admitted (vm_records_coverage.py); an argument with an effect stays refused.
-    ("prepared-fn-chained-compare", 'fn(g(x)) { print("g")\nreturn x }\n'
-                                    "fn(f(p)) { if (p < 2 == true) { print(1) }\nreturn 0 }\nc := 0\n"
-                                    "while (c < 1) { c += 1\nf(g(1)) }\n", "prepared-fn-unprepared"),
-    ("prepared-fn-bare-return", 'fn(g(x)) { print("g")\nreturn x }\n'
-                                "fn(f(p)) { if (p > 0) { return }\nreturn 1 }\nc := 0\n"
-                                "while (c < 1) { c += 1\nprint(f(g(1))) }\n", "prepared-fn-unprepared"),
-    ("prepared-fn-paren-coalesce", 'fn(g(x)) { print("g")\nreturn x }\n'
-                                   "fn(f(p)) { return (p ?? 0) }\nc := 0\nwhile (f(g(c)) < 1) { c += 1 }\n",
-     "prepared-fn-unprepared"),
-    ("string-arg-name", 'fn(f(s)) {\ns = "7"\nreturn 0\n}\nq := null\nprint(f("q"))\n', "string-arg-type"),
-    ("string-arg-number", 'fn(f(n)) {\nn = "x"\nreturn n\n}\nprint(f("2.5"))\n', "string-arg-type"),
-    ("string-arg-caller-local", 'fn(f(s)) { return s }\nfn(g(q)) { return f("q") }\nprint(g(1))\n',
-     "string-arg-type"),
 ]
 
 

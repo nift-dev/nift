@@ -13,34 +13,12 @@ CP12 refusals lifted with their safety conditions, as differential suites.
                 literal, `?:` of literals) at top level, in loops and in
                 functions called from loops; mutation after the push.
   REFUSED     the shapes whose difference is observable stay refused before
-              execution with the reason: an argument with an effect
-              (prepared-fn-unprepared), a pushed aggregate taken from a place
-              (aliasing: legacy pushes a location reference), a declaration
-              in a prepared function from any text but one parameter name
-              (prepared-decl-type).
-  PARAM_DECL  the third lift (coordinator ruling on `pad`): in a prepared
-              function, `x := p` (p a parameter) takes p's bound type from the
-              type register. The same function called with string, int,
-              double, array and object arguments, from loops and from top
-              level, with later reassignments of the declared binding to
-              another type: NIFT_VM=1 (any engine path) must give legacy's
-              output byte for byte, including legacy's binding-type errors;
-              the ones marked `vm` must run on the VM. The top-level `1e2`
-              case (a double-typed binding holding an integral value) binds
-              differently if the register is ignored (mutant 9).
-              Independent oracle (owner): parity with legacy is not enough if
-              both share a defect, so each program also states, from the
-              arguments alone, the printed lines (the value passed, as print
-              and stringify render it) and whether a binding-type error
-              occurs: the declared binding takes the passed value's type, and
-              a reassignment fails exactly when the new value's type differs
-              (an int into a double binding is a number: accepted). Legacy
-              and NIFT_VM=1 must both match it, with the declaration typed by
-              its text on every path (D-046 #1). Known legacy inconsistency
-              L52: in prepared (loop) code legacy types a parameter copy by
-              the value; there the oracle states the intended result, legacy's
-              actual output is pinned, and the VM must refuse the program so
-              NIFT_VM=1 stays byte-identical to legacy.
+              execution with the reason: a pushed aggregate taken from a place
+              (aliasing: legacy pushes a location reference) and the other
+              genuinely unsupported forms below. The former prepared-decl-type,
+              prepared-fn-unprepared and parameter-copy proofs moved to
+              vm_r3_declarations.py: ordinary declarations are lexical and
+              evaluate their initializer normally now (R3).
 
   vm_records_coverage.py --nift ./nift
 """
@@ -129,203 +107,11 @@ PATH_ARGUMENTS_D018C = [
      '  return {"j": 2}\n}\nfn(g(r)) {\n  return f(r.k)\n}\nprint(g(mk(0)))\nprint(g(mk(1)))\n'),
 ]
 
-PARAM_DECL = [
-    # (name, must run on the VM, source); the oracle is ORACLE[name]
-    # Arguments that may be aggregates (vals[i]: path-in-call-argument, legacy
-    # binds a location) or double-typed text (prepared typing differs):
-    # refused, identical to legacy (stage4d corrected these). pd_pad's
-    # argument names[k] is a certainly-string path, admitted since the path
-    # argument ruling: now required on the VM.
-    ("pd_types_loop", False, 'fn(f(s)) {\n  out := s\n  print(out.stringify())\n  return 0\n}\n'
-     'vals := ["a", 2, 2.5, [1, "b"], {"k": 1}]\ni := 0\nwhile (i < 5) { f(vals[i]); i += 1 }\nf("top")\nf(7)\n'),
-    ("pd_types_literals", False, 'fn(f(s)) {\n  out := s\n  print(out.stringify())\n  return 0\n}\ni := 0\n'
-     'while (i < 1) { f("a"); f(2); f(2.5); f([1, 2]); f({"k": 1}); i += 1 }\n'),
-    ("pd_pad", True, 'fn(pad(s, width)) {\n  out := s\n  while (out.length() < width) { out += "." }\n  return out\n}\n'
-     'names := ["item0", "it", "x"]\nk := 0\nr := ""\nwhile (k < 3) { r += pad(names[k], 6) + ";"; k += 1 }\n'
-     'print(r)\nprint(pad("top", 5))\n'),
-    # On the VM: string, int and untyped (call result) arguments, loops and top level.
-    ("pd_scalars_loop", True, 'fn(dbl()) { return 2.5 }\nfn(f(s)) {\n  out := s\n  print(out.stringify())\n  return 0\n}\n'
-     'i := 0\nwhile (i < 1) { f("a"); f(2); f(dbl()); i += 1 }\nf("top")\nf(7)\n'),
-    ("pd_pad_calls", True, 'fn(nm(k)) {\n  if (k == 0) { return "item0" }\n  if (k == 1) { return "it" }\n  return "x"\n}\n'
-     'fn(pad(s, width)) {\n  out := s\n  while (out.length() < width) { out += "." }\n  return out\n}\n'
-     'k := 0\nr := ""\nwhile (k < 3) { r += pad(nm(k), 6) + ";"; k += 1 }\nprint(r)\nprint(pad("top", 5))\n'),
-    ("pd_register_type_top", True, 'fn(f(p)) {\n  out := p\n  print(out)\n  out = 2.5\n  print(out)\n  return 0\n}\n'
-     'x := 1e2\nprint(x)\nf(x)\nv := 100\nf(v)\n'),
-    # A fractional double argument text is admitted (legacy value-types it as
-    # double); `2.0`/`1e2` would stay refused (integral value, int type).
-    ("pd_param_copy_double_frac", True, 'fn(f(s)) {\n  out := s\n  print(out)\n  out = 1.5\n  print(out)\n'
-     '  return 0\n}\ni := 0\nwhile (i < 1) { f(2.5); i += 1 }\n'),
-    ("pd_reassign_double_then_string", False, 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0\n}\n'
-     'i := 0\nwhile (i < 1) { f(2.5); i += 1 }\nwhile (i < 2) { f("a"); i += 1 }\n'),
-    ("pd_reassign_double_then_int", False, 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0\n}\n'
-     'i := 0\nwhile (i < 1) { f(2.5); i += 1 }\nwhile (i < 2) { f(3); i += 1 }\n'),
-    ("pd_reassign_string_loop_top", False, 'fn(f(s)) {\n  out := s\n  out = "x"\n  print(out)\n  return 0\n}\n'
-     'i := 0\nwhile (i < 1) { f("a"); i += 1 }\nf("b")\nwhile (i < 2) { f(3); i += 1 }\n'),
-    ("pd_reassign_untyped_args", False, 'fn(f(s)) {\n  out := s\n  out = 7\n  print(out)\n  return 0\n}\n'
-     'vals := [2.5, 3, "z"]\ni := 0\nwhile (i < 3) { f(vals[i]); i += 1 }\n'),
-    ("pd_register_type_loop", False, 'fn(f(p)) {\n  out := p\n  print(out)\n  out = 2.5\n  print(out)\n  return 0\n}\n'
-     'x := 1e2\ni := 0\nwhile (i < 1) { f(x); i += 1 }\nv := 100\nwhile (i < 2) { f(v); i += 1 }\n'),
-    # The generator's prepared-decl-fn shape with an int argument text (stage4e
-    # review: admitted by the rule, legacy types the copy from the value):
-    # in a loop, in a function's loop, that function called from a loop, in
-    # an `if` block's loop.
-    ("pd_int_text_loop", True, 'fn(zg(p)) {\n  zq := p\n  return zq\n}\nzi := 0\nwhile (zi < 1) {\n  zi += 1\n'
-     '  print(zg(1))\n}\n'),
-    ("pd_int_text_fn", True, 'fn(zg(p)) {\n  zq := p\n  return zq\n}\nfn(zw()) {\n  zi := 0\n  while (zi < 1) {\n'
-     '    zi += 1\n    print(zg(1))\n  }\n  return 0\n}\nzw()\n'),
-    ("pd_int_text_fnloop", True, 'fn(zg(p)) {\n  zq := p\n  return zq\n}\nfn(zw()) {\n  zi := 0\n'
-     '  while (zi < 1) {\n    zi += 1\n    print(zg(1))\n  }\n  return 0\n}\nzl := 0\nwhile (zl < 1) {\n'
-     '  zl += 1\n  zw()\n}\n'),
-    ("pd_int_text_if", True, 'fn(zg(p)) {\n  zq := p\n  return zq\n}\nif (true) {\n  zi := 0\n  while (zi < 1) {\n'
-     '    zi += 1\n    print(zg(1))\n  }\n}\n'),
-    ("pd_reassign_top_only", True, 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0\n}\nf(2.5)\nf("a")\n'),
-]
-
-# Outer bindings of the copied parameter's name (coordinator ruling, VM
-# subset): legacy types `out := s` from a binding `s` in the caller's scopes
-# when preparing; an int-typed one types it like none, from the value. The 36
-# probes (outer binding x argument x reassignment) and five integral-value
-# ones: admitted (on the VM, or refused only where the reassignment can fail
-# in loop code, context:assignment-error, as for any loop assignment) when
-# every outer `s` is int text or untyped text holding a certainly integral
-# number; refused (prepared-decl-type) for a string or double outer binding of
-# any origin and for an untyped one whose kinds are not certainly int.
-OUTER_FN = 'fn(f(s)) {{\n  out := s\n  out = {r}\n  print(out)\n  return 0\n}}\n'
-OUTER_LOOP = 'i := 0\nwhile (i < 1) {{\n  f({a})\n  i += 1\n}}\n'
-OUTER_BINDINGS = {"none": ("", "admitted"), "str": ('s := "x"\n', "string"), "dbl": ('s := 2.5\n', "double"),
-                  "int": ('s := 7\n', "admitted"), "untyped": ('v := [7]\ns := v[0]\n', "admitted"),
-                  "untyped_str": ('v := ["x"]\ns := v[0]\n', "string")}
-OUTER_VALUES = {"int": "7", "str": '"a"', "dbl": "1.5"}
-# Untyped outer declarations holding integral numbers (legacy: int, value
-# typing) or not certainly integral: argument "a", reassignment "b".
-OUTER_INTEGRAL = [("e2", 'v := [1e2]\ns := v[0]\n', "vm"), ("pt0", 'v := [2.0]\ns := v[0]\n', "vm"),
-                  ("mul", 'v := [1e2]\ns := v[0] * 1\n', "vm"), ("neg", 'v := [-5]\ns := v[0]\n', "vm"),
-                  ("half", 'v := [2.5]\ns := v[0]\n', "prepared-decl-type"),
-                  ("lit_e2", 's := 1e2\n', "prepared-decl-type")]
-
-# The owner's check that "certainly int" holds wherever legacy's lookup can
-# see the outer binding, not only at its initialiser: an int-typed binding
-# never holds a non-int afterwards (reassignment to a double or string, an
-# integral or fractional untyped value, compound assignment, in a loop):
-# legacy's binding-type register errors, and so does the VM, or the program
-# is refused; a write from another function is the global (CP12b) and keeps
-# the int binding type (vm-error, as legacy);
-# a non-int binding of that name in an intermediate scope (an `if` block, the
-# calling function, its parameter, the loop body) is refused. Each program
-# is `out := s; out = "b"` called with "a" (loop calls appended where the
-# third field is true); the fourth field is the outcome.
-OUTER_FN_B = 'fn(f(s)) {\n  out := s\n  out = "b"\n  print(out)\n  return 0\n}\n'
-OUTER_LATER = [
-    ('compound_div', 's := 7\ns /= 2\nprint(s)\n', True, 'vm-error'),
-    ('compound_frac', 's := 7\ns += 0.5\nprint(s)\n', True, 'vm-error'),
-    ('incdec', 's := 7\ns++\nprint(s)\n', True, 'vm'),
-    ('int_ok', 's := 7\n', True, 'vm'),
-    ('mutate_via_fn', 'fn(g()) {\n  s = 2.5\n  return 0\n}\ns := 7\ng()\n', True, 'vm-error'),
-    ('mutate_via_fn_str', 'fn(g()) {\n  s = "x"\n  return 0\n}\ns := 7\ng()\n', True, 'vm-error'),
-    ('reassign_double', 's := 7\ns = 2.5\n', True, 'vm-error'),
-    ('reassign_in_loop', 's := 7\ni := 0\nwhile (i < 1) {\n  s = 2.5\n  f("a")\n  i += 1\n}\n',
-     False, 'context:assignment-error'),
-    ('reassign_in_loop_str', 's := 7\ni := 0\nwhile (i < 1) {\n  s = "x"\n  f("a")\n  i += 1\n}\n',
-     False, 'context:assignment-error'),
-    ('reassign_int_double', 's := 7\ns = 2.0\nprint(s)\n', True, 'vm-error'),
-    ('reassign_string', 's := 7\ns = "x"\n', True, 'vm-error'),
-    ('shadow_fn', 'fn(h()) {\n  s := "x"\n  i := 0\n  while (i < 1) {\n    f("a")\n    i += 1\n'
-     '  }\n  return 0\n}\ns := 7\nh()\n', False, 'prepared-decl-type'),
-    ('shadow_fn_param', 'fn(h(s)) {\n  i := 0\n  while (i < 1) {\n    f("a")\n    i += 1\n  }\n'
-     '  return 0\n}\nh("x")\n', False, 'prepared-decl-type'),
-    ('shadow_if', 's := 7\ni := 0\nwhile (i < 1) {\n  if (true) {\n    s := "x"\n    f("a")\n  }\n'
-     '  i += 1\n}\n', False, 'prepared-decl-type'),
-    ('shadow_loop_decl', 's := 7\ni := 0\nwhile (i < 1) {\n  s := 2.5\n  f("a")\n  i += 1\n}\n',
-     False, 'prepared-decl-type'),
-    ('reassign_untyped_integral', 'w := [2.0]\ns := 7\ns = w[0]\nprint(s)\n', True, 'vm'),
-    ('reassign_untyped_frac', 'w := [2.5]\ns := 7\ns = w[0]\nprint(s)\n', True, 'vm-error'),
-    ('untyped_decl_reassign_frac', 'w := [7, 2.5]\ns := w[0]\ns = w[1]\nprint(s)\n', True, 'vm-error'),
-]
-
-
-def outer_cases():
-    """(name, source, expected outcome: "vm" or the refusal reason)."""
-    out = []
-    for g, (decl, typing) in OUTER_BINDINGS.items():
-        for a in ("int", "str"):
-            for r in ("int", "str", "dbl"):
-                source = OUTER_FN.format(r=OUTER_VALUES[r]) + decl + OUTER_LOOP.format(a=OUTER_VALUES[a])
-                if typing != "admitted":
-                    want = "prepared-decl-type"
-                else:  # out takes the argument's type; an int accepts nothing else here, a string neither
-                    want = "vm" if r == a else "context:assignment-error"
-                out.append((f"outer_{g}_{a}_{r}", source, want))
-    for g, decl, want in OUTER_INTEGRAL:
-        out.append((f"outer_integral_{g}", OUTER_FN.format(r='"b"') + decl + OUTER_LOOP.format(a='"a"'), want))
-    for g, body, loop, want in OUTER_LATER:
-        out.append((f"outer_later_{g}", OUTER_FN_B + body + (OUTER_LOOP.format(a='"a"') if loop else ""), want))
-    return out
-
-
-# Known legacy inconsistencies: name -> (register entry, legacy's actual
-# printed lines, legacy ends with an error). The VM must refuse these programs.
-LEGACY_INCONSISTENT = {
-    'pd_register_type_loop': ('L52', ['100'], True),
-}
-
-# name -> (printed lines, a binding-type error ends the run), derived from the
-# arguments by the rule above (pd_pad: s padded with "." to the width).
-ORACLE = {
-    'pd_types_loop': (['"a"', '2', '2.5', '[1,"b"]', '{"k":1}', '"top"', '7'], False),
-    'pd_scalars_loop': (['"a"', '2', '2.5', '"top"', '7'], False),
-    'pd_pad_calls': (['item0.;it....;x.....;', 'top..'], False),
-    'pd_types_literals': (['"a"', '2', '2.5', '[1,2]', '{"k":1}'], False),
-    'pd_pad': (['item0.;it....;x.....;', 'top..'], False),
-    # Textual declaration typing (D-046 #1): x := 1e2 is a double binding
-    # holding 100; copying the parameter keeps double, so `out = 2.5` is
-    # accepted on the first call and fails on the int call.
-    'pd_register_type_top': (['100', '100', '2.5', '100'], True),
-    'pd_param_copy_double_frac': (['2.5', '1.5'], False),
-    'pd_reassign_double_then_string': (['1.5'], True),
-    'pd_reassign_double_then_int': (['1.5'], True),
-    'pd_reassign_string_loop_top': (['x', 'x'], True),
-    'pd_reassign_untyped_args': (['7', '7'], True),
-    # The same in loop code: the intended result (D-046 #1); legacy differs
-    # here (L52, LEGACY_INCONSISTENT).
-    'pd_register_type_loop': (['100', '2.5', '100'], True),
-    'pd_reassign_top_only': (['1.5'], True),
-    'pd_int_text_loop': (['1'], False),
-    'pd_int_text_fn': (['1'], False),
-    'pd_int_text_fnloop': (['1'], False),
-    'pd_int_text_if': (['1'], False),
-}
-
 REFUSED = [
     # Integration review (stage4d): `p < 2 == true` is a comparison chain (CP12 F2: legacy splits
     # chains differently), refused. (B5 fix-up 2: the pushed-member and declaration-from-element
     # programs listed here as `aliasing` are admitted since B5 and legacy-equal: SUPPORTED below.)
     ("chain-if-condition", 'fn(f(p)) { if (p < 2 == true) { print("lt") }\nreturn p }\ni := 0\nwhile (i < 3) { print(f(i)); i += 1 }\n', "comparison-chain"),
-    # The parameter copy where legacy's prepared typing differs from the
-    # declared type: a binding of the same name outside the function
-    # (review2_m1_param_caller_scope), or an integral-valued double argument
-    # text (legacy value-types `2.0` as int, not double). A fractional double
-    # (`2.5`) is admitted (pd_param_copy_double_frac below).
-    ("param-copy-outer-name", 'fn(f(a)) {\n  b := a\n  b = 1.5\n  return b\n}\na := "s"\ni := 0\n'
-     'while (i < 1) { print(f(2.5)); i += 1 }\n', "prepared-decl-type"),
-    ("param-copy-double-integral", 'fn(f(s)) {\n  out := s\n  print(out)\n  return 0\n}\ni := 0\n'
-     'while (i < 1) { f(2.0); i += 1 }\n', "prepared-decl-type"),
-    # A visible for-binding of the parameter's name is not int typed, so the
-    # copy is not proven equal to the value typing (legacy errors, no output).
-    ("param-copy-for-binding", 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\n'
-     'for (s : ["x"]) { f(2.5) }\n', "prepared-decl-type"),
-    # Compound double text is not proven fractional even when its inferred text
-    # type is double: `2.5 + y` with y := 1e16 is an integral-valued double,
-    # which legacy value-types as int (so `out = 1.5` errors, with no output).
-    ("param-copy-compound-large-double", 'fn(f(s)) {\n  out := s\n  out = 1.5\n  print(out)\n  return 0 }\n'
-     'y := 1e16\ni := 0\nwhile (i < 1) { f(2.5 + y); i += 1 }\n', "prepared-decl-type"),
-    ("decl-param-expression", 'fn(f(s)) {\n  out := s + ""\n  return out\n}\ni := 0\nwhile (i < 1) { print(f("a")); i += 1 }\n',
-     "prepared-decl-type"),
-    ("effect-argument", 'fn(g(x)) { print("g " + x)\nreturn x }\nfn(f(p)) { return (true ? p : 0) }\n'
-     'i := 0\nwhile (i < 1) { print(f(g(i))); i += 1 }\n', "prepared-fn-unprepared"),
-    ("call-argument", 'fn(g(x)) { return x }\nfn(f(p)) { return (p ?? 0) }\ni := 0\n'
-     'while (i < 1) { print(f(g(1))); i += 1 }\n', "prepared-fn-unprepared"),
-    ("expression-argument", 'fn(f(p)) { return (p ?? 0) }\ni := 0\nwhile (i < 1) { print(f(i + 1)); i += 1 }\n',
-     "prepared-fn-unprepared"),
     # Path arguments that stay refused (coordinator ruling): an aggregate is
     # shared with the caller in legacy (the callee pushes, a returned copy is
     # pushed, a local copy is pushed; a written scalar parameter is refused as
@@ -475,59 +261,13 @@ def main():
             if legacy == (stdout, b"", 0):
                 failures.append(f"{name}: pinned as a B5 difference ({rule}) but legacy now agrees: stale pin")
             shutil.rmtree(d, ignore_errors=True)
-        for name, source, want in outer_cases():
-            d = tempfile.mkdtemp(dir=work)
-            with open(os.path.join(d, "p.f"), "w") as f:
-                f.write(source)
-            legacy, _ = run(nift, d, None, a.timeout)
-            auto, st = run(nift, d, "1", a.timeout)
-            _, cst = run(nift, d, "classify", a.timeout)
-            got = "vm" if cst and cst["outcome"] == "compiled" else cst and cst["reason"]
-            if got != want and not (want == "vm-error" and got == "vm"):
-                failures.append(f"{name}: expected {want}, got {cst and (cst['outcome'], cst['reason'])}")
-            elif auto != legacy:
-                failures.append(f"{name}: NIFT_VM=1 output differs\n  legacy {legacy}\n  auto   {auto}")
-            elif want in ("vm", "vm-error") and (not st or st.get("outcome") != want):
-                failures.append(f"{name}: expected {want}, got {st and st.get('outcome')}")
-            shutil.rmtree(d, ignore_errors=True)
-        for name, vm_required, source in PARAM_DECL:
-            d = tempfile.mkdtemp(dir=work)
-            with open(os.path.join(d, "p.f"), "w") as f:
-                f.write(source)
-            legacy, _ = run(nift, d, None, a.timeout)
-            auto, st = run(nift, d, "1", a.timeout)
-            outcome = st and st.get("outcome")
-            lines, error = ORACLE[name]
-            want = ("\n".join(lines) + "\n").encode()
-            checked = (("legacy", legacy), ("NIFT_VM=1", auto))
-            if name in LEGACY_INCONSISTENT:
-                entry, legacy_lines, legacy_error = LEGACY_INCONSISTENT[name]
-                legacy_want = ("\n".join(legacy_lines) + "\n").encode()
-                if legacy[0] != legacy_want or (legacy[2] != 0) != legacy_error:
-                    failures.append(f"{name}: legacy no longer shows {entry} ({legacy[0]!r}, exit {legacy[2]})")
-                if outcome in ("vm", "vm-error"):
-                    failures.append(f"{name}: {entry} case must be refused, ran on the VM ({outcome})")
-                checked = ()
-            for label, got in checked:
-                if got[0] != want or (got[2] != 0) != error or (error and b"binding" not in got[1]):
-                    failures.append(f"{name}: {label} differs from the oracle: stdout {got[0]!r} exit {got[2]} "
-                                    f"stderr {got[1][-120:]!r}; oracle {want!r} error {error}")
-            if auto != legacy:
-                failures.append(f"{name}: NIFT_VM=1 output differs ({outcome})\n  legacy {legacy}\n  auto   {auto}")
-            elif vm_required and outcome not in ("vm", "vm-error"):
-                failures.append(f"{name}: not on the VM ({outcome}, {st and st.get('reason')})")
-            print(f"param-decl {name}: {outcome} {st and st.get('reason')!r}, identical to legacy: {auto == legacy}, "
-                  f"oracle: {ORACLE[name]}")
-            shutil.rmtree(d, ignore_errors=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for f in failures:
         print("FAIL " + f)
     print(("PASS" if not failures else "FAIL") + f" vm records coverage: {len(SUPPORTED)} supported shapes and "
           f"{len(PATH_ARGUMENTS) + len(PATH_ARGUMENTS_D018C)} path-argument programs on the VM (identical to "
-          f"legacy, D-018c for {len(PATH_ARGUMENTS_D018C)}), {len(REFUSED)} refused, {len(PARAM_DECL)} "
-          f"parameter-declaration programs and {len(outer_cases())} outer-binding programs "
-          f"identical to legacy and to the oracle; {len(failures)} failure(s)")
+          f"legacy, D-018c for {len(PATH_ARGUMENTS_D018C)}), {len(REFUSED)} refused; {len(failures)} failure(s)")
     return 1 if failures else 0
 
 

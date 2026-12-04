@@ -136,16 +136,6 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
         fb_->release_to(in_place ? static_cast<std::uint16_t>(dst + 1) : base);
         return ok && builder_ok();
     }
-    if (!is_native && (loop_region() || loop_type_error_ambiguous())) {
-        // Legacy's prepared call types a parameter from the value only, the
-        // canonical one from the argument's text and value (P5): refused where
-        // the callee can observe a difference (D-018). A struct method outside
-        // a loop runs canonically, so it keeps the canonical check.
-        for (std::uint32_t k = 0; k < node.count; ++k)
-            if (observable_[f][k] &&
-                type_mismatch_possible(text_type_at(args[k]), kinds(args[k]), scope_index()))
-                return fail(ast_.at(args[k]), "context:parameter-type");
-    }
     if (!is_native && !pass_param_types(f, node.count, args, base)) return false;
     fb_->set_offset(site(node));
     if (is_native) {

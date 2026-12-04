@@ -1,42 +1,25 @@
 #pragma once
-// Static refusal of code whose meaning depends on legacy's prepared
-// evaluator (CP11 review round 2: M1, M2, M3, N1).
+// Contexts that used to be "prepared" (R3).
 //
-// Legacy runs loop bodies, and the functions called from them, through a
-// second evaluator (src/ParserTemplate.cpp prepare_loop_body /
-// execute_prepared, src/Ast.cpp parse_expression) whose rules differ from
-// the textual evaluator that runs everything else; the full inventory is in
-// docs/runtime-2/checkpoints/cp11-vm-poc.md ("Legacy's prepared evaluator").
-// Instead of modelling those rules the compiler refuses, before anything
-// runs, the shapes whose meaning differs:
+// Legacy runs loop bodies, and functions called from them, through a second
+// evaluator (src/ParserTemplate.cpp prepare_loop_body / execute_prepared,
+// src/Ast.cpp parse_expression). Earlier checkpoints modelled the parts whose
+// meaning differed by refusing them. R3 gives declarations their ordinary
+// lexical meaning in every context instead: a declaration is resolved and
+// typed from its own scope and initializer, never from the caller's scope or
+// from the state at preparation time. The refusals prepared-decl-type,
+// prepared-fn-unprepared and string-arg-type are therefore gone.
 //
-//   prepared-decl-type   in prepared-reachable code, a declaration whose
-//                        initializer text refers to another binding (`b := a`,
-//                        `b := (a)`, `b := a * 2`): legacy fixes its type from
-//                        whatever binding of that name is visible when the
-//                        body is prepared (M1, N1). A parameter copy `out := p`
-//                        is admitted when every call passes p text legacy types
-//                        like the value: string, int, untyped/int-valued text,
-//                        or a bare fractional double literal (`2.5`). Integral
-//                        double text (`2.0`, `1e2`) and compound double text
-//                        stay refused (legacy value-types `2.0` as int; a
-//                        compound value is not proven fractional).
-//   prepared-fn-unprepared
-//                        a function called from prepared-reachable code whose
-//                        body legacy cannot prepare (a bare `return`, or an
-//                        `if`/`while` condition or `return` expression the
-//                        prepared parser rejects): legacy evaluates the
-//                        arguments, abandons the preparation and re-runs the
-//                        whole call textually, evaluating them again (M2).
-//   string-arg-type      a string literal argument to a user function whose
-//                        unquoted text legacy types as a double or as a
-//                        binding declared somewhere in the unit (`f("2.5")`,
-//                        `f("q")` with a binding `q`): legacy types the
-//                        parameter from that text (M3).
-//
-// Prepared-reachable code (over-approximated, which only refuses more): the
-// conditions and bodies of every `while` and `for` loop (B4, review M4), anywhere, and the whole body
-// of every function called from prepared-reachable code (fixpoint).
+// Two legacy-preparation facts remain useful to the compiler as context
+// information (they do not refuse anything):
+//   loop_called      functions reachable from a loop condition or body
+//                    (transitively). Legacy evaluates their calls with its
+//                    prepared call convention; the VM keeps using this only
+//                    for wording/evidence and for genuinely unsupported
+//                    context-sensitive constructs.
+//   lambda_literals  the lambda literals for which the legacy type probe can
+//                    see a body operand (CP11); used by declaration typing
+//                    for unbound formals.
 #include "rt/infer.h"
 #include "rt/resolver.h"
 
@@ -48,16 +31,16 @@
 namespace nift::rt {
 
 struct PreparedRefusal {
-    bool refused = false;
+    bool refused = false;  // always false since R3; kept for the compiler interface
     std::string reason;
     std::uint32_t offset = 0;
     // Functions legacy may call from prepared (loop) code, transitively
-    // (over-approximated): their bodies run on its prepared evaluator.
+    // (over-approximated).
     std::vector<bool> loop_called;
     std::unordered_set<NodeId> lambda_literals;
 };
 
-// `kinds`: the unit's converged kinds, or null (rt/prepared_outer.h).
+// `kinds`: retained for the interface (R3 no longer needs outer-binding proofs).
 PreparedRefusal check_prepared_contexts(const Ast& ast, NodeId root, const UnitPlan& plan, const UnitKinds* kinds,
                                        bool standalone);
 

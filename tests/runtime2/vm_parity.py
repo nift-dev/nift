@@ -171,6 +171,15 @@ def r2_golden(name):
             int(open(stem + ".exit").read().strip()))
 
 
+def r3_golden(name):
+    """R3: the pinned Runtime 2.0 result of an approved lexical-declaration
+    difference (legacy's prepared `cannot change binding type` vs the VM's
+    lexical declaration/parameter type)."""
+    stem = os.path.join(CORPUS, name[:-2]) + ".r3"
+    return (open(stem + ".stdout", "rb").read(), open(stem + ".stderr", "rb").read(),
+            int(open(stem + ".exit").read().strip()))
+
+
 def legacy_golden(name):
     stem = os.path.join(CORPUS, name[:-2])
     return (open(stem + ".stdout", "rb").read(), open(stem + ".stderr", "rb").read(),
@@ -210,12 +219,19 @@ def corpus(args, work):
         got = outcome_key(st)
         tally[got] += 1
         if name in approved:
-            r2 = r2_golden(name)
-            ok = (single_execution(st) and b == r2 and (c is None or c == r2) and legacy_golden_matches(name, a)
-                  and r2 != a and approved[name] in ("Q3", "R6"))
-            v = f"approved B5 {approved[name]}" if ok else "diff"
+            if approved[name] == "R3":
+                golden = r3_golden(name)
+                ok = (single_execution(st) and b == golden and (c is None or c == golden)
+                      and legacy_golden_matches(name, a) and golden != a)
+                label = "R3"
+            else:
+                golden = r2_golden(name)
+                ok = (single_execution(st) and b == golden and (c is None or c == golden)
+                      and legacy_golden_matches(name, a) and golden != a and approved[name] in ("Q3", "R6"))
+                label = f"B5 {approved[name]}"
+            v = f"approved {label}" if ok else "diff"
             if not ok:
-                print(f"FAIL corpus {name}: approved {approved[name]}: VM {b!r:.200} != r2 {r2!r:.200}")
+                print(f"FAIL corpus {name}: approved {approved[name]}: VM {b!r:.200} != golden {golden!r:.200}")
         else:
             v = ("approved D-040 independent copy" if single_execution(st) and copy_fixture_matches(text, a, b, st)
                  else verdict(same, a, b, st))
@@ -324,6 +340,8 @@ def rt_diff(args, work):
            # R6 (owner Phase III): registered built-in names are shadowed by
            # lexical user definitions; R11's thread-async correction is pinned too.
            "--policy", "tools/rt-diff/policies/r6-shadowing-vm.json",
+           # R3: lexical declarations/parameters/exactly-once argument evaluation.
+           "--policy", "tools/rt-diff/policies/r3-declarations-vm.json",
            # B07 option 2 (owner 2026-11-10, combined-b3-b5.md section 60): the sharing oracle
            # classifies the remaining B5 shared-reference differences of generated and corpus
            # scripts (attribution, not correctness; fail closed). The 28 seed-1 exact rules it

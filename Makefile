@@ -1126,6 +1126,11 @@ test-rt-vm: test-runtime2-b5-evalorder
 test-runtime2-r1-native-args: $(TARGET)
 	$(PYTHON) tests/runtime2/r1_native_args.py --nift "$(CURDIR)/$(TARGET)"
 
+# R3: general lexical declarations inside functions and loops.
+.PHONY: test-runtime2-r3-declarations
+test-runtime2-r3-declarations: $(TARGET)
+	$(PYTHON) tests/runtime2/vm_r3_declarations.py --nift "$(CURDIR)/$(TARGET)"
+
 # R9: expression-depth boundaries and clean refusal under a 1 MiB stack.
 .PHONY: test-runtime2-vm-depth
 test-runtime2-vm-depth: $(TARGET)
@@ -1266,7 +1271,7 @@ RT_VM_SUITE_STATUS = $(TEST_DIR)/test-rt-vm.suites
 RT_VM_SUITE_LOGS = $(TEST_DIR)/test-rt-vm-logs
 RT_VM_SUITE = bash tests/runtime2/suite_status.sh run "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
 RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm-prepared rt-lint legacy-names vm-parity \
-	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args vm-host \
+	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args r3-declarations vm-host \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
@@ -1295,6 +1300,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) vm-arity-safety -- $(MAKE) --no-print-directory test-runtime2-vm-arity-safety
 	-@$(RT_VM_SUITE) vm-builtins -- python3 tests/runtime2/vm_builtins.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) r1-native-args -- $(MAKE) --no-print-directory test-runtime2-r1-native-args
+	-@$(RT_VM_SUITE) r3-declarations -- $(MAKE) --no-print-directory test-runtime2-r3-declarations
 	-@$(RT_VM_SUITE) vm-host -- python3 tests/runtime2/vm_host.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-process -- python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-json -- bash -c 'python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" && $(HARNESS_TOOLCHAIN_ENV) python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" --mutant' 
@@ -1396,9 +1402,8 @@ RT_VM_MUTANTS := $(TEST_DIR)/nift-mutants$(EXEEXT)
 # vm_report.cpp was split out of vm.cpp (94873269); without it here MUTATE_ERROR_OFFSET compiled
 # to nothing and mutant 5 was dead. scripts/build/check-mutant-lists.py keeps the list complete.
 RT_VM_MUTANT_OBJECTS := $(TEST_DIR)/mutants/vm.o $(TEST_DIR)/mutants/vm_ops.o \
-	$(TEST_DIR)/mutants/compiler_paths.o $(TEST_DIR)/mutants/prepared_outer.o \
-	$(TEST_DIR)/mutants/vm_report.o
-RT_VM_MUTATED := src/rt/vm.o src/rt/vm_ops.o src/rt/compiler_paths.o src/rt/prepared_outer.o src/rt/vm_report.o
+	$(TEST_DIR)/mutants/compiler_paths.o $(TEST_DIR)/mutants/vm_report.o
+RT_VM_MUTATED := src/rt/vm.o src/rt/vm_ops.o src/rt/compiler_paths.o src/rt/vm_report.o
 $(TEST_DIR)/mutants/%.o: src/rt/%.cpp $(RT_VALUE_HEADERS)
 	mkdir -p "$(TEST_DIR)/mutants"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DNIFT_VM_MUTANTS -c $< -o $@

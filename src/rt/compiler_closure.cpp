@@ -264,6 +264,7 @@ bool UnitCompiler::compile_lambda_task(const LambdaTask& task, std::unique_ptr<P
         binding.decl_node = node_id(param);
         binding.typed = true;
         binding.decl_kinds = kinds(params[k]);
+        binding.decl_from_expression = true;  // R3: lambda parameter lexical type
         if (!fb_->alloc(binding.type_reg)) return false;
         std::uint16_t untyped = 0;
         if (!fb_->constant(Value::integer(-1), untyped)) return false;

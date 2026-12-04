@@ -42,14 +42,21 @@ assignments whose binding-type check could fail are refused at compile time
 type" is never approved. tests/runtime2/vm_policy_negative.py pins the
 rejection of the reviewer's synthetic bugs (mask.py, mask2.py).
 
+R3 lexical declarations are approved only by an exact entry in
+tests/runtime2/r3/approved.json (source sha256 plus both complete run
+results); there is no heuristic fallback.
+
 classify(legacy, vm, st, source=None): `source` defaults to st["_source"] or
 the file at the statistics' `path`.
 """
+import hashlib
+import json
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import vm_sites  # noqa: E402
 import d040_witnesses  # noqa: E402
 
@@ -62,7 +69,54 @@ RETURN_PREFIX = b"return: "
 TASK_CONTEXTS = (b"thread: ", b"future: ")
 
 POLICIES = ("D-001#4 recursion", "D-018c diagnostics", "D-009#5 return prefix", "D-040 independent copy",
-            "D-018c interpolation", "CP23 thread host-error context")
+            "D-018c interpolation", "CP23 thread host-error context",
+            "R3 lexical declarations")
+
+
+R3_PIN_PATH = os.path.join(HERE, "r3", "approved.json")
+_PIN_DIAG = re.compile(rb"(?m)^(error: ).*/([^/:\n]+):")
+
+
+def _pin_stream(data):
+    return _PIN_DIAG.sub(rb"\1$ROOT/\2:", data)
+
+
+def _load_r3_pins():
+    if not os.path.isfile(R3_PIN_PATH):
+        return {}
+    with open(R3_PIN_PATH) as handle:
+        return {(row["source_sha256"], row.get("file", "")): row for row in json.load(handle)}
+
+
+R3_PINS = _load_r3_pins()
+
+
+def _pin_file(st, legacy, vm):
+    path = (st or {}).get("path")
+    if path:
+        return os.path.basename(path)
+    for result in (legacy, vm):
+        m = re.search(rb"(?m)^error: .*/([^/:\n]+):", result[1])
+        if m:
+            return m.group(1).decode("utf-8", "replace")
+    return ""
+
+
+def _pinned_r3_result(source, legacy, vm, st):
+    """Exact, reviewed forward R3 result (source hash, filename and BOTH
+    complete run results). A wrong VM stdout/stderr/exit/file can never match."""
+    if not source:
+        return False
+    filename = _pin_file(st, legacy, vm)
+    row = R3_PINS.get((hashlib.sha256(source).hexdigest(), filename))
+    if row is None:
+        return False
+
+    def same(expected, result):
+        return (bytes.fromhex(expected[0]) == result[0]
+                and bytes.fromhex(expected[1]) == _pin_stream(result[1])
+                and expected[2] == result[2])
+    return same(row["legacy"], legacy) and same(row["vm"], vm)
 
 
 IMPORT_PREFIX = b"import: "
@@ -197,6 +251,17 @@ def diagnostics_match(legacy_err, vm_err, st, source=None):
     if site is None or site != vm_pos:
         return False
     return not mapped or _fields_ok(source, root, legacy_msg, vm_msg, site)
+
+
+def r3_lexical_difference(legacy, vm, st, source=None):
+    """R3 approval is EXACT-PIN-ONLY.
+
+    `tests/runtime2/r3/approved.json` stores, per source sha256, the complete
+    reviewed legacy and VM results (stdout, path-normalised stderr, exit).
+    Both sides must match byte for byte; there is no source-shape, diagnostic
+    or category fallback. Unpinned sources are ordinary differences."""
+    source = _source_bytes(source, st)
+    return bool(source) and _pinned_r3_result(source, legacy, vm, st)
 
 
 ARITHMETIC_ERROR = b"arithmetic operators require numeric operands"
@@ -470,4 +535,6 @@ def _classify(legacy, vm, st, source=None):
     if (st.get("outcome") == "vm-error" and legacy[0] == vm[0] and legacy[2] == 1 and vm[2] == 1
             and thread_host_context(legacy[1], vm[1], st, source)):
         return "approved", "CP23 thread host-error context"
+    if r3_lexical_difference(legacy, vm, st, source):
+        return "approved", "R3 lexical declarations"
     return "diff", None
