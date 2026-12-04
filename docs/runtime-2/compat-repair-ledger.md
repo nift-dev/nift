@@ -14,7 +14,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 |----|--------|--------|--------|------------------|
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
-| R3 | Prepared declarations | CLOSED (working tree; no commit) | after `7b9e2736` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
+| R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT | `4a8e974b` | Matching plain literal paths admitted in guarded package JSON flow. Direct/general inject remains refused. |
 | R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
@@ -516,10 +516,13 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R4: general injection. Then the remaining R5/R7/R8/R9/R10 residuals and the
-integrated closeout (pre-existing b4_dispatch, safety, cp19-resources and
-deferral-dependencies failures). R3 is complete in the working tree; it is not
-committed.
+R4: general injection. Implement ordinary JSON injection (literal/computed
+paths, scripts/functions/loops/modules/sessions, objects/arrays/scalars), with
+path policy, dependency observations, read limits and errors; then intended
+non-JSON expression injection via the bounded R10 evaluator with its own scope/
+mutation contract. Then R5/R7/R8/R9/R10 residuals and integrated closeout
+(pre-existing b4_dispatch, safety, cp19-resources, handles and
+deferral-dependencies failures).
 
 ## Continuation rules
 
