@@ -20,8 +20,9 @@
 # Tooling review F4, re-review N3, N4, N6: after the compile,
 # check-production-tu.py parses the dependency list with make's escapes,
 # refuses a dependency in tests/ or outside the repository and the compiler's
-# system include directories, and reads every repository dependency as the
-# preprocessor does (BOM, splices with LF, CR LF or lone CR, %:): an #undef of
+# system include directories (except the compiler's own configuration files:
+# the Darwin SDK settings and the ASan ignorelist), and reads every repository
+# dependency as the preprocessor does (BOM, splices with LF, CR LF or lone CR, %:): an #undef of
 # the production marker NIFT_PRODUCTION_TU, or a #define/#undef of a test-only
 # switch (NIFT_*MUTANT*, *TEST*, *PROBE*, *HOOK*, *BYPASS*) other than the
 # reviewed defaults, fails the object. Before it, the command line may neither
