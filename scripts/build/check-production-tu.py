@@ -19,6 +19,10 @@ included, to its real path:
     reviewed and not scanned);
   * Clang's default ASan ignorelist is accepted only at the compiler-reported
     resource path share/asan_ignorelist.txt, outside the repository;
+  * Darwin's SDK settings file (SDKSettings.json, which the driver reads for
+    the deployment target) is accepted only at the root of an SDK that owns
+    one of those system include directories (<root>/usr/include); the
+    filesystem root is not an SDK;
   * every real path inside the repository is scanned for preprocessor
     directives as the compiler reads them: a leading UTF-8 byte order mark
     dropped, every line splice removed (a backslash, optional horizontal
@@ -157,6 +161,28 @@ def compiler_asan_ignorelist(compiler, dep):
     return os.path.isfile(expected) and os.path.normcase(compiler_path(dep)) == os.path.normcase(expected)
 
 
+def sdk_settings_dirs(sysdirs):
+    """The SDK roots that own a system include directory: <root>/usr/include.
+    Paths are resolved here, so callers may pass the compiler's report as is;
+    the filesystem root is not an SDK (on POSIX, /usr/include would otherwise
+    allow /SDKSettings.json)."""
+    roots = set()
+    for d in map(compiler_path, sysdirs):
+        if os.path.basename(d) == 'include' and os.path.basename(os.path.dirname(d)) == 'usr':
+            root = os.path.dirname(os.path.dirname(d))
+            if root != os.path.dirname(root):
+                roots.add(root)
+    return roots
+
+
+def compiler_sdk_settings(dep, sysdirs):
+    """Darwin's driver records the SDK's SDKSettings.json, which selects the
+    deployment target, as a dependency. It is compiler configuration at the
+    SDK root, not a header."""
+    return (os.path.basename(dep) == 'SDKSettings.json'
+            and os.path.dirname(compiler_path(dep)) in sdk_settings_dirs(sysdirs))
+
+
 def system_dirs(compiler, lang, cache_dir):
     # B18: `command -v` only resolves the path for the cache key; when it finds nothing the
     # compiler name itself is the key (the probe below then fails if the compiler is missing).
@@ -290,6 +316,34 @@ def self_test(root):
             handle.write('o.o: a.cpp m: b\\ c.h \\\n  d$$.h e\\#f.h\n\nm:\n\nb\\ c.h:\n')
         if deps_of(d, 'o.o') != ['a.cpp', 'm:', 'b c.h', 'd$.h', 'e#f.h']:
             fail.append(f'deps_of: {deps_of(d, "o.o")}')
+        sdk = os.path.join(tmp, 'sdk')
+        os.makedirs(os.path.join(sdk, 'usr', 'include'))
+        settings = os.path.join(sdk, 'SDKSettings.json')
+        with open(settings, 'w'):
+            pass
+        other = os.path.join(tmp, 'other')
+        os.makedirs(os.path.join(other, 'usr', 'include'))
+        with open(os.path.join(other, 'SDKSettings.json'), 'w'):
+            pass
+        dirs = [os.path.join(sdk, 'usr', 'include'), os.path.join(tmp, 'toolchain', 'include')]
+        link = os.path.join(tmp, 'sdk-link')
+        try:
+            os.symlink(sdk, link)
+        except OSError:
+            link = sdk
+        for dep, expected in (
+            (settings, True),
+            (os.path.join(link, 'SDKSettings.json'), True),
+            (os.path.join(other, 'SDKSettings.json'), False),
+            (os.path.join(sdk, 'other.json'), False),
+            (os.path.join(tmp, 'toolchain', 'SDKSettings.json'), False),
+        ):
+            if compiler_sdk_settings(dep, dirs) != expected:
+                fail.append(f'SDK settings allowance for {dep!r}: {expected}')
+        fs_root = os.path.abspath(os.sep)
+        if compiler_sdk_settings(os.path.join(fs_root, 'SDKSettings.json'),
+                                 [os.path.join(fs_root, 'usr', 'include')]):
+            fail.append('SDK settings allowance: the filesystem root is not an SDK')
     cases = {('-DNIFT_REFSEM_MUTANT=26',): [('D', 'NIFT_REFSEM_MUTANT')],
              ('-D', 'NIFT_X'): [('D', 'NIFT_X')],
              ('-Wp,-DNIFT_A,-UNIFT_B',): [('D', 'NIFT_A'), ('U', 'NIFT_B')],
@@ -330,8 +384,10 @@ def main():
             rel = None
         if rel is None or rel.startswith('..' + os.sep) or rel == '..':
             canonical = os.path.normcase(real)
-            if not any(canonical == d or canonical.startswith(d + os.sep)
-                       for d in map(os.path.normcase, sysdirs)) and not (asan and compiler_asan_ignorelist(compiler, dep)):
+            if (not any(canonical == d or canonical.startswith(d + os.sep)
+                        for d in map(os.path.normcase, sysdirs))
+                    and not (asan and compiler_asan_ignorelist(compiler, dep))
+                    and not compiler_sdk_settings(dep, sysdirs)):
                 problems.append(f'depends on {dep} ({real}), outside the repository and the compiler\'s system '
                                 'include directories')
             continue
