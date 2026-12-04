@@ -14,28 +14,30 @@
 # example -I.build/libffi/.../include), so `make TEST_DIR=/tmp/x TARGET` (the
 # mutant provenance rebuild) computes the same identity for the in-tree objects
 # and reuses them instead of rebuilding them into the source tree with another
-# configuration. A compiler's version hash is computed once per shell.
+# configuration. A compiler's version hash is computed once per shell, keyed by
+# the compiler name and its resolved path: two names can resolve to one executable
+# while their --version differs.
 # B18: pipefail in every shell that sources this file (compile-object.sh, write-signature.sh,
 # check-config.sh); none of their pipelines' statuses decided anything before.
 set -o pipefail
 # Indexed arrays keep the compiler cache compatible with Bash 3.2.
-NIFT_VERSION_PATHS=()
+NIFT_VERSION_KEYS=()
 NIFT_VERSION_HASHES=()
 NIFT_VERSION_COUNT=0
 config_text() {
   local cc=$1; shift
   local path; path=$(command -v "$cc" 2>/dev/null || echo "$cc")
   path=$(readlink -f "$path" 2>/dev/null || echo "$path")
-  local i vsha=
+  local i vsha= key="$cc|$path"
   for ((i = 0; i < NIFT_VERSION_COUNT; i++)); do
-    if [ "${NIFT_VERSION_PATHS[i]}" = "$path" ]; then
+    if [ "${NIFT_VERSION_KEYS[i]}" = "$key" ]; then
       vsha=${NIFT_VERSION_HASHES[i]}
       break
     fi
   done
   if [ -z "$vsha" ]; then
     vsha=$("$cc" --version 2>&1 | sha256sum | cut -d' ' -f1)
-    NIFT_VERSION_PATHS[NIFT_VERSION_COUNT]=$path
+    NIFT_VERSION_KEYS[NIFT_VERSION_COUNT]=$key
     NIFT_VERSION_HASHES[NIFT_VERSION_COUNT]=$vsha
     NIFT_VERSION_COUNT=$((NIFT_VERSION_COUNT + 1))
   fi

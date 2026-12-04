@@ -53,3 +53,22 @@ printf 'invalid signature\n' >"$NIFT_INTREE_SIGNATURE"
 expect 1 'malformed signature' "${check[@]}" --sets build one.o
 : >"$NIFT_INTREE_SIGNATURE"
 expect 1 'empty signature' "${check[@]}" --sets build one.o two.o
+
+# The compiler name is part of the version identity: two names that resolve to
+# one executable must not share the cached hash.
+mkdir -p shims
+cat >shims/compiler <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${0##*/} (fake) 1.0"
+EOF
+chmod +x shims/compiler
+ln -s compiler shims/cc-a
+ln -s compiler shims/cc-b
+PATH="$tmp/shims:$PATH" "$BASH" "$build/write-signature.sh" executable.flags cc-a --- cc-b
+if [ "$(grep -c '^version-sha256 ' executable.flags)" -ne 2 ] ||
+   [ "$(grep '^version-sha256 ' executable.flags | sort -u | wc -l)" -ne 2 ]; then
+  cat executable.flags >&2
+  printf 'FAIL shared --version cache for two compiler names\n' >&2
+  exit 1
+fi
+printf 'PASS distinct --version hash for two compiler names\n'
