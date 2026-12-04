@@ -3,6 +3,8 @@
 #include "rt/parallel_task.h"
 #include "rt/shared_state_internal.h"
 
+#include <cstdlib>
+
 // rt-lint: cold-file emergency structured task cleanup
 namespace nift::rt {
 // CP23 x CP19 (reconciliation item 1): workers settle (abort, then join)
