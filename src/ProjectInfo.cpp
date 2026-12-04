@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <iostream>
 #include <map>

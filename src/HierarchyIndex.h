@@ -2,6 +2,7 @@
 #include "Types.h"
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <vector>
