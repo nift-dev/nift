@@ -8,6 +8,7 @@
 #include "ParserAsyncPool.h"
 #include "ParserHelpers.h"
 #include "ParserHost.h"
+#include "BuildWriteGuard.h"
 
 #include <fstream>
 
@@ -99,39 +100,9 @@ void Parser::observe_copy_source(const fs::path& source) {
 
 bool Parser::guard_build_write(const std::string& operation, const fs::path& path, std::string& error, bool removes) {
     if (!observing()) return true;
-    // Resolve with filesystem semantics so `..`, symlinked directories and
-    // alternative spellings name the same file: the canonical parent plus the
-    // final name (what an unlink/rename replaces), and, for writes that
-    // follow a final symlink (copy_file, ofstream, touch, save's target
-    // lookup), the fully resolved path too. Checked immediately before the
-    // operation; a change between the check and the write is not prevented
-    // (documented race, no transactional redesign).
-    std::error_code ignored;
-    const fs::path absolute = fs::absolute(path, ignored).lexically_normal();
-    std::vector<fs::path> candidates;
-    const fs::path parent = fs::weakly_canonical(absolute.parent_path(), ignored);
-    candidates.push_back(ignored ? absolute : (parent / absolute.filename()).lexically_normal());
-    if (!removes) {
-        std::error_code resolve_error;
-        const fs::path resolved = fs::weakly_canonical(absolute, resolve_error);
-        if (!resolve_error && resolved != candidates.front()) candidates.push_back(resolved);
-    }
-    std::error_code root_error;
-    const fs::path metadata = fs::weakly_canonical(host_.root() / ".nift", root_error);
-    for (const auto& candidate : candidates) {
-        if (filesystem::path_within(root_error ? (host_.root() / ".nift").lexically_normal() : metadata, candidate)) {
-            active_recoverable_.reset();
-            return fail_fatal(nift::detail::DiagnosticCode::PolicyRestrictedOperation,
-                              operation + ": refusing to write Nift build metadata during a build: " + path.generic_string(), error);
-        }
-        if (const auto owner = host_.output_owner(candidate); owner && *owner != tracked_info_.name) {
-            active_recoverable_.reset();
-            return fail_fatal(nift::detail::DiagnosticCode::PolicyRestrictedOperation,
-                              operation + ": refusing to " + (removes ? "remove" : "overwrite") + " the build output of tracked page '" +
-                                  *owner + "' during a build: " + path.generic_string(), error);
-        }
-    }
-    return true;
+    if (nift::build::guard_write(host_, tracked_info_.name, operation, path, removes, error)) return true;
+    active_recoverable_.reset();
+    return fail_fatal(nift::detail::DiagnosticCode::PolicyRestrictedOperation, error, error);
 }
 
 bool Parser::read_limit(const std::string& operation, std::uint64_t& limit, std::string& error) {

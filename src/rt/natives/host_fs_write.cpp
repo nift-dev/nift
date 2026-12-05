@@ -94,12 +94,16 @@ Status move_resolved(const Context& context, const std::vector<fs::path>& source
         HostCall from(context.host, host::HostOp::MoveFrom, "move");
         to.adopt(target);
         from.adopt(source);
-        if (to.begin() != host::HostStatus::Ok) return fail_host(to, to.status(), to.error(), error);
-        if (from.begin() != host::HostStatus::Ok) {
-            const host::HostStatus status = from.status();
-            const host::HostError host_error_value = from.error();
+        const host::HostStatus to_status = to.begin();
+        const host::HostStatus from_status = from.begin();
+        if (to_status != host::HostStatus::Ok || from_status != host::HostStatus::Ok) {
+            // Both calls are begun; finish both before returning so a refused
+            // move leaves no unfinished HostCall (spurious internal.host_call).
+            const host::HostStatus status = to_status != host::HostStatus::Ok ? to_status : from_status;
+            const host::HostError host_error_value = to_status != host::HostStatus::Ok ? to.error() : from.error();
             to.fail(status, host_error_value);
-            return fail_host(from, status, host_error_value, error);
+            from.fail(status, host_error_value);
+            return fail_host(to_status != host::HostStatus::Ok ? to : from, status, host_error_value, error);
         }
         std::error_code move_error;
         bool partial = false;

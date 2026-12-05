@@ -3,7 +3,6 @@
 #include "rt/vm_coro.h"
 #include <atomic>
 
-#include "FileSystem.h"
 #include "HostTrace.h"
 
 #include "rt/native.h"
@@ -14,7 +13,6 @@
 #include "rt/op_admission.h"
 
 #include <cstdlib>
-#include <filesystem>
 #include <functional>
 #include <thread>
 #include <utility>
@@ -25,33 +23,11 @@
 namespace nift::rt {
 
 namespace {
-namespace fs = std::filesystem;
-
-// B1: the opt-in NIFT_FS_ROOT policy, built once from the same canonical
-// invocation setting legacy's Parser reads. No root means unrestricted.
+// B1: the opt-in NIFT_FS_ROOT policy for standalone scripts, built once
+// from the same canonical invocation setting legacy's Parser reads. A
+// runner/build context supplies its own policy through VmOptions::host_env.
 const host::PathPolicy& vm_path_policy() {
-    static const host::PathPolicy policy = [] {
-        host::PathPolicy result;
-        const char* configured = std::getenv("NIFT_FS_ROOT");
-        if (!configured || !*configured) return result;
-        std::error_code error;
-        fs::path root = fs::absolute(configured, error).lexically_normal();
-        if (!error) {
-            const fs::path canonical = fs::weakly_canonical(root, error);
-            if (!error) root = canonical.lexically_normal();
-        }
-        const fs::path root_copy = root;
-#if !defined(NIFT_HOST_MUTANT) || NIFT_HOST_MUTANT != 5
-        result.allow = [root_copy](const fs::path& candidate, std::string& reason) {
-            if (filesystem::path_within(root_copy, candidate)) return true;
-            reason = "path escapes configured filesystem root: " + candidate.generic_string();
-            return false;
-        };
-#else
-        (void)root_copy;
-#endif
-        return result;
-    }();
+    static const host::PathPolicy policy = host::policy_from_environment(true);
     return policy;
 }
 } // namespace

@@ -2,11 +2,9 @@
 // rt-lint: cold-file stream methods, per-call host I/O
 
 #include "rt/natives/host_file_handles_internal.h"
-
 #include "ReadLimit.h"
 #include "rt/natives/support.h"
 #include "rt/string.h"
-
 namespace nift::rt::natives {
 using namespace host_handle_detail;
 
@@ -266,6 +264,8 @@ static Status stream_write_argument(const Context& context, const Value* args, s
     }
     if (bytes_only && !args[1].is(Kind::Bytes)) { error = "write_bytes: expected bytes"; return Status::Error; }
     if (bytes_in_line) { error = "write_line: value is not directly renderable"; return Status::Error; }
+    if (!host_fs_detail::guard_write(context, bytes_only ? "write_bytes" : "write", stream->path, false,
+                                     error)) return Status::Error;
     std::string scratch;
     std::string_view data;
     if (args[1].is(Kind::Bytes)) {

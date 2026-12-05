@@ -24,16 +24,31 @@
 #include "rt/host/observer.h"
 #include "rt/host/path.h"
 
+#include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace nift::rt::host {
 
+struct WriteGuard {
+    virtual ~WriteGuard() = default;
+    // Check a write to `path` immediately before it happens. `removes` is true
+    // for an unlink/rename-away of the path. On refusal, returns false and sets
+    // `reason` (without a built-in prefix); the write must not happen.
+    virtual bool check(const std::string& operation, const std::filesystem::path& path, bool removes,
+                       std::string& reason) const = 0;
+};
+
 struct HostCallEnv {
     TraceChannel* trace = nullptr;  // null: no tracing
     Observer* observer = nullptr;   // null: standalone script (no recording)
     const PathPolicy* paths = nullptr;
+    const WriteGuard* write_guard = nullptr;  // null: unrestricted (standalone scripts)
+    // Build contexts supply the invocation's NIFT_HOOK_* (and other) values,
+    // which are not process-global and must not be published with setenv.
+    const std::map<std::string, std::string>* environment_overrides = nullptr;
     // N1: the per-call error code, propagated to the native/VM error path.
     // Null in callers that do not need it (legacy, unit tests).
     std::string* error_code = nullptr;

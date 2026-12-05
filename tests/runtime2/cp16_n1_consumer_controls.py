@@ -20,6 +20,7 @@ VALID = {
         {"native": "open", "actual": "io.open_failed", "expected": "io.read_failed"},
         {"native": "cat", "actual": "io.open_failed", "expected": "io.read_failed"},
         {"native": "sha256_file", "actual": "io.open_failed", "expected": "io.read_failed"},
+        {"native": "open_bytes", "actual": "io.open_failed", "expected": "io.read_failed"},
     ],
     "open_failure_codes": [],
     "harness_failures": [],
@@ -41,7 +42,7 @@ def main():
         "wrong-transition": "MUTANT-RESULT " + json.dumps(dict(
             VALID, read_code_mismatches=[{"native": n, "actual": "totally.wrong",
                                           "expected": "io.read_failed"}
-                                         for n in ("open", "cat", "sha256_file")])) + "\n",
+                                         for n in ("open", "cat", "sha256_file", "open_bytes")])) + "\n",
         "wrong-types": "MUTANT-RESULT " + json.dumps(dict(VALID, checks="16")) + "\n",
         "skipped-bool": "MUTANT-RESULT " + json.dumps(dict(VALID, skipped_read_cases=False)) + "\n",
         "skipped-float": "MUTANT-RESULT " + json.dumps(dict(VALID, skipped_read_cases=0.0)) + "\n",

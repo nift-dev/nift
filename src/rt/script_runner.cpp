@@ -8,6 +8,7 @@
 #include "rt/eval_result.h"
 #include "rt/compiler_coro_admit.h"
 #include "rt/heap_account.h"
+#include "rt/host/host_call.h"
 #include "rt/legacy_bridge.h"
 #include "rt/link_diagnostic.h"
 #include "rt/module_host_order.h"
@@ -107,7 +108,8 @@ struct EvalResult { nift::RuntimeValue& value; std::string& error; bool json = f
 
 bool run_unit(const std::string& source, const std::filesystem::path& source_path, VmMode mode, Stats& stats,
               int& exit_code, EvalResult* eval = nullptr,
-              std::vector<InvocationBinding>* invocation = nullptr);
+              std::vector<InvocationBinding>* invocation = nullptr,
+              const host::HostCallEnv* host_env = nullptr);
 
 SourceMap source_map_for(const LinkedUnit& link, const std::filesystem::path& path, const std::string& source) {
     return link.linked ? SourceMap::linked(link, path.generic_string(), source)
@@ -148,7 +150,8 @@ std::string vm_mode_configuration_error() {
 }
 
 bool run_script_on_vm(const std::string& source, const std::filesystem::path& source_path,
-                      const std::string& command, const std::vector<std::string>& arguments, int& exit_code) {
+                      const std::string& command, const std::vector<std::string>& arguments, int& exit_code,
+                      const host::HostCallEnv* host_env) {
     const VmMode mode = vm_mode_from_environment();
     if (mode == VmMode::Off) return false;
     Stats stats;
@@ -157,9 +160,9 @@ bool run_script_on_vm(const std::string& source, const std::filesystem::path& so
     try {
         std::vector<InvocationBinding> invocation = invocation_bindings(command, arguments);
 #if defined(NIFT_ARGSCMD_MUTANT) && NIFT_ARGSCMD_MUTANT == 1  // test-only: no script bindings (args_cmd/mutants.sh)
-        return run_unit(source, source_path, mode, stats, exit_code, nullptr, nullptr);
+        return run_unit(source, source_path, mode, stats, exit_code, nullptr, nullptr, host_env);
 #endif
-        return run_unit(source, source_path, mode, stats, exit_code, nullptr, &invocation);
+        return run_unit(source, source_path, mode, stats, exit_code, nullptr, &invocation, host_env);
     } catch (const std::bad_alloc&) {
         internal_failure(stats, source_path, "out of memory (std::bad_alloc)", exit_code);
     } catch (const std::exception& error) {
@@ -259,7 +262,8 @@ bool finish_run(const std::string& source, const std::filesystem::path& source_p
 }
 
 bool run_unit(const std::string& source, const std::filesystem::path& source_path, VmMode mode, Stats& stats,
-              int& exit_code, EvalResult* eval, std::vector<InvocationBinding>* invocation) {
+              int& exit_code, EvalResult* eval, std::vector<InvocationBinding>* invocation,
+              const host::HostCallEnv* host_env) {
     if (mode == VmMode::ClassifyAll) add_inventory(source, source_path, stats, eval != nullptr, invocation);
     const auto t0 = Clock::now();
     Ast ast(source);
@@ -351,6 +355,7 @@ bool run_unit(const std::string& source, const std::filesystem::path& source_pat
     if (dump && std::string(dump) == "1") std::cerr << disassemble(*compiled.program);
     VmOptions options;
     detail::limits_from_environment(options);
+    options.host_env = host_env;
     options.flush = &write_stdout;  // output streams: nothing is ever replayed (CP12, D-013)
     options.return_in_output = true;  // CP22: a top-level return prints where legacy prints it
     const SourceMap source_map = source_map_for(link, source_path, source);  // owns source positions
@@ -365,9 +370,19 @@ bool run_unit(const std::string& source, const std::filesystem::path& source_pat
     // order (first read, depth first). No traced host op of the VM can run
     // before an import yet; when VM host ops are traced (CP16 wiring), these
     // must move to the import's position.
-    if (link.linked)
+    // A build-script observer records the same reads as dependencies: the
+    // module text was read by the linker, so hand its bytes to the observer
+    // (the entry module, modules[0], is observed by the build runner itself).
+    if (link.linked) {
         for (const std::filesystem::path& read : link.graph.dependencies)
             nift::trace::emit("read-source", read.lexically_normal().generic_string(), "ok");
+        if (host_env && host_env->observer) {
+            for (std::size_t i = 1; i < link.graph.modules.size(); ++i) {
+                const auto& module = *link.graph.modules[i];
+                host_env->observer->read(module.path, module.source);
+            }
+        }
+    }
     Vm vm(*compiled.program, options);
     std::string output;
     const VmResult result = vm.run(output);

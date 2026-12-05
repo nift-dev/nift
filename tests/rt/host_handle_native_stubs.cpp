@@ -6,6 +6,7 @@
 // pure-builtins link.
 #include "rt/natives/host_file_handles.h"
 #include "rt/natives/host_stream_handles.h"
+#include "rt/read_value_eval.h"
 
 namespace nift::rt::natives {
 
@@ -72,5 +73,12 @@ NIFT_HANDLE_STUB(stream_flush)
 NIFT_HANDLE_STUB(stream_eof)
 
 #undef NIFT_HANDLE_STUB
+
+// R4: non-JSON inject() evaluates its source on the VM. That Host path is a
+// deliberate VM dependency (read_value_eval), so the purely isolated builtins
+// link cannot provide it; isolated binaries never call inject.
+Status eval_inject_source(const Context&, std::string_view, const Value*, Value&, std::string& error) {
+    return unlinked("eval_inject_source", error);
+}
 
 } // namespace nift::rt::natives

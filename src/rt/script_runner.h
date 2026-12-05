@@ -47,6 +47,8 @@
 
 namespace nift::rt {
 
+namespace host { struct HostCallEnv; }
+
 enum class VmMode { Off, On, Require, Classify, ClassifyAll };
 VmMode vm_mode_from_environment();
 // Empty when NIFT_VM is unset or one of the accepted values (require, 0, 1,
@@ -61,8 +63,11 @@ std::string vm_mode_configuration_error();
 // path legacy diagnostics name. `command`/`arguments` are the script
 // invocation bindings `cmd`/`args`, exactly as legacy installs them
 // (Parser::set_script_invocation; rt/session_invocation.h).
+// `host_env` is an optional runner/build context (observer, path policy and
+// write guard). Null keeps the ordinary standalone-script Host context.
 bool run_script_on_vm(const std::string& source, const std::filesystem::path& source_path,
-                      const std::string& command, const std::vector<std::string>& arguments, int& exit_code);
+                      const std::string& command, const std::vector<std::string>& arguments, int& exit_code,
+                      const host::HostCallEnv* host_env = nullptr);
 
 // eval entry: true means selected/handled here; false means the caller must
 // evaluate the untouched expression on legacy. A VM failure never retries.

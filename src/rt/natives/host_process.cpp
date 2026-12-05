@@ -72,6 +72,14 @@ Status redirect_path(const Context& context, std::string_view builtin, std::stri
         error = rejection.message;
         return host_status(status);
     }
+    if (builtin != "stdin" && context.host.write_guard != nullptr) {  // rt-lint: allow-string-compare cold
+        std::string reason;
+        if (!context.host.write_guard->check(std::string(builtin), resolved.for_open(), false, reason)) {
+            error = std::move(reason);
+            if (context.host.error_code) *context.host.error_code = "runtime.invalid_operation";
+            return Status::Error;
+        }
+    }
     target = resolved.for_open().u8string();
     return Status::Ok;
 }

@@ -39,6 +39,12 @@ struct PathPolicy {
     std::function<bool(const std::filesystem::path&, std::string& reason)> allow;
 };
 
+// The opt-in NIFT_FS_ROOT policy, built once from the process environment.
+// `standalone` selects ~ expansion and the cwd default base; `base` is the
+// project/page root for non-standalone (build/page) contexts. No configured
+// root means unrestricted.
+PathPolicy policy_from_environment(bool standalone, std::filesystem::path base = {});
+
 // Returns Ok and fills `out`, or Fatal (`runtime.invalid_operation`,
 // "<builtin>: <reason>") when the policy refuses the path.
 HostStatus resolve_path(const PathPolicy& policy, std::string_view raw, std::string_view builtin, Resolved& out,

@@ -14,6 +14,8 @@
 #include "FileSystem.h"
 #include "JsonFile.h"
 #include "Parser.h"
+#include "BuildVmContext.h"
+#include "rt/script_runner.h"
 #include "WatchList.h"
 
 #include <algorithm>
@@ -1543,12 +1545,34 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         const fs::path source=(root/path).lexically_normal();
         if(!filesystem::path_within(root,source)||source.extension()!=".f"||!filesystem::file_readable(source)) {report_build_error({info.name,source,0,"build script must be a readable project-local .f file"},out_error);return false;}
         host.build_environment={{"NIFT_HOOK_PHASE",phase},{"NIFT_HOOK_MODE",current_hook_mode_},{"NIFT_HOOK_TARGET",info.name},{"NIFT_HOOK_CONTENT",relative(content)},{"NIFT_HOOK_OUTPUT",relative(output_path(info))},{"NIFT_HOOK_TEMPLATE",info.template_path},{"NIFT_HOOK_ROOT",root.generic_string()}};
-        Parser script(host,info);
         // Script writes are recovery-relevant even if it later fails.
         mark_mutation();
         const auto source_bytes = filesystem::read_file(source);
         host.observe_dependency(source, source_bytes);
-        auto rr=script.run_script(source_bytes,source,true);
+        RenderResult rr;
+        // Explicit opt-in: run build scripts on the VM with the same PageObserver,
+        // path policy and write guard as the legacy build. Website rendering
+        // (templates and content) stays on the legacy engine (D-053).
+        const char* vm_build = std::getenv("NIFT_VM_BUILD_SCRIPTS");
+        if (vm_build && *vm_build && std::string(vm_build) != "0") {
+            nift::build::VmBuildHost vm_host(host, rr, info.name, true, &host.build_environment);
+            int vm_exit = 0;
+            // Legacy Parser::run_script leaves script_cmd_ at its "<repl>"
+            // default for build scripts; keep the invocation binding equal.
+            if (nift::rt::run_script_on_vm(source_bytes, source, "<repl>", {}, vm_exit, &vm_host.env)) {
+                if (vm_exit != 0) {
+                    report_build_error({info.name, source, 0, "build script failed on the VM"}, out_error);
+                    return false;
+                }
+                rr.ok = true;
+            } else {
+                Parser script(host,info);
+                rr=script.run_script(source_bytes,source,true);
+            }
+        } else {
+            Parser script(host,info);
+            rr=script.run_script(source_bytes,source,true);
+        }
         if(!rr.ok){report_build_error(rr.error,out_error);return false;}
         hook_dependencies.insert(relative(source));hook_dependencies.insert(rr.dependencies.begin(),rr.dependencies.end());
         // CP02: dynamic reads in build scripts invalidate the page like reads in it.

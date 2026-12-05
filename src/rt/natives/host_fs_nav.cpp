@@ -31,7 +31,11 @@ Status host_ls(const Context& context, const Value* args, std::uint32_t argc, Va
         std::vector<std::string> matches;
         const bool absolute = !has_arg || fs::path(raw).is_absolute();
         std::error_code base_error;
-        const fs::path base = fs::current_path(base_error);
+        // Display-relative globs use the same base as legacy: the script cwd
+        // for standalone execution, the project/page root for a build context.
+        const bool contextual = context.host.paths && !context.host.paths->standalone &&
+                                !context.host.paths->base.empty();
+        const fs::path base = contextual ? context.host.paths->base : fs::current_path(base_error);
         if (base_error) {
             auto diagnostic = host_error("runtime.invalid_operation",
                                          "ls: cannot get current path: " + base_error.message());
@@ -94,14 +98,23 @@ Status host_ls(const Context& context, const Value* args, std::uint32_t argc, Va
     return Status::Ok;
 }
 
-Status host_pwd(const Context&, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
+Status host_pwd(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
     (void)args;
     if (argc != 0) return fail(error, "pwd: expected no arguments");
+    static const host::PathPolicy standalone = host::policy_from_environment(true);
+    const host::PathPolicy& policy = context.host.paths ? *context.host.paths : standalone;
+    if (!policy.standalone && !policy.base.empty()) {
+        out = make_string(policy.base.generic_string());
+        return Status::Ok;
+    }
     out = make_string(fs::current_path().generic_string());
     return Status::Ok;
 }
 
 Status host_cd(const Context& context, const Value* args, std::uint32_t argc, Value& out, std::string& error) {
+    static const host::PathPolicy standalone = host::policy_from_environment(true);
+    const host::PathPolicy& policy = context.host.paths ? *context.host.paths : standalone;
+    if (!policy.standalone) return fail(error, "cd: only available in standalone Nift scripts/shell");
     HostCall call(context.host, host::HostOp::Chdir, "cd");
     if (resolve_arg(context, call, args, argc, 0, "cd", error) != Status::Ok) return Status::Error;
     if (call.begin() != host::HostStatus::Ok) return fail_host(call, call.status(), call.error(), error);

@@ -1276,7 +1276,7 @@ RT_VM_SUITE_STATUS = $(TEST_DIR)/test-rt-vm.suites
 RT_VM_SUITE_LOGS = $(TEST_DIR)/test-rt-vm-logs
 RT_VM_SUITE = bash tests/runtime2/suite_status.sh run "$(RT_VM_SUITE_STATUS)" "$(RT_VM_SUITE_LOGS)"
 RT_VM_SUITES = darwin-address-limit rt-vm-unit rt-vm-globals rt-vm-modules rt-vm-prepared rt-lint legacy-names vm-parity \
-	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args r3-declarations r4-injection vm-host \
+	vm-adversarial-timeout-selftest vm-adversarial vm-subset vm-subset-gen vm-arity-safety vm-builtins r1-native-args r3-declarations r4-injection vm-host r5-r10-closeout \
 	vm-records-coverage vm-path-wording vm-known-refused vm-engine-selection vm-former-replay vm-d018 \
 	vm-context-consistency vm-policy-negative vm-review-cp12 vm-golden vm-int-bounds vm-inventory vm-chain \
 	vm-postfix vm-depth vm-package-json vm-package-process \
@@ -1308,6 +1308,7 @@ test-rt-vm: test-rt-vm-invalidate test-runtime2-vm-corpus-complete $(RT_VM_UNIT)
 	-@$(RT_VM_SUITE) r3-declarations -- $(MAKE) --no-print-directory test-runtime2-r3-declarations
 	-@$(RT_VM_SUITE) r4-injection -- $(MAKE) --no-print-directory test-runtime2-r4-injection
 	-@$(RT_VM_SUITE) vm-host -- python3 tests/runtime2/vm_host.py --nift "$(CURDIR)/$(TARGET)"
+	-@$(RT_VM_SUITE) r5-r10-closeout -- $(MAKE) --no-print-directory test-runtime2-r5-r10
 	-@$(RT_VM_SUITE) vm-package-process -- python3 tests/runtime2/vm_package_process.py --nift "$(CURDIR)/$(TARGET)"
 	-@$(RT_VM_SUITE) vm-package-json -- bash -c 'python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" && $(HARNESS_TOOLCHAIN_ENV) python3 tests/runtime2/vm_package_json.py --nift "$(CURDIR)/$(TARGET)" --mutant' 
 	-@$(RT_VM_SUITE) vm-records-coverage -- python3 tests/runtime2/vm_records_coverage.py --nift "$(CURDIR)/$(TARGET)"
@@ -2955,6 +2956,14 @@ test-runtime2-host-deps: $(READ_LIMIT_UNIT) $(TARGET) $(DARWIN_ADDRESS_LIMIT)
 	python3 -B tests/runtime2/read_limit_names_selftest.py
 	NIFT_BIN="$(CURDIR)/$(TARGET)" python3 tests/runtime2/read_limit.py
 test: test-runtime2-host-deps
+
+# R5/R10 closeout: VM Host observation, build-write ownership and per-context
+# path policy through the explicit VM build-script runner. The website
+# renderer stays legacy (D-053); this suite proves the VM path where the VM
+# actually executes.
+.PHONY: test-runtime2-r5-r10
+test-runtime2-r5-r10: $(TARGET)
+	$(PYTHON) tests/runtime2/r5_r10_closeout.py --nift "$(CURDIR)/$(TARGET)"
 
 # B01 (docs/runtime-2/checkpoints/combined-b3-b5.md section 43): the read-limit checks' negative
 # controls: each NIFT_READ_LIMIT_MUTANT build must fail read_limit_controls.py, the unmutated one pass.

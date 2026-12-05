@@ -183,6 +183,16 @@ inline std::string display_glob(const nift::detail::GlobMatch& match, const fs::
     return rendered.empty() ? "." : rendered;
 }
 
+inline bool guard_write(const Context& context, const std::string& operation, const fs::path& path,
+                        bool removes, std::string& error) {
+    if (context.host.write_guard == nullptr) return true;
+    std::string reason;
+    if (context.host.write_guard->check(operation, path, removes, reason)) return true;
+    error = std::move(reason);
+    if (context.host.error_code) *context.host.error_code = "runtime.invalid_operation";
+    return false;
+}
+
 inline Status resolve_plain(const Context& context, const std::string& raw, std::string_view name,
                             host::Resolved& out, std::string& error) {
     host::HostError host_error_value;

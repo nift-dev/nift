@@ -16,6 +16,7 @@ EXPECTED = {
     ("open", "io.open_failed", "io.read_failed"),
     ("cat", "io.open_failed", "io.read_failed"),
     ("sha256_file", "io.open_failed", "io.read_failed"),
+    ("open_bytes", "io.open_failed", "io.read_failed"),
 }
 
 
@@ -61,8 +62,8 @@ def main():
         if not isinstance(data[key], list) or data[key]:
             return fail(f"{key} is not an empty list: {data[key]!r}")
     mismatches = data["read_code_mismatches"]
-    if not isinstance(mismatches, list) or len(mismatches) != 3:
-        return fail(f"read_code_mismatches is not exactly three entries: {mismatches!r}")
+    if not isinstance(mismatches, list) or len(mismatches) != 4:
+        return fail(f"read_code_mismatches is not exactly four entries: {mismatches!r}")
     got = set()
     for item in mismatches:
         if not isinstance(item, dict) or set(item) != {"native", "actual", "expected"}:

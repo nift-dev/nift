@@ -10,6 +10,7 @@
 #include "rt/string.h"
 
 #include <algorithm>
+#include <optional>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -52,15 +53,21 @@ Status host_getenv(const Context& context, const Value* args, std::uint32_t argc
     call.set_arg(name);
     if (call.begin() != host::HostStatus::Ok) return fail_host(call, call.status(), call.error(), error);
     const char* value = std::getenv(name.c_str());
+    std::optional<std::string> configured;
+    if (context.host.environment_overrides) {
+        const auto found = context.host.environment_overrides->find(name);
+        if (found != context.host.environment_overrides->end()) configured = found->second;
+    }
     host::Observation obs;
-    if (value) {
-        const std::size_t size = std::strlen(value);
+    if (configured || value) {
+        const std::string shown = configured ? *configured : std::string(value);
+        const std::size_t size = shown.size();
         if (!reserve_result(context, size))
             return fail_host(call, host::HostStatus::Limit,
                              host_error("limit.exceeded", "getenv: value exceeds the memory budget"), error);
-        obs.env_value = std::string(value);
+        obs.env_value = shown;
         if (finish_host(call, "found", obs, error) != Status::Ok) return Status::Error;
-        out = make_string(value);
+        out = make_string(shown);
     } else {
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 2
         obs.env_value = std::string();
@@ -95,6 +102,17 @@ Status host_env(const Context& context, const Value* args, std::uint32_t argc, V
                              host_error("limit.exceeded", "env: result exceeds the memory budget"), error);
         }
         result.set(atom(text.substr(0, eq)), make_string(text.substr(eq + 1)));
+    }
+    if (context.host.environment_overrides) {
+        for (const auto& [name, value] : *context.host.environment_overrides) {
+            accounted = size_add(accounted, name.size() + value.size() + 64);
+            if (!reserve_result(context, accounted)) {
+                out = std::move(result).publish();
+                return fail_host(call, host::HostStatus::Limit,
+                                 host_error("limit.exceeded", "env: result exceeds the memory budget"), error);
+            }
+            result.set(atom(name), make_string(value));
+        }
     }
     out = std::move(result).publish();
     if (finish_host(call, std::string(), host::Observation{}, error) != Status::Ok) return Status::Error;

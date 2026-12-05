@@ -25,7 +25,7 @@ def make_fixture(root: Path, attempt: int):
 
 def run(binary: str, root: Path, sub: Path, vm: bool):
     source = root / "case.f"
-    source.write_text('l := ls("' + sub.name + '"); print(l.join(","))\n')
+    source.write_text('l := native::ls("' + sub.name + '"); print(l.join(","))\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith("NIFT_VM")}
     env["NIFT_VM"] = "require" if vm else "0"
     env["NIFT_PREVALIDATE"] = "off"

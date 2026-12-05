@@ -16,12 +16,12 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (narrowed contract) | `d32a4959` | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
-| R5 | Filesystem APIs | PARTIAL / ACCEPTED INCREMENT | `61209fdf` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat now run. Computed later args, handle flow, observer/ownership remain. |
+| R5 | Filesystem APIs | CLOSED (R5/R10 closeout, working tree) | `61209fdf` + closeout | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | PARTIAL / ACCEPTED INCREMENTS | `1aa8609e`, `88e2cb5f`, `55471ddc` | Value I/O, arity crash fix, and general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard). Observer/ownership/path wiring and process host APIs remain. |
+| R10 | Streams/host APIs | CLOSED (R5/R10 closeout, working tree) | `1aa8609e`, `88e2cb5f`, `55471ddc` + closeout | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); session closure captures remain the documented safe refusal. |
 | R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8`, `3dbef8e4` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
 
 ## R1 detail
@@ -441,6 +441,73 @@ R10 handle propagation (commit `55471ddc`):
 R10 residual: observer/dependency wiring, build-write ownership, per-context
 path policy, and process host APIs (`cmd`, pipelines, options, process handles).
 Session closure captures remain a documented safe refusal.
+
+R5/R10 closeout (working tree, no commit):
+
+- **Observer/dependency recording on the VM.** `VmOptions::host_env` now carries the
+  runner/build `HostCallEnv` (trace, `PageObserver`, path policy, write guard,
+  invocation-local environment). `Vm::builtin` uses it instead of only the static
+  standalone policy; nested `inject`/`read_val` evaluations inherit it. The website
+  renderer remains legacy (D-053); build scripts opt in with
+  `NIFT_VM_BUILD_SCRIPTS=1` and run on the VM with the same observer, guard and
+  policy as the legacy build. No website content/template moves to the VM, and an
+  invalid/unset `NIFT_VM` does not change a website build.
+- **Build-write ownership.** One `nift::build::guard_write` implementation is
+  shared by the legacy parser and the VM. `HostCall::begin` checks every write op;
+  `ofstream`, stream writes and process redirection check before their own
+  truncate/launch. This covers cp/mv/rm (including glob/relative/`..`/symlink and
+  absolute spellings), file save/copy/move/remove, touch, mkdir, ofstream and
+  `cmd().stdout/stderr`. Ordinary standalone scripts stay unrestricted; only
+  `.nift/` and another tracked page's output are protected during a build. No
+  mandatory project-root containment is added.
+- **Per-context path policy.** `policy_from_environment(standalone, base)` replaces
+  the VM's single static policy. Standalone keeps `fs::current_path()`, `~` and
+  `cd`; build/page contexts use the project root as base, do not expand `~`, and
+  refuse `cd`. `NIFT_FS_ROOT` remains an opt-in containment checked with the same
+  lexical-plus-canonical/symlink rules as legacy, and `pwd` reports the context
+  base. Build scripts resolve correctly when `nift build` is invoked from a
+  subdirectory.
+- **Environment overrides.** `HostCallEnv::environment_overrides` supplies
+  `NIFT_HOOK_*` and other invocation-local values to `getenv`/`env` without
+  publishing them process-globally, and the observer records the same value the
+  script sees.
+- **Test-infrastructure reconciliation.** R5's extra read-code mismatch
+  (`open_bytes`) and the L6 `native::ls` rule are reflected in the CP16 N1
+  validator/controls and the M3 witness; the R4 expression injector has an
+  isolated-link stub because isolated builtins binaries never call inject.
+
+Imported modules are dependencies: a VM build script that statically imports
+`helper.f` records the module bytes through the same observer as any other
+read, so `helper.f` appears in the page dependencies and an edit invalidates
+the page (legacy-equal). A relative glob is displayed against the context base
+(project root in a build, cwd standalone), including when `nift build` runs
+from a subdirectory. VM build scripts receive legacy's `<repl>` `cmd` binding.
+A refused `file().move`/`mv()` now begins and fails both HostCalls on both
+source- and destination-side refusals, so no spurious `internal.host_call` is
+emitted. `NIFT_FS_ROOT` containment on Windows
+uses the handle-based reparse/junction resolution from `FileSystem.cpp` rather
+than `weakly_canonical`; Linux keeps the lexical-plus-canonical rule.
+
+Ownership and containment are checked immediately before the operation, using
+the platform's path resolution. They are not a transactional filesystem
+guarantee: the check-to-write TOCTOU window remains (a concurrent rename can
+change the target after the check), and aliases the filesystem does not resolve
+for us (hard-link inode aliases, and case/Unicode-normalisation aliases on
+filesystems that treat those names as equal) are not separately enumerated.
+Those boundaries are untested protections, not certified ones.
+
+Verification: `test-runtime2-r5-r10` (59 checks, including imported-module
+invalidation, subdirectory globs, the `<repl>` command binding and the
+HostCall trace assertion), `test-runtime2-host-deps` (incl. read-limit
+mutants), `test-rt-host-mutants` (13 behavioural + N2/observer), fs-freedom,
+build-write ownership, host_deps, read_limit + controls, cp17
+handles/sanitize, vm_host, vm_package_process/json, r1/r4, cp19 session/async,
+cp22/cp23 (normal and sanitizer), cp25r + inventory, rt-lint,
+platform_subset --check, website/template suites: PASS. Remaining residuals are
+those already recorded: R4's standalone `inject` `~` difference (pre-existing,
+recorded), R2-owned process APIs, the documented session closure-capture
+refusal, and the campaign's separate pre-existing `test-rt-vm`
+b4/safety/vm-default/former-replay failures.
 
 ## R11 detail
 

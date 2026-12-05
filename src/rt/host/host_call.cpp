@@ -75,6 +75,16 @@ std::string HostCall::trace_arg() const {
 HostStatus HostCall::begin() {
     if (begun_) return finished_ ? status_ : HostStatus::Ok;
     begun_ = true;
+    if (env_.write_guard && resolved_ && op_is_write(op_)) {
+        const bool removes = op_ == HostOp::Remove || op_ == HostOp::MoveFrom || op_ == HostOp::FileRemove;
+        std::string reason;
+        if (!env_.write_guard->check(builtin_, target_.path, removes, reason)) {
+            refused_ = true;  // policy refusal happens before the attempt and before v1
+            HostError e;
+            make_error(e, "runtime.invalid_operation", reason);
+            return fail(HostStatus::Fatal, e);
+        }
+    }
     if ((op_is_write(op_) || op_ == HostOp::Spawn) && runtime::shutting_down()) {
         refused_ = true;
         HostError e;

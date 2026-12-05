@@ -206,8 +206,17 @@ Status file_move(const Context& context, const Value* args, std::uint32_t argc, 
     HostCall from(context.host, host::HostOp::MoveFrom, "move");
     to.adopt(dest);
     from.adopt(file->path);
-    if (to.begin() != host::HostStatus::Ok || from.begin() != host::HostStatus::Ok) {
-        error = to.error().message.empty() ? from.error().message : to.error().message;
+    const host::HostStatus to_status = to.begin();
+    const host::HostStatus from_status = from.begin();
+    if (to_status != host::HostStatus::Ok || from_status != host::HostStatus::Ok) {
+        // Both HostCalls were begun: complete the one that refused and fail
+        // the other with the same outcome, so neither is left unfinished
+        // (which would emit a spurious internal.host_call at destruction).
+        const host::HostStatus status = to_status != host::HostStatus::Ok ? to_status : from_status;
+        const host::HostError failure = to_status != host::HostStatus::Ok ? to.error() : from.error();
+        to.fail(status, failure);
+        from.fail(status, failure);
+        error = failure.message;
         return Status::Error;
     }
     bool partial = false;

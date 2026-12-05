@@ -45,6 +45,7 @@ Status ofstream_factory(const Context& context, const Value* args, std::uint32_t
     fs::path path;
     Status status = Status::Ok;
     if (!resolve_path(context, "ofstream", args[0], path, error, status)) return status;
+    if (!host_fs_detail::guard_write(context, "ofstream", path, false, error)) return Status::Error;
     bool std_target = false;  // D-073 #2-#3: before the open truncates; the path is only stat()ed
     if (!std_stream_open(context, path, "ofstream", std_target, error)) return Status::Recoverable;
     auto stream = std::make_shared<StreamResource>();
@@ -61,6 +62,7 @@ Status ofstream_factory(const Context& context, const Value* args, std::uint32_t
     call.set_output_stream();
     if (call.begin() != host::HostStatus::Ok) { error = call.error().message; return Status::Error; }
     call.succeed();
+    if (!std_target && context.host.observer != nullptr) context.host.observer->written(path);
     return create_handle(context, "ofstream", HandleKind::Stream, stream, out, error);
 }
 
@@ -110,7 +112,10 @@ Status file_open(const Context& context, const Value* args, std::uint32_t argc, 
                 error = read_error;
                 return read_status;
             }
-            if (read.succeed(std::to_string(data.size())) != host::HostStatus::Ok) return Status::Error;
+            host::Observation read_observation;
+            read_observation.bytes = data;
+            if (read.succeed(std::to_string(data.size()), read_observation) != host::HostStatus::Ok)
+                return Status::Error;
         } else if (!read_whole_path(context, call, "open", data, read_error, read_status)) {
             error = read_error;
             return read_status;
