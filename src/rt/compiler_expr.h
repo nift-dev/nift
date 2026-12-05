@@ -166,17 +166,15 @@ private:
     bool binary(const Node& node, std::uint16_t dst);
     bool logical(const Node& node, std::uint16_t dst);
     int guarded_string_contains(const Node& node, std::uint16_t dst);
-    bool coalesce(const Node& node, std::uint16_t dst);
-    bool ternary(const Node& node, std::uint16_t dst);
-    bool unary(const Node& node, std::uint16_t dst);
-    bool inc_dec_expr(const Node& node, std::uint16_t dst);
+    bool coalesce(const Node& node, std::uint16_t dst); bool ternary(const Node& node, std::uint16_t dst);
+    bool unary(const Node& node, std::uint16_t dst); bool inc_dec_expr(const Node& node, std::uint16_t dst);
     bool call(const Node& node, std::uint16_t dst);
     int process_call(const Node& node, const Node& command, NodeId output, std::uint16_t dst);
     int process_command_call(const Node& node, std::uint16_t dst);
     int process_pipeline(const Node& node, std::uint16_t dst);
     int imported_data_call(const Node& node, std::uint16_t dst);
     bool call_value(const Node& node, NodeId callee, bool member, std::uint16_t dst);
-    bool method_call(const Node& node, std::uint16_t dst);
+    bool method_call(const Node& node, std::uint16_t dst); bool method_call_body(const Node& node, std::uint16_t dst);
     bool length_call(const Node& node, NodeId receiver_node, bool size, std::uint16_t dst);
     int session_native_call(const Node&, NodeId, std::string_view, std::uint16_t);
     int dynamic_method_call(const Node&, NodeId, std::string_view, std::uint16_t);
@@ -192,8 +190,11 @@ private:
     bool unobservable_argument(NodeId id);
     bool array_literal(const Node& node, std::uint16_t dst); bool object_literal(const Node& node, std::uint16_t dst);
     bool member(const Node& node, std::uint16_t dst); bool index(const Node& node, std::uint16_t dst);
-    bool local_register(const Node& node, std::uint16_t& reg);
-    bool lambda_value(const Node& node, std::uint16_t dst);
+    bool safe_chain(NodeId id) const; bool lambda_value(const Node& node, std::uint16_t dst);
+    bool safe_override(NodeId id, std::uint16_t& reg) const; bool local_register(const Node& node, std::uint16_t& reg);
+    bool chain_root(NodeId id) const; bool chain_contains_safe(NodeId id) const;
+    bool grouped_callee(const Node& callee) const;
+    bool safe_short(std::uint16_t fallback, std::size_t& jump); bool expr_to_body(NodeId id, std::uint16_t dst);
     std::uint32_t collection_offset(const Node&) const;
     std::uint16_t collection_diagnostic_flags(const Node&,NodeId,bool comparator=false) const;
     bool collection_callback_shape(const Node&,NodeId,std::uint32_t argc);
@@ -219,8 +220,7 @@ private:
     bool numeric_diagnostic_tree(const Node& node);
     int literal_ordering_error(const Node& expression, const Node& diagnostic, std::uint16_t dst);
     bool infix_left_ok(const Node& node);
-    bool boolean_method_condition(NodeId id) const;
-    bool comparison_chain_ok(const Node& node);
+    bool boolean_method_condition(NodeId id) const; bool comparison_chain_ok(const Node& node);
     bool element_target_ok(const Node& target);
     std::string_view type_text(const Node& node) const;
     bool text_type_of(const TextType& type, const Node& at, std::uint16_t& operand, bool allow_unbound = false);
@@ -293,8 +293,7 @@ private:
     // on struct field access (L42) in loop bodies and in functions called from loops; a method's own body is
     // canonical unless it has a loop of its own.
     bool field_in_loop_code() const;
-    int current_struct() const;
-    bool lambda_references_this(NodeId body) const;
+    int current_struct() const; bool lambda_references_this(NodeId body) const;
     bool lambda_locals_free(const Node& lambda);
     const StructFieldInfo* own_field(std::string_view name) const;
     int struct_of_receiver(NodeId object, bool& is_this) const;
@@ -319,11 +318,12 @@ private:
     // `p.x`), checked (field_access_ok; a refusal sets reason_); nullptr otherwise.
     const StructFieldInfo* struct_target(const Node& target);
     NodeId target_receiver(const Node& target) const { return target.kind == NodeKind::Member ? target.a : kNoNode; }
+    struct SafeOverride { NodeId id; std::uint16_t reg; }; std::vector<SafeOverride> safe_overrides_;  // R7 receivers
+    struct ChainContext { NodeId root; std::uint16_t result_reg; std::vector<std::size_t> exits; };  // R7 postfix
+    std::vector<ChainContext> chains_; std::vector<NodeId> parents_;
     std::uint16_t this_reg_ = 0;  // a method's register holding its instance (D-NEXT-refsem: a reference)
-    bool this_in_cell_ = false;  // a method whose lambdas need the receiver captured
-    std::uint16_t this_cell_reg_ = 0;
-    int lambda_struct_override_ = -1;
-    bool fail(const Node& node, std::string reason);
+    bool this_in_cell_ = false; std::uint16_t this_cell_reg_ = 0;  // lambdas capture the receiver
+    int lambda_struct_override_ = -1; bool fail(const Node& node, std::string reason);
     bool legacy_fatal(const Node& at, std::string message, std::uint16_t dst);  // CP25 (compiler_rules.cpp)
     bool const_write(const Node& node, const Node* value, const std::uint16_t* result, const Binding& b, bool update);
     bool builder_ok();

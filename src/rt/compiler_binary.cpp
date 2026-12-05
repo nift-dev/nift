@@ -77,6 +77,12 @@ bool UnitCompiler::binary(const Node& node, std::uint16_t dst) {
     if (r & kKindAtomicInt) r |= kKindInt;
     l &= ~kKindAtomic;
     r &= ~kKindAtomic;
+    // R7/R4: an imprecise operand is validated by the arithmetic opcode at run
+    // time (its slow path raises legacy's reached error for an invalid kind).
+    // A dynamic union with a handle/collection keeps its non-JSON possibilities
+    // in the inferred result, but the operation still runs so the reached kind,
+    // not the imprecision, chooses the error.
+    const bool runtime_dynamic = is_imprecise(l | r) && !((l | r) & kKindUnknown);
     bool numeric_guard = false, bad_kind = false, order_check = false, add_guard = false;
     switch (op) {
         case OpCode::Add: case OpCode::Sub: case OpCode::Mul: case OpCode::Div: case OpCode::Mod:
@@ -85,7 +91,7 @@ bool UnitCompiler::binary(const Node& node, std::uint16_t dst) {
             if (op == OpCode::Add && ((l & kKindFunction) || (r & kKindFunction)) &&
                 ((l & kKindString) || (r & kKindString)))
                 break;
-            if (!arithmetic_kinds_ok(node.op, l, r) && !unknown_defers(l | r)) {
+            if (!arithmetic_kinds_ok(node.op, l, r) && !unknown_defers(l | r) && !runtime_dynamic) {
                 // An unproved operand is legacy's run-time dispatch: numbers
                 // (and string/array/bytes concatenation for `+`), else its
                 // reached arithmetic error.
@@ -101,7 +107,7 @@ bool UnitCompiler::binary(const Node& node, std::uint16_t dst) {
             }
             break;
         case OpCode::Lt: case OpCode::Le: case OpCode::Gt: case OpCode::Ge:
-            bad_kind = !ordering_kinds_ok(l, r) && !unknown_defers(l | r);
+            bad_kind = !ordering_kinds_ok(l, r) && !unknown_defers(l | r) && !runtime_dynamic;
             order_check = bad_kind && order_guarded(node);
             bad_kind = bad_kind && !order_check;
             break;

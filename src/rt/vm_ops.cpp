@@ -189,7 +189,8 @@ bool compare_slow(OpCode op, const Value& left, const Value& right, bool& result
     }
     const bool numbers = left.is_number() && right.is_number();
     const bool strings = left.is(Kind::String) && right.is(Kind::String);
-    if (!numbers && !strings) return internal(fault, "ordering comparison");
+    if (!numbers && !strings)
+        return raise(fault, StopReason::Error, "ordering comparisons require two numbers or two strings");
     int cmp = 0;
     if (!compare_relational(left, right, cmp)) { result = false; return true; }  // NaN
     switch (op) {
@@ -202,7 +203,8 @@ bool compare_slow(OpCode op, const Value& left, const Value& right, bool& result
 }
 
 bool negate_slow(const Instr& in, const Value& value, Value& out, Fault& fault) {
-    if (!value.is_number()) return internal(fault, "negation");
+    if (!value.is_number())
+        return raise(fault, StopReason::Error, "unary arithmetic operators require a numeric operand");
     static_cast<void>(in);
     if (is_large(value)) fault.large = fault.large_operand = true;
     out = negate(value);
@@ -210,7 +212,8 @@ bool negate_slow(const Instr& in, const Value& value, Value& out, Fault& fault) 
 }
 
 bool positive_slow(const Value& value, Value& out, Fault& fault) {
-    if (!value.is_number()) return internal(fault, "unary plus");
+    if (!value.is_number())
+        return raise(fault, StopReason::Error, "unary arithmetic operators require a numeric operand");
     out = value;
     return true;
 }
@@ -394,5 +397,4 @@ bool push_value(Value& array, const Value& value, Fault& fault, const Note* note
     if (out.failure == mutation::Failure::Cycle && cycle) { *cycle = true; return false; }
     return refused(fault, out);
 }
-
 } // namespace nift::rt

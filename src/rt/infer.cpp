@@ -18,6 +18,7 @@
 // rt-lint: cold-file compile-time analysis, once per unit
 namespace nift::rt {
 namespace infer_detail {
+
 Inference::Inference(const Ast& ast, NodeId root, const UnitPlan& plan, const GlobalPlan* globals,
                      const SessionCompileContext* session, const std::vector<InvocationBinding>* invocation)
     : ast_(ast), root_(root), plan_(plan), globals_(globals), session_(session), invocation_(invocation) {
@@ -152,7 +153,7 @@ TyRef Inference::expr(NodeId id) {
             const TyRef l = expr(n.a), r = expr(n.b);
             switch (n.op) {
                 case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Mod:
-                    t = kinds_ty(arithmetic_kinds(n.op, l->kinds, r->kinds));
+                    t = arithmetic_result(n.op, l, r);
                     if (double v = 0; constants_.has(n.a) && constants_.has(n.b) &&
                                       fold_constant(n.op, constants_.at(n.a), constants_.at(n.b), v))
                         t = constant(id, v);  // literal arithmetic: its exact kind (review round 2)
@@ -180,7 +181,7 @@ TyRef Inference::expr(NodeId id) {
             t = unite(b, c);
             break;
         }
-        case NodeKind::Member: {
+        case NodeKind::Member: case NodeKind::SafeMember: {
             const TyRef error_receiver = expr(n.a);
             if ((error_receiver->kinds & kKindError) &&
                 (error_receiver->kinds & ~(kKindError | kKindNull)) == 0) {
@@ -205,10 +206,10 @@ TyRef Inference::expr(NodeId id) {
             }
             const TyRef o = expr(n.a);
             const std::string key(ast_.text(ast_.at(n.b)));
-            t = element_of(o, &key, true);
+            t = safe_value(element_of(o, &key, true), o, n.kind==NodeKind::SafeMember || safe_chain_expr(ast_,n.a));
             break;
         }
-        case NodeKind::Index: {
+        case NodeKind::Index: case NodeKind::SafeIndex: {
             const TyRef o = expr(n.a);
             expr(n.b);
             const Node& k = ast_.at(n.b);
@@ -217,7 +218,7 @@ TyRef Inference::expr(NodeId id) {
             if (literal) key = std::string(ast_.text(k).substr(1, ast_.text(k).size() - 2));
             const long position = k.kind == NodeKind::Number ? literal_position(ast_.text(k)) : -1;
             t = o->kinds == kKindBytes ? kinds_ty(kKindInt) : element_of(o, literal ? &key : nullptr, false, position);
-            break;
+            t = safe_value(t, o, n.kind==NodeKind::SafeIndex || safe_chain_expr(ast_,n.a)); break;
         }
         case NodeKind::Array: {
             const NodeId* items = ast_.list(n);
@@ -260,6 +261,9 @@ TyRef Inference::expr(NodeId id) {
 
 TyRef Inference::call(const Node& n) {
     const Node& callee = ast_.at(n.a);
+    // R7: a grouped safe callee is not a safe method call; the compiler raises
+    // legacy's ordinary grouped-callable error.
+    if (callee.kind == NodeKind::SafeMember && grouped_callee_expr(ast_, n.a)) return any_ty();
     if (const auto external = session_call(n)) return session_effects(external, n);
     const NodeId* args = ast_.list(n);
     // CP13B: the reserved Error constructor.
@@ -274,7 +278,7 @@ TyRef Inference::call(const Node& n) {
     // twice per level is exponential.
     TyRef member_recv;
     // CP13B: Error JSON presentation methods (ErrorJson), not natives.
-    if (callee.kind == NodeKind::Member) {
+    if (callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) {
         member_recv = expr(callee.a);
         const TyRef& recv = member_recv;
         if (session_ && !recv->any && recv->kinds == 0) return session_bottom_arguments(n);
@@ -282,7 +286,8 @@ TyRef Inference::call(const Node& n) {
         if ((recv->kinds & kKindError) && (recv->kinds & ~(kKindError | kKindNull)) == 0 && n.count == 0 &&
             presentation_name(name)) return kinds_ty(kKindString);
     }
-    if (callee.kind == NodeKind::Member && !plan_.structs.empty()) {  // CP12b: a struct method
+    if ((callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) &&
+        !plan_.structs.empty()) {  // CP12b: a struct method
         const int s = receiver_struct(callee.a);
         if (s >= 0) {
             const StructMethodInfo* m = plan_.structs[static_cast<std::size_t>(s)].method(ast_.text(ast_.at(callee.b)));
@@ -316,7 +321,8 @@ TyRef Inference::call(const Node& n) {
                     return method_call(m->function, n);
         }
     }
-    if (callee.kind == NodeKind::Member) {  // length()/size(), CP14 methods, or a callable field
+    if (callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) {
+        // length()/size(), CP14 methods, or a callable field
         const TyRef& recv = member_recv;
         const std::string key(ast_.text(ast_.at(callee.b)));
         // A package reads an object's keys/values/entries as an array even when
@@ -343,11 +349,12 @@ TyRef Inference::call(const Node& n) {
         if ((recv->kinds & kKindCollection) && !(mixed && shown))  // presentation: a string for any value
             return mixed ? any_ty() : keyed_result(n, recv, values, key);  // mixed: refused by the compiler
         const int collection = collection_method(key);
-        if (collection >= 0 && recv->kinds == kKindArray) {
-            const auto result = collection_call(n, call_id, recv, values, collection);  // B4b 32: identity
+        const bool safe_method = callee.kind == NodeKind::SafeMember || safe_chain_expr(ast_, callee.a);
+        if (collection >= 0 && (recv->kinds == kKindArray || is_imprecise(recv->kinds) || safe_method)) {
+            TyRef result = collection_call(n, call_id, recv, values, collection);  // B4b 32: identity
             if (const auto h = session_ ? session_collection_call(n, values, collection) : nullptr)
-                return session_effects(h, n);
-            return result;
+                result = session_effects(h, n);
+            return safe_null_result(result, safe_method && (recv->any || (recv->kinds & kKindNull) != 0));
         }
         escape_callables(values);  // B4b C4: a native does not call back
         const bool package_conversion = !session_ && current_ >= 0 && !plan_.coroutines &&
@@ -362,7 +369,7 @@ TyRef Inference::call(const Node& n) {
                           package_decode ? kinds_ty(kKindString) :
                           method_result(ast_, n, recv, values, session_ != nullptr));
         if((result->kinds&kKindNumber)&&key!="size"&&key!="length") result=with_text_number(result,true);
-        return result;
+        return safe_value(result, recv, callee.kind == NodeKind::SafeMember || safe_chain_expr(ast_, callee.a));
     }
     if (plan_.coroutines && callee.kind == NodeKind::Ident && n.count > 0) if (TyRef t = thread_call(n)) return t;
     const TyRef callee_ty = expr(n.a);

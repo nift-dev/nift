@@ -74,7 +74,10 @@ bool ExprParser::receiver_ok(std::uint32_t begin, std::uint32_t end) const {
 #endif
         if (c == '(' || c == '[' || c == '{') ++depth;
         else if (c == ')' || c == ']' || c == '}') --depth;
-        else if (depth == 0 && std::string_view("+-*/%<>=!&|?:,").find(c) != std::string_view::npos) return false;
+        else if (c == '?' && k + 1 < text.size() && (text[k + 1] == '.' || text[k + 1] == '[')) {
+            // R7: a safe postfix link (`?.` / `?[`) is part of the receiver.
+        } else if (depth == 0 && std::string_view("+-*/%<>=!&|?:,").find(c) != std::string_view::npos)
+            return false;
     }
     return true;
 }
@@ -87,9 +90,11 @@ bool ExprParser::receiver_ok(std::uint32_t begin, std::uint32_t end) const {
 bool ExprParser::callable_shape(NodeId callee, std::uint32_t last_dot, bool empty_call) const {
     const Node& node = ast_.at(callee);
     if (node.kind == NodeKind::Ident) return name_base_;
-    if (node.kind == NodeKind::Member && receiver_ok(node.begin, last_dot)) {
+    if ((node.kind == NodeKind::Member || node.kind == NodeKind::SafeMember) &&
+        receiver_ok(node.begin, last_dot)) {
         const std::string_view method = ast_.text(ast_.at(node.b));
-        if (known_method(method) || (empty_call && presentation_method(method))) return true;
+        if (node.kind == NodeKind::SafeMember || known_method(method) ||
+            (empty_call && presentation_method(method))) return true;
     }
     if (!name_base_) return false;
     NodeId link = callee;

@@ -16,7 +16,14 @@
 namespace nift::rt::detail {
 bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     const Node& callee = ast_.at(node.a);
-    if (callee.kind == NodeKind::Member) return method_call(node, dst);
+    if (callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) {
+        // R7: a parenthesised callee is an ordinary grouped callable, not a safe
+        // method link. Legacy rejects it (and does not evaluate its receiver or
+        // arguments); calling it as a method would wrongly return the safe null.
+        if (callee.kind == NodeKind::SafeMember && grouped_callee(callee))
+            return legacy_fatal(node, "unknown value or malformed expression: " + std::string(text(node)), dst);
+        return method_call(node, dst);
+    }
     if (callee.kind != NodeKind::Ident) return fail(callee, "callee");
     if (!plain_postfix(node) || !no_trailing_comma(node)) return false;
     const std::string_view name = text(callee);
@@ -154,6 +161,36 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
 }
 bool UnitCompiler::method_call(const Node& node, std::uint16_t dst) {
     const Node& callee = ast_.at(node.a);
+    // R7: a safe method callee short-circuits a null receiver before any
+    // argument runs. Chains whose receiver is already a safe link are handled
+    // by that link's own branch; plain method calls then see an ordinary value.
+    if (callee.kind != NodeKind::SafeMember) return method_call_body(node, dst);
+    const std::uint16_t mark = fb_->top();
+    std::uint16_t receiver = 0;
+    if (!temp(receiver) || !expr_to(callee.a, receiver)) return false;
+    // A statically null receiver can never take the non-null branch: evaluate
+    // its side effects once, return null, and never resolve or run the method.
+    if (kinds(callee.a) == kKindNull) {
+        std::size_t jump = 0;
+        if (!safe_short(dst, jump)) fb_->emit(OpCode::LoadNull, dst);
+        fb_->release_to(mark);
+        return builder_ok();
+    }
+    const std::size_t not_null = fb_->emit(OpCode::JmpNotNull, receiver);
+    std::size_t done = 0;
+    const bool chained = safe_short(dst, done);
+    if (!fb_->patch(not_null, fb_->here())) return builder_ok();
+    safe_overrides_.push_back({callee.a, receiver});
+    const bool ok = method_call_body(node, dst);
+    safe_overrides_.pop_back();
+    if (!ok) return false;
+    if (!chained && !fb_->patch(done, fb_->here())) return builder_ok();
+    fb_->release_to(mark);
+    return builder_ok();
+}
+
+bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
+    const Node& callee = ast_.at(node.a);
     bool is_this = false;  // CP12b: a struct method
     if (const int s = struct_of_receiver(callee.a, is_this); s >= 0) {
         if (grouped_receiver_root(node)) return fail(node, "struct-value");
@@ -265,7 +302,7 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     const bool null_script_member = print_arg_ == &node && kinds(node.a) == kKindNull &&
         receiver.kind == NodeKind::Ident && !in_function_ && !loop_reachable() && !session_ &&
         !plan_.coroutines && (!module_names_ || module_names_->empty());
-    if (scalar_parameter_without_members || null_script_member)
+    if (node.kind != NodeKind::SafeMember && (scalar_parameter_without_members || null_script_member))
         return expr_to(node.a, dst) &&
                legacy_fatal(node, "value has no member: " + std::string(text(ast_.at(node.b))), dst);
     // A receiver whose kind the compiler cannot prove (or has no proof for)
@@ -275,8 +312,10 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     // read there is still refused (the lambda body may not capture it).
     const bool lambda_this = in_lambda_ && ast_.at(node.a).kind == NodeKind::Ident &&
                              text(ast_.at(node.a)) == "this";  // rt-lint: allow-string-compare compile time
+    const bool grouped_null_member = grouped_receiver_root(node) && member_kinds == kKindNull;
     const bool dynamic_member = !lambda_this &&
-        (member_kinds == 0 || (member_kinds & (kKindUnknown | kKindObject)) != 0);
+        (node.kind == NodeKind::SafeMember || grouped_null_member || safe_chain(node.a) || member_kinds == 0 ||
+         is_imprecise(member_kinds) || (member_kinds & (kKindUnknown | kKindObject)) != 0);
     if (!dynamic_member && !kinds_within(node.a, kKindObject, node, "type:member")) return false;
     const std::uint16_t mark = fb_->top();
     std::uint16_t object = 0;
@@ -294,6 +333,16 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
         location = std::string(text(ast_.at(node.a)));
     const Atom key = atom(text(ast_.at(node.b)));
     if (key.id > 0xffff) return fail(node, "limit:atoms");
+    // R7: `?.` short-circuits only a null receiver; every other receiver takes
+    // the ordinary member read (and its reached error). The receiver was
+    // evaluated exactly once above.
+    const bool safe = node.kind == NodeKind::SafeMember;
+    std::size_t safe_done = 0;
+    if (safe) {
+        const std::size_t not_null = fb_->emit(OpCode::JmpNotNull, object);
+        if (safe_short(dst, safe_done)) safe_done = 0;
+        if (!fb_->patch(not_null, fb_->here())) return builder_ok();
+    }
     const bool return_error = return_error_attribution();
     fb_->set_offset(return_error && deferred_.return_statement != 0 ? deferred_.return_statement : site(node));
     const auto saved_flags = fb_->flags();
@@ -301,6 +350,7 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     const std::size_t at = fb_->emit(OpCode::GetMember, dst, object, static_cast<std::uint16_t>(key.id));
     fb_->set_flags(saved_flags);
     if (!location.empty()) fb_->note(at, std::move(location));
+    if (safe && safe_done && !fb_->patch(safe_done, fb_->here())) return builder_ok();
     fb_->release_to(mark);
     return true;
 }

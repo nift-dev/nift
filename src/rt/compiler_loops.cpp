@@ -68,7 +68,9 @@ bool UnitCompiler::for_setup(ForState& state, const Node& node) {
     const bool has_array = !dynamic_pair &&
         ((source_kinds & kKindArray) != 0 || (keyed && source_kinds != kKindMap));
     const bool has_object = dynamic_pair || (source_kinds & kKindObject) != 0 || source_kinds == kKindMap;
-    if (has_array && has_object) return fail(node, "type:for-source-union");
+    // R7/R4: an imprecise (or closed array|object union) source is checked by
+    // IterCheck against the reached value. The syntax chooses the iteration
+    // form; the other run-time form is the ordinary @for error.
 
     state.mode = state.pair ? 1 : 0;
     state.force_mode = -1;  // the loop always raises at its header; no body runs

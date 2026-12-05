@@ -72,6 +72,15 @@ POSITIVE = [
     '("ab" + "cd").length()',
     "(o\n).k.length()",
     "(a\n)[i]",
+    # Safe links short-circuit a null receiver; a grouped index receiver is ordinary.
+    "(a)?[i]",
+    "(a)?[0]",
+    "o?.s?.trim()",
+    "o?.k?.length()",
+    "o?.k?[0]",
+    "o?.s.trim()",
+    "a?[i]?.to_upper()",
+    "a?[i].to_upper()",
 ]
 
 ONCE = [
@@ -207,6 +216,12 @@ ERRORS = [
                                                 '  x := ((o.zz))\n}\n'),
     ("loop assignment inner group no index", 'o := {"a": 1}\ni := 0\nwhile (i < 1) {\n  i += 1\n'
                                                '  x := ((o).zz)\n}\n'),
+    ("grouped safe null value member", 'o := null\nprint((o?.a).b)\n'),
+    ("grouped safe null value index", 'a := null\nprint((a?[0]).b)\n'),
+    ("grouped safe nested member", 'o := null\nprint(((o?.a).b).c)\n'),
+    ("grouped safe in loop", 'for (o : [null]) { print((o?.a).b) }\n'),
+    ("grouped safe callee", 'o := null\nprint((o?.m)())\n'),
+    ("grouped safe callee nested", 'o := null\nprint(((o?.m))())\n'),
 ]
 
 # Grouped struct receivers must not execute where legacy errors. Ungrouped
@@ -255,13 +270,19 @@ REFUSALS = [
     ('s := "abc"\nprint("before")\nprint((s)[0])\n', "type:index"),
     # An unbound method name stays refused.
     ('s := "abc"\nprint("before")\nprint(s.zap())\n', "method:zap"),
-    # Grouped safe links are deliberately not broadened.
-    ('o := {"a": 1}\nprint("before")\nprint((o)?.a)\n', "expression:SafeMember"),
 ]
 
 ALIASING = [
     'a := [[1]]\nb := a[0]\nb.push(2)\nprint(a.stringify())\n',
     'a := [{"k": 1}]\nb := a[0]\nb["k"] = 2\nprint(a[0]["k"])\n',
+]
+
+SAFE_NULL = [
+    'o := null\nprint(o?.a)\n',
+    'o := null\nif (true) { print(o?.a) }\n',
+    'f := (o) => o?.a\nprint(f(null))\n',
+    'for (o : [null]) { print(o?.a) }\n',
+    'fn(f(o)) { return o?.a }\nprint(f(null))\n',
 ]
 
 CONTEXTS = {
@@ -368,6 +389,18 @@ def error(args, work, item):
     return "error %s" % name, problems
 
 
+def safe_null(args, work, item):
+    legacy, _ = run(args.nift, work, item, "0")
+    vm, record = run(args.nift, work, item, "require")
+    problems = []
+    if vm != legacy:
+        problems.append("legacy %r != vm %r" % (legacy, vm))
+    if not record or record.get("outcome") not in ("vm", "vm-error"):
+        problems.append("expected VM execution, got %s/%s" % (record and record.get("outcome"),
+                                                             record and record.get("reason")))
+    return "safe-null", problems
+
+
 def refusal(args, work, item):
     src, want = item
     vm, record = run(args.nift, work, src, "require")
@@ -438,7 +471,7 @@ def main():
     items = ([("positive", p) for p in positives] + [("once", (s, k)) for k, s in enumerate(ONCE)] +
              [("error", e) for e in ERRORS] + [("struct_grouped", e) for e in STRUCT_GROUPED] +
              [("struct_control", e) for e in STRUCT_CONTROLS] + [("refusal", r) for r in REFUSALS] +
-             [("aliasing", s) for s in ALIASING])
+             [("aliasing", s) for s in ALIASING] + [("safe_null", s) for s in SAFE_NULL])
     failures = 0
     with tempfile.TemporaryDirectory(prefix="vm-postfix-") as work:
         def check(item):
@@ -448,7 +481,8 @@ def main():
                   "struct_grouped": lambda p: struct_grouped(args, work, p),
                   "struct_control": lambda p: struct_control(args, work, p),
                   "refusal": lambda p: refusal(args, work, p),
-                  "aliasing": lambda p: aliasing(args, work, p)}[kind]
+                  "aliasing": lambda p: aliasing(args, work, p),
+                  "safe_null": lambda p: safe_null(args, work, p)}[kind]
             return fn(payload)
         with cf.ThreadPoolExecutor(args.jobs) as pool:
             for name, problems in pool.map(check, items):
@@ -457,9 +491,10 @@ def main():
                     print("FAIL %s: %s" % (name, "; ".join(problems)))
     total = len(items)
     print("%s vm postfix: %d programs (%d positive, %d once, %d error, %d struct-grouped, "
-          "%d struct-control, %d refusal, %d aliasing); %d failure(s)"
+          "%d struct-control, %d refusal, %d aliasing, %d safe-null); %d failure(s)"
           % ("PASS" if failures == 0 else "FAIL", total, len(positives), len(ONCE), len(ERRORS),
-             len(STRUCT_GROUPED), len(STRUCT_CONTROLS), len(REFUSALS), len(ALIASING), failures))
+             len(STRUCT_GROUPED), len(STRUCT_CONTROLS), len(REFUSALS), len(ALIASING), len(SAFE_NULL),
+             failures))
     return 1 if failures else 0
 
 

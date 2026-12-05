@@ -35,7 +35,14 @@ bool string_guard_ident(const Ast& ast, NodeId id, NodeId& ident, bool positive)
 
 bool UnitCompiler::temp(std::uint16_t& reg) { return fb_->alloc(reg) || builder_ok(); }
 
+bool UnitCompiler::safe_override(NodeId id, std::uint16_t& reg) const {
+    for (auto it = safe_overrides_.rbegin(); it != safe_overrides_.rend(); ++it)
+        if (it->id == id) { reg = it->reg; return true; }
+    return false;
+}
+
 bool UnitCompiler::expr_any(NodeId id, std::uint16_t& operand) {
+    if (safe_override(id, operand)) return true;
     const Node& node = ast_.at(id);
     if (node.kind == NodeKind::Ident) {
         std::uint16_t source = 0;
@@ -51,6 +58,7 @@ bool UnitCompiler::expr_any(NodeId id, std::uint16_t& operand) {
 }
 
 bool UnitCompiler::reg_any(NodeId id, std::uint16_t& reg) {
+    if (safe_override(id, reg)) return true;
     const Node& node = ast_.at(id);
     if (node.kind == NodeKind::Ident) {
         std::uint16_t source = 0;
@@ -62,6 +70,27 @@ bool UnitCompiler::reg_any(NodeId id, std::uint16_t& reg) {
 }
 
 bool UnitCompiler::expr_to(NodeId id, std::uint16_t dst) {
+    std::uint16_t pre_evaluated = 0;
+    if (safe_override(id, pre_evaluated)) {
+        if (dst != pre_evaluated) fb_->emit(OpCode::Move, dst, pre_evaluated);
+        return true;
+    }
+    if (!chain_root(id) || !chain_contains_safe(id)) return expr_to_body(id, dst);
+    ChainContext context;
+    context.root = id;
+    context.result_reg = dst;
+    chains_.push_back(std::move(context));
+    const bool ok = expr_to_body(id, dst);
+    std::vector<std::size_t> exits = std::move(chains_.back().exits);
+    chains_.pop_back();
+    bool patched = ok;
+    if (patched)
+        for (std::size_t at : exits)
+            if (!fb_->patch(at, fb_->here())) { patched = false; break; }
+    return patched && builder_ok();
+}
+
+bool UnitCompiler::expr_to_body(NodeId id, std::uint16_t dst) {
     const Node& node = ast_.at(id);
     // Legacy limits expression nesting at run time (about 90 levels).
     struct Depth { int& d; explicit Depth(int& x) : d(++x) {} ~Depth() { --d; } } depth(depth_);
@@ -110,8 +139,8 @@ bool UnitCompiler::expr_to(NodeId id, std::uint16_t dst) {
 #endif
             return call(node, dst);
         case NodeKind::Await: return await_expr(node, dst);  // CP22 (compiler_coro.cpp)
-        case NodeKind::Member: return member(node, dst);
-        case NodeKind::Index: return index(node, dst);
+        case NodeKind::Member: case NodeKind::SafeMember: return member(node, dst);
+        case NodeKind::Index: case NodeKind::SafeIndex: return index(node, dst);
         case NodeKind::Array: return array_literal(node, dst);
         case NodeKind::Object: return object_literal(node, dst);
         case NodeKind::String: return interpolation(node, dst);
@@ -167,14 +196,17 @@ bool UnitCompiler::ternary(const Node& node, std::uint16_t dst) {
 
 bool UnitCompiler::unary(const Node& node, std::uint16_t dst) {
     const bool nested = numeric_diagnostic_tree(node);
-    if (!nested && node.op != Op::Not && !kinds_within(node.a, kKindNumber, node, "type:unary")) return false;
+    const bool runtime_dynamic = is_imprecise(kinds(node.a)) && !(kinds(node.a) & kKindUnknown);
+    if (!nested && node.op != Op::Not && !runtime_dynamic &&
+        !kinds_within(node.a, kKindNumber, node, "type:unary")) return false;
     // Prepared negation of zero differs from the canonical path (D-018).
     if (node.op == Op::Neg && loop_reachable() && (kinds(node.a) & (kKindInt | kKindUnknown)))
         return fail(node, "context:negative-zero");
     const std::uint16_t mark = fb_->top();
     std::uint16_t operand = 0;
     if (!reg_any(node.a, operand)) return false;
-    if (nested && node.op != Op::Not && !kinds_within(node.a, kKindNumber, node, "type:unary")) return false;
+    if (nested && node.op != Op::Not && !runtime_dynamic &&
+        !kinds_within(node.a, kKindNumber, node, "type:unary")) return false;
     fb_->set_offset(site(node));
     switch (node.op) {
         case Op::Not: fb_->emit(OpCode::Not, dst, operand); break;

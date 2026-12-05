@@ -11,7 +11,8 @@ bool UnitCompiler::inc_dec_expr(const Node& node, std::uint16_t dst) {
     if (found->readonly) return fail(target, "assign-catch-binding");
     const Binding b = *found;
     if (kinds(node.a) & kKindAtomic) return atomic_update(node, b, dst, true);
-    if (!kinds_within(node.a, kKindNumber, node, "type:increment")) return false;
+    if (!is_imprecise(kinds(node.a)) &&
+        !kinds_within(node.a, kKindNumber, node, "type:increment")) return false;
     // CP25: after the numeric check; a loop-code prefix is legacy's unapplied read (below).
     const bool loop_prefix = loop_reachable() && node.op != Op::PostInc && node.op != Op::PostDec;
     if (b.const_scalar && !loop_prefix) return const_write(node, nullptr, &dst, b, true);

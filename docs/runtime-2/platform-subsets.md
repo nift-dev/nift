@@ -105,9 +105,9 @@ entries below cover the VM, but not the corpus differential itself.
 
 | Platform | Entries run | Excluded, with a reason |
 |---|---:|---:|
-| Linux | 95 | 0 |
-| macOS | 92 | 3 (read_limit, read_limit_controls: /proc and RLIMIT_AS; named_deferrals: Linux-only programs) |
-| Windows | 76 | 19 (listed in the table) |
+| Linux | 96 | 0 |
+| macOS | 93 | 3 (read_limit, read_limit_controls: /proc and RLIMIT_AS; named_deferrals: Linux-only programs) |
+| Windows | 77 | 19 (listed in the table) |
 
 ### Expected environmental skips (EXPECTED_SKIPS)
 
@@ -123,7 +123,7 @@ Each one is the exact line, matched per platform and entry. Any other skip is PA
 A skip the platforms turn out to need beyond these (for example the GNU `/usr/bin/time` options in vm_host_memory on
 macOS) shows up as PARTIAL or FAIL on the first dispatch. It is then classified explicitly, never absorbed.
 
-Plus the 4 make targets on all three platforms, and the required certification guard on Linux (D-090). The guard
+Plus the 5 make targets on all three platforms, and the required certification guard on Linux (D-090). The guard
 checks the certify plan, which is platform independent; the table gives the macOS and Windows reasons. It is FAILED
 today (since C140c: three skip phrases in tests/runtime2/suite_status.sh were never listed), and is expected to PASS
 once the candidate fix lands.
@@ -144,6 +144,7 @@ once the candidate fix lands.
 | `vm_subset` | core semantics | run | run | run | run | its RSS check is skipped where os.wait4 is missing (Windows), by the suite itself |
 | `vm_subset_gen` | core semantics | run | run | run | run |  |
 | `vm_builtins` | core semantics | run | run | run | run |  |
+| `r7_dynamic` | core semantics | run | run | run | run | imprecise injected values in loops, arithmetic, collection callbacks, member/index and safe navigation |
 | `vm_host` | file operations | run | run | **excluded**: Windows: the harness passes a trace descriptor as fd 3 with preexec_fn/pass_fds (os.dup2 in the child); Python's subprocess has no preexec_fn on Windows; it also creates POSIX symlinks | run | macOS already runs it in v44-cross-platform |
 | `r5_r10_closeout` | file operations | run | run | **excluded**: Windows: every run is bounded by RLIMIT_AS/RLIMIT_FSIZE (the POSIX-only `resource` module, through preexec_fn); the bound is the point of the suite; it also creates POSIX symlinks and passes a trace descriptor through preexec_fn | run | VM build-script observation, write ownership and per-context paths |
 | `r6_shadowing` | core semantics | run | run | run | run |  |
@@ -232,6 +233,7 @@ once the candidate fix lands.
 | `make test-runtime2-kind-bits` | compiler/execution | run | run | run | run |  |
 | `make test-rt-source-map` | compiler/execution | run | run | run | run |  |
 | `make test-runtime2-certification-guard` | certification integrity | run | **excluded**: macOS: the guard reads the GNU make database of the whole certify plan through scripts/certify.py; it certifies the plan itself, which is platform independent, so the Linux job runs it (D-090) | **excluded**: Windows: scripts/certify.py imports the POSIX-only pwd module and the guard drives GNU make -p and bash over the POSIX plan; the plan is platform independent and the Linux job runs it (D-090) | run | required (D-090); FAILED since C140c (three unlisted skip phrases in tests/runtime2/suite_status.sh); expected PASS once the candidate fix lands |
+
 ## Already covered on Windows and macOS by the existing workflows
 
 These run on all three platforms today and stay as they are. On the VM default they are VM coverage too.

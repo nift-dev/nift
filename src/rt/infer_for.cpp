@@ -12,11 +12,10 @@ void Inference::for_statement(const Node& n) {
     const bool keyed = source->kinds == kKindMap || source->kinds == kKindSet || source->kinds == kKindStack;
     const bool array = (source->kinds & kKindArray) != 0 || (keyed && source->kinds != kKindMap);
     const bool object = (source->kinds & kKindObject) != 0 || source->kinds == kKindMap;
-    // The compiler refuses an unknown/union source before executing;
-    // these loops either raise at their header (known non-iterable or
-    // the wrong form) or are compiled as a normal array/object loop.
-    const bool normal = !(source->kinds & kKindUnknown) && !(array && object) &&
-                        ((pair && object) || (!pair && array));
+    // An unknown source is still refused before execution. An imprecise or
+    // closed array|object union is compiled: IterCheck validates the reached
+    // value, and the syntax chooses which form may proceed.
+    const bool normal = !(source->kinds & kKindUnknown) && ((pair && object) || (!pair && array));
     TyRef value = kinds_ty(kKindScalar);
     if (normal) {
         value = keyed ? contents(source, false)  // D-NEXT-refsem: per-kind contents

@@ -34,6 +34,9 @@ TyRef builtin_result(const Ast& ast_, const natives::BuiltinSpec& spec, const Ty
     const NodeId* args = ast_.list(n);
     // CP15 W8: bytes results have no CP12 kind bit; the compiler refuses them.
     if (bytes_builtin(spec)) return any_ty();
+    // R4/R7: injection yields an imprecise plain value (JSON, or one expression
+    // from the bounded evaluator). Operations on it validate the reached kind.
+    if (spec.id == BuiltinId::Inject || spec.id == BuiltinId::InjectEval) return dynamic_ty();
     const auto elements = [](const TyRef& t) { return element_of(t, nullptr, false); };
     const auto members = [](const TyRef& t) { return element_of(t, nullptr, true); };
     switch (spec.rule) {

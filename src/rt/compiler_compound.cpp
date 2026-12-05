@@ -104,7 +104,9 @@ bool UnitCompiler::compound_snapshot(const Node& node, const Binding& b) {
     }
     const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
     const bool ordinary_local = b.decl_from_expression;
-    if (!ordinary_local &&
+    const bool imprecise = (is_imprecise(kinds(node.a) | kinds(node.b)) &&
+                            !((kinds(node.a) | kinds(node.b)) & kKindUnknown));
+    if (!ordinary_local && !imprecise &&
         (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
                        : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
         return fail(node, "context:assignment-error");

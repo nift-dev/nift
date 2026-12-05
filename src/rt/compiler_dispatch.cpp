@@ -130,7 +130,9 @@ bool UnitCompiler::length_call(const Node& node, NodeId receiver_node, bool size
     const bool non_ident_length = length_receiver_kind == NodeKind::Call ||
         length_receiver_kind == NodeKind::Member || length_receiver_kind == NodeKind::Index;
     const bool unproved_length = length_kinds == 0 || (length_kinds & (kKindUnknown | kKindNull)) != 0;
-    const bool dynamic_length = package_length || ((local_value_length || non_ident_length) && unproved_length);
+    const bool imprecise_length = is_imprecise(length_kinds) && !(length_kinds & kKindUnknown);
+    const bool dynamic_length = package_length || imprecise_length || safe_chain(receiver_node) ||
+        ((local_value_length || non_ident_length) && unproved_length);
     if (!stream_line_length && length_kinds != kKindBytes && !dynamic_length &&
         !kinds_within(receiver_node, size ? kKindAggregate : static_cast<KindSet>(kKindAggregate | kKindString), node,
                       "type:length"))
@@ -199,14 +201,18 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
         local_index->decl_node != kNoNode && ast_.at(local_index->decl_node).kind == NodeKind::Ident;
     const NodeKind index_receiver_kind = ast_.at(node.a).kind;
     const bool non_ident_index = index_receiver_kind == NodeKind::Call ||
-        index_receiver_kind == NodeKind::Member || index_receiver_kind == NodeKind::Index;
+        index_receiver_kind == NodeKind::Member || index_receiver_kind == NodeKind::Index ||
+        index_receiver_kind == NodeKind::SafeMember || index_receiver_kind == NodeKind::SafeIndex;
     const bool unproved_index = object_kinds == 0 || (object_kinds & (kKindUnknown | kKindNull)) != 0;
-    const bool dynamic_index = (plan_.linked && plan_.linked->locate(node.begin).module > 0) ||
-        ((local_value_index || non_ident_index) && unproved_index);
+    const bool grouped_null_index = grouped_receiver_root(node) && object_kinds == kKindNull;
+    const bool dynamic_index = node.kind == NodeKind::SafeIndex || grouped_null_index || safe_chain(node.a) ||
+        (plan_.linked && plan_.linked->locate(node.begin).module > 0) ||
+        ((local_value_index || non_ident_index) && unproved_index) ||
+        (is_imprecise(object_kinds | key_kinds) && !((object_kinds | key_kinds) & kKindUnknown));
     // A known-null receiver has no location to index: legacy's reached error is
     // admitted only for the literal-string print form above. Anything with an
     // effectful key must refuse before running (v49 selector parity).
-    if (object_kinds == kKindNull && !null_script_index && !null_call)
+    if (object_kinds == kKindNull && node.kind != NodeKind::SafeIndex && !null_script_index && !null_call)
         return fail(node, "type:index");
     if (!dynamic_index && !(array && !(key_kinds & ~kKindNumber)) && !bytes && !object && !bad_boolean_key &&
         !bad_bytes_key && !null_call && !null_script_index && !unknown_defers(object_kinds | key_kinds))
@@ -224,6 +230,15 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     global_offset_set_ = offset_set;
     chain_next_ = nullptr;
     if (!receiver_ok || !retain_receiver(object_reg, object_reg < mark, node.b)) return false;  // H-A: b[g()]
+    // R7: `?[` short-circuits only a null receiver; the key is not evaluated
+    // then, and every non-null receiver takes the ordinary index read.
+    const bool safe = node.kind == NodeKind::SafeIndex;
+    std::size_t safe_done = 0;
+    if (safe) {
+        const std::size_t not_null = fb_->emit(OpCode::JmpNotNull, object_reg);
+        if (safe_short(dst, safe_done)) safe_done = 0;
+        if (!fb_->patch(not_null, fb_->here())) return builder_ok();
+    }
     ++index_depth_;
     const std::uint8_t saved_flags = fb_->flags();
     fb_->set_flags(static_cast<std::uint8_t>(saved_flags | kInstrIndexKey));
@@ -249,6 +264,7 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     if (print_index && loop_region() && ast_.at(node.a).kind == NodeKind::Ident &&
         !(kinds(node.a) & kKindBytes))
         fb_->mark_textual_index(note_index);
+    if (safe && safe_done && !fb_->patch(safe_done, fb_->here())) return builder_ok();
     fb_->release_to(mark);
     return true;
 }

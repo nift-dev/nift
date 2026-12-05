@@ -27,6 +27,7 @@ bool is_comparison(const Node& n) {
 bool is_receiver(NodeKind kind) {
     switch (kind) {
         case NodeKind::Ident: case NodeKind::Member: case NodeKind::Index:
+        case NodeKind::SafeMember: case NodeKind::SafeIndex:
         case NodeKind::Call: case NodeKind::Array: case NodeKind::Object: case NodeKind::String: return true;
         default: return false;
     }
@@ -89,26 +90,31 @@ bool UnitCompiler::grouped_receiver_root(const Node& node) const {
     return node.begin < ast_.at(receiver_path_root(node.a)).begin;
 }
 
-// CP10 accepts some postfix spellings legacy reads differently (whitespace
-// before `.`/`[`/`(`, postfix on literals, calls on non-name callees,
-// trailing commas). Admit irregular spellings only where their shape and
-// legacy behavior are established.
+// R7: a receiver expression that contains a safe link propagates its null
+// short-circuit through the rest of the postfix chain (`o?.a.b`, `a?[0].m()`).
 bool UnitCompiler::plain_postfix(const Node& node) {
     const std::string_view src = ast_.source();
     const Node& left = ast_.at(node.a);
-    const char expected = node.kind == NodeKind::Member ? '.' : node.kind == NodeKind::Index ? '[' : '(';
+    const bool safe_link = node.kind == NodeKind::SafeMember || node.kind == NodeKind::SafeIndex;
+    const char expected = safe_link ? '?' :
+                          node.kind == NodeKind::Member ? '.' :
+                          node.kind == NodeKind::Index ? '[' : '(';
     // The parser returns the inner AST node for a parenthesised receiver. Its
     // span ends before the closing parentheses, even when the link is adjacent
     // to the group. Legacy evaluates member and index links on the grouped
     // expression like on any other receiver; the group stays in the node span
     // so the receiver wording keeps the parentheses.
     bool grouped = false;
-    if (node.kind == NodeKind::Member || node.kind == NodeKind::Index) {
+    if (node.kind == NodeKind::Member || node.kind == NodeKind::Index ||
+        node.kind == NodeKind::SafeMember || node.kind == NodeKind::SafeIndex) {
         std::uint32_t close = 0;
         if (grouped_receiver_close(src, node, left, close)) {
             std::uint32_t at = close + 1;
             while (at < src.size() && (src[at] == ' ' || src[at] == '\t')) ++at;
-            if (node.kind == NodeKind::Member) {
+            if (safe_link) {
+                grouped = at < src.size() && src[at] == '?' &&
+                          at + 1 < src.size() && (src[at + 1] == '.' || src[at + 1] == '[');
+            } else if (node.kind == NodeKind::Member) {
                 const Node& member = ast_.at(node.b);
                 grouped = at < src.size() && src[at] == '.' && at + 1 == member.begin;
             } else {
@@ -120,7 +126,8 @@ bool UnitCompiler::plain_postfix(const Node& node) {
             // evaluation-order model disagree on the compound-target rows, so
             // keep that spelling refused rather than admit a divergent order.
             if ((left.kind == NodeKind::Assign || left.kind == NodeKind::CompoundAssign) &&
-                (node.kind == NodeKind::Member || node.kind == NodeKind::Index))
+                (node.kind == NodeKind::Member || node.kind == NodeKind::Index ||
+                 node.kind == NodeKind::SafeMember || node.kind == NodeKind::SafeIndex))
                 return fail(node, "postfix-spelling");
         }
     }
@@ -161,7 +168,9 @@ bool UnitCompiler::plain_postfix(const Node& node) {
     // member: k" in loop code, L43). CP12b: compiled with the textual
     // wording (member()); in loop code, where legacy words it differently,
     // refused (no context-dependent wording, owner decision).
-    const bool path = left.kind == NodeKind::Ident || left.kind == NodeKind::Member || left.kind == NodeKind::Index;
+    const bool path = left.kind == NodeKind::Ident || left.kind == NodeKind::Member ||
+                      left.kind == NodeKind::Index || left.kind == NodeKind::SafeMember ||
+                      left.kind == NodeKind::SafeIndex;
     // R2: a process result object has a closed, known field set, so reading
     // one of those fields has no context-dependent legacy wording.
     const auto process_result_field = [&] {

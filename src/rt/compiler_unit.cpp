@@ -81,6 +81,12 @@ UnitCompiler::UnitCompiler(const Ast& ast, NodeId root, const UnitPlan& plan, co
                            const PreparedRefusal& prepared, const GlobalPlan* globals)
     : globals_(globals), ast_(ast), plan_(plan), kinds_(kinds), root_(root),
       loop_called_(prepared.loop_called), prepared_lambdas_(prepared.lambda_literals) {
+    parents_.assign(ast_.size(), kNoNode);
+    for (NodeId id = 0; id < ast_.size(); ++id) {
+        const Node& n = ast_.at(id);
+        for (NodeId child : {n.a, n.b, n.c}) if (child != kNoNode) parents_[child] = id;
+        for (std::uint32_t k = 0; k < n.count; ++k) parents_[ast_.list(n)[k]] = id;
+    }
     for (NodeId id = 0; id < ast_.size() && !variadic_parameters_; ++id) {
         const Node& node = ast_.at(id);
         variadic_parameters_ = node.kind == NodeKind::Param && (node.flags & kFlagVariadic);

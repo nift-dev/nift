@@ -74,18 +74,53 @@ A non-JSON source is evaluated as **one expression** on the Runtime 2.0 VM
 - Errors are reported as `inject: ...` at the `inject` call site. A failed
   injection leaves the caller unchanged (nothing is half-applied).
 
+## Dynamic values
+
+An injected value and anything read from it (an element, member or index) is
+an imprecise value (`kKindDynamic`). Exact kinds keep the existing specialized
+fast paths; an imprecise operand lowers to the ordinary runtime operation with
+a reached-kind check. This covers:
+
+- `for` over an injected array (single form) or object (pair form); the other
+  reached form is the ordinary `@for` error. Union array/object sources are
+  accepted and validated by `IterCheck`.
+- arithmetic and compound assignment on reached int/frac/double values; a
+  non-numeric reached value is the ordinary arithmetic error.
+- collection methods (`filter`, `map`, `group_by`, `sort_by`, `unique`, the
+  `*_by` family, ...) with their callbacks, over a reached array. A reached
+  object/bool/null receiver gives legacy's `unknown value or malformed
+  expression: <call>`; a reached string/number gives `<method>: unsupported for
+  this value`. These are ordinary errors, never internal failures.
+- member/index reads, including nested and computed receivers, function
+  results, chained calls, and safe `?.`/`?[` links followed by member, index,
+  method or call chains (`o?.a.b`, `o?.a?.b`, `o?.k?.length()`, `a?[i].m()`,
+  `f()?.m()`), plus collection callbacks on safe/array receivers. A safe link
+  whose receiver is null branches around the rest of the postfix suffix, so
+  later keys/arguments are not evaluated. An ordinary null link value is not a
+  short-circuit: `o := {"a": null}; o?.a.b` still errors on the plain `.b`, as
+  legacy does. A parenthesised group also ends the safe suffix, so
+  `o := null; (o?.a).b` errors on `.b` rather than returning null. A safe-link
+  receiver is evaluated exactly once, unlike legacy's per-link re-evaluation;
+  this is the intended forward semantic and is pinned as a deliberate
+  difference in `r7_dynamic.py`.
+- collection mutation (`push`, `remove`, index and compound stores) through
+  the existing mutation protocol and loop entry snapshot.
+
+Invalid reached kinds are ordinary program errors. A dynamic union with a
+non-JSON kind (handle, collection, ...) keeps that reached-kind possibility:
+for example, a collection used in string concatenation still gets the render
+error instead of being hidden by the dynamic bit. Evaluation order,
+exactly-once receivers/arguments, aliasing, the entry snapshot, resource limits
+and handle restrictions are unchanged.
+
 ## Deliberate limitations
 
-- A `for` over an injected JSON value still uses the conservative
-  `type:for-source-union` refusal until the general union-kind loop inference
-  (D-068 #6) is approved; inject *inside* loops and iterating a binding for
-  dynamic member reads works. `type:for-source-union` is recorded as a named
-  post-certification deferral for the affected JSON probes.
-- Arithmetic/compound assignment on a loop element or an injected value whose
-  run-time kind is not statically proven keeps the existing conservative
-  refusals (`context:assignment-error`, `type:element-assignment`).
 - Caller functions and mutation cannot be delivered soundly through the
-  snapshot evaluator; they are refused rather than run against a wrong scope.
+  expression snapshot evaluator; they are refused rather than run against a
+  wrong scope.
+- Grouped inline-assignment receivers (`(b = [20]).size()`) remain refused:
+  this is the approved D2 evaluation-order restriction, not a missing
+  safe-link capability.
 - An `inject` during module initialisation keeps the R1 module-host-order
   refusal (a linked module's top-level read cannot be ordered against later
   imports).

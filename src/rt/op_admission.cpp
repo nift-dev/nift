@@ -147,6 +147,11 @@ MethodAdmission admit_dynamic_method(KindSet kinds, std::string_view name, std::
     return out;  // A3: every Dynamic case is refused
 #endif
     if (kinds == 0 || (kinds & kKindUnknown)) return out;
+    // R7/R4: an imprecise value may be any plain (JSON) family at run time.
+    // Its dispatch site is flagged like the closed-union one, so the VM selects
+    // the reached family's native or failure. Kinds beyond the plain/tagged
+    // families stay refused (top/open values are not admitted here).
+    if (is_imprecise(kinds)) kinds = static_cast<KindSet>((kinds & ~kKindDynamic) | kKindScalar | kKindAggregate);
     const bool collections = (kinds & ~kKindCollection) == 0;
     // B5: a plain union may also hold legacy's tagged values (maps, sets,
     // stacks, struct instances), each a failing family of the plain name.

@@ -168,7 +168,10 @@ bool collection_step(CollectionMethod method,std::uint16_t phase,Value* s,const 
     using namespace collection_slot;
     const std::string_view name=collection_names[static_cast<unsigned>(method)];
     if(phase==0) {
-        if(!s[Source].is(Kind::Array))return raise(fault,StopReason::Internal,"collection receiver");
+        // An imprecise receiver reaches here: validate the reached kind with an
+        // ordinary program error, never an internal defect.
+        if(!s[Source].is(Kind::Array))
+            return error(fault,std::string(name)+": unsupported for this value");
         const std::size_t n=array_size(s[Source]);s[Length]=Value::integer(n);s[Index]=Value::integer(0);
         // B2 (b2-refrep.md, D5; owner Q7): the callback iterates its entry
         // snapshot. Under copy-on-write this register was a value; now the

@@ -10,7 +10,13 @@ namespace nift::rt::detail {
 int UnitCompiler::collection_method_call(const Node& node,std::uint16_t dst) {
     const Node& callee=ast_.at(node.a);
     const int method=collection_method(text(ast_.at(callee.b)));
-    if(method<0||kinds(callee.a)!=kKindArray)return -1;
+    if(method<0)return -1;
+    // R7/R4: an imprecise receiver (injected JSON, an element of one) takes the
+    // same collection bytecode; its run-time array kind is checked first. A
+    // precise non-array keeps the ordinary method refusal.
+    const KindSet receiver_kinds=kinds(callee.a);
+    const bool safe_method=node.kind==NodeKind::SafeMember||safe_chain(callee.a);
+    if(receiver_kinds!=kKindArray&&!is_imprecise(receiver_kinds)&&!safe_method)return -1;
     // D-063: a sort over elements, or a key/comparator callback result, that
     // may be a map, set or stack: legacy compares its tag string.
     if(unit_makes_collections()&&kinds_.collection_inspections.count(node.a)) {
@@ -31,7 +37,10 @@ bool UnitCompiler::collection_call(const Node& node,std::uint16_t dst,int method
     const auto method=static_cast<CollectionMethod>(method_id);
     const Node& callee=ast_.at(node.a);
     if(method<CollectionMethod::Map)return array_mutation(node,dst,method_id);
-    if(!kinds_within(callee.a,kKindArray,callee,"method"))return false;
+    const KindSet receiver_kinds=kinds(callee.a);
+    const bool safe_method=node.kind==NodeKind::SafeMember||safe_chain(callee.a);
+    if(!is_imprecise(receiver_kinds)&&!safe_method&&
+       !kinds_within(callee.a,kKindArray,callee,"method"))return false;
     const bool reduce=method==CollectionMethod::Reduce;
     const bool sort_by=method==CollectionMethod::SortBy;
     const bool once=(method>=CollectionMethod::Map&&method<=CollectionMethod::Count)||method==CollectionMethod::GroupBy;
@@ -79,7 +88,8 @@ bool UnitCompiler::collection_call(const Node& node,std::uint16_t dst,int method
         fb_->emit(OpCode::LoadK,state+Directions,constant&0x7fffu);
     }
     fb_->set_offset(collection_offset(node));
-    fb_->emit(OpCode::CollectionStep,state,method_id,0);
+    const std::size_t first_step=fb_->emit(OpCode::CollectionStep,state,method_id,0);
+    fb_->note(first_step,std::string(text(node)));
     const auto loop=fb_->here();
 #if defined(NIFT_COLLECTION_MUTANT) && NIFT_COLLECTION_MUTANT == 3
     if(!expr_to(callee.a,state+Source))return false;

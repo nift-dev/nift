@@ -68,8 +68,9 @@ bool UnitCompiler::expression_statement(const Node& node) {
                 }
             }
             const KindSet push_kinds = kinds(callee.a);
-            const bool dynamic_push = plan_.linked && plan_.linked->locate(expr.begin).module > 0 &&
-                (push_kinds == 0 || (push_kinds & (kKindUnknown | kKindArray)) != 0);
+            const bool dynamic_push = (plan_.linked && plan_.linked->locate(expr.begin).module > 0 &&
+                (push_kinds == 0 || (push_kinds & (kKindUnknown | kKindArray)) != 0)) ||
+                (is_imprecise(push_kinds) && !(push_kinds & kKindUnknown));
             if (!dynamic_push && !(push_kinds & kKindUnknown) && kinds_.of(callee.a) != 0 &&
                 !kinds_within(callee.a, kKindArray, receiver, "type:push"))
                 return false;
@@ -171,7 +172,8 @@ bool UnitCompiler::inc_dec(const Node& node) {
     if (binding->struct_id >= 0) return fail(target, "struct-assign");
     const Binding b = *binding;
     if (kinds(node.a) & kKindAtomic) return atomic_update(node, b, 0, false);
-    if (!kinds_within(node.a, kKindNumber, node, "type:increment")) return false;
+    if (!is_imprecise(kinds(node.a)) &&
+        !kinds_within(node.a, kKindNumber, node, "type:increment")) return false;
     if (b.const_scalar) return const_write(node, nullptr, nullptr, b, true);  // CP25: after the numeric check
     return compound_op(node, b);
 }

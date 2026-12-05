@@ -12,7 +12,8 @@ const TyRef& empty_ty() {
     return e;
 }
 
-// Every kind at every depth ("top"), e.g. beyond the depth cap.
+// Every runtime kind at every depth ("top"), e.g. beyond the depth cap.
+// kKindDynamic is not a runtime kind; imprecision has its own dynamic_ty().
 const TyRef& top_ty() {
     static const TyRef a = [] {
         auto t = std::make_shared<Ty>();
@@ -30,6 +31,19 @@ const TyRef& any_ty() {
     static const TyRef a = [] {
         auto t = std::make_shared<Ty>();
         t->kinds = kKindAll | kKindUnknown;
+        t->any = true;
+        return TyRef(t);
+    }();
+    return a;
+}
+
+// R7/R4: an imprecise plain value. `any` says its contents are unknown, so
+// element_of/contents return dynamic_ty again; the kKindDynamic bit makes the
+// compiler select a runtime-validated operation instead of a static refusal.
+const TyRef& dynamic_ty() {
+    static const TyRef a = [] {
+        auto t = std::make_shared<Ty>();
+        t->kinds = kKindJsonValue | kKindDynamic;
         t->any = true;
         return TyRef(t);
     }();
@@ -206,7 +220,11 @@ bool same(const TyRef& a, const TyRef& b) {
 // position: an integer literal index, or -1).
 TyRef element_of(const TyRef& t, const std::string* key, bool by_member, long position) {
     if (!t) return empty_ty();
-    if (t->any) return (t->kinds & kKindUnknown) ? any_ty() : top_ty();
+    if (t->any) {
+        if (t->kinds & kKindUnknown) return any_ty();
+        if (t->kinds & kKindDynamic) return dynamic_ty();
+        return top_ty();
+    }
     TyRef out = empty_ty();
     if (!by_member && (t->kinds & kKindArray) && t->tuple && position >= 0) {
         const auto at = static_cast<std::size_t>(position);
@@ -300,6 +318,19 @@ KindSet arithmetic_kinds(Op op, KindSet l, KindSet r) {
         }
     }
     return static_cast<KindSet>(out | ((l | r) & kKindUnknown));
+}
+
+TyRef arithmetic_result(Op op, const TyRef& left, const TyRef& right) {
+    const KindSet both = left->kinds | right->kinds;
+    if (!is_imprecise(both)) return kinds_ty(arithmetic_kinds(op, left->kinds, right->kinds));
+    if (is_plain_dynamic(both)) return dynamic_ty();
+    // A dynamic union with a handle/collection/etc. must not narrow to a pure
+    // dynamic result: keep those reached-kind possibilities (and imprecision)
+    // so later operations still report the correct reached-kind error.
+    auto t = std::make_shared<Ty>();
+    t->kinds = static_cast<KindSet>(both | arithmetic_kinds(op, left->kinds, right->kinds));
+    t->any = true;
+    return t;
 }
 
 TyRef async_result(std::uint32_t flags, const TyRef& returns) {

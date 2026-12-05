@@ -151,7 +151,9 @@ bool UnitCompiler::assign_value(const Node& node, const Binding& b) {
     // encoded legacy's loop-path differences; other bindings keep the
     // conservative rule (with the established own-type/numeric exemptions).
     const bool ordinary_local = b.decl_from_expression;
-    if (!ordinary_local) {
+    // R7/R4: an imprecise rhs is checked by the binding type at run time.
+    const bool imprecise_rhs = is_imprecise(kinds(node.b)) && !(kinds(node.b) & kKindUnknown);
+    if (!ordinary_local && !imprecise_rhs) {
         if (!package_scope && loop_reachable() && !exempt &&
             type_mismatch_possible(type, kinds(node.b), scope_index()))
             return fail(node, "context:assignment-type");
@@ -220,9 +222,10 @@ bool UnitCompiler::assign(const Node& node, const std::uint16_t* result) {
             return fail(target, "index-assign-target");
         if (!element_target_ok(target)) return false;
         const KindSet receiver_kinds = kinds(target.a), key_kinds = kinds(target.b);
-        const bool dynamic_element = plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
+        const bool dynamic_element = (plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
             (receiver_kinds == 0 || (receiver_kinds & (kKindUnknown | kKindArray | kKindObject)) != 0) &&
-            (key_kinds == 0 || (key_kinds & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0);
+            (key_kinds == 0 || (key_kinds & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0)) ||
+            (is_imprecise(receiver_kinds | key_kinds) && !((receiver_kinds | key_kinds) & kKindUnknown));
         if (!dynamic_element &&
             (!kinds_within(target.a, kKindArray, target, "type:element-assignment") ||
              !kinds_within(target.b, kKindNumber, target, "type:element-assignment")))
@@ -322,7 +325,8 @@ bool UnitCompiler::compound_op(const Node& node, const Binding& b) {
     }
     const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
     const bool ordinary_local = b.decl_from_expression;
-    if (!ordinary_local &&
+    const bool imprecise = is_imprecise(kinds(node.a) | kinds(node.b));
+    if (!ordinary_local && !imprecise &&
         (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
                        : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
         return fail(node, "context:assignment-error");
@@ -368,13 +372,15 @@ bool UnitCompiler::compound_assign(const Node& node) {
     const bool numbers = (l & ~kKindNumber) == 0 && (r & ~kKindNumber) == 0;
     const bool strings = node.op == Op::AddAssign && l == kKindString && r == kKindString;
     // legacy checks the reached value kinds
-    const bool dynamic = ((l | r) & (kKindUnknown | kKindNull)) != 0 || l == 0 || r == 0;
+    const bool dynamic = ((l | r) & (kKindUnknown | kKindNull)) != 0 || l == 0 || r == 0 ||
+        is_imprecise(l | r);
     if (!numbers && !strings && !dynamic && !unknown_defers(l | r))
         return fail(node, "type:compound-assignment");
     if (loop_reachable()) {
         // Legacy's prepared `%=` computes fmod on any numbers (the canonical
         // rule requires integer-valued operands).
-        if (node.op == Op::ModAssign && ((l | r) & (kKindFrac | kKindUnknown)))
+        if (node.op == Op::ModAssign && !is_imprecise(l | r) &&
+            ((l | r) & (kKindFrac | kKindUnknown)))
             return fail(node, "context:modulo-assignment");
         // Legacy's prepared `s += t` on strings skips the binding type check
         // (execute_prepared appends in place), so a binding typed double that

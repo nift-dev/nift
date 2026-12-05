@@ -109,6 +109,21 @@ inline constexpr KindSet kKindProcess = kKindHandle | (1u << 25);
 // Values legacy represents as tagged strings with identity (its collections
 // and struct instances): the tag-observing refusals (D-063 section 3) apply.
 inline constexpr KindSet kKindTagged = kKindCollection | kKindStruct;
+// R7/R4: a value whose run-time kind is not statically known (an injected JSON
+// value, or an element/member of one). It is not kKindUnknown (which means the
+// compiler refuses the expression anyway): an operation on a kKindDynamic
+// value is compiled to its ordinary runtime opcode/guard and validated against
+// the reached value. The bit is outside kKindAll, so a precise value never
+// acquires it by accident.
+inline constexpr KindSet kKindDynamic = 1u << 26;
+inline constexpr KindSet kKindJsonValue = kKindScalar | kKindArray | kKindObject;
+inline bool is_imprecise(KindSet kinds) { return (kinds & kKindDynamic) != 0; }
+// A dynamic value with no non-JSON possibility beside it. Arithmetic results
+// stay purely dynamic only for these; a dynamic union with a handle/collection
+// keeps that possibility so later operations still validate the reached kind.
+inline bool is_plain_dynamic(KindSet kinds) {
+    return is_imprecise(kinds) && (kinds & ~(kKindJsonValue | kKindDynamic)) == 0;
+}
 static_assert(kKindBytes == (1u << 7));
 #ifndef NIFT_KIND_MUTANT
 static_assert(kKindFunction == (1u << 8));
@@ -130,6 +145,7 @@ static_assert((kKindCommand & kKindHandle) == kKindHandle && (kKindProcess & kKi
 static_assert((kKindCommand & kKindProcess) == kKindHandle);
 static_assert((kKindAll & kKindCollection) == 0 && (kKindShared & kKindCollection) == 0 &&
               (kKindCollection & (kKindHandle | kKindFile | kKindStream | kKindTask | kKindUnknown)) == 0);
+static_assert(kKindDynamic == (1u << 26) && (kKindAll & kKindDynamic) == 0 && kKindDynamic != kKindUnknown);
 
 struct SessionInferenceProof {
     std::unordered_set<std::uint64_t> historical_calls;

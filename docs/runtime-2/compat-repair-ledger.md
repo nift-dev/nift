@@ -15,10 +15,10 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
-| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (narrowed contract) | `d32a4959` | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
+| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (inference residuals resolved) | `d32a4959` + working tree | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Injected values now use runtime-validated dynamic operations (loops, arithmetic, collection callbacks, member/index, safe links). Residuals below. |
 | R5 | Filesystem APIs | CLOSED | `61209fdf`, `97b01a89` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
-| R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
+| R7 | Member/postfix expressions | ACCEPTED (safe-link chains resolved) | `f91c4cdf` + working tree | General grouped receivers; grouped struct receivers refuse before mutation. Dynamic/computed/chained receivers and full safe-link chains (member/index/method/call) lower to runtime-checked operations. Grouped inline-assignment receivers remain the intentional D2 evaluation-order restriction. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
 | R10 | Streams/host APIs | CLOSED | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); session closure captures remain the documented safe refusal. |
@@ -262,6 +262,72 @@ narrowed contract):
   expanding it; this pre-existing path-policy difference is recorded, not
   silently changed.
 
+### R4 inference residuals (working tree, no commit)
+
+- **Kind model.** `kKindDynamic` (`rt/infer.h`, bit 26) marks an imprecise
+  plain value. `dynamic_ty()` (`rt/infer_types.cpp`) is an open JSON value:
+  scalar/array/object plus the dynamic bit, with unknown contents. `inject`
+  and the bounded expression evaluator return it; reading an element, member
+  or index of it stays dynamic. `top_ty` is the union of every runtime kind and
+  does not carry the dynamic bit; imprecision has its own `dynamic_ty()`.
+- **Operations.** Exact kinds keep the existing static bindings and bytecode.
+  Dynamic operands lower to the ordinary runtime operations: `IterCheck`
+  validates `for` sources by the reached form, arithmetic opcodes use their
+  existing reached-kind error, collection methods use the CP14B bytecode with
+  an array precondition, member/index use `GetMember`/`GetIndex`, and method
+  calls extend B4's flagged dispatch to plain dynamic families. Safe
+  `?.`/`?[` branch around the whole remaining postfix suffix when their
+  receiver is null; the suffix is skipped, including later keys and arguments.
+  Only that receiver test is a short-circuit: an ordinary null link value
+  (`o := {"a": null}; o?.a.b`) is still null for following plain links and
+  errors as legacy does. A parenthesised group ends the safe suffix: in
+  `(o?.a).b` the inner link short-circuits only inside the group, then `.b`
+  operates on the ordinary null result and errors. Mixed safe/plain links
+  (`o?.a.b`, `o?.a?.b`, `a?[i].m()`, `f()?.m()`) and safe collection callbacks
+  compose normally.
+  Safe links evaluate their receiver exactly once; legacy re-evaluates it per
+  link. This is an intentional forward-semantics difference, pinned by
+  `r7_dynamic.py` with effectful `get()?.a`, `get()?.c?.d` and
+  `get()?.s?.trim()` evidence (legacy output shows the duplicate calls, the VM
+  output shows one).
+  Compound/assignment binding checks stay at the existing runtime type guard.
+- **Union discipline.** Dynamic arithmetic results stay purely dynamic only
+  when the operands are plain JSON/dynamic. A dynamic union with a handle,
+  collection or other non-JSON kind keeps those possibilities, so the reached
+  kind chooses the ordinary error (e.g. a collection in string concatenation
+  still reports the render error) and the dynamic bit does not hide them.
+- **Preserved contracts.** Arguments/receivers are still evaluated once and
+  left-to-right; collection callbacks retain the entry snapshot and mutation
+  protocol; failed reached kinds are ordinary program errors (no internal
+  defects); handles/tasks/ownership/resource limits are unchanged. Genuine
+  unsupported forms stay refused (e.g. caller-defined callables inside the
+  expression snapshot, declarations/mutation in injected expressions, module
+  initialisation host ordering).
+- **Files.** `src/rt/infer.h`, `infer_types.{h,cpp}`, `infer.cpp`,
+  `infer_builtins.cpp`, `infer_for.cpp`; `compiler_loops.cpp`,
+  `compiler_binary.cpp`, `compiler_expr.cpp`, `compiler_call.cpp`,
+  `compiler_dispatch.cpp`, `compiler_collection.cpp`, `compiler_assign.cpp`,
+  `compiler_compound.cpp`, `compiler_element_path.cpp`,
+  `compiler_incdec.cpp`, `compiler_stmt_expr.cpp`, `compiler_rules.cpp`,
+  `op_admission.cpp`; `collection_helpers.cpp`, `vm_ops.cpp`.
+- **Tests.** New permanent `tests/runtime2/r7_dynamic.py` (JSON loops,
+  arithmetic, filter/map/group_by/sort_by/unique, callbacks, nested/computed/
+  chained and safe receivers, functions/modules/sessions, heterogeneous
+  values, mutation/aliasing, changing files, invalid reached kinds, budget);
+  `vm_postfix.py` safe links converted to positives; `post_cert_deferrals.tsv`
+  and `classification.tsv` drop the resolved filter/group_by/map/sort_by/
+  for-source-union deferrals.
+- **Verification.** r7-dynamic, r4-injection, vm-postfix, b4, b4b,
+  vm-subset(+gen), vm-builtins, vm-modules/globals/structs, vm-parity,
+  b5-evalorder, cp17 handles, cp19 session/session-async, cp22, cp23,
+  cp25r+inventory, r5-r10, host-deps and rt-lint are green. The ASan/UBSan
+  lanes for r4-injection, r7-dynamic, vm-postfix and vm-subset pass; the B4
+  TSan lane reports only the same 7 pre-existing atomic-interpolation
+  failures. `test-rt-vm` still reports only the pre-existing b4_dispatch (7)
+  failures, safety (465, baseline-equal), vm-default (60, baseline-equal) and
+  vm-former-replay (4, baseline-equal) items; vm-adversarial's 97 names-family
+  differences are baseline-equal too.
+
 ## R5 detail
 
 Accepted increment (commit `61209fdf`):
@@ -316,8 +382,9 @@ Accepted increment (commit `b5bc284f`):
 
 - Parenthesised/grouped receivers now work as ordinary member/index bases:
   `(a)[i]`, `(f()).m()`, `(f().k)[0]`, nested groups and multiline grouping.
-- Grouped call callees `(f)()`, grouped inline-assignment receivers and grouped
-  safe links remain refused before execution.
+- Grouped call callees `(f)()` and grouped inline-assignment receivers remain
+  refused (the latter is the approved D2 evaluation-order restriction). Grouped
+  safe links are supported by the later R7 safe-link composition work.
 - Receiver-prefix and loop-context diagnostics are reproduced for the general
   cases; positions are handled with outer/inner receiver-site propagation.
 - New `tests/runtime2/vm_postfix.py` (213 programs) is wired into
@@ -329,10 +396,16 @@ Accepted increment (commit `b5bc284f`):
   correct; no side-effect divergence).
 
 R7 residual: loop/fn-loop member reads on call results (pinned L43 wording),
-grouped inline-assignment receivers, grouped safe links, array concatenation
-inside grouped receivers (`type:+`), and function-return type inference for
-call-result member callbacks. Diagnostics wording/position for deeply nested
-grouped receivers may differ from legacy but is correct and safe.
+array concatenation inside grouped receivers (`type:+`), and grouped
+inline-assignment receivers (`(b = [20]).size()`). The last is the approved D2
+evaluation-order restriction, not a missing capability: accepting it would
+admit a divergent receiver/assignment order. Full safe-link chains (member,
+index, method and call links, mixed safe/plain, computed keys/arguments, and
+safe collection callbacks) now lower; their receivers are intentionally
+evaluated once rather than legacy's per-link re-evaluation, and an ordinary
+null link value does not short-circuit a following plain link. Diagnostics
+wording/position for deeply nested grouped receivers may differ from legacy but
+is correct and safe.
 
 ## R8 detail
 
@@ -628,14 +701,11 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-R7 plus R4 inference residuals: restore iteration over injected arrays/objects,
-arithmetic on injected numerics, collection methods on injected values,
-function-return member typing, callback inference/computed receivers and related
-dynamic dispatch, using B4 dispatch/R1 contracts and exact reviewed approvals.
-Then remaining R4 expression injection, R8 session residuals, R9 closeout, and
-integrated failures (pre-existing b4_dispatch, safety, vm-default,
-vm-former-replay, cp19-resources, handles, deferral-dependencies)
-and review the 3,220 R3 exact pins for coherent intentional semantics.
+R4 non-JSON expression injection residuals (caller-callable delivery and
+module-initialisation ordering), R8 session residuals, R9 closeout, and the
+integrated failures (pre-existing b4_dispatch atomic interpolation, safety,
+vm-default, vm-former-replay, cp19-resources, handles, deferral-dependencies).
+Then review the 3,220 R3 exact pins for coherent intentional semantics.
 
 ## Continuation rules
 

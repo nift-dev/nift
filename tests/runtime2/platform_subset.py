@@ -70,6 +70,8 @@ ENTRIES = [
     ("vm_subset_gen", "core semantics",
      "{py} tests/runtime2/vm_subset_gen.py --nift {nift} --suite both --seed 1 --count 500", {}, ""),
     ("vm_builtins", "core semantics", "{py} tests/runtime2/vm_builtins.py --nift {nift}", {}, ""),
+    ("r7_dynamic", "core semantics", "{py} tests/runtime2/r7_dynamic.py --nift {nift}", {},
+     "imprecise injected values in loops, arithmetic, collection callbacks, member/index and safe navigation"),
     ("vm_host", "file operations", "{py} tests/runtime2/vm_host.py --nift {nift}",
      {"windows": W_PREEXEC + "; it also creates POSIX symlinks"}, "macOS already runs it in v44-cross-platform"),
     ("r5_r10_closeout", "file operations", "{py} tests/runtime2/r5_r10_closeout.py --nift {nift}",

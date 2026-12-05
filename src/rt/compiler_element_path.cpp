@@ -77,9 +77,10 @@ bool ElementPath::kinds_ok(UnitCompiler& c, const Node& level, const Node& targe
     const bool object = (receiver & ~kKindObject) == 0 && (key & ~kKindString) == 0;
     // Imported package code may index an unproved array/object; the run-time
     // protocol selects the array or object store and reports the reached error.
-    const bool dynamic = c.plan_.linked && c.plan_.linked->locate(level.begin).module > 0 &&
+    const bool dynamic = (c.plan_.linked && c.plan_.linked->locate(level.begin).module > 0 &&
         (receiver == 0 || (receiver & (kKindUnknown | kKindArray | kKindObject)) != 0) &&
-        (key == 0 || (key & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0);
+        (key == 0 || (key & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0)) ||
+        (is_imprecise(receiver | key) && !((receiver | key) & kKindUnknown));
     if (array || object || dynamic || c.unknown_defers(receiver | key)) return true;
     return c.fail(target, "type:element-assignment");
 }
@@ -156,7 +157,8 @@ bool ElementPath::compound(UnitCompiler& c, const Node& node) {
     const KindSet l = c.kinds(node.a), rk = c.kinds(node.b);
     const bool numbers = (l & ~kKindNumber) == 0 && (rk & ~kKindNumber) == 0;
     const bool strings = node.op == Op::AddAssign && l == kKindString && rk == kKindString;
-    const bool dynamic = ((l | rk) & (kKindUnknown | kKindNull)) != 0 || l == 0 || rk == 0;
+    const bool dynamic = ((l | rk) & (kKindUnknown | kKindNull)) != 0 || l == 0 || rk == 0 ||
+        is_imprecise(l | rk);
     if (!numbers && !strings && !dynamic && !c.unknown_defers(l | rk)) return c.fail(node, "type:compound-assignment");
     if (node.op != Op::AddAssign && node.op != Op::SubAssign && node.op != Op::MulAssign &&
         node.op != Op::DivAssign && node.op != Op::ModAssign)

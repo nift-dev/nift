@@ -284,7 +284,7 @@ private:
                           Fault& fault);
     bool collection(const Instr&,Value*,Fault&,const Proto*);
     bool op_collection_sort(const Instr&, Value*, Fault&, const Proto*);
-    bool op_collection_step(const Instr&, Value*, Fault&);
+    bool op_collection_step(const Instr&, Value*, Fault&, const Proto*);
     bool op_collection_call(const Instr&, Value*&, const Value*&, const Proto*&, std::size_t&, const Instr*&, Fault&);
     bool op_try_begin(const Instr& in, std::size_t base, const Proto* proto, const Instr* pc, Fault& fault);
     bool op_try_end(const Instr& in, Fault& fault);

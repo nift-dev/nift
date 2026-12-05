@@ -46,10 +46,15 @@ struct Ty {
 inline constexpr std::uint32_t kOpenSite = 0xFFFFFFFFu;
 
 const TyRef& empty_ty();
-// Every kind at every depth ("top"), e.g. beyond the depth cap.
+// Every runtime kind at every depth ("top"), e.g. beyond the depth cap.
+// kKindDynamic is not a runtime kind; imprecision has its own dynamic_ty().
 const TyRef& top_ty();
 // The value of something the compiler refuses anyway (kKindUnknown).
 const TyRef& any_ty();
+// R7/R4: an imprecise value whose run-time kind is checked by the operation
+// (injected JSON, or an element/member of one). Its top-level possibilities
+// are the JSON plain families; `any` marks its contents unknown too.
+const TyRef& dynamic_ty();
 TyRef kinds_ty(KindSet kinds);
 // D-NEXT-refsem: a new map/set/stack (`kinds`) from allocation site `site`.
 TyRef collection_ty(KindSet kinds, std::uint32_t site);
@@ -61,6 +66,14 @@ TyRef open_union(const TyRef& a, const TyRef& b, const TyRef& base);
 // B4b 23: while the inference runs, the sizes of the types `unite` combines (UnitKinds::work).
 extern thread_local std::size_t* unite_work;
 bool same(const TyRef& a, const TyRef& b);
+// R7: whether an expression contains a safe member/index link in its receiver
+// chain (its null result short-circuits later plain links too).
+bool safe_chain_expr(const Ast& ast, NodeId id);
+bool grouped_receiver_expr(const Ast& ast, NodeId id);
+bool grouped_callee_expr(const Ast& ast, NodeId id);
+// R7: a chain with a safe link also yields null when its receiver may be null.
+TyRef safe_null_result(const TyRef& value, bool safe);
+TyRef safe_value(const TyRef& value, const TyRef& receiver, bool safe);
 // The type of `value[key]` (key: a literal string, or null when unknown;
 // position: an integer literal index, or -1).
 TyRef element_of(const TyRef& t, const std::string* key, bool by_member, long position = -1);
@@ -79,6 +92,9 @@ struct Constants {
 bool fold_constant(Op op, double l, double r, double& out);
 // Result kinds of `l op r` for an arithmetic operator.
 KindSet arithmetic_kinds(Op op, KindSet l, KindSet r);
+// R7/R4: an imprecise operand keeps the result imprecise; the VM validates the
+// reached kinds at the arithmetic opcode.
+TyRef arithmetic_result(Op op, const TyRef& left, const TyRef& right);
 // CP22: the value of calling a unit with these flags whose returns are
 // `returns` (an async unit returns a future of them, kept as its `elem`);
 // the value of `await` on a value of type `t`; whether `t` is or may contain
