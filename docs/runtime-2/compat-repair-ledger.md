@@ -16,12 +16,12 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
 | R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (narrowed contract) | `d32a4959` | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Residuals below. |
-| R5 | Filesystem APIs | CLOSED (R5/R10 closeout, working tree) | `61209fdf` + closeout | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
+| R5 | Filesystem APIs | CLOSED | `61209fdf`, `97b01a89` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | ACCEPTED (clarified diagnostics) | `f91c4cdf` | General grouped receivers; grouped struct receivers now refuse before mutation. Diagnostic differences accepted; call-result/type-inference residuals remain. |
 | R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | CLOSED (R5/R10 closeout, working tree) | `1aa8609e`, `88e2cb5f`, `55471ddc` + closeout | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); session closure captures remain the documented safe refusal. |
+| R10 | Streams/host APIs | CLOSED | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); session closure captures remain the documented safe refusal. |
 | R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8`, `3dbef8e4` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
 
 ## R1 detail
@@ -628,11 +628,13 @@ Closed at commit `1e421964`.
 
 ## Next executable action
 
-Reconcile and close R5/R7/R8/R9/R10 against accepted work. Prioritize R5+R10
-host/filesystem/observer/ownership/path gaps together, then R7 inference/postfix,
-R8 session residuals (fresh closure captures, persistent handles), then R9
-closeout. Finally resolve integrated failures (pre-existing b4_dispatch, safety,
-vm-default, vm-former-replay, cp19-resources, handles, deferral-dependencies)
+R7 plus R4 inference residuals: restore iteration over injected arrays/objects,
+arithmetic on injected numerics, collection methods on injected values,
+function-return member typing, callback inference/computed receivers and related
+dynamic dispatch, using B4 dispatch/R1 contracts and exact reviewed approvals.
+Then remaining R4 expression injection, R8 session residuals, R9 closeout, and
+integrated failures (pre-existing b4_dispatch, safety, vm-default,
+vm-former-replay, cp19-resources, handles, deferral-dependencies)
 and review the 3,220 R3 exact pins for coherent intentional semantics.
 
 ## Continuation rules
