@@ -13,48 +13,6 @@
 // rendering, comparison and native/cross-isolate sinks stay refused.
 namespace nift::rt::detail {
 namespace {
-// Session units keep the established capture barrier; ordinary scripts use lexical cells.
-struct FunctionOwner {
-    NodeId parent = kNoNode;  // index, not node id
-    std::unordered_set<std::string_view> decls;
-};
-void collect_function_owners(const Ast& ast, NodeId id, std::size_t owner, std::vector<FunctionOwner>& owners,
-                             std::vector<std::size_t>& node_owner) {
-    if (id == kNoNode || id >= ast.size()) return;
-    node_owner[id] = owner;
-    const Node& n = ast.at(id);
-    if (n.kind == NodeKind::FnDecl || n.kind == NodeKind::Lambda) {
-        const std::size_t inner = static_cast<std::size_t>(id) + 1u;
-        owners[inner].parent = owner;
-        const NodeId* params = ast.list(n);
-        for (std::uint32_t k = 0; k < n.count; ++k) {
-            node_owner[params[k]] = inner;
-            owners[inner].decls.insert(ast.text(ast.at(params[k])));
-        }
-        collect_function_owners(ast, n.b, inner, owners, node_owner);
-        return;
-    }
-    if (n.kind == NodeKind::Declare && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Ident)
-        owners[owner].decls.insert(ast.text(ast.at(n.a)));
-    if (n.kind == NodeKind::For) {
-        const NodeId* names = ast.list(ast.at(n.a));
-        for (std::uint32_t k = 0; k < ast.at(n.a).count; ++k) owners[owner].decls.insert(ast.text(ast.at(names[k])));
-    }
-    if (n.kind == NodeKind::Try && n.b != kNoNode) owners[owner].decls.insert(ast.text(ast.at(n.b)));
-    for (NodeId child : {n.a, n.b, n.c}) collect_function_owners(ast, child, owner, owners, node_owner);
-    const NodeId* list = ast.list(n);
-    for (std::uint32_t k = 0; k < n.count; ++k) collect_function_owners(ast, list[k], owner, owners, node_owner);
-}
-bool handle_read_crosses_function(const Ast& ast, NodeId id, const std::vector<std::size_t>& node_owner,
-                                  const std::vector<FunctionOwner>& owners) {
-    if (ast.at(id).kind != NodeKind::Ident) return false;
-    const std::size_t owner = node_owner[id];
-    const std::string_view name = ast.text(ast.at(id));
-    if (owners[owner].decls.count(name) != 0) return false;
-    for (std::size_t parent = owners[owner].parent; parent != kNoNode; parent = owners[parent].parent)
-        if (owners[parent].decls.count(name) != 0) return true;
-    return false;
-}
 bool contains_interpolated_literal(const Ast& ast, NodeId id) {
     if (id == kNoNode) return false;
     const Node& n = ast.at(id);
@@ -209,16 +167,6 @@ bool check_handle_flow(const Ast& ast, NodeId root, const UnitPlan& plan, const 
     if (!has_handles) return false;
     std::unordered_set<std::string_view> declared;
     collect_declared_names(ast, root, plan, session, declared);
-    std::vector<FunctionOwner> session_owners;
-    std::vector<std::size_t> session_owner_of;
-    if (session) {
-        session_owners.resize(ast.size() + 1u);
-        session_owner_of.assign(ast.size(), 0);
-        collect_function_owners(ast, root, 0, session_owners, session_owner_of);
-#if !defined(NIFT_SESSION_RESOURCE_MUTANT) || NIFT_SESSION_RESOURCE_MUTANT != 5
-        for (const auto& symbol : session->symbols) session_owners[0].decls.insert(symbol.name);
-#endif
-    }
     std::vector<NodeId> parent(ast.size(), kNoNode);
     std::vector<NodeId> stack{root};
     while (!stack.empty()) {
@@ -236,13 +184,17 @@ bool check_handle_flow(const Ast& ast, NodeId root, const UnitPlan& plan, const 
         const NodeId* list = ast.list(n);
         for (std::uint32_t k = 0; k < n.count; ++k) add(list[k]);
     }
+    if (session && handle_task_transfer_refused(ast, plan, kinds, parent, reason, offset)) return true;
     for (NodeId id = 0; id < ast.size(); ++id) {
         if ((kinds.of(id) & kKindHandle) == 0) continue;
-        if (session && handle_read_crosses_function(ast, id, session_owner_of, session_owners)) {
-            reason = "host-handle-flow";
-            offset = ast.at(id).begin;
-            return true;
-        }
+#if defined(NIFT_SESSION_RESOURCE_MUTANT) && NIFT_SESSION_RESOURCE_MUTANT == 5
+        // Resource mutant 5: reintroduce the retired persistent-capture
+        // refusal for any session unit that also declares a callable.
+        if (session) for (NodeId n = 0; n < ast.size(); ++n)
+            if (ast.at(n).kind == NodeKind::FnDecl || ast.at(n).kind == NodeKind::Lambda) {
+                reason = "host-handle-flow"; offset = ast.at(id).begin; return true;
+            }
+#endif
         if (inside_thread_argument(ast, id, parent, plan)) {
             reason = "non-transferable resource: cannot transfer a managed file/stream/process handle between isolates";
             offset = ast.at(id).begin;

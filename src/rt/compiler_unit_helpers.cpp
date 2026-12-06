@@ -23,7 +23,22 @@ bool UnitCompiler::return_error_attribution() const {
 KindSet UnitCompiler::kinds(NodeId id) const {
     const KindSet k = kinds_.of(id);
     if (const KindSet proof = guarded_kind(id)) return proof;
-    if (k == 0 && in_lambda_) return static_cast<KindSet>(kKindAll | kKindUnknown);
+    if (k == 0 && in_lambda_) {
+        // A persistent closure parameter with no call in this unit has no
+        // proven kind yet; later inputs may call it. Lower its operations to
+        // the R7 runtime-checked dynamic forms instead of refusing the fresh
+        // definition.
+        if (session_) {
+            const Node& node = ast_.at(id);
+            if (node.kind == NodeKind::Ident) {
+                const Binding* binding = find_binding(text(node));
+                if (binding && binding->decl_node != kNoNode &&
+                    ast_.at(binding->decl_node).kind == NodeKind::Param && kinds_.of(binding->decl_node) == 0)
+                    return static_cast<KindSet>(kKindJsonValue | kKindDynamic);
+            }
+        }
+        return static_cast<KindSet>(kKindAll | kKindUnknown);
+    }
     return (k & kKindUnknown) && !probe_ ? static_cast<KindSet>(kKindAll | kKindUnknown) : k;
 }
 

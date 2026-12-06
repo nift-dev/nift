@@ -164,6 +164,12 @@ bool Vm::coro_uncaught(Fault& fault, VmResult& result, Value*& R, const Value*& 
     global_taken_ = 0;  // a taken slot belonged to the stopped task's own stack
     fault = Fault{};
     Coro::save(*this, proto, base, pc);
+    // D-056 on a stopped persistent-session task: handles whose last
+    // reference belonged to the task are abandoned silently before its stack
+    // is released, so session close does not report them as normal
+    // completions. This is session-only; ordinary script coroutine tasks keep
+    // their existing teardown. Surviving aliases keep their handles usable.
+    if (session_globals_) abandon_session_task_handles(coro.tasks[id].stack);
     Coro::end_body(*this, id);
     const int step = Coro::next(*this, R, K, proto, base, pc, fault);
     if (step == 1) return true;

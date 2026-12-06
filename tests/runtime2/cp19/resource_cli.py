@@ -21,7 +21,7 @@ cases=[
  dict(name='normal-abandonment',source='fn(temp()){f:=file("p");f.open("r")};temp()\ntick:=1\ntick\nexit\n',errors=1,needle='1\n',diagnostic='managed file left open',contract='D-056 normal abandonment'),
  dict(name='completed-before-error',source='fn(temp()){f:=file("p");f.open("r")};temp();throw error("primary")\ntick:=1\ntick\nexit\n',errors=2,needle='1\n',diagnostic='primary',contract='D-056 preserve primary and independent completed obligation'),
  dict(name='refusal-atomic',source='f:=file("p");f.open("r")\nf.close();a:=[f]\nf.read_all()\nf.close()\nexit\n',errors=2,status=1,left_open=True,needle='',stdout='null\n',units=2,tty_needle='original',diagnostic='NIFT_VM session refused: host-handle-flow',refusals=1,contract='D-054 and inherited W13 positions'),
- dict(name='capture-refusal',source='f:=file("p");f.open("r")\nfn(capture()){f.close()}\nf.read_all()\nf.close()\nexit\n',errors=2,status=1,left_open=True,needle='',stdout='null\n',units=2,tty_needle='original',diagnostic='NIFT_VM session refused: host-handle-flow',refusals=1,contract='Inherited W13 capture barrier across units'),
+ dict(name='capture-supported',source='f:=file("p");f.open("r")\nfn(capture()){return f.read_line()}\nprint(capture())\nf.read_line()\nf.close()\nexit\n',errors=0,needle='original',parity=True,contract='R8 persistent closure capture of an owned session handle'),
  dict(name='unrelated-widening',source='f:=file("p");f.open("r");a:=[1]\na.push("wide")\nf.read_all()\nf.close()\nexit\n',errors=0,needle='original',parity=True),
  dict(name='end-obligation',source='f:=file("p");f.open("rw");f.write("dirty")\nexit\n',errors=1,status=1,diagnostic='unsaved changes discarded',contract='D-056 session finalization'),
 ]

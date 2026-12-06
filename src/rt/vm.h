@@ -221,9 +221,9 @@ private:
     void complete_run(VmResult& result);
     void close_handle_runtime(VmResult& result, bool on_error = false);
     static void left_open_summary(const handles::CloseReport& close, VmResult& result);
-    // CP17 unwind release (natives::abandon_file_on_unwind); follows a dying cell/closure too.
-    void abandon_unwound_handle(const Value& register_value);
+    void abandon_unwound_handle(const Value& register_value);  // CP17 unwind release; follows dying cells
     void abandon_unwound_values(const std::vector<Value*>& roots);
+    void abandon_session_task_handles(std::vector<Value>& values);  // D-056 session task handles
     // The source offset of main's active call (vm_frames.cpp); `own` when main
     // itself stopped.
     std::uint32_t main_offset(std::uint32_t own) const;

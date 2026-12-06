@@ -191,6 +191,31 @@ REFUSALS = [
      "host-handle-flow"),
 ]
 
+# Session task-boundary refusals: a callable that carries a handle from
+# outside the task may not cross thread()/async transfer, including through a
+# factory or an aggregate member. The callable may still create/use its own
+# local handle inside the task.
+SESSION_TASK_REFUSALS = [
+    ("thread_closure_capture",
+     'f := file("p"); f.open("r"); g := () => f.read_line(); t := thread(g); print(t.join())\nexit\n',
+     "non-transferable resource"),
+    ("thread_lambda_capture",
+     'f := file("p"); f.open("r"); t := thread(() => f.read_line()); print(t.join())\nexit\n',
+     "non-transferable resource"),
+    ("thread_factory_capture",
+     'f := file("p"); f.open("r"); fn(mk()) { return () => f.read_line() }; g := mk(); '
+     't := thread(g); print(t.join())\nexit\n', "non-transferable resource"),
+    ("thread_array_member_capture",
+     'f := file("p"); f.open("r"); a := [() => f.read_line()]; t := thread(a[0]); '
+     'print(t.join())\nexit\n', "non-transferable resource"),
+    ("thread_object_member_capture",
+     'f := file("p"); f.open("r"); o := {"g": () => f.read_line()}; t := thread(o.g); '
+     'print(t.join())\nexit\n', "non-transferable resource"),
+    ("async_callable_argument_capture",
+     'f := file("p"); f.open("r"); g := () => f.read_line(); fn[async](w(cb)) { return cb() }; '
+     'p := w(g); print(await p)\nexit\n', "host-handle-flow"),
+]
+
 REPEATED_SHARED_UNWIND = (
     'fn(work()) { a := []\n'
     '  if (true) { f := file("p"); f.open("r"); g1 := () => f.read_line(); g2 := () => f.read_line(); '
@@ -343,14 +368,56 @@ def main():
         (root / "case.f").write_text("")
         proc = subprocess.run([nift, "-i"], cwd=root, env=env,
                               input=('f := file("p"); f.open("r")\n'
-                                     'fn(capture()) { f.close() }\nf.close()\nexit\n').encode(),
+                                     'fn(capture()) { return f.read_line() }\n'
+                                     'g := () => f.read_line()\n'
+                                     'print(capture())\nprint(g())\nf.close()\nexit\n').encode(),
+                              capture_output=True, timeout=60)
+        if (proc.returncode, proc.stdout) != (0, b"null\none\ntwo\n") or proc.stderr:
+            failures.append(("session_capture_supported",
+                             ["expected the captured-handle session to run, got rc %d stdout %r stderr %r" %
+                              (proc.returncode, proc.stdout, proc.stderr[-300:])]))
+        else:
+            print("ok   session_capture_supported (session closure/function use one open handle across inputs)")
+
+        root = fresh(base, {})
+        (root / "case.f").write_text("")
+        proc = subprocess.run([nift, "-i"], cwd=root, env=env,
+                              input=('f := file("p"); f.open("r")\n'
+                                     'fn[async](readcap()) { return f.read_line() }\n'
+                                     'p := readcap()\nprint(await p)\nexit\n').encode(),
                               capture_output=True, timeout=60)
         if proc.returncode != 1 or b"host-handle-flow" not in proc.stderr:
-            failures.append(("session_capture_refused",
-                             ["expected the session capture refusal, got rc %d stderr %r" %
+            failures.append(("session_async_capture_refused",
+                             ["expected the session async handle-transfer refusal, got rc %d stderr %r" %
                               (proc.returncode, proc.stderr[-300:])]))
         else:
-            print("ok   session_capture_refused (safe documented session refusal)")
+            print("ok   session_async_capture_refused (cross-task handle transfer still refused)")
+
+        for name, source, needle in SESSION_TASK_REFUSALS:
+            root = fresh(base, {})
+            (root / "case.f").write_text("")
+            proc = subprocess.run([nift, "-i"], cwd=root, env=env, input=source.encode(),
+                                  capture_output=True, timeout=60)
+            text = proc.stderr.decode(errors="replace")
+            if proc.returncode != 1 or needle not in text or "compiler defect" in text:
+                failures.append((name, ["expected a clean %s refusal, got rc %d stderr %r" %
+                                        (needle, proc.returncode, text[-300:])]))
+            else:
+                print("ok   %s (refused: %s)" % (name, needle))
+
+        root = fresh(base, {})
+        (root / "case.f").write_text("")
+        proc = subprocess.run([nift, "-i"], cwd=root, env=env,
+                              input=('fn[async](w()) { f := file("p"); f.open("r"); '
+                                     'x := f.read_line(); f.close(); return x }\n'
+                                     'p := w()\nprint(await p)\nexit\n').encode(),
+                              capture_output=True, timeout=60)
+        if (proc.returncode, proc.stdout) != (0, b"one\n") or proc.stderr:
+            failures.append(("async_local_handle_supported",
+                             ["expected an async-local handle to work, got rc %d stdout %r stderr %r" %
+                              (proc.returncode, proc.stdout, proc.stderr[-300:])]))
+        else:
+            print("ok   async_local_handle_supported (task-local handle created, used and closed)")
 
         for name, source in RUNTIME_GUARDS:
             root = fresh(base, {})
@@ -379,7 +446,7 @@ def main():
         shutil.rmtree(base, ignore_errors=True)
     for name, problems in failures:
         print("FAIL %s: %s" % (name, "; ".join(problems)))
-    total = len(PARITY) + 9 + len(RUNTIME_GUARDS) + len(REFUSALS) + 1
+    total = len(PARITY) + 10 + len(SESSION_TASK_REFUSALS) + 1 + len(RUNTIME_GUARDS) + len(REFUSALS) + 1
     print(("%s handle propagation: %d cases, %d failure(s)" %
            ("PASS" if not failures else "FAIL", total, len(failures))))
     return 1 if failures else 0

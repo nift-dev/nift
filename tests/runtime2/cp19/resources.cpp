@@ -85,15 +85,59 @@ int main(int argc,char** argv) {
         std::string output;auto refused=session.execute("f.close();a:=[f]","refusal",output);
         CHECK(!refused.admitted);CHECK(output.empty());
         run(session,"text:=f.read_all()");CHECK(string_view_of(session.value("text"))=="original\n");
-        refused=session.execute("fn(capture()){f.close()}","capture",output);
-        CHECK(!refused.admitted);CHECK(refused.refusal=="host-handle-flow");
-        run(session,"f.close()");CHECK(session.finish().reason==StopReason::None);
+        // R8: a persistent session closure may capture an open handle and
+        // close it from a later input; the handle is not released at the end
+        // of the defining input.
+        auto captured=run(session,"fn(capture()){f.close()}");
+        CHECK(captured.admitted);
+        run(session,"capture()");
+        auto closed=run(session,"f.read_all()",StopReason::Error);
+        CHECK(closed.execution.message=="read_all: file is not open");
+        CHECK(session.finish().reason==StopReason::None);
     }
     {
         VmSession session;run(session,"f:=file("+quoted(p)+");f.open(\"rw\");f.write(\"unsaved\")");
         CHECK(session.finish(true).reason==StopReason::None);
         std::ifstream input(p);std::string contents((std::istreambuf_iterator<char>(input)),{});
         CHECK(contents=="original\n");
+    }
+    {
+        // R8: a session function/closure may capture an open handle in one
+        // input, use it from later inputs (including after a runtime
+        // Error), and close it once; the resource context stays open across
+        // the defining input's completion.
+        VmSession session;
+        run(session,"f:=file("+quoted(p)+");f.open(\"r\")");
+        run(session,"fn(readcap()){return f.read_line()}");
+        run(session,"g:=()=>f.path()!=\"\"");
+        run(session,"a:=readcap()");CHECK(string_view_of(session.value("a"))=="original");
+        run(session,"b:=g()");CHECK(session.value("b").as_bool());
+        run(session,"throw error(\"primary\")",StopReason::Error);
+        run(session,"c:=g()");CHECK(session.value("c").as_bool());
+        run(session,"f.close()");
+        const auto handle=session.value("f");CHECK(handle.boxed_handle());
+        CHECK(session.finish().reason==StopReason::None);
+        auto* box=handle.heap_as<HandleBoxObject>();
+        CHECK(static_cast<handles::HandleTable*>(box->table)->stats().live==0);
+    }
+    {
+        // R8: a captured command handle survives input completion. Retained
+        // aliases keep the old command while the closure reads the replaced
+        // session cell.
+        VmSession session;
+        run(session,"c:=cmd(\"/bin/echo\").arg(\"hi\");d:=c");
+        const auto command=session.value("c");
+        CHECK(command.boxed_handle() && session.value("d").heap()==command.heap());
+        run(session,"g:=()=>c.run()");
+        run(session,"r:=g()");run(session,"s:=r.stdout");
+        CHECK(string_view_of(session.value("s"))=="hi\n");
+        run(session,"c=cmd(\"/bin/echo\").arg(\"bye\")");
+        CHECK(session.value("d").heap()==command.heap());
+        run(session,"old:=d.run()");run(session,"os:=old.stdout");
+        CHECK(string_view_of(session.value("os"))=="hi\n");
+        run(session,"newr:=g()");run(session,"ns:=newr.stdout");
+        CHECK(string_view_of(session.value("ns"))=="bye\n");
+        CHECK(session.finish().reason==StopReason::None);
     }
     {
         VmSession session;

@@ -19,9 +19,9 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R5 | Filesystem APIs | CLOSED | `61209fdf`, `97b01a89` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | CLOSED | `f91c4cdf`, `c6595f44` | General grouped receivers; grouped struct receivers refuse before mutation. Dynamic/computed/chained receivers and full safe-link chains (member/index/method/call) lower to runtime-checked operations. Grouped inline-assignment receivers remain the intentional D2 evaluation-order restriction. |
-| R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. |
+| R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f`; working tree | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. Working-tree increment: fresh closure parameters without a same-unit call use R7 runtime-checked dynamic lowering, and session functions/closures may capture persistent file/stream/command handles across inputs with D-056 abandonment on failed cooperative tasks. |
 | R9 | Expression depth | PARTIAL / ACCEPTED INCREMENT | `a5a49510` | Redundant grouping parens collapsed; compiler nesting 256, parser depth 96; grouped assignment targets rejected; deep-expressions bounded. |
-| R10 | Streams/host APIs | CLOSED | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); session closure captures remain the documented safe refusal. |
+| R10 | Streams/host APIs | CLOSED | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); the R8 working-tree increment admits session closure captures while cross-isolate and aggregate-store refusals stay. |
 | R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8`, `3dbef8e4` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
 
 ## R1 detail
@@ -418,6 +418,58 @@ Accepted increment (commit `09b4311f`):
   boundary 25, namespaces 39, args_cmd, both vm_default runs, cp19 session 405,
   mutants 7, proof, cp25r, rt-lint all PASS.
 
+R8 working-tree increment (no commit; R8 closure/handle session gaps):
+
+- **Fresh closure captures and factories.** A persistent lambda/function
+  parameter with no call in its defining unit is no longer refused when used
+  by a fresh closure. The compiler lowers that unproved parameter's operations
+  through the existing R7 runtime-checked dynamic forms, so a factory or
+  returned closure defined in one input can be called in a later input and
+  keeps its lexical cells, mutation visibility and code ownership. Callable
+  replacement still does not invalidate retained aliases; the old Function
+  value and Program stay alive until their final reference and weak session
+  code units reclaim the rest.
+- **Persistent handles owned by session functions/closures.** The retired
+  session-only capture barrier in `check_handle_flow` is removed. A session
+  binding holding an open file/stream/command handle may be captured by a
+  function or lambda in one input and used/closed from later inputs; the
+  capture shares the session cell, not a copied handle. A retained alias keeps
+  its original command/file identity when the session callable or handle
+  binding is replaced.
+- **Task-boundary analysis.** Task transfer is decided from the callable's
+  handle dependencies, not from syntactic nesting in `thread(...)`. A callable
+  passed to `thread` or an async call, returned by a task, or reached through a
+  factory/array/object member is refused when it depends on a handle declared
+  outside itself. Direct, captured, returned and aggregate-carried transfers
+  now refuse cleanly (`host-handle-flow`/non-transferable) before execution.
+  A callable that creates and uses its own local handle inside the task is
+  allowed; a local handle returned across the task boundary is refused.
+- **Session task error cleanup.** `vm_coro_run` calls a session-scoped
+  `abandon_session_task_handles` before releasing a stopped task's registers.
+  Only persistent-session tasks use this D-056 abandonment; ordinary script
+  coroutine teardown is unchanged. The helper lives in `vm_session` so the
+  resource mutant still removes abandonment without a dead guard in
+  `vm_coro_run`.
+- **Tests/inventories.** Session callable CLI adds fresh uncalled lambda and
+  nested factory cases; CP19 resources add multi-input file/stream/command
+  captured-handle lifetime, replacement-alias and runtime-error witnesses;
+  CP17 propagation adds thread closure/lambda/factory/array/object and async
+  callable-argument refusals plus a positive async-local handle case; session
+  async adds local-handle success and failed-task D-056 witnesses; the
+  resource mutant keeps a reciprocal retired-barrier control; m12 reclassifies
+  the now-admitted handle captures and keeps an aggregate-store control.
+  Pinned refusals were changed only for these genuinely supported flows.
+- Verification: cp19 session 407 (normal and ASan/UBSan), session-cli 120,
+  refusal 32, callable 141, struct 81, namespaces 39 (both dispatches),
+  resource CLI 16, resources 277 (both dispatches), resource mutants 6/6, m12
+  (9 reachable + 1 control), session-async 14 (normal/ASan/TSan), cp17 handles
+  and propagation 71, cp17 sanitize, r4/r7, r5-r10, cp22, cp23, vm_default
+  (same 60 pre-existing failures as clean HEAD), host-deps, args_cmd,
+  template/site smokes, cp25r/inventory and rt-lint all PASS. Full
+  `test-rt-vm` stops at the pre-existing B3 `display-interpolation` mismatch
+  (reproduced on a clean HEAD build), before the separately recorded
+  b4/safety/vm-default/former-replay failures.
+
 R8 residual: same-unit `P:=5; struct(P){...}` remains refused by the pre-existing
 `struct-after-statement` fence; lambda-valued same-name call with arguments can
 hit `session:callable-flow`; RC loading and transactional session behavior were
@@ -501,7 +553,8 @@ R10 handle propagation (commit `55471ddc`):
 
 R10 residual: observer/dependency wiring, build-write ownership, per-context
 path policy, and process host APIs (`cmd`, pipelines, options, process handles).
-Session closure captures remain a documented safe refusal.
+The R8 working-tree increment now admits session closure captures; aggregate,
+cross-isolate and native-sink handle refusals remain.
 
 R5/R10 closeout (working tree, no commit):
 
@@ -566,9 +619,9 @@ handles/sanitize, vm_host, vm_package_process/json, r1/r4, cp19 session/async,
 cp22/cp23 (normal and sanitizer), cp25r + inventory, rt-lint,
 platform_subset --check, website/template suites: PASS. Remaining residuals are
 those already recorded: R4's standalone `inject` `~` difference (pre-existing,
-recorded), R2-owned process APIs, the documented session closure-capture
-refusal, and the campaign's separate pre-existing `test-rt-vm`
-b4/safety/vm-default/former-replay failures.
+recorded), R2-owned process APIs, and the campaign's separate pre-existing
+`test-rt-vm` b4/safety/vm-default/former-replay failures. Session closure
+captures are now supported by the R8 working-tree increment.
 
 ## R11 detail
 

@@ -34,8 +34,10 @@ int main(int argc,char** argv) {
             if(bad)CHECK(r.execution.code=="runtime.handle_closed");
             else { r=execute(session,"f.close()");CHECK(r.admitted && r.execution.reason==StopReason::None); }
         } else if(test=="capture") {
-            r=execute(session,"fn(capture()){f.close()}");CHECK(r.admitted==bad);
-            if(!bad)CHECK(r.refusal=="host-handle-flow");
+            // R8: a persistent session closure may capture its handle; the
+            // resource mutant restores the retired refusal.
+            r=execute(session,"fn(capture()){f.close()}");CHECK(r.admitted==!bad);
+            if(bad)CHECK(r.refusal=="host-handle-flow");
         } else if(test=="widening") {
             r=execute(session,"a:=[1]");CHECK(r.admitted);
             r=execute(session,"a.push(\"wide\")");CHECK(r.admitted!=bad);

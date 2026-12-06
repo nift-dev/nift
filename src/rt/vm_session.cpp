@@ -24,6 +24,17 @@ void Vm::clear_session_execution() {
     for (auto& value : stack_) value = Value();
     global_taken_ = 0;
 }
+void Vm::abandon_session_task_handles(std::vector<Value>& values) {
+#if !defined(NIFT_SESSION_RESOURCE_MUTANT) || NIFT_SESSION_RESOURCE_MUTANT != 2
+    std::vector<Value*> dying;
+    dying.reserve(values.size());
+    for (auto& value : values) dying.push_back(&value);
+    abandon_unwound_values(dying);
+    for (Value* value : dying) *value = Value();
+#else
+    (void)values;
+#endif
+}
 VmResult Vm::run_session_unit(const Program& unit, const std::vector<const Proto*>& linked, std::string& output) {
     if (session_globals_) options_.session_globals = session_globals_;
     if (!options_.session_globals) throw std::logic_error("missing session namespace");

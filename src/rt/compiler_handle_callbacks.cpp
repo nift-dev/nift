@@ -2,7 +2,10 @@
 
 #include "rt/collection.h"
 
+#include <algorithm>
+#include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace nift::rt::detail {
 
@@ -97,6 +100,130 @@ bool handle_in_aggregate_callback(const Ast& ast, NodeId id, const std::vector<N
             callable_returns_handle(ast, p, kinds) && passed_to_storing_aggregate_method(ast, p, kinds, plan))
             return true;
         current = p;
+    }
+    return false;
+}
+
+
+namespace {
+
+bool within(const std::vector<NodeId>& parent, NodeId node, NodeId ancestor) {
+    if (node == kNoNode || ancestor == kNoNode) return false;
+    for (NodeId current = node; current < parent.size(); current = parent[current]) {
+        if (current == ancestor) return true;
+        if (parent[current] == kNoNode) break;
+    }
+    return false;
+}
+
+void append_targets(const Ast& ast, const UnitKinds& kinds, NodeId id, std::vector<NodeId>& out) {
+    if (id == kNoNode || id >= ast.size()) return;
+    const Node& node = ast.at(id);
+    if (node.kind == NodeKind::FnDecl || node.kind == NodeKind::Lambda) out.push_back(id);
+    const auto found = kinds.callable_targets.find(id);
+    if (found != kinds.callable_targets.end()) out.insert(out.end(), found->second.begin(), found->second.end());
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+}
+
+bool callable_is_async(const Ast& ast, const UnitKinds& kinds, NodeId expr, const UnitPlan& plan) {
+    std::vector<NodeId> targets;
+    append_targets(ast, kinds, expr, targets);
+    if (ast.at(expr).kind == NodeKind::Ident) {
+        const auto found = plan.index.find(ast.text(ast.at(expr)));
+        if (found != plan.index.end()) targets.push_back(plan.functions[found->second - 1u]);
+    }
+    for (NodeId target : targets) {
+        const Node& node = ast.at(target);
+        if ((node.kind == NodeKind::FnDecl || node.kind == NodeKind::Lambda) && (node.flags & kFlagAsync))
+            return true;
+    }
+    return false;
+}
+
+bool callable_uses_handle(const Ast& ast, NodeId callable, const UnitKinds& kinds,
+                          const std::vector<NodeId>& parent) {
+    for (NodeId id = 0; id < ast.size(); ++id)
+        if ((kinds.of(id) & kKindHandle) && ast.at(id).kind == NodeKind::Ident && within(parent, id, callable))
+            return true;
+    return false;
+}
+
+bool callable_reads_external_handle(const Ast& ast, NodeId callable, const UnitKinds& kinds,
+                                    const std::vector<NodeId>& parent) {
+    for (NodeId id = 0; id < ast.size(); ++id) {
+        if (!(kinds.of(id) & kKindHandle) || ast.at(id).kind != NodeKind::Ident || !within(parent, id, callable))
+            continue;
+        const auto binding = kinds.bindings.find(id);
+        if (binding == kinds.bindings.end() || !within(parent, binding->second, callable)) return true;
+    }
+    return false;
+}
+
+NodeId nearest_callable(const Ast& ast, const std::vector<NodeId>& parent, NodeId id) {
+    for (NodeId current = id; current < parent.size(); current = parent[current]) {
+        const Node& node = ast.at(current);
+        if (node.kind == NodeKind::FnDecl || node.kind == NodeKind::Lambda) return current;
+        if (parent[current] == kNoNode) break;
+    }
+    return kNoNode;
+}
+
+bool callable_returns_handle(const Ast& ast, NodeId callable, const UnitKinds& kinds,
+                             const std::vector<NodeId>& parent) {
+    for (NodeId id = 0; id < ast.size(); ++id) {
+        const Node& node = ast.at(id);
+        if (node.kind != NodeKind::Return || node.a == kNoNode || nearest_callable(ast, parent, id) != callable)
+            continue;
+        if (kinds.of(node.a) & kKindHandle) return true;
+        std::vector<NodeId> targets;
+        append_targets(ast, kinds, node.a, targets);
+        for (NodeId target : targets) if (callable_uses_handle(ast, target, kinds, parent)) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+bool handle_task_transfer_refused(const Ast& ast, const UnitPlan& plan, const UnitKinds& kinds,
+                                  const std::vector<NodeId>& parent, std::string& reason,
+                                  std::uint32_t& offset) {
+    for (NodeId id = 0; id < ast.size(); ++id) {
+        const Node& node = ast.at(id);
+        if (node.kind == NodeKind::Call && node.a != kNoNode) {
+            const Node& callee = ast.at(node.a);
+            const bool named_thread = callee.kind == NodeKind::Ident &&
+                ast.text(callee) == "thread";  // rt-lint: allow-string-compare compile
+            const bool thread = named_thread && plan.index.count("thread") == 0;
+            const bool async = callable_is_async(ast, kinds, node.a, plan);
+            if (thread || async) {
+                const NodeId* args = ast.list(node);
+                for (std::uint32_t k = 0; k < node.count; ++k) {
+                    std::vector<NodeId> targets;
+                    append_targets(ast, kinds, args[k], targets);
+                    for (NodeId target : targets) {
+                        const Node& callable = ast.at(target);
+                        if (callable.kind != NodeKind::FnDecl && callable.kind != NodeKind::Lambda) continue;
+                        if (callable_reads_external_handle(ast, target, kinds, parent) ||
+                            callable_returns_handle(ast, target, kinds, parent)) {
+                            reason = thread ? "non-transferable resource: cannot transfer a managed "
+                                              "file/stream/process handle between isolates"
+                                            : "host-handle-flow";
+                            offset = ast.at(args[k]).begin;
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        if ((node.kind == NodeKind::FnDecl || node.kind == NodeKind::Lambda) && (node.flags & kFlagAsync)) {
+            if (callable_reads_external_handle(ast, id, kinds, parent) ||
+                callable_returns_handle(ast, id, kinds, parent)) {
+                reason = "host-handle-flow";
+                offset = node.begin;
+                return true;
+            }
+        }
     }
     return false;
 }

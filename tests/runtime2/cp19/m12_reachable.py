@@ -18,9 +18,10 @@ tree), from the production build plan of `nift` (`make -n nift`):
          call site with production's `may_call(bound)` value (logging only);
   m12    production objects plus session_callable.cpp compiled with the m12 define.
 For each session in m12_reachable/ (the reviewer's p1-p10, fed to `nift -i`, NIFT_VM=require):
-  - p4-p10 (reachable): instr arrives at the call site, and production's may_call is already
-    true at every arrival (so forcing it true changes nothing there);
-  - p1-p3 (controls: ofstream captures): refused `host-handle-flow`, no arrival;
+  - p1 and p3-p10 (reachable): instr arrives at the call site, and production's may_call is
+    already true at every arrival (so forcing it true changes nothing there); p1/p3 are the
+    R8 session handle captures that production now admits;
+  - p2 (control: a handle closure stored in an array): refused `host-handle-flow`, no arrival;
   - production, instr (log lines removed) and m12 give identical stdout, stderr and exit status,
     equal to the pinned result.
 FAIL (exit 1) if any of these stops holding: in particular an arrival where production's
@@ -47,7 +48,7 @@ LOG = ("                    if (!cell && is_cell(capture)) std::fprintf(stderr, 
 REFUSED = "NIFT_VM session refused: host-handle-flow"
 # name -> (reachable, pinned stdout, exit); stderr is pinned by the refusal text for the controls.
 CASES = {
-    "p1": (False, "", 1), "p2": (False, "", 1), "p3": (False, "", 1),
+    "p1": (True, "ok\n", 0), "p2": (False, "", 1), "p3": (True, "ok\n", 0),
     "p4": (True, "1\n", 0), "p5": (True, "ok\n", 0), "p6": (True, "1\n", 0), "p7": (True, "1\n", 0),
     "p8": (True, "2\n", 0), "p9": (True, "2\n", 0), "p10": (True, "2\n", 0),
 }
@@ -160,8 +161,8 @@ def main():
     if failures:
         print("FAIL m12 reachable probe: %d failure(s)" % len(failures))
         return 1
-    print("PASS m12 reachable probe: 7 reachable sessions (%d call-site arrivals, production may_call already "
-          "true at each), 3 refused controls; production, instrumented and m12 CLIs identical "
+    print("PASS m12 reachable probe: 9 reachable sessions (%d call-site arrivals, production may_call already "
+          "true at each), 1 refused control; production, instrumented and m12 CLIs identical "
           "(m12 observationally equivalent on these paths; temporary CLIs deleted)" % arrivals)
     return 0
 

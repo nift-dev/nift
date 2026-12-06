@@ -147,6 +147,17 @@ q := b()
 print("main")
 exit
 """, "main\nb done\na done\n", 0),
+    ("local-handle", "parity", """fn[async](w()) { f := file("p"); f.open("r"); x := f.read_line(); f.close(); return x }
+p := w()
+print(await p)
+exit
+"""),
+    ("local-handle-error", "pinned", """fn[async](w()) { f := file("p"); f.open("r"); throw error("bad") }
+p := w()
+try { await p } catch(e) { print(e.message) }
+print("after")
+exit
+""", "bad\nnull\nafter\n", 0),
 ]
 
 
@@ -173,6 +184,7 @@ def main():
             name, kind, text = case[:3]
             d = root / name
             d.mkdir()
+            (d / "p").write_text("one\n")
             vm, rows = run(binary, text, d, "require")
             if not rows or not all(r.get("outcome") in ("vm", "vm-error") and r.get("vm_executions") == 1
                                    and r.get("legacy_executions") == 0 for r in rows):
@@ -182,6 +194,7 @@ def main():
             if kind == "parity":
                 d2 = root / (name + "-legacy")
                 d2.mkdir()
+                (d2 / "p").write_text("one\n")
                 legacy, _ = run(binary, text, d2, "0")
                 want = (legacy.stdout, legacy.returncode)
                 label = "legacy parity"
