@@ -20,7 +20,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace nift::rt {
 class CycleGraph;
@@ -63,6 +65,18 @@ int vm_mutant();
 #endif
 
 bool raise(Fault& fault, StopReason reason, std::string message);
+// R4 containment: a live injection's child Program owns the Proto of every
+// callable it creates. Such a callable may not be stored into any cell or
+// aggregate during the child run (conservative child-local refusal included).
+bool contains_unsafe_callable(const Value& value, const std::vector<const void*>* child_codes, int depth = 0);
+bool reject_unsafe_callable(const Value& value, const std::vector<const void*>* child_codes, Fault& fault);
+bool reject_unsafe_callable_store(const Value& receiver, const Value& stored,
+                                  const std::vector<const void*>* child_codes,
+                                  std::vector<const void*>* caller_owned, Fault& fault);
+void collect_live_owned_containers(const Value& value, std::vector<const void*>& out);
+void adopt_live_owned_containers(const Value& value, std::vector<const void*>* caller_owned);
+bool retain_escaped_callables(const Value& value, const std::vector<const void*>* child_codes,
+                              const std::shared_ptr<const Program>& owner);
 bool internal(Fault& fault, const char* what);
 namespace mutation {
 struct Outcome;

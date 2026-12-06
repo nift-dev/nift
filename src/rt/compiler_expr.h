@@ -52,23 +52,23 @@ private: SessionCompileContext* session_ = nullptr; const std::vector<Invocation
 public:
 private:
     bool compile_main(NodeId program, std::unique_ptr<Proto>& out);
-    bool compile_function(std::size_t f, std::unique_ptr<Proto>& out);
-    void compute_may_double();
+    bool compile_function(std::size_t f, std::unique_ptr<Proto>& out); void compute_may_double();
     bool begin(std::string name, NodeId body, const std::unordered_set<std::string_view>* assigned = nullptr);
     const TextType& text_type_at(NodeId id) const;
-    bool finish(std::unique_ptr<Proto>& out);
-    bool statements(const Node& block); bool statement(NodeId id);
+    bool finish(std::unique_ptr<Proto>& out); bool statements(const Node& block); bool statement(NodeId id);
     bool command_or_stream_extraction(const Node& node);
     bool read_val_with_environment(const Node&, const natives::BuiltinSpec&, NodeId, std::uint16_t, bool);
     bool inject_with_environment(const Node&, const natives::BuiltinSpec&, std::uint16_t);  // R4
+    bool inject_live_environment(const Node&, std::uint16_t, std::uint16_t, std::uint16_t, std::uint16_t);
+    bool inject_snapshot_environment(const Node&, std::uint16_t, std::uint16_t, std::uint16_t, std::uint16_t);
+    bool inject_named_callables(std::uint16_t, const std::unordered_map<std::string_view, Binding>&);
     bool stream_expression(const Node& node, std::uint16_t dst);
     bool declare(const Node& node);
     bool assignment_expr(const Node& node, std::uint16_t dst);
     void assignment_value(std::uint16_t dst, std::uint16_t operand);  // P1: a register or a constant operand
     bool assign(const Node& node, const std::uint16_t* result = nullptr);
     bool compound_assign(const Node& node); friend struct ElementPath;  // checkpoint 1 (compiler_element_path.cpp)
-    bool inc_dec(const Node& node);
-    bool if_chain(const Node& node);
+    bool inc_dec(const Node& node); bool if_chain(const Node& node);
     KindSet guarded_kind(NodeId id) const; std::pair<NodeId, KindSet> guarded_conversion(const Node& node) const;
     bool type_test_guard(const Node& condition, NodeId& source, KindSet& kind) const;
     bool type_call_guard(const Node& condition, NodeId& source, KindSet& kind) const;
@@ -343,7 +343,7 @@ private:
     mutable std::vector<std::shared_ptr<const TextType>> text_types_;  // text_type_at memo, per NodeId
     std::vector<std::unordered_set<std::string_view>> assigned_fn_;   // collect_assigned per function body
     mutable bool unknown_hit_ = false;
-    bool parallel_tasks_ = false;
+    bool parallel_tasks_ = false, inject_dynamic_calls_ = false;  // R4: compile dynamically-called lambdas
     const Ast& ast_;
     const UnitPlan& plan_;
     const UnitKinds& kinds_;

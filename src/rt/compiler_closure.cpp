@@ -87,6 +87,16 @@ bool UnitCompiler::lambda_value(const Node& node, std::uint16_t dst) {
     }
     std::vector<std::string_view> names;
     collect_lambda_names(node.b, names);
+    if (lambda_body_has_inject(ast_, node.b)) {
+        // The injected source is unknown at compile time: make every enclosing
+        // lexical binding available to the child as a closure cell so the live
+        // inject environment can see it.
+        std::vector<std::pair<std::string_view, Binding>> visible;
+        scopes_.all(visible);
+        for (const auto& entry : visible)
+            if (std::find(names.begin(), names.end(), entry.first) == names.end())
+                names.push_back(entry.first);
+    }
     const bool expression_body = (node.flags & kFlagBlockBody) == 0;
     std::vector<Capture> captures;
     std::vector<std::string_view> upvalue_names;
@@ -352,13 +362,14 @@ bool UnitCompiler::call_value(const Node& node, NodeId callee_id, bool member, s
         if (ast_.at(args[k]).kind == NodeKind::Spread) return fail(ast_.at(args[k]), "spread");
         if (!window_value(args[k], static_cast<std::uint16_t>(base + k))) return false;
     }
-    if (session_ && !session_call_types(node, callee_id, base)) return false;
+    if (session_ && !session_->live_environment && !session_call_types(node, callee_id, base)) return false;
     fb_->set_offset(site(node));
     const std::uint8_t saved = fb_->flags();
     if (member) fb_->set_flags(static_cast<std::uint8_t>(fb_->flags() | kInstrCallMember));
     // A session binding may hold an async value from an earlier input: use
     // the runtime-dispatching form whenever the persistent scheduler exists.
-    const OpCode op = (plan_.coroutines || session_) ? OpCode::CallValueAny : OpCode::CallValue;
+    const OpCode op = (plan_.coroutines || (session_ && !session_->live_environment))
+                          ? OpCode::CallValueAny : OpCode::CallValue;
     const std::size_t at = fb_->emit(op, base, callee_reg, static_cast<std::uint16_t>(node.count));
     fb_->set_flags(saved);
     fb_->note(at, member ? std::string(text(node)) : std::string(text(callee)), false, false, numeric_return);

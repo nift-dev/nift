@@ -9,6 +9,24 @@
 
 namespace nift::rt::detail {
 
+bool lambda_body_has_inject(const Ast& ast, NodeId id) {
+    std::vector<NodeId> stack{id};
+    while (!stack.empty()) {
+        const NodeId current = stack.back();
+        stack.pop_back();
+        if (current == kNoNode) continue;
+        const Node& n = ast.at(current);
+        if (n.kind == NodeKind::Call && n.a != kNoNode && ast.at(n.a).kind == NodeKind::Ident) {
+            const std::string_view name = ast.text(ast.at(n.a));
+            if (name == "inject" || (name.size() >= 8 && name.substr(name.size() - 8) == "::inject"))
+                return true;
+        }
+        for (NodeId child : {n.a, n.b, n.c}) stack.push_back(child);
+        const NodeId* list = ast.list(n);
+        for (std::uint32_t k = 0; k < n.count; ++k) stack.push_back(list[k]);
+    }
+    return false;
+}
 namespace {
 
 constexpr int kGlobalOwner = -2;
@@ -59,6 +77,12 @@ private:
     void lambda(const Node& lambda, int outer_owner) {
         const int owner = next_owner_++;
         (void)outer_owner;
+        if (lambda_body_has_inject(ast_, lambda.b)) {
+            // The injected source can name any enclosing lexical binding.
+            for (const auto& scope : scopes_)
+                for (const auto& entry : scope)
+                    if (entry.second.owner != kGlobalOwner) captured_.insert(entry.second.node);
+        }
         scopes_.emplace_back();
         const NodeId* params = ast_.list(lambda);
         for (std::uint32_t k = 0; k < lambda.count; ++k) add(ast_.text(ast_.at(params[k])), params[k], owner);

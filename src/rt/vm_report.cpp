@@ -311,6 +311,8 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
                 return note && note->assign_path && path_step(note, R[in.b], RK(in.c), out, fault);
             break;
         case OpCode::SetIndex: {
+            if (reject_unsafe_callable_store(R[in.a], RK(in.c), options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
             bool cycle = false;
             if (set_index(note, R[in.a], RK(in.b), RK(in.c), fault, &cycle_graph_, &cycle)) return true;
             return cycle && mutation_failed(fault, proto, in, mutation::detail::cycle_failure(0), R[in.a].heap(),
@@ -318,6 +320,8 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
         }
         case OpCode::GetMember: if (!get_member(note, R[in.b], Atom{in.c}, out, fault)) return false; break;
         case OpCode::Push: {
+            if (reject_unsafe_callable_store(R[in.a], RK(in.b), options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
             bool cycle = false;
             if (push_value(R[in.a], RK(in.b), fault, note, &cycle_graph_, &cycle)) return true;
             return cycle && mutation_failed(fault, proto, in, mutation::detail::cycle_failure(0), R[in.a].heap(),

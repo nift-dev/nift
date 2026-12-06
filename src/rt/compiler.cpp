@@ -205,7 +205,8 @@ bool UnitCompiler::return_statement(const Node& node) {
     // itself (its compact form); one inside an array or object, and every
     // such `nift eval` result, stay refused.
     const bool nested = kinds_.collection_holders.count(node.a) && (kinds(node.a) & kKindAggregate);
-    if (expression_result_ && !in_function_ && unit_makes_collections() &&
+    const bool live_child = session_ && session_->live_environment;
+    if (expression_result_ && !in_function_ && unit_makes_collections() && !live_child &&
         (session_ ? nested : ((kinds(node.a) & kKindTagged) || kinds_.collection_holders.count(node.a))))
         return fail(ast_.at(node.a), session_ ? "session:collection-result" : "eval:collection-result");
 #endif
@@ -273,7 +274,7 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
     // CP12b: free names of functions that resolve to top-level bindings.
     const GlobalPlan globals = plan_globals(ast, root, plan);
     const UnitKinds kinds = infer_session_aliases(ast, root, plan, &globals, limits);
-    if (limits.session && kinds.converged) {
+    if (limits.session && kinds.converged && !limits.session->live_environment) {
         const auto refusal = validate_session_history(kinds, plan.functions.size());
         if (!refusal.empty()) { result.reason = refusal; result.offset = ast.at(root).begin; return result; }
     }

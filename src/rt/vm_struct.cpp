@@ -60,6 +60,8 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
             if (!instance.is(Kind::Struct) || !struct_get(instance, Atom{in.b}))
                 return raise(fault, StopReason::Error, "struct has no field: " + note_of(note));
             const Value& stored = rk(R, K, in.c);
+            if (reject_unsafe_callable_store(R[in.a], stored, options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
             // B1: through the mutation protocol (immutability, then the
             // D-NEXT-refsem #4 cycle check before the field changes).
             const mutation::Outcome out = mutation::field_set(instance, Atom{in.b}, stored, mutation_env(note));

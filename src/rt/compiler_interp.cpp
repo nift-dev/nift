@@ -151,6 +151,10 @@ KindSet UnitCompiler::interpolation_kind_impl(NodeId id, std::unordered_set<std:
         case NodeKind::Ident: {
             if (literal_only) return kKindUnknown;  // never use the caller's scope for a callee return
             const Binding* binding = scopes_.find(text(node));
+            if (!binding && session_) {
+                const auto external = session_bindings_.find(std::string(text(node)));
+                if (external != session_bindings_.end()) binding = &external->second;
+            }
             // CP25-R: a function's read of a top-level global is resolved as
             // every other read of it (find_binding: only the globals the
             // plan resolves for this function); its binding type is main's.

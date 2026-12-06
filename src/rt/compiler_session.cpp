@@ -7,7 +7,6 @@
 #include "rt/compiler_session_scope.h"
 #include "rt/compiler_session_contract.h"
 #include <algorithm>
-
 // rt-lint: cold-file incremental compiler namespace publication
 namespace nift::rt::detail {
 void UnitCompiler::set_session(SessionCompileContext* session, const std::vector<InvocationBinding>* invocation) {
@@ -15,14 +14,15 @@ void UnitCompiler::set_session(SessionCompileContext* session, const std::vector
     if (!session_) return;
     for (const auto& symbol : session_->symbols) {
         Binding binding;
-        binding.global = binding.cell = binding.typed = true;
+        binding.global = binding.typed = true; binding.cell = !symbol.plain_global;
         binding.session_name = symbol.name;
         const auto declaration = session_->declarations.find(symbol.name);
         if (declaration != session_->declarations.end()) binding.decl_node = declaration->second;
         binding.reg = symbol.slot;
-        binding.type_reg = symbol.slot + 1;
+        binding.type_reg = symbol.type_slot == 0xffff ? symbol.slot + 1 : symbol.type_slot;
         binding.decl_kinds = symbol.kinds;
-        binding.const_array = symbol.const_array; binding.readonly = symbol.readonly;
+        binding.const_array = symbol.const_array; binding.const_scalar = symbol.const_scalar;
+        binding.readonly = symbol.readonly;
         binding.invocation = symbol.invocation;
         const auto schema = plan_.struct_index.find(symbol.struct_name);
         if (schema != plan_.struct_index.end()) binding.struct_id = static_cast<int>(schema->second);
@@ -203,6 +203,7 @@ bool UnitCompiler::session_call_types(const Node& node, NodeId callee, std::uint
     const auto name = ast_.at(callee).kind == NodeKind::Ident ? text(ast_.at(callee)) : std::string_view{};
     for (const auto& symbol : session_->symbols) {
         if (symbol.name != name || !symbol.callable || session_->lambda_templates.count(symbol.name)) continue;
+        if (symbol.injected_callable) return true;
         if (symbol.definition) {
             const auto target = plan_.index.find(symbol.definition->name);
             if (target != plan_.index.end()) {
@@ -299,7 +300,8 @@ bool UnitCompiler::session_publish(std::string_view name, const Binding& binding
     }
     if (binding.struct_id >= 0 && !(symbol.contract & kKindStruct)) symbol.kinds = symbol.contract = kKindStruct;
     if (!binding.readonly) symbol.contract = session_binding_kinds(symbol.contract);
-    symbol.const_array = binding.const_array; symbol.readonly = binding.readonly;
+    symbol.const_array = binding.const_array; symbol.const_scalar = binding.const_scalar;
+    symbol.readonly = binding.readonly; symbol.type_slot = global.type_reg;
     if (existing == session_->symbols.end()) session_->symbols.push_back(std::move(symbol));
     else {
         const bool fresh = !existing->defined && session_->reserved_rebindings.count(std::string(name));

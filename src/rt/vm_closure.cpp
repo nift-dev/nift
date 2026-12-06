@@ -140,8 +140,12 @@ bool Vm::op_cell_cached(const Instr& in, Value* R, Fault& fault, const Proto* pr
     if (in.op == OpCode::CellSlot) { R[in.a] = cell_slot(R[in.b]); return true; }
     if (in.op == OpCode::CellLoadCached) ok = cell_cached_read(R[in.b], R[in.a], missing);
     else {
+        const Value owner = cell_cached_owner(R[in.a]);
+        if (reject_unsafe_callable_store(R[in.a], R[in.b], options_.unsafe_callable_codes,
+                                         options_.caller_owned_containers, fault) ||
+            reject_unsafe_callable_store(owner, R[in.b], options_.unsafe_callable_codes,
+                                         options_.caller_owned_containers, fault)) return false;
 #if !(defined(NIFT_CLOSURE_MUTANT) && NIFT_CLOSURE_MUTANT == 3)
-        Value owner = cell_cached_owner(R[in.a]);
         if (refuse_cell_cycle(fault, proto, in, cell_of(owner), R[in.b])) return false;
 #endif
         ok = cell_cached_put(R[in.a], R[in.b], missing);
@@ -154,6 +158,8 @@ bool Vm::op_cell_cached(const Instr& in, Value* R, Fault& fault, const Proto* pr
 bool Vm::op_cell_store(const Instr& in, Value* R, Fault& fault, const Proto* proto, std::int64_t text_type) {
     CellObject* cell = cell_of(R[in.a]);
     if (cell == nullptr) return internal(fault, "cell");
+    if (reject_unsafe_callable_store(R[in.a], R[in.b], options_.unsafe_callable_codes,
+                                     options_.caller_owned_containers, fault)) return false;
     const bool loop = (in.flags & kInstrLoopPath) != 0;
     const std::int64_t assigned = loop ? fast_tag(R[in.b]) : text_binding_type(text_type, R[in.b]);
     if (!tag_assignable(assigned, cell_binding_type(*cell))) {
@@ -220,6 +226,8 @@ bool Vm::op_set_upvalue(const Instr& in, Value* R, Fault& fault, const Proto* pr
     if (closure_ == nullptr || in.a >= closure_->upvalues.size()) return internal(fault, "upvalue");
     CellObject* cell = cell_of(closure_->upvalues[in.a]);
     if (cell == nullptr) return internal(fault, "upvalue cell");
+    if (reject_unsafe_callable_store(closure_->upvalues[in.a], R[in.b], options_.unsafe_callable_codes,
+                                     options_.caller_owned_containers, fault)) return false;
     const bool loop = (in.flags & kInstrLoopPath) != 0;
     const std::int64_t assigned = loop ? fast_tag(R[in.b]) : text_binding_type(text_type, R[in.b]);
     if (!tag_assignable(assigned, cell_binding_type(*cell))) {

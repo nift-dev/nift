@@ -61,6 +61,7 @@ src/rt/natives/support.o nift::rt::Construction::array_storage
 src/rt/parallel_task_start.o nift::rt::Construction::array_push
 src/rt/read_value_env.o nift::rt::Construction::array_push
 src/rt/read_value_env.o nift::rt::Construction::object_set
+src/rt/read_value_inject.o nift::rt::Construction::object_set
 src/rt/session_invocation.o nift::rt::Construction::array_push
 src/rt/vm_coro_parallel.o nift::rt::Construction::array_push
 src/rt/vm_iter.o nift::rt::Construction::array_push

@@ -37,7 +37,6 @@
 #include "rt/value_cycle.h"
 #include "rt/vm_sort_protection.h"
 #include "rt/vm_ops.h"
-
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -45,7 +44,6 @@
 #include <utility>
 #include <vector>
 namespace nift::rt {
-
 class ParallelRuntime;
 struct ParallelOutput;
 struct ParallelTaskRecord;
@@ -99,9 +97,12 @@ struct VmOptions {
     // TransferGraphs use the root program's proto indices at every depth, so
     // a transferred task result can be decoded in any isolate.
     std::shared_ptr<const TransferProtoMap> transfer_map;
-    const host::HostCallEnv* host_env = nullptr;  // R4: nested inject inherits Host trace/path/observer
+    const host::HostCallEnv* host_env = nullptr;
+    const std::vector<std::uint8_t>* global_ready_seed = nullptr;
+    const std::vector<const void*>* unsafe_callable_codes = nullptr;
+    std::vector<const void*>* caller_owned_containers = nullptr;
+    const std::vector<Value>* injection_roots = nullptr;
 };
-
 struct VmResult {
     bool host_fault = false;  // independent session job cleanup/terminal failure
     std::string host_fault_message;
@@ -149,7 +150,6 @@ struct VmResult {
     std::uint64_t coro_spawned = 0, coro_switches = 0, coro_preemptions = 0, coro_wakeups = 0;
     std::size_t coro_live_peak = 0;
 };
-
 // The stop's reason, message, code and catchability.
 inline void fault_into(VmResult& result, const Fault& fault) {
     result.reason = fault.reason;

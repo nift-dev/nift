@@ -42,6 +42,7 @@ class TransferProtoMap;
 struct ParallelTaskRecord;
 struct TaskState;
 class ParallelRuntime;
+struct Proto;
 }
 
 namespace nift::rt::natives {
@@ -58,6 +59,14 @@ struct Context {
     std::size_t heap_limit = kNoHeapLimit;
     host::HostCallEnv host;  // trace/path policy; no observer for standalone scripts
     handles::HandleAccess handles;  // CP17: table + execution context for handle natives
+    // R4: the running VM's code map and global window, for a non-JSON inject
+    // that executes against the caller's live lexical environment.
+    const std::vector<const Proto*>* caller_protos = nullptr;
+    std::vector<Value>* caller_globals = nullptr;
+    const std::vector<std::uint8_t>* caller_global_ready = nullptr;
+    const std::vector<const void*>* child_callable_codes = nullptr;
+    std::vector<const void*>* caller_owned_containers = nullptr;
+    const std::vector<Value>* injection_roots = nullptr;
     // CP23: the current isolate's wire map, its shared task record, and the
     // owner token (recursive-lock identity) used by shared built-ins.
     const TransferProtoMap* protos = nullptr;

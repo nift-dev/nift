@@ -29,6 +29,8 @@ bool Vm::op_array_mutate(const Instr& in,Value* R,Fault& fault,const Proto* prot
     const auto cycle=[&](const Value& stored){return mutation_failed(fault,proto,in,mutation::detail::cycle_failure(0),
         s[Source].heap(),stored,"");};
     if(m==M::Push){const Note* note=proto->note(&in-proto->code.data());bool refused_cycle=false;
+        if(reject_unsafe_callable_store(s[Source],s[Item],options_.unsafe_callable_codes,
+            options_.caller_owned_containers,fault))return false;
         if(!push_value(s[Source],s[Item],fault,note,&cycle_graph_,&refused_cycle))
             return refused_cycle&&cycle(s[Item]);
         s[Result]=s[Item];return memory_ok(fault);}
@@ -50,6 +52,8 @@ bool Vm::op_array_mutate(const Instr& in,Value* R,Fault& fault,const Proto* prot
     mutation::Outcome out;
     switch(m) {
         case M::Insert:
+            if(reject_unsafe_callable_store(s[Source],s[Returned],options_.unsafe_callable_codes,
+                options_.caller_owned_containers,fault))return false;
             out=mutation::insert(s[Source],index,s[Returned],env);
             if(out.ok())s[Result]=s[Returned];
             break;
@@ -63,7 +67,9 @@ bool Vm::op_array_mutate(const Instr& in,Value* R,Fault& fault,const Proto* prot
             // c: 0 the removal, 2 the removal of a splice whose replacement is
             // already evaluated (validated there, before anything changes), 1
             // the insertion (the index the removal recorded).
-            if(in.c!=1){if(!natives::number_to_size(s[Item],index)||!natives::number_to_size(s[Returned],
+            if(in.c!=1){if(reject_unsafe_callable_store(s[Source],s[Keys],options_.unsafe_callable_codes,
+                options_.caller_owned_containers,fault))return false;
+                if(!natives::number_to_size(s[Item],index)||!natives::number_to_size(s[Returned],
                 count))return fail("splice: invalid index/count");
                 const auto n=array_size(s[Source]);index=std::min(index,n);count=std::min(count,n-index);
                 s[Index]=Value::integer(index);s[Length]=Value::integer(count);

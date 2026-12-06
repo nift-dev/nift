@@ -135,6 +135,13 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
     context.handles =
         handles::HandleAccess{&handle_table_, handle_context_open_ ? handle_context_ : handles::kDetached};
     context.vm = this; context.emit = &Vm::native_emit; context.publish = &Vm::native_publish;  // output order
+    context.task = options_.current_task;
+    context.caller_protos = &protos_;
+    context.caller_globals = options_.session_globals ? options_.session_globals : &stack_;
+    context.caller_global_ready = &global_ready_;
+    context.child_callable_codes = options_.unsafe_callable_codes;
+    context.caller_owned_containers = options_.caller_owned_containers;
+    context.injection_roots = options_.injection_roots;
     context.in_worker = options_.current_task != nullptr || (coro_ && coro_->current != 0);
     if (spec.id == natives::BuiltinId::ProcessRun || spec.id == natives::BuiltinId::ProcessRunStdout) {
         if (const Note* note = proto->note(static_cast<std::size_t>(&in - proto->code.data())))

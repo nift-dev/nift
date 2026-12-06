@@ -15,7 +15,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R1 | Built-in argument evaluation contracts | CLOSED | `c613c33c` | General eager/sequential/lazy/staged argument contracts; get present-null semantics; computed fs/env/range/substr/slice operands; obsolete literal admissions removed. |
 | R2 | Process APIs (`run`/`cmd`) | CLOSED | `f84580ab` | Computed executable names/paths and general argument validation; first-class Command handles with arg/spread/cwd/env/stdin/stdin_text/stdout/stderr/append/stderr_to_stdout/pipe/run; multi-stage pipelines; result objects; session/function/loop/module contexts; R11 cancellation; Host SpawnRequest/SpawnStage reuse. |
 | R3 | Prepared declarations | CLOSED | `8f692a26` | General lexical declarations in loops/functions: computed and binding-referencing initializers, parameters, nested scopes, aggregates/callables, modules/sessions. Prepared-decl-type, prepared-fn-unprepared and string-arg-type refusals removed; decisions and limits below. |
-| R4 | `inject` | PARTIAL / ACCEPTED INCREMENT (inference residuals resolved) | `d32a4959` + working tree | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expression injection via the bounded R10 evaluator with a documented snapshot/refusal contract. Package-only admission removed. Injected values now use runtime-validated dynamic operations (loops, arithmetic, collection callbacks, member/index, safe links). Residuals below. |
+| R4 | `inject` | CLOSED (working tree) | `d32a4959` + working tree | Ordinary literal/computed-path JSON injection in scripts/functions/loops/modules/sessions; non-JSON expressions now execute against the caller's live lexical environment on the Runtime 2.0 compiler/VM: parameters/locals/globals/session cells, caller functions/lambdas/callables with shadowing and `native::`, local child declarations, scalar/aggregate mutation with const refusals, compound/incdec and exactly-once effects, nested injection, host/path policy, module/async contexts, and the JSON fast path. A caller scope over 1,024 bindings keeps the bounded read-only snapshot. Module-init host ordering remains the documented R1 restriction. |
 | R5 | Filesystem APIs | CLOSED | `61209fdf`, `97b01a89` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | CLOSED | `f91c4cdf`, `c6595f44` | General grouped receivers; grouped struct receivers refuse before mutation. Dynamic/computed/chained receivers and full safe-link chains (member/index/method/call) lower to runtime-checked operations. Grouped inline-assignment receivers remain the intentional D2 evaluation-order restriction. |
@@ -221,112 +221,100 @@ General R4 (working tree, no commit):
   process/filesystem-produced files. The old package process-success /
   literal-stdout-target admission (`package_json_source`,
   `ProcessInjectJson`, `host_inject_json`) is removed.
-- **Expressions:** non-JSON sources run on the Runtime 2.0 VM through
-  `eval_inject_source` (shared R10 evaluator) with a literal snapshot of the
-  caller's visible bindings. Reads/literals/arithmetic/pure calls are
-  supported; declarations, assignments/mutations, caller-defined callables and
-  host effects other than nested `inject` are refused clearly. 64 KiB
-  source/snapshot cap, read/heap budgets, eight-level nesting.
+- **Live expressions:** non-JSON sources compile and run on the Runtime 2.0
+  compiler/VM against the caller's live environment. Visible parameters,
+  locals, plain globals and session cells are supplied as live cells or shared
+  plain global slots. Caller named functions/lambdas/callables execute with
+  their own code, arity and captures; shadowing and `native::` qualification
+  are ordinary. Binding identity is by declaration, so same-named
+  parameters/locals/blocks/loops never alias a top-level slot by register
+  coincidence. Injected declarations are child-local. Scalar/aggregate
+  assignment, compound assignment, increment/decrement and mutating methods
+  run through the ordinary compiler/VM, with const refusals preserved,
+  const bindings never written back, and pending plain local/global writes
+  committed only after success. Lambdas containing inject capture the enclosing
+  lexical bindings they may need. Nested injection inherits the environment and
+  protection list. Host operations use the caller's Host trace and path policy;
+  opaque handle results are refused. Caller-owned callables remain valid
+  values, including nested in caller aggregates; a conservative VM store
+  barrier prevents any child-created callable (including nested values) from
+  entering caller-owned cells/aggregates as either key or value, with
+  depth-independent iterative scans for arbitrarily nested values and
+  result/commit checks as a second barrier; completed Future result/error
+  payloads are traversed too. Staged adoption is tainted: a child
+  container stored into caller-owned state and all its descendants become
+  caller-owned for the rest of the run, so a later fill with a child callable
+  is refused. A post-run scan of all caller roots (const/non-commit, closure
+  cells, nested-inject roots) retains the owning child Program on any residual
+  escape and fails safely. Child-local callables may be stored and called inside
+  the child unit, including child-local map/stack containers.
+  Opaque visible bindings are echoed through
+  the write-back path without entering the child environment, so unrelated
+  injection succeeds while naming one still refuses. Module-init host ordering
+  stays the documented restriction.
+- **Bound:** above 1,024 visible bindings the expression branch keeps the
+  bounded read-only snapshot evaluator, preserving the JSON fast path's branch
+  distance. The snapshot protects caller named functions/callables (including a
+  shadowed `inject`), so they cannot leak to built-ins or a nested Host read;
+  live mutation/callables are refused rather than silently changed.
 - **Contract:** `docs/runtime-2/checkpoints/r4-injection.md`.
 - **Tests:** `tests/runtime2/r4_injection.py` (permanent positive/negative/
-  composed suite), `vm_host.py` inject cases, updated `vm_package_json.py`.
-- **Review fixes:** the caller snapshot is now built only on the expression
-  branch, so ordinary JSON injection ignores even very large caller scopes.
-  Reserved invocation names (`args`/`cmd`) are excluded from synthetic
-  declarations and referenced ones get a targeted refusal; caller-defined
-  callables and handles are protected before evaluation, so they can never
-  fall through to same-named built-ins or a nested Host read. That protection
-  list is inherited through nested/deeper evaluation. Inject follows symlinks
-  to regular files like `open`/legacy. Regressions cover session
-  binding reads, args/cmd scopes, shadowed `copy`/`inject`, caller handles,
-  top-level JSON string interpolation, symlinks and a 4,200-binding JSON
-  injection.
-- **Inventory:** the inject union now surfaces `type:for-source-union` for the
-  JSON probes; it and `method:sort_by` are recorded as named
-  deferred-post-cert capabilities with their new roots (still refused, not
-  claimed as working). `cp25r-inventory` is green.
+  composed suite covering live locals/params/globals/session, caller
+  functions/lambdas/callables, shadowing/`native::`, child declarations,
+  scalar/aggregate mutation and const, compound/incdec, nested injection and
+  protections, side-effect order/once, limits/recursion, failed-eval recovery,
+  module/async contexts, host/path policy, handle restrictions, the large-scope
+  fallback and the JSON fast path), `vm_host.py`, updated `vm_package_json.py`.
+- **Files:** `src/rt/compiler_inject.cpp`, new
+  `src/rt/read_value_inject.{h,cpp}` and
+  `src/rt/read_value_inject_support.{h,cpp}`, `read_value_eval.{h,cpp}`,
+  `compiler.{h}`, `compiler_expr.h`, `compiler_session.cpp`,
+  `compiler_interp.cpp`, `compiler_closure.cpp`,
+  `compiler_collection_lambda.cpp` (lambda bodies are compiled for dynamic
+  callers), `natives/builtin.h`, `vm.{h,cpp}`, `vm_builtin.cpp`,
+  `vm_session.cpp`, and the hosted-symbol allowlist/test updates.
+- **Review fixes:** live binding identity is compared by declaration, not
+  register, so same-named params/locals/blocks/loops cannot alias a top-level
+  slot or bypass const; const bindings are never written back. The >1,024
+  snapshot path protects caller named functions/callables, including a shadowed
+  `inject`. A lambda containing inject captures the enclosing lexical bindings
+  it may need. Child-created callables are refused as results/commit values
+  (no dangling Proto). The containment barrier also covers const aggregates,
+  closure-captured arrays, nested containers and in-place mutators, rejecting
+  before the store, and guards map keys as well as values. Containment and
+  caller-owned heap collection are iterative and depth-independent, so a child
+  callable wrapped in >128 nested containers is still refused, and completed
+  Future payloads are traversed. The whole-token protection scan includes
+  declaration-led scripts, so a shadowed `inject`/`copy` cannot fall through to
+  Host/builtin behavior. Staged adoption
+  adds newly stored child containers and their descendants to the caller-owned
+  set, and all caller roots are rescanned after the run. Child-local callable
+  storage/calls are admitted, including map/stack containers. Opaque bindings no
+  longer create unmatched commit keys. Atom-id overflow is a compile failure,
+  not a skipped key. The child VM inherits the caller task identity for
+  cancellation.
+- **Inventory:** `cp25r` and `cp25r-inventory` remain green; the inject union
+  and its named deferrals are unchanged.
+- **Verification:** r4-injection, r7-dynamic, vm-subset(+gen), vm-builtins,
+  cp17 handles, cp22, cp23, cp19 session/session-async, cp25r+inventory,
+  r5-r10, host-deps, rt-lint(+boundary), website/template smokes and targeted
+  ASan/UBSan lanes pass. `test-rt-vm` reports only the pre-existing baseline
+  failures.
 
-R4 residual (documented, refused; the increment is accepted closed under this
-narrowed contract):
+R4 residual:
 
-- no non-JSON mutation/declarations and no caller-callable execution (both
-  refused before evaluation, never run against a snapshot);
-- injected union values keep the conservative `for`/arithmetic/collection
-  method refusals (`type:for-source-union`, `context:assignment-error`,
-  `type:element-assignment` as recorded);
-- an `inject` during module initialisation keeps the R1 module-host-order
+- An `inject` during module initialisation keeps the R1 module-host-order
   refusal (a linked module's top-level read cannot be ordered against later
-  imports);
-- `~` expansion: ordinary VM Host path policy expands `~` in standalone
-  scripts, while the legacy `inject` built-in joins the project root without
+  imports).
+- A non-JSON caller scope over 1,024 bindings keeps the read-only snapshot
+  contract rather than live mutation; caller named callables remain protected.
+- A directly spelled `.json` path does not force caller lambda bodies to
+  compile; computed/non-`.json` paths conservatively may because source
+  classification is a runtime property.
+- `~` expansion follows the ordinary VM Host path policy in standalone
+  scripts, while the legacy `inject` built-in joined the project root without
   expanding it; this pre-existing path-policy difference is recorded, not
   silently changed.
-
-### R4 inference residuals (working tree, no commit)
-
-- **Kind model.** `kKindDynamic` (`rt/infer.h`, bit 26) marks an imprecise
-  plain value. `dynamic_ty()` (`rt/infer_types.cpp`) is an open JSON value:
-  scalar/array/object plus the dynamic bit, with unknown contents. `inject`
-  and the bounded expression evaluator return it; reading an element, member
-  or index of it stays dynamic. `top_ty` is the union of every runtime kind and
-  does not carry the dynamic bit; imprecision has its own `dynamic_ty()`.
-- **Operations.** Exact kinds keep the existing static bindings and bytecode.
-  Dynamic operands lower to the ordinary runtime operations: `IterCheck`
-  validates `for` sources by the reached form, arithmetic opcodes use their
-  existing reached-kind error, collection methods use the CP14B bytecode with
-  an array precondition, member/index use `GetMember`/`GetIndex`, and method
-  calls extend B4's flagged dispatch to plain dynamic families. Safe
-  `?.`/`?[` branch around the whole remaining postfix suffix when their
-  receiver is null; the suffix is skipped, including later keys and arguments.
-  Only that receiver test is a short-circuit: an ordinary null link value
-  (`o := {"a": null}; o?.a.b`) is still null for following plain links and
-  errors as legacy does. A parenthesised group ends the safe suffix: in
-  `(o?.a).b` the inner link short-circuits only inside the group, then `.b`
-  operates on the ordinary null result and errors. Mixed safe/plain links
-  (`o?.a.b`, `o?.a?.b`, `a?[i].m()`, `f()?.m()`) and safe collection callbacks
-  compose normally.
-  Safe links evaluate their receiver exactly once; legacy re-evaluates it per
-  link. This is an intentional forward-semantics difference, pinned by
-  `r7_dynamic.py` with effectful `get()?.a`, `get()?.c?.d` and
-  `get()?.s?.trim()` evidence (legacy output shows the duplicate calls, the VM
-  output shows one).
-  Compound/assignment binding checks stay at the existing runtime type guard.
-- **Union discipline.** Dynamic arithmetic results stay purely dynamic only
-  when the operands are plain JSON/dynamic. A dynamic union with a handle,
-  collection or other non-JSON kind keeps those possibilities, so the reached
-  kind chooses the ordinary error (e.g. a collection in string concatenation
-  still reports the render error) and the dynamic bit does not hide them.
-- **Preserved contracts.** Arguments/receivers are still evaluated once and
-  left-to-right; collection callbacks retain the entry snapshot and mutation
-  protocol; failed reached kinds are ordinary program errors (no internal
-  defects); handles/tasks/ownership/resource limits are unchanged. Genuine
-  unsupported forms stay refused (e.g. caller-defined callables inside the
-  expression snapshot, declarations/mutation in injected expressions, module
-  initialisation host ordering).
-- **Files.** `src/rt/infer.h`, `infer_types.{h,cpp}`, `infer.cpp`,
-  `infer_builtins.cpp`, `infer_for.cpp`; `compiler_loops.cpp`,
-  `compiler_binary.cpp`, `compiler_expr.cpp`, `compiler_call.cpp`,
-  `compiler_dispatch.cpp`, `compiler_collection.cpp`, `compiler_assign.cpp`,
-  `compiler_compound.cpp`, `compiler_element_path.cpp`,
-  `compiler_incdec.cpp`, `compiler_stmt_expr.cpp`, `compiler_rules.cpp`,
-  `op_admission.cpp`; `collection_helpers.cpp`, `vm_ops.cpp`.
-- **Tests.** New permanent `tests/runtime2/r7_dynamic.py` (JSON loops,
-  arithmetic, filter/map/group_by/sort_by/unique, callbacks, nested/computed/
-  chained and safe receivers, functions/modules/sessions, heterogeneous
-  values, mutation/aliasing, changing files, invalid reached kinds, budget);
-  `vm_postfix.py` safe links converted to positives; `post_cert_deferrals.tsv`
-  and `classification.tsv` drop the resolved filter/group_by/map/sort_by/
-  for-source-union deferrals.
-- **Verification.** r7-dynamic, r4-injection, vm-postfix, b4, b4b,
-  vm-subset(+gen), vm-builtins, vm-modules/globals/structs, vm-parity,
-  b5-evalorder, cp17 handles, cp19 session/session-async, cp22, cp23,
-  cp25r+inventory, r5-r10, host-deps and rt-lint are green. The ASan/UBSan
-  lanes for r4-injection, r7-dynamic, vm-postfix and vm-subset pass; the B4
-  TSan lane reports only the same 7 pre-existing atomic-interpolation
-  failures. `test-rt-vm` still reports only the pre-existing b4_dispatch (7)
-  failures, safety (465, baseline-equal), vm-default (60, baseline-equal) and
-  vm-former-replay (4, baseline-equal) items; vm-adversarial's 97 names-family
-  differences are baseline-equal too.
 
 ## R5 detail
 

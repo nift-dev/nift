@@ -1,13 +1,17 @@
 #include "rt/read_value_eval.h"
 #include "rt/read_value_env.h"
+#include "rt/read_value_inject.h"
 // rt-lint: cold-file read_val token evaluation (compile + nested VM run)
 
 #include "ReadLimit.h"
 #include "rt/aggregate.h"
 #include "rt/atom.h"
+#include "rt/build.h"
+#include "rt/cell.h"
 #include "rt/collection.h"
 #include "rt/compiler.h"
 #include "rt/compiler_eval.h"
+#include "rt/infer.h"
 #include "rt/compiler_inject.h"
 #include "rt/heap_account.h"
 #include "rt/literal.h"
@@ -15,6 +19,7 @@
 #include "rt/native.h"
 #include "rt/natives/format_methods.h"
 #include "rt/parser.h"
+#include "rt/string.h"
 #include "rt/structs.h"
 #include "rt/unit_check.h"
 #include "rt/vm.h"
@@ -335,6 +340,8 @@ Status eval_read_token(const Context& context, std::string_view token, const Val
 
 Status eval_inject_source(const Context& context, std::string_view source, const Value* environment, Value& out,
                           std::string& error) {
+    if (environment && live_inject_environment(*environment))
+        return eval_live_inject(context, source, *environment, out, error);
     return eval_dynamic(context, source, environment, true, out, error);
 }
 } // namespace nift::rt::natives

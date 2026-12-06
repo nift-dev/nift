@@ -38,8 +38,16 @@ VmResult Vm::run_session_unit(const Program& unit, const std::vector<const Proto
 #endif
     named_functions_.resize(protos_.size());
     global_ready_.resize(options_.session_globals->size());
-    for (std::size_t k = 0; k < global_ready_.size(); ++k)
-        global_ready_[k] = !(*options_.session_globals)[k].is_null();
+    if (options_.global_ready_seed) {
+        const auto& seed = *options_.global_ready_seed;
+        for (std::size_t k = 0; k < global_ready_.size(); ++k)
+            global_ready_[k] = k < seed.size() ? seed[k] : 0;
+        for (std::size_t k = 0; k < global_ready_.size(); ++k)
+            if (!(*options_.session_globals)[k].is_null()) global_ready_[k] = 1;
+    } else {
+        for (std::size_t k = 0; k < global_ready_.size(); ++k)
+            global_ready_[k] = !(*options_.session_globals)[k].is_null();
+    }
     program_has_collection_boundaries_ = unit.has_collection_boundaries;
     for (const auto* proto : linked)
         if (proto && proto->collection_entry) program_has_collection_boundaries_ = true;

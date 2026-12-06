@@ -11,6 +11,7 @@
 
 namespace nift::rt::detail {
 
+bool lambda_body_has_inject(const Ast& ast, NodeId body);
 void prepare_capture_bindings(const Ast& ast, NodeId root, const UnitPlan& plan, const UnitKinds& kinds,
                               std::unordered_set<NodeId>& top_level_decls,
                               std::unordered_set<NodeId>& captured,

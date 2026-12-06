@@ -62,6 +62,10 @@ bool Vm::op_keyed_mutate(const Instr& in, Value* R, Fault& fault, const Proto* p
     };
     switch (m) {
         case K::MapSet: {
+            if (reject_unsafe_callable_store(c, s[Item], options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault) ||
+                reject_unsafe_callable_store(c, s[Returned], options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
 #if defined(NIFT_REFSEM_MUTANT) && NIFT_REFSEM_MUTANT == 14
             if (natives::collection_key_ok(s[Item])) {
                 const build::InPlaceKey key = VmInPlace::key();  // test mutant only (tooling.md 2.4)
@@ -82,12 +86,16 @@ bool Vm::op_keyed_mutate(const Instr& in, Value* R, Fault& fault, const Proto* p
             break;
         }
         case K::SetAdd: {
+            if (reject_unsafe_callable_store(c, s[Item], options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
             const mutation::Outcome out = mutation::set_insert(c, s[Item], env());
             if (!out.ok()) return failed(out, &s[Item], nullptr);
             s[Result] = s[Item];
             break;
         }
         case K::StackPush: {
+            if (reject_unsafe_callable_store(c, s[Item], options_.unsafe_callable_codes,
+                                             options_.caller_owned_containers, fault)) return false;
             const mutation::Outcome out = mutation::stack_push(c, s[Item], env());
             if (!out.ok()) return failed(out, &s[Item], legacy);
             s[Result] = s[Item];

@@ -106,16 +106,16 @@ bool UnitCompiler::compile_lambda_body(const Node& lambda,const NodeId* params,b
         }
     }
     bool ok;
-    if (const Node* duplicate = lambda_entry_duplicate(lambda)) {
+    if (unreachable_parameters && !inject_dynamic_calls_ && !session_) {
+        // A closed-unit callable with no incoming element values cannot run;
+        // an inject() elsewhere in the unit can still call it dynamically.
+        fb_->emit(OpCode::ReturnNull);
+        ok = true;
+    } else if (const Node* duplicate = lambda_entry_duplicate(lambda)) {
         std::uint16_t scratch = 0;
         return temp(scratch) &&
                legacy_fatal(*duplicate, "binding already declared in this scope: " + std::string(text(*duplicate)),
                             scratch);
-    }
-    if (unreachable_parameters) {
-        // A closed-unit callable with no incoming element values cannot run.
-        fb_->emit(OpCode::ReturnNull);
-        ok = true;
     } else if (collection_view) {
         const Node& body=ast_.at(lambda.b);
         if(body.count!=1)return fail(lambda,"method:map");

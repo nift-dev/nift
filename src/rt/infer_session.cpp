@@ -349,6 +349,12 @@ TyRef Inference::session_collection_call(const Node& node, const std::vector<TyR
 TyRef Inference::session_call(const Node& n) {
     const Node& callee = ast_.at(n.a);
     if (!session_ || callee.kind != NodeKind::Ident) return {};
+    for (const auto& symbol : session_->symbols)
+        if (symbol.name == ast_.text(callee) && symbol.injected_callable) {
+            expr(n.a);
+            for (std::uint32_t k = 0; k < n.count; ++k) expr(ast_.list(n)[k]);
+            return any_ty();
+        }
     for (const auto& symbol : session_->symbols) if (symbol.name == ast_.text(callee) && symbol.callable) {
         if (session_->lambda_templates.count(symbol.name) ||
             (symbol.definition && plan_.index.count(symbol.definition->name))) return {};

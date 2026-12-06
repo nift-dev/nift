@@ -52,11 +52,20 @@ struct SessionSymbol {
     std::shared_ptr<const SessionCallableShape> callable_shape;
     std::uint64_t identity = 0;
     std::uint16_t slot = 0, arity = 0;
+    // R4: an injected-expression environment can alias a caller's live plain
+    // global slot (a value register, not a cell). Normal published session
+    // symbols leave this false and use slot + 1 for their binding type.
+    std::uint16_t type_slot = 0xffff;
     // KindSets (32 bits: D-NEXT-refsem's kKindStruct is bit 23; review round 2
     // found these 16-bit fields truncating it, so an instance binding came back
     // as a string in the next session statement).
     std::uint32_t kinds = 0, returns = 0, contract = 0;
     bool callable = false, const_array = false, defined = true, readonly = false;
+    bool plain_global = false, const_scalar = false;
+    // R4: a live caller callable supplied to an injected expression. It is a
+    // runtime value with no session definition/proof template; calls use its
+    // own code and runtime arity instead of session history proofs.
+    bool injected_callable = false;
     // A `fn` declaration, as opposed to a value Declare that happens to hold
     // a callable. Struct and function declarations keep their name conflict.
     bool function_decl = false;
@@ -121,6 +130,9 @@ struct SessionCompileContext {
     std::uint32_t unit_begin = 0;  // generated retained definitions precede the current unit
     std::uint16_t slots = 0;
     bool inspect_tail = false, coherent_recompile = false;
+    // R4 live injected environment: ordinary caller callables use CallValue
+    // (the persistent scheduler is not the caller of this synthetic unit).
+    bool live_environment = false;
     // B5 (U6, b5-refsem.md section 3): every kind the contents of an array or object made by an
     // earlier statement may hold, at any depth (monotone: published statements only add to it).
     // Each unit's analysis reads every earlier value's contents as this union (Inference::heap_site_).
