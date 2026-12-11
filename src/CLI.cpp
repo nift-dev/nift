@@ -3161,6 +3161,7 @@ std::string task_cmd_quote(const std::string& word) { return "\"" + word + "\"";
 // changing its shell syntax. Complex commands receive arguments as POSIX
 // positional parameters ($@) instead; Windows refuses that form.
 bool task_command_simple(const std::string& command) {
+    if (command.find_first_not_of(" \t\r\n") == std::string::npos) return false;
     bool quote_s = false, quote_d = false, slash = false, backtick = false, comment = false;
     int parens = 0, braces = 0;
     bool word_start = true;

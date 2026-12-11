@@ -269,6 +269,19 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
                 error = "task '" + name + "' command cannot contain a NUL byte";
                 return false;
             }
+            bool has_word = false;
+            for (std::size_t k = 0; k < command.string.size(); ++k) {
+                const unsigned char c = static_cast<unsigned char>(command.string[k]);
+                if (std::isspace(c)) continue;
+                if (c == '\\' && k + 1 < command.string.size() && command.string[k + 1] == '\n') {
+                    ++k; continue;
+                }
+                has_word = true; break;
+            }
+            if (!has_word) {
+                error = "task '" + name + "' must contain a command";
+                return false;
+            }
             config.tasks[name] = command.string;
         }
     }

@@ -175,6 +175,11 @@ printf '{"config":{"tasks":{"a":"printf a"}},"tasks":{"b":"printf b"}}\n' > task
 if (cd tasks-only && "$NIFT_BIN" run a >/dev/null 2>&1); then
     echo "FAIL: duplicate task tables accepted" >&2; exit 1
 fi
+printf '{"tasks":{"spaces":"   "}}\n' > tasks-only/.nift/config.json
+if (cd tasks-only && "$NIFT_BIN" run spaces /usr/bin/touch pwned_ws >/dev/null 2>&1); then
+    echo "FAIL: whitespace-only task accepted" >&2; exit 1
+fi
+test ! -e tasks-only/pwned_ws || { echo "FAIL: whitespace task executed args" >&2; exit 1; }
 
 echo "tasks smoke test passed"
 
