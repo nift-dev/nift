@@ -153,6 +153,42 @@ nift commands
 
 for the built-in command reference.
 
+## Project tasks
+
+Projects can define named tasks in `.nift/config.json` (the `tasks` object may
+also sit at the top level of that file):
+
+```json
+{
+  "config": {
+    "tasks": {
+      "dev": "npm run dev",
+      "build": "npm run build",
+      "test": "pytest -q",
+      "compile": "cargo build --release",
+      "generate": "nift build",
+      "benchmark": "nift scripts/benchmark.f",
+      "check": "npm run lint && npm run test"
+    }
+  }
+}
+```
+
+```bash
+nift run              # list configured tasks
+nift run dev          # run one task from the project root
+nift run test -- -k fast
+```
+
+A task command is a shell command string, so quoting, arguments, pipelines,
+redirection and conditional commands work as they do in the platform shell.
+The task runs in the project root with the current environment and inherits
+standard input, output and error (interactive and long-running processes keep
+their terminal). Arguments after the task name are appended to the command as
+quoted words, so they cannot accidentally become shell syntax. Exit codes and
+signals propagate. Recursive `nift run` invocations are detected and refused.
+Standalone scripts still run directly with `nift scripts/build.f`.
+
 ## Example
 
 A Nift template can be as simple as:

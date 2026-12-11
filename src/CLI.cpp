@@ -477,6 +477,7 @@ void print_commands() {
     row("build --repair", "", "Repair/reconstruct derived build state");
 
     std::cout << '\n' << console::dim("Project") << '\n';
+    row("run", "[task] [args...]", "Run a named task from .nift/config.json");
     row("track", "<name> [title] [template]", "Track a new file");
     row("untrack", "<names...>", "Stop tracking without deleting content");
     row("rm", "<names...>", "Remove tracking, content and output");
@@ -3124,6 +3125,123 @@ static int run_script_shell() {
     return run_script_shell_loop(parser, /*load_rc=*/true);
 }
 
+
+namespace {
+
+// DX2: `nift run <task> [args...]`. A task's command is a shell string from
+// `.nift/config.json`; forwarded arguments are appended as quoted words so
+// they can never turn into shell syntax.
+std::string task_shell_quote(const std::string& word) {
+#ifdef _WIN32
+    std::string out = "\"";
+    for (char c : word) {
+        if (c == '"') out += "\\\"";
+        else out += c;
+    }
+    out += '"';
+    return out;
+#else
+    std::string out = "'";
+    for (char c : word) {
+        if (c == '\'') out += "'\\''";
+        else out += c;
+    }
+    out += '\'';
+    return out;
+#endif
+}
+
+std::vector<std::string> task_stack() {
+    std::vector<std::string> entries;
+    const char* env = std::getenv("NIFT_TASK_STACK");
+    if (env == nullptr) return entries;
+    std::string stack(env);
+    std::size_t start = 0;
+    while (start <= stack.size()) {
+        const std::size_t end = stack.find('\n', start);
+        const std::string item = stack.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!item.empty()) entries.push_back(item);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return entries;
+}
+
+int run_named_task(int argc, char** argv) {
+    ProjectInfo project;
+    if (!project.open()) return 1;
+    const auto& tasks = project.config.tasks;
+    if (argc <= 2) {
+        if (tasks.empty()) {
+            std::cout << "no tasks configured in .nift/config.json\n";
+            return 0;
+        }
+        std::cout << console::heading("Nift tasks") << "\n\n";
+        for (const auto& entry : tasks)
+            std::cout << "  " << entry.first << "  " << console::dim(entry.second) << "\n";
+        return 0;
+    }
+    const std::string name = argv[2];
+    const auto found = tasks.find(name);
+    if (found == tasks.end()) {
+        console::error("unknown task '" + name + "'");
+        if (!tasks.empty()) {
+            std::cerr << "  available tasks:";
+            for (const auto& entry : tasks) std::cerr << " " << entry.first;
+            std::cerr << "\n";
+        } else {
+            std::cerr << "  no tasks are configured in .nift/config.json\n";
+        }
+        return 1;
+    }
+    std::vector<std::string> forwarded;
+    bool literal = false;
+    for (int i = 3; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (!literal && arg == "--") { literal = true; continue; }
+        forwarded.push_back(arg);
+    }
+    const auto stack = task_stack();
+    std::string chain;
+    for (const auto& entry : stack) {
+        if (!chain.empty()) chain += " -> ";
+        chain += entry;
+    }
+    for (const auto& entry : stack) {
+        if (entry != name) continue;
+        if (!chain.empty()) chain += " -> ";
+        chain += name;
+        console::error("recursive task invocation: " + chain);
+        return 1;
+    }
+    std::string command = found->second;
+    for (const auto& arg : forwarded) command += " " + task_shell_quote(arg);
+
+    std::string child_stack;
+    for (const auto& entry : stack) child_stack += entry + "\n";
+    child_stack += name;
+
+    ProcessSpec spec;
+#ifdef _WIN32
+    spec.program = "cmd.exe";
+    spec.args = {"/C", command};
+#else
+    spec.program = "/bin/sh";
+    spec.args = {"-c", command};
+#endif
+    spec.cwd = project.root;
+    spec.env["NIFT_TASK_STACK"] = child_stack;
+    spec.foreground_terminal = true;
+    const ProcessResult result = nift_run_process(spec, false, false);
+    if (!result.launched) {
+        if (!result.error.empty()) console::error(result.error);
+        return result.exit_code > 0 ? result.exit_code : 1;
+    }
+    return result.exit_code;
+}
+
+} // namespace
+
 int run_cli(int argc, char** argv) {
     // VM-default policy: a refused program names the exact invocation to rerun
     // on the legacy interpreter (NIFT_VM=0 nift ...), as the user typed it.
@@ -3294,6 +3412,7 @@ int run_cli(int argc, char** argv) {
         print_commands();
         return 0;
     }
+    if (command == "run") return run_named_task(argc, argv);
     if (command == "init") {
         InitOptions options;
         if (!parse_init_options(argc, argv, options)) return 1;

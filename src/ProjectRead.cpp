@@ -99,14 +99,23 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         return false;
     }
     json::Document document;
+    json::Document empty_config = json::Document::make_object();
     std::string parse_error;
-    if (!load_json_file(path, document, parse_error) || !document.is_object() || !document.has("config") ||
-        !document["config"].is_object()) {
+    if (!load_json_file(path, document, parse_error) || !document.is_object()) {
         error = "invalid project config" + (parse_error.empty() ? "" : " (" + parse_error + ")");
         return false;
     }
+    // DX2: a tasks-only `.nift/config.json` is accepted for `nift run`; the
+    // established project commands keep their `config` object.
+    const bool has_config = document.has("config");
+    const bool has_tasks = document.has("tasks");
+    if ((has_config && !document["config"].is_object()) ||
+        (!has_config && !(has_tasks && document["tasks"].is_object()))) {
+        error = "invalid project config";
+        return false;
+    }
 
-    const auto& value = document["config"];
+    const auto& value = has_config ? document["config"] : empty_config;
     if (!string_field(value, "content-dir", config.content_dir) ||
         !string_field(value, "content-ext", config.content_ext) ||
         !string_field(value, "output-dir", config.output_dir) ||
@@ -219,12 +228,38 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
     }
 
+    // DX2: named task command strings. A task's command is interpreted by the
+    // platform shell from the project root; forwarded arguments are appended
+    // shell-quoted by the CLI, so they never become shell syntax.
+    config.tasks.clear();
+    const json::Document* task_table = value.has("tasks") ? &value["tasks"]
+        : (document.has("tasks") ? &document["tasks"] : nullptr);
+    if (task_table != nullptr) {
+        if (!task_table->is_object()) {
+            error = "tasks must be an object mapping names to command strings";
+            return false;
+        }
+        for (const auto& entry : task_table->object) {
+            const std::string& name = entry.first;
+            const auto& command = entry.second;
+            if (name.empty() || name.find_first_of("\r\n") != std::string::npos) {
+                error = "task names must be non-empty and cannot contain line breaks";
+                return false;
+            }
+            if (!command.is_string() || command.string.empty()) {
+                error = "task '" + name + "' must have a non-empty command string";
+                return false;
+            }
+            config.tasks[name] = command.string;
+        }
+    }
+
     // Unknown config keys fail loudly, exactly like the CLI: a project must
     // never believe a setting is honoured when it is not.
     static const std::unordered_set<std::string> known_config_keys = {
         "content-dir", "content-ext", "output-dir", "output-ext",
         "default-template", "incremental-mode", "build-threads",
-        "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "no-warn",
+        "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "no-warn", "tasks",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {

@@ -29,6 +29,9 @@ struct Config {
     // warning). "no-warn": [kinds] silences build warnings by kind.
     bool strict_values = false;
     std::set<std::string> no_warn;
+    // DX2: named project tasks; the value is a shell command string run from
+    // the project root with inherited environment and standard streams.
+    std::map<std::string, std::string> tasks;
 };
 
 // feature-site-dx: build warning kinds (stable names; used by --no-warn= and

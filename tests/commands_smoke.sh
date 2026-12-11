@@ -70,4 +70,52 @@ test -f public/index.html || { echo "FAIL: bare build did not produce index outp
 "$NIFT_BIN" info --names | grep -qF '"/"' || { echo "FAIL: info --names did not list the index name" >&2; exit 1; }
 "$NIFT_BIN" info / | grep -qF '"name": "/"' || { echo "FAIL: info / did not show the index entry" >&2; exit 1; }
 
+
+# DX2: named tasks in .nift/config.json. Commands are shell strings run from
+# the project root with inherited environment and standard streams; forwarded
+# arguments are appended as quoted words, never as shell syntax.
+export NIFT_BIN
+cat > .nift/config.json <<'JSON'
+{"config":{"content-dir":"content/","output-dir":"public/","default-template":"templates/template.html","build-threads":-1,"incremental-mode":"modified","tasks":{
+  "hello":"printf 'hello\n'",
+  "args":"printf '[%s]\n'",
+  "fail":"exit 7",
+  "envtest":"printf '%s\n' \"$TASK_TEST\"",
+  "pipe":"printf 'a\nb\n' | grep -c .",
+  "redir":"printf x > task-out.txt",
+  "pwd":"pwd",
+  "rec1":"\"$NIFT_BIN\" run rec2",
+  "rec2":"\"$NIFT_BIN\" run rec1"
+}}}
+JSON
+test "$("$NIFT_BIN" run hello)" = "hello" || { echo "FAIL: task hello" >&2; exit 1; }
+out=$("$NIFT_BIN" run args 'a b' '*c*' '$(echo nope)')
+test "$out" = $'[a b]\n[*c*]\n[$(echo nope)]' || { echo "FAIL: forwarded args became shell syntax: $out" >&2; exit 1; }
+test "$(TASK_TEST=value "$NIFT_BIN" run envtest)" = "value" || { echo "FAIL: task env inheritance" >&2; exit 1; }
+test "$("$NIFT_BIN" run pipe)" = "2" || { echo "FAIL: task pipeline" >&2; exit 1; }
+"$NIFT_BIN" run redir
+test "$(cat task-out.txt)" = "x" || { echo "FAIL: task redirection" >&2; exit 1; }
+case "$("$NIFT_BIN" run pwd)" in "$(pwd)"*) ;; *) echo "FAIL: task working directory" >&2; exit 1;; esac
+"$NIFT_BIN" run > tasks-list.txt
+for wanted in hello args fail envtest pipe redir pwd rec1 rec2; do
+    grep -qE "^  $wanted  " tasks-list.txt || { echo "FAIL: task list lacks $wanted" >&2; exit 1; }
+done
+if "$NIFT_BIN" run nope >/dev/null 2>&1; then echo "FAIL: unknown task succeeded" >&2; exit 1; fi
+"$NIFT_BIN" run nope >/dev/null 2>unknown.err || true
+grep -qF "unknown task 'nope'" unknown.err || { echo "FAIL: unknown task diagnostic" >&2; exit 1; }
+if "$NIFT_BIN" run fail >/dev/null 2>&1; then :; else test $? -eq 7 || { echo "FAIL: task exit status" >&2; exit 1; }; fi
+if "$NIFT_BIN" run rec1 >/dev/null 2>rec.err; then echo "FAIL: recursive task ran" >&2; exit 1; fi
+grep -qF "recursive task invocation:" rec.err || { echo "FAIL: recursion diagnostic" >&2; exit 1; }
+
+# The primary config may also be tasks-only (no `config` wrapper).
+mkdir -p tasks-only/.nift
+cat > tasks-only/.nift/config.json <<'JSON'
+{"tasks":{"hi":"printf hi","where":"pwd"}}
+JSON
+printf '{"tracked":[]}\n' > tasks-only/.nift/tracked.json
+test "$(cd tasks-only && "$NIFT_BIN" run hi)" = "hi" || { echo "FAIL: tasks-only config" >&2; exit 1; }
+test "$(cd tasks-only && "$NIFT_BIN" run where)" = "$(cd tasks-only && pwd)" || { echo "FAIL: tasks-only cwd" >&2; exit 1; }
+
+echo "tasks smoke test passed"
+
 echo "CLI grammar smoke test passed"
