@@ -53,6 +53,13 @@ void statement_errors() {
     contains("fn f() { return 1 }", "FnDecl");
     contains("fn(f()) { return 1 }", "FnDecl");
     contains("fn vsum(a, ...xs) { return a }", "Param flags=8");
+    const auto same_verdict = [](const std::string& a, const std::string& b) {
+        return rt_tool::rt_verdict(a).str() == rt_tool::rt_verdict(b).str();
+    };
+    expect(same_verdict("fn if(a) { return a }", "fn(if(a)) { return a }"),
+           "reserved name differs between function spellings");
+    expect(same_verdict("fn 1bad(a) { return a }", "fn(1bad(a)) { return a }"),
+           "malformed name differs between function spellings");
     verdict("fn(f()) x", "1:1: fn requires a block");
     verdict("x := 1\nwhile(true) {", "2:1: function while requires a block");
     verdict("while x {}", "1:1: function while requires '(...)'");
