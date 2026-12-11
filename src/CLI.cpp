@@ -3162,44 +3162,43 @@ bool task_command_can_forward(const std::string& command) {
     if (end == std::string::npos) return true;
     const char last = command[end];
     if (last == '\n' || last == ';' || last == '|' || last == '&' || last == '>' || last == '<' ||
-        last == '#' || last == '\\') return false;
-    const std::size_t line_start = command.find_last_of('\n');
-    const std::string line = command.substr(line_start == std::string::npos ? 0 : line_start + 1);
-    bool single = false, dbl = false, escape = false;
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        const char c = line[i];
-        if (escape) { escape = false; continue; }
-        if (c == '\\' && !single) { escape = true; continue; }
-        if (c == '\'' && !dbl) { single = !single; continue; }
-        if (c == '"' && !single) { dbl = !dbl; continue; }
-        if (c == '#' && !single && !dbl &&
-            (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1])) ||
-             std::string(";|&()<>").find(line[i - 1]) != std::string::npos))
-            return false;
-    }
-    // Appending arguments to an incomplete quote/substitution would let the
-    // argument close the shell's open syntax and execute the rest.
-    bool quote_s = false, quote_d = false, slash = false, backtick = false;
+        last == '\\') return false;
+    // Appending arguments to incomplete shell syntax (quotes, substitutions,
+    // backticks) would let an argument close it and execute the tail. Skip
+    // comments so a quote in a comment cannot mask a real unbalanced quote.
+    bool quote_s = false, quote_d = false, slash = false, backtick = false, comment = false;
     int parens = 0, braces = 0;
+    bool word_start = true;
     for (std::size_t i = 0; i < command.size(); ++i) {
         const char c = command[i];
-        if (slash) { slash = false; continue; }
+        if (comment) {
+            if (c == '\n') { comment = false; word_start = true; }
+            continue;
+        }
+        if (slash) { slash = false; word_start = false; continue; }
         if (quote_s) { if (c == '\'') quote_s = false; continue; }
         if (quote_d) {
             if (c == '\\') slash = true;
             else if (c == '"') quote_d = false;
             continue;
         }
-        if (c == '\\') { slash = true; continue; }
-        if (c == '\'') { quote_s = true; continue; }
-        if (c == '"') { quote_d = true; continue; }
-        if (c == '`') { backtick = !backtick; continue; }
-        if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') { ++parens; ++i; continue; }
-        if (c == '$' && i + 1 < command.size() && command[i + 1] == '{') { ++braces; ++i; continue; }
-        if (c == ')' && parens > 0) { --parens; continue; }
-        if (c == '}' && braces > 0) { --braces; continue; }
+        if (c == '\\') { slash = true; word_start = false; continue; }
+        if (c == '\'') { quote_s = true; word_start = false; continue; }
+        if (c == '"') { quote_d = true; word_start = false; continue; }
+        if (c == '`') { backtick = !backtick; word_start = false; continue; }
+        if (c == '#' && word_start) { comment = true; continue; }
+        if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') {
+            ++parens; word_start = false; ++i; continue;
+        }
+        if (c == '$' && i + 1 < command.size() && command[i + 1] == '{') {
+            ++braces; word_start = false; ++i; continue;
+        }
+        if (c == ')' && parens > 0) { --parens; word_start = true; continue; }
+        if (c == '}' && braces > 0) { --braces; word_start = false; continue; }
+        word_start = std::isspace(static_cast<unsigned char>(c)) ||
+                     std::string(";|&()<>").find(c) != std::string::npos;
     }
-    return !quote_s && !quote_d && !slash && !backtick && parens == 0 && braces == 0;
+    return !quote_s && !quote_d && !slash && !backtick && !comment && parens == 0 && braces == 0;
 }
 std::vector<std::string> task_stack() {
     std::vector<std::string> entries;
