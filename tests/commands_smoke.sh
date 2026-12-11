@@ -96,6 +96,7 @@ cat > .nift/config.json <<'JSON'
   "cmdsub_plain":"printf ok $(printf x)#x",
   "arith_plain":"printf ok $((1+1))#x",
   "subshell_mask":"(printf ok)#\"\nprintf '%s' \"",
+  "dqsub_mask":"printf ok \"$(\"",
   "complex_args":"printf '[%s]\n' \"$@\"; true"
 }}}
 JSON
@@ -109,7 +110,7 @@ test "$("$NIFT_BIN" run pipe)" = "2" || { echo "FAIL: task pipeline" >&2; exit 1
 test "$(cat task-out.txt)" = "x" || { echo "FAIL: task redirection" >&2; exit 1; }
 case "$("$NIFT_BIN" run pwd)" in "$(pwd)"*) ;; *) echo "FAIL: task working directory" >&2; exit 1;; esac
 "$NIFT_BIN" run > tasks-list.txt
-for wanted in hello args fail envtest pipe redir pwd rec1 rec2 semi comment semi_comment open_dq open_sq cmt_mask cmdsub_mask cmdsub_plain arith_plain subshell_mask complex_args; do
+for wanted in hello args fail envtest pipe redir pwd rec1 rec2 semi comment semi_comment open_dq open_sq cmt_mask cmdsub_mask cmdsub_plain arith_plain subshell_mask dqsub_mask complex_args; do
     grep -qE "^  $wanted  " tasks-list.txt || { echo "FAIL: task list lacks $wanted" >&2; exit 1; }
 done
 if "$NIFT_BIN" run nope >/dev/null 2>&1; then echo "FAIL: unknown task succeeded" >&2; exit 1; fi
@@ -140,10 +141,13 @@ fi
 if "$NIFT_BIN" run subshell_mask '"; touch pwned_subshell; #' >/dev/null 2>&1; then
     echo "FAIL: subshell comment bypass accepted" >&2; exit 1
 fi
+if "$NIFT_BIN" run dqsub_mask 'c(")$";/usr/bin/touch pwned_dqsub;#' >/dev/null 2>&1; then
+    echo "FAIL: quoted command-substitution bypass accepted" >&2; exit 1
+fi
 test "$("$NIFT_BIN" run cmdsub_plain ARG)" = "ok" || { echo "FAIL: safe $()# forwarding" >&2; exit 1; }
 test "$("$NIFT_BIN" run arith_plain ARG)" = "ok" || { echo "FAIL: safe $(( ))# forwarding" >&2; exit 1; }
 test ! -e pwned_dq && test ! -e pwned_sq && test ! -e pwned_mask && test ! -e pwned_sub && \
-    test ! -e pwned_subshell || { echo "FAIL: quote bypass executed" >&2; exit 1; }
+    test ! -e pwned_subshell && test ! -e pwned_dqsub || { echo "FAIL: quote bypass executed" >&2; exit 1; }
 
 # A different project with the same task name is not a recursive invocation.
 mkdir -p rec-a/.nift rec-b/.nift

@@ -3175,21 +3175,15 @@ bool task_command_simple(const std::string& command) {
         if (quote_d) {
             if (c == '\\') slash = true;
             else if (c == '"') quote_d = false;
+            else if (c == '`' || c == '$') return false;
             continue;
         }
         if (c == '\\') { slash = true; word_start = false; continue; }
         if (c == '\'') { quote_s = true; word_start = false; continue; }
         if (c == '"') { quote_d = true; word_start = false; continue; }
-        if (c == '`') { backtick = !backtick; word_start = false; continue; }
+        // Any expansion can contain nested syntax; use positional forwarding.
+        if (c == '`' || c == '$') return false;
         if (c == '#' && word_start) return false;  // a comment would swallow appended args
-        if (c == '$' && i + 2 < command.size() && command[i + 1] == '(' && command[i + 2] == '(')
-            return false;  // arithmetic expansion: use positional arguments instead
-        if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') {
-            ++parens; word_start = true; ++i; continue;
-        }
-        if (c == '$' && i + 1 < command.size() && command[i + 1] == '{') {
-            ++braces; word_start = true; ++i; continue;
-        }
         if (c == ')' && parens > 0) { --parens; word_start = false; continue; }
         if (c == '}' && braces > 0) { --braces; word_start = false; continue; }
         if (std::string(";|&<>()").find(c) != std::string::npos || c == '\n') return false;
