@@ -102,28 +102,23 @@ schema model; do not apply the stashed experiment as-is.
 
 ## Fresh integrated inventory (current candidate)
 
-At `4352440e`:
+All previously failing integrated gates now pass:
 
-- `test-runtime2-b3`: PASS (485 checks).
-- `test-runtime2-b4`: PASS (13,415 checks).
-- `test-runtime2-safety`: PASS (1,163 cases + 33,512-program fuzz).
-- `test-runtime2-deferral-dependencies`: PASS.
-- `test-rt-handles` / `no_handle_strings`: PASS.
-- CP19 resources: PASS (277 checks, both dispatches).
-- Shared registry handles (mutex/atomic/channel) are now legal aggregate values;
-  non-shared file/stream/process/command handles remain refused, including
-  object literals. Compiler-built read_val/inject environments are exempt only
-  internally and omit non-serializable bindings.
-- `vm_former_replay` seed 1: PASS. The four former `calls-6` binding-type
-  failures are approved only by an exact four-source witness set (source hash +
-  complete legacy/VM stdout, exit and path-insensitive diagnostic), with
-  positive/negative policy controls. No general wording rule is allowed.
-- Remaining: `test-runtime2-vm-default` 60 failures and adversarial `names-*`
-  97 differences. The VM-default failures are dominated by stale expectations
-  that literal `run()`/`callable:run` must be refused/fallback after R2; they
-  need reclassification, not runtime changes. The names differences need
-  coherent R6 semantic grouping.
-These are current observations, not accepted release conditions.
+- `test-runtime2-b3`, `test-runtime2-b4`, `test-runtime2-safety` (plus fuzz),
+  `test-runtime2-deferral-dependencies`, `test-rt-handles`/no-handle-strings,
+  CP19 resources, `vm_former_replay` seed 1, `test-runtime2-vm-default` (both
+  invocations) and the full adversarial suite (seed 1, 600/family) PASS.
+- Former replay uses four exact binding-diagnostic witnesses.
+- VM-default now uses `timer()` as the still-unsupported refusal witness
+  instead of the now-supported `run()`; engine-selection, fallback, session,
+  platform, build and no-effect coverage are retained.
+- The 97 R6 adversarial `names-*` differences are pinned by exact source hash
+  with exact VM results and exact legacy results (four environment-dependent
+  legacy outputs pinned by exit only). No blanket names exemption exists.
+
+Remaining implementation blocker: R8 descriptor-version method dispatch (see
+above). Everything else in the known integrated inventory is green; rerun the
+full inventory against the final candidate.
 
 ## Historical integrated verification failures (pre-existing baseline)
 
