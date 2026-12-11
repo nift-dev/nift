@@ -3188,15 +3188,15 @@ bool task_command_can_forward(const std::string& command) {
         if (c == '`') { backtick = !backtick; word_start = false; continue; }
         if (c == '#' && word_start) { comment = true; continue; }
         if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') {
-            ++parens; word_start = false; ++i; continue;
+            ++parens; word_start = true; ++i; continue;
         }
         if (c == '$' && i + 1 < command.size() && command[i + 1] == '{') {
-            ++braces; word_start = false; ++i; continue;
+            ++braces; word_start = true; ++i; continue;
         }
-        if (c == ')' && parens > 0) { --parens; word_start = true; continue; }
+        if (c == ')' && parens > 0) { --parens; word_start = false; continue; }
         if (c == '}' && braces > 0) { --braces; word_start = false; continue; }
         word_start = std::isspace(static_cast<unsigned char>(c)) ||
-                     std::string(";|&()<>").find(c) != std::string::npos;
+                     std::string(";|&(<>").find(c) != std::string::npos;
     }
     return !quote_s && !quote_d && !slash && !backtick && !comment && parens == 0 && braces == 0;
 }
