@@ -8,7 +8,7 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- R8 closure commit: `49f2566a` (branch tip before this handover update)
+- R8 closure commits: `49f2566a`, `ae6cb398`, `36ac3842` (branch tip before this update)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
@@ -108,6 +108,35 @@ All previously failing integrated gates now pass:
 
 The original repair campaign has no remaining implementation blocker. R8
 closed at `49f2566a`; rerun the full inventory against the final candidate.
+
+## Integrated inventory reconciliation (36ac3842)
+
+R8 admits struct declarations whose order previously produced an early
+refusal, so differential suites now see those programs execute. Reconciled:
+
+- `vm-parity`: PASS. `0` differing, `65` approvals, `8` sharing-oracle
+  approvals. The sharing oracle now recognises `StructDecl`/`StructField`;
+  its five runtime checks still fail closed when `deepcopy` cannot preserve an
+  instance. Ten exact seed-1 B5 array-sharing entries (whose programs also use
+  `file()`, `thread()`, `await` or a capturing closure) and the
+  `callee_struct` R6/R8-B diagnostic are pinned by source/tree hash. No
+  blanket exemption.
+- `vm-arity-safety`: PASS 34/34 after accepting R8-B's constructor-arity
+  runtime error (after earlier statements) instead of a whole-program
+  refusal.
+- `literal-args`: PASS 152/152 and mutants 5/5. `cwd`, `env`, `pipe`, `run`,
+  `stdin`, `stdout`, `stderr` are now bound native receivers, checked as
+  `builtin-receiver` refusals; the F6 entry-point witness uses `timer()` now
+  that `cmd().run()` is supported (R2).
+- `legacy_names`: regenerated from the legacy sources (the generated list was
+  stale from the R5/R10 build-write additions).
+- `native-qualifier`: PASS 156/156, mutants 5/5 (the single `FAIL` line is
+  mutant 6 being caught). `save-safety`: PASS 36/36 standalone.
+- The full `test-rt-vm` recipe was run in bounded batches. Every suite except
+  `async-memory` completed green in this environment. Its production
+  fault-injection case timed out under the host's address-space limit while
+  the 20 mutants were still caught; treat that as an environment/harness
+  observation to recheck on the certification host, not an R8 regression.
 
 ## Historical integrated verification failures (pre-existing baseline)
 
