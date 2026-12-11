@@ -729,6 +729,29 @@ void check_kind_inference() {
     }
 }
 
+void check_r8_dispatch() {
+    // R8: a later schema version's presentation method wins through a function
+    // parameter; the first textual declaration must not be used.
+    const std::string source =
+        "struct(P){v:=1;fn(stringify()){return \"one\"}}\n"
+        "p1:=P()\n"
+        "struct(P){v:=2;fn(stringify()){return \"two\"}}\n"
+        "p2:=P()\n"
+        "fn(f(p)){return p.stringify()}\n"
+        "print(f(p1))\nprint(f(p2))\n";
+    const auto r = rt_vm_tool::run(source);
+    CHECK(r.reason.empty());
+    CHECK(r.result.reason == StopReason::None);
+    CHECK(r.output == "one\ntwo\n");
+    // Privacy still follows the instance descriptor on a dynamic field read.
+    const auto private_field = rt_vm_tool::run(
+        "struct(P){private n:=1}\np:=P()\nstruct(P){private n:=2}\n"
+        "fn(reader(x)){return x.n}\nprint(reader(p))\n");
+    CHECK(private_field.reason.empty());
+    CHECK(private_field.result.reason == StopReason::Error);
+    CHECK(private_field.result.message.find("private struct field: n") != std::string::npos);
+}
+
 int main() {
     check_outputs();
     check_fallbacks();
@@ -740,6 +763,7 @@ int main() {
     check_streaming();
     check_memory_budget();
     check_legacy_names();
+    check_r8_dispatch();
     check_code_shape();
     check_round3_fallbacks();
     check_deep_inputs();

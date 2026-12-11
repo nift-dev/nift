@@ -3,12 +3,27 @@
 #include "rt/atom.h"
 
 #include <atomic>
+#include <mutex>
+#include <unordered_map>
 
 // rt-lint: cold-file struct descriptors are created at compile time and interned on transfer decode
 namespace nift::rt {
 
 namespace {
 std::atomic<std::uint64_t> next_version{1};
+std::mutex live_mutex;
+std::unordered_map<std::uint64_t, std::weak_ptr<StructLive>> live_counters;
+}
+
+std::shared_ptr<StructLive> live_counter_for(std::uint64_t version) {
+    std::lock_guard<std::mutex> lock(live_mutex);
+    auto found = live_counters.find(version);
+    if (found != live_counters.end()) {
+        if (auto live = found->second.lock()) return live;
+    }
+    auto live = std::make_shared<StructLive>();
+    live_counters[version] = live;
+    return live;
 }
 
 std::ptrdiff_t StructType::position(std::string_view field) const noexcept {
@@ -30,6 +45,7 @@ std::shared_ptr<const StructType> StructType::make(std::string name, std::vector
     type->fields = std::move(fields);
     type->private_fields = std::move(private_fields);
     type->version = next_version.fetch_add(1, std::memory_order_relaxed);
+    type->live = live_counter_for(type->version);
     return type;
 }
 

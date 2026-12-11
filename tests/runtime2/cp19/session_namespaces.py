@@ -159,6 +159,65 @@ for name, lines, reason in runtime_errors:
             assert all(x['outcome'] in ('vm', 'vm-error') for x in rows), row
             assert all(x['legacy_executions'] == 0 for x in rows), row
 
+# R8 lifetime: schema versions with no live instances must not pin their
+# compiled Programs. After 60 redefinitions (and no retained instances) the
+# session retires all but the current unit.
+stress = '\n'.join(['struct(P){v:=%d}' % i for i in range(1, 61)] + ['print(1)', 'exit']) + '\n'
+for mode in ['1', 'require']:
+    with tempfile.TemporaryDirectory(prefix='cp19-namespaces-lifetime-') as td:
+        stats = Path(td) / 'stats'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+        env.update(HOME=td, NIFT_VM=mode, NIFT_VM_STATS=str(stats), NO_COLOR='1')
+        r = subprocess.run([binary, '-i'], input=stress, cwd=td, env=env, text=True, capture_output=True,
+                           timeout=30)
+        rows = [json.loads(x) for x in stats.read_text().splitlines()] if stats.exists() else []
+        row = dict(case='schema-lifetime-reclamation', mode=mode, status=r.returncode, stdout=r.stdout,
+                   stderr=r.stderr, stats=rows, source=stress)
+        records.append(row)
+        a.out.write_text(json.dumps(records, indent=2) + '\n')
+        assert r.returncode == 0 and r.stdout.endswith('1\n'), row
+        assert rows and rows[-1]['outcome'] == 'vm' and rows[-1]['legacy_executions'] == 0, row
+        assert rows[-1]['retained_code_units'] <= 8, row
+        assert rows[-1]['code_slots'] <= 16, row
+
+# R8 review integration regressions: atom remapping in isolate/async field
+# reads, and a task-returned old schema version surviving a redefinition.
+vm_scripts = [
+    ('r8-async-dynamic-field', (
+        'struct(S){f:=100}\nstruct(P){sharedfield:=1}\nstruct(Q){sharedfield:=2}\n'
+        'fn(reader(x)){return x.sharedfield}\nfn(go(p,q)){return reader(p)+reader(q)}\n'
+        'p:=P();q:=Q()\nt:=thread(go,p,q)\nprint(t.join())\n'), '3\n', ''),
+    ('r8-transferred-old-version', (
+        'struct(P){v:=1;fn(show()){return "one"}}\n'
+        'fn[async](mk()){p:=P();return p}\nq:=await mk()\n'
+        'struct(P){v:=2;fn(show()){return "two"}}\nprint(q.show())\n'), 'one\n', ''),
+    ('r8-late-task-old-version', (
+        'struct(P){v:=1;fn(show()){return "one"}}\n'
+        'fn[async](mk()){sleep(200);p:=P();return p}\n'
+        'f:=mk()\nstruct(P){v:=2;fn(show()){return "two"}}\n'
+        'q:=await f\nprint(q.show())\n'), 'one\n', ''),
+    ('r8-completed-task-old-version', (
+        'struct(P){v:=1;fn(show()){return "one"}}\n'
+        'fn[async](mk()){p:=P();return p}\nf:=mk()\nsleep(300)\n'
+        'struct(P){v:=2;fn(show()){return "two"}}\n'
+        'q:=await f\nprint(q.show())\n'), 'one\n', ''),
+]
+for name, body, want_out, want_err in vm_scripts:
+    with tempfile.TemporaryDirectory(prefix='cp19-namespaces-vm-') as td:
+        path = Path(td) / 'main.f'
+        path.write_text(body)
+        stats = Path(td) / 'stats'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+        env.update(HOME=td, NIFT_VM='require', NIFT_VM_STATS=str(stats), NO_COLOR='1')
+        r = subprocess.run([binary, 'main.f'], cwd=td, env=env, text=True, capture_output=True, timeout=30)
+        rows = [json.loads(x) for x in stats.read_text().splitlines()] if stats.exists() else []
+        row = dict(case=name, mode='require', status=r.returncode, stdout=r.stdout, stderr=r.stderr,
+                   stats=rows, source=body)
+        records.append(row)
+        a.out.write_text(json.dumps(records, indent=2) + '\n')
+        assert r.returncode == 0 and r.stdout == want_out and want_err in r.stderr, row
+        assert rows and rows[-1]['outcome'] == 'vm' and rows[-1]['legacy_executions'] == 0, row
+
 negative = [
     ('struct-vs-function',
      'struct(P){v:=1}\n', 'fn(P()){return 2}\n', 'session:struct-name-conflict'),

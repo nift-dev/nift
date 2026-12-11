@@ -40,6 +40,7 @@ void report(const Stats& s) {
          << ",\"code\":\"" << json_escape(s.code) << "\",\"catchable\":" << (s.catchable ? "true" : "false")
          << ",\"error_origin\":" << (s.error_origin ? "true" : "false")
          << ",\"heap_bytes\":" << s.heap_bytes
+         << ",\"retained_code_units\":" << s.retained_code_units << ",\"code_slots\":" << s.code_slots
          << ",\"dispatch_defects\":" << dispatch_defect_count();  // B4: process-wide, see rt/op_admission.h
     const auto list = [&line](const char* name, const std::vector<std::uint64_t>& values) {
         line << ",\"" << name << "\":[";

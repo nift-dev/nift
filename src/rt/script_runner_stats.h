@@ -37,6 +37,9 @@ struct Stats {
     std::string inventory_json;  // NIFT_VM=classify-all: ,"reasons":[...] etc.
     std::string coro_json;  // accepted CP22 coroutine statistics
     std::size_t heap_bytes = 0;  // live VM heap when the outcome is reported
+    // R8 lifetime evidence (sessions): live session code units and slot count
+    // after this input's publication and retirement.
+    std::size_t retained_code_units = 0, code_slots = 0;
     // A program error rejected before running (D-NEXT-packages): legacy's text,
     // shown instead of the feature-refusal text, and its notes (each line ends in \n).
     std::string program_message, program_note;

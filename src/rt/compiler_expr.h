@@ -290,6 +290,7 @@ private:
     bool struct_dynamic(const Node& call, std::string_view name, int s, std::uint16_t reg);
     bool struct_dispatch_dynamic(NodeId receiver, bool is_this, int s) const;
     bool struct_method_dynamic(const Node& node, int s, std::uint16_t dst);
+    bool struct_presentation_dynamic(const Node& node, int s, std::uint16_t dst);
     bool emit_struct_fields(const Node& at, const StructInfo& info, std::uint16_t fresh);
     bool compile_struct_factory(const StructFactoryTask& task, std::unique_ptr<Proto>& out);
     int struct_declaration_for(std::string_view name) const;

@@ -349,6 +349,7 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
     const auto execute_begin = std::chrono::steady_clock::now();
     result.execution = vm_->run_session_unit(*owned, linked_, output);
     publish_executed_structs(pending, namespace_, struct_registrations, created_structures, *vm_, text.unit_begin);
+    retire_code();  // R8: drop units whose schema Programs were reclaimed by publication
     if (result.execution.reason != StopReason::None) result.execution.statement_text.clear();
     stats.execute_us = std::chrono::duration<double, std::micro>(
         std::chrono::steady_clock::now() - execute_begin).count();
@@ -386,6 +387,8 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
     stats.error_origin = result.execution.error_origin;
     stats.protos = program.protos.size();
     for (const auto& proto : program.protos) stats.instructions += proto->code.size();
+    stats.retained_code_units = retained_code_units();
+    stats.code_slots = code_slots();
     detail::report(stats);
     if (result.execution.reason == StopReason::Internal) close();
     return result;

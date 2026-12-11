@@ -212,6 +212,7 @@ private:
                                 const Proto* factory, std::shared_ptr<const Program> owner,
                                 const std::vector<StructMethodRegistration>* methods);
     void seed_registered_structs();
+    void prune_struct_recipes();
     void open_handle_runtime();
     void complete_run(VmResult& result);
     void close_handle_runtime(VmResult& result, bool on_error = false);
@@ -301,7 +302,9 @@ private:
     bool native(const Instr& in, const Proto* proto, Value* R, std::string& output, Fault& fault);
     bool builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault);  // CP14 built-ins
     bool struct_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault,
-                   const Proto* proto);  // vm_struct.cpp
+                   const Proto* proto);
+    bool struct_method_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault,
+                          const Proto* proto);  // vm_struct.cpp
     void flush_if_needed(std::string& output); void drain_parallel_output(std::string& output);
     static void native_emit(void* vm, std::string_view bytes); static void native_publish(void* vm);  // output order
     void finish_run(VmResult& result, std::string& output);

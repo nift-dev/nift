@@ -165,6 +165,33 @@ SHAPES = {
         'fn(make()) { return P() }\n'
         'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
         'a := make()\nprint(a.show())\n', "vm"),
+    # R8 review: dynamic field access keeps descriptor privacy; a private
+    # method remains callable from another method of the same schema name.
+    "redefinition-dynamic-private-field": (
+        'struct(P) { private n := 1 }\nstruct(Q) { private n := 2 }\n'
+        'fn(reader(x)) { return x.n }\np := P()\nq := Q()\n'
+        'print(reader(p))\nprint(reader(q))\n', "vm"),
+    "redefinition-private-method-union": (
+        'struct(P) { private fn(secret()) { return 1 }\n'
+        '  fn(call(q)) { return q.secret() } }\n'
+        'struct(Q) { private fn(secret()) { return 2 } }\n'
+        'p := P()\nq := Q()\nprint(p.call(p))\nprint(p.call(q))\n', "vm"),
+    "redefinition-private-method-call": (
+        'struct(P) { private fn(secret()) { return 9 }\n'
+        '  fn(call(q)) { return q.secret() } }\np1 := P()\n'
+        'struct(P) { private fn(secret()) { return 8 }\n'
+        '  fn(call(q)) { return q.secret() } }\np2 := P()\n'
+        'print(p2.call(p2))\n', "vm"),
+    # R8 review: an unregistered constructor raises before any argument runs.
+    "redefinition-undefined-constructor-args": (
+        'fn(side()) { print("SIDE"); return 1 }\n'
+        'q := P(side())\nstruct(P) { v := 7 }\n', "vm"),
+    # R8 review: a missing field through a later-version instance reports at the
+    # return with legacy's prefix.
+    "redefinition-field-layout-return": (
+        'struct(P) { a := 1 }\nfn(make()) { return P() }\n'
+        'struct(P) { b := 2 }\nfn(f(q)) { return q.a }\na := make()\n'
+        'print(f(a))\n', "vm"),
     "private-field": ('struct (C) {\n  private n := 0\n  fn(next()) {\n    n = n + 1\n    return n\n  }\n}\n'
                       'c := C()\nprint(c.next())\nprint(c.next())\n', "vm"),
     "private-read": ('struct (C) {\n  private n := 0\n}\nc := C()\nprint(c.n)\n', "struct-private"),

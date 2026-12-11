@@ -8,6 +8,8 @@
 #include "rt/mutation.h"
 #include "rt/vm_ops.h"
 #include "rt/string.h"
+#include "rt/parallel_task.h"
+#include <unordered_set>
 
 // rt-lint: cold-file struct instance operations (CP12b): construction, field
 // reads and writes through a register holding the instance, and the field
@@ -56,6 +58,25 @@ void Vm::seed_registered_structs() {
     }
 }
 
+void Vm::prune_struct_recipes() {
+    // An in-flight parallel task was seeded with the versions current at spawn
+    // and can construct one after this isolate redefines it. Keep every recipe
+    // until the task family is idle; the next prune reclaims it.
+    if (options_.parallel && options_.parallel->active() > 0) return;
+    std::unordered_set<std::uint64_t> current;
+    current.reserve(struct_recipes_.size());
+    for (const auto& entry : struct_recipes_)
+        if (entry.second.type) current.insert(entry.second.type->version);
+    for (auto it = struct_versions_.begin(); it != struct_versions_.end();) {
+        const auto& recipe = it->second;
+        const bool pinned = options_.parallel && options_.parallel->version_pinned(it->first);
+        if (!recipe.type || (current.count(it->first) == 0 && !pinned &&
+                             recipe.type->live_instance_count() == 0))
+            it = struct_versions_.erase(it);
+        else ++it;
+    }
+}
+
 std::optional<std::uint64_t> Vm::registered_struct_version(std::string_view name) const {
     const auto found = struct_recipes_.find(std::string(name));
     if (found == struct_recipes_.end() || !found->second.type) return std::nullopt;
@@ -64,9 +85,40 @@ std::optional<std::uint64_t> Vm::registered_struct_version(std::string_view name
 
 std::vector<std::uint64_t> Vm::registered_struct_versions() const {
     std::vector<std::uint64_t> versions;
-    versions.reserve(struct_recipes_.size());
-    for (const auto& entry : struct_recipes_) if (entry.second.type) versions.push_back(entry.second.type->version);
+    versions.reserve(struct_versions_.size());
+    for (const auto& entry : struct_versions_) if (entry.second.type) versions.push_back(entry.first);
     return versions;
+}
+
+bool Vm::struct_method_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault,
+                           const Proto* proto) {
+    R[in.a] = Value::null();
+    const Value& receiver = rk(R, K, in.b);
+    if (!receiver.is(Kind::Struct)) return true;
+    const auto found = struct_versions_.find(struct_type_ref(receiver)->version);
+    if (found == struct_versions_.end()) return true;
+    const std::string name = schema_name(R, K, in.c);
+    const StructMethodRecipe* method = nullptr;
+    for (const auto& candidate : found->second.methods)
+        if (candidate.name == name) { method = &candidate; break; }
+    if (method == nullptr || method->proto == nullptr) return true;
+    if (in.op == OpCode::StructMethodPresentation) {
+        if (method->priv || !method->proto->accepts_arity(1)) return true;
+    } else if (method->priv &&
+               (in.op == OpCode::StructMethodPublic ||
+                (in.op == OpCode::StructMethodOwn &&
+                 (note == nullptr || note->text != struct_type(receiver).name)))) {
+        return raise(fault, StopReason::Error,
+                     std::string(note != nullptr && note->return_prefix ? "return: " : "") +
+                     "private struct method: " + name);
+    }
+    auto* function = new FunctionObject();
+    function->name = name;
+    function->code = method->proto;
+    function->program_owner = found->second.owner;
+    heap_retally(function);
+    R[in.a] = Value::adopt(function);
+    return true;
 }
 
 bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault, const Proto* proto) {
@@ -83,8 +135,11 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
             const auto unit = proto->session_owner.lock();
             const Program& metadata = unit ? *unit : program_;
             for (const auto& registration : metadata.struct_registrations)
-                if (registration.type == descriptor) { methods = &registration.methods; break; }
+                if (registration.type && registration.type->version == descriptor->version) {
+                    methods = &registration.methods; break;
+                }
             register_struct_recipe(schema_name(R, K, in.a), descriptor, factory, std::move(owner), methods);
+            prune_struct_recipes();
             return true;
         }
         case OpCode::StructRegistered:
@@ -113,27 +168,9 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
             R[in.a] = Value::adopt(function);
             return true;
         }
-        case OpCode::StructMethod: {
-            R[in.a] = Value::null();
-            const Value& receiver = rk(R, K, in.b);
-            if (!receiver.is(Kind::Struct)) return true;
-            const auto found = struct_versions_.find(struct_type_ref(receiver)->version);
-            if (found == struct_versions_.end()) return true;
-            const std::string name = schema_name(R, K, in.c);
-            const StructMethodRecipe* method = nullptr;
-            for (const auto& candidate : found->second.methods)
-                if (candidate.name == name) { method = &candidate; break; }
-            if (method == nullptr || method->proto == nullptr) return true;
-            if (method->priv)
-                return raise(fault, StopReason::Error, "private struct method: " + name);
-            auto* function = new FunctionObject();
-            function->name = name;
-            function->code = method->proto;
-            function->program_owner = found->second.owner;
-            heap_retally(function);
-            R[in.a] = Value::adopt(function);
-            return true;
-        }
+        case OpCode::StructMethod: case OpCode::StructMethodPublic: case OpCode::StructMethodOwn:
+        case OpCode::StructMethodPresentation:
+            return struct_method_op(in, note, R, K, fault, proto);
         case OpCode::StructMethodArity: {
             const Value& callee = rk(R, K, in.a);
             if (!callee.is(Kind::Function)) return true;
@@ -142,7 +179,9 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
             const std::int64_t argc = rk(R, K, in.b).as_int();
             if (argc < 0 || argc > 0xffff) return true;
             if (code != nullptr && code->accepts_arity(static_cast<std::uint16_t>(argc + 1))) return true;
-            return raise(fault, StopReason::Error, "struct method argument count mismatch");
+            return raise(fault, StopReason::Error,
+                         note != nullptr && !note->text.empty() ? note->text
+                                                               : "struct method argument count mismatch");
         }
         case OpCode::NewStruct: R[in.a] = make_struct(proto->struct_types[in.b]); return true;  // B3: its descriptor
         case OpCode::StructIs: {  // B4: an instance of that declaration (descriptor versions are unique per compile)
@@ -171,6 +210,20 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
             const Value& instance = R[in.b];
             const Value* field = instance.is(Kind::Struct) ? struct_get(instance, Atom{in.c}) : nullptr;
             if (field == nullptr) return raise(fault, StopReason::Error, "struct has no field: " + note_of(note));
+            R[in.a] = *field;
+            return true;
+        }
+        case OpCode::FieldGetPublic: {
+            const Value& instance = R[in.b];
+            const std::string prefix = note != nullptr && note->return_prefix ? "return: " : "";
+            const Value* field = instance.is(Kind::Struct) ? struct_get(instance, Atom{in.c}) : nullptr;
+            if (field == nullptr)
+                return raise(fault, StopReason::Error, prefix + "struct has no field: " + note_of(note));
+            if (instance.is(Kind::Struct)) {
+                const auto position = struct_type(instance).position(note_of(note));
+                if (position >= 0 && struct_type(instance).is_private(static_cast<std::size_t>(position)))
+                    return raise(fault, StopReason::Error, prefix + "private struct field: " + note_of(note));
+            }
             R[in.a] = *field;
             return true;
         }

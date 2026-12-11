@@ -199,11 +199,14 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
     bool is_this = false;  // CP12b: a struct method
     if (const int s = struct_of_receiver(callee.a, is_this); s >= 0) {
         if (grouped_receiver_root(node)) return fail(node, "struct-value");
-        // R8: presentation names keep the established B3 selection; ordinary
-        // methods on a receiver whose schema version is not statically proven
-        // dispatch through the instance's descriptor version.
-        if (!presentation_name(text(ast_.at(callee.b))) && struct_dispatch_dynamic(callee.a, is_this, s))
-            return struct_method_dynamic(node, s, dst);
+        // R8: a receiver whose schema version is not statically proven dispatches
+        // through the instance's descriptor version, including presentation names.
+        if (struct_dispatch_dynamic(callee.a, is_this, s)) {
+            const std::string_view method_name = text(ast_.at(callee.b));
+            if (!session_ && presentation_name(method_name) && node.count == 0)
+                return struct_presentation_dynamic(node, s, dst);
+            if (!presentation_name(method_name)) return struct_method_dynamic(node, s, dst);
+        }
         return struct_method(node, s, dst);
     }
     if (!plain_postfix(node) || !plain_postfix(callee) || !no_trailing_comma(node)) return false;
@@ -217,9 +220,11 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
     // R8: the receiver is proven to be an instance but its schema version is not
     // (a session value or a union): dispatch the method through its descriptor.
     const KindSet struct_receiver = kinds(callee.a);
-    if ((struct_receiver & kKindStruct) != 0 && (struct_receiver & ~kKindStruct) == 0 &&
-        !presentation_name(name))
-        return struct_method_dynamic(node, -1, dst);
+    if ((struct_receiver & kKindStruct) != 0 && (struct_receiver & ~kKindStruct) == 0) {
+        if (!session_ && presentation_name(name) && node.count == 0)
+            return struct_presentation_dynamic(node, -1, dst);
+        if (!presentation_name(name)) return struct_method_dynamic(node, -1, dst);
+    }
     // A session value or parameter may be an instance without a proved schema
     // version. When the name belongs to some schema method and no ordinary
     // built-in owns it, lower to the runtime descriptor-version lookup.
@@ -317,6 +322,7 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
     bool is_this = false;  // CP12b: a struct field
     if (const int s = struct_of_receiver(node.a, is_this); s >= 0) {
         if (grouped_receiver_root(node)) return fail(node, "struct-value");
+        if (struct_dispatch_dynamic(node.a, is_this, s)) return struct_member_dynamic(node, dst);
         return struct_member(node, s, is_this, dst);
     }
     if (!plain_postfix(node)) return false;

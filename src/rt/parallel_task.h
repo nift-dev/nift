@@ -80,6 +80,7 @@ struct ParallelTaskRecord {
     // The collector must treat such a record as a root and never clear it.
     std::size_t graph_readers = 0;
     bool timer_help_safe = false; // immutable after admission; finite nonblocking bytecode only
+    bool versions_pinned = false; // R8: input.registered_struct_versions is pinned in the runtime
     std::size_t reserved_bytes = 0;  // C140 (b): bootstrap bytes + kIsolateOverhead, held from admission to completion
     // CP23 transfer identity: a process-unique id, never a heap/FutureObject
     // pointer. TransferGraph carries it so another isolate can reference the
@@ -161,6 +162,11 @@ public:
     std::size_t task_capacity() const noexcept { return capacity_; }
     std::size_t blocking_capacity() const noexcept { return blocking_capacity_; }
     std::size_t active() const;
+    // R8: schema versions captured by in-flight/undecoded task results. The
+    // parent keeps their recipes until the task record is released.
+    void pin_versions(const std::vector<std::uint64_t>& versions);
+    void unpin_versions(const std::vector<std::uint64_t>& versions);
+    bool version_pinned(std::uint64_t version) const;
     std::size_t executing() const;
     std::size_t blocked() const;
     std::size_t worker_count() const;
@@ -232,6 +238,7 @@ private:
     std::size_t active_ = 0, computing_ = 0, blocked_ = 0, resuming_ = 0;
     std::size_t native_blocked_ = 0, transient_blocked_ = 0;
     std::size_t reserved_ = 0;  // C140 (b): runtime-wide sum of admitted records' reserved_bytes
+    std::unordered_map<std::uint64_t, std::size_t> pinned_versions_;  // R8 spawn-time schemas
     bool limit_failed_ = false, starved_ = false;
     std::atomic<const char*> fatal_{nullptr};  // C141: written under mutex_ with limit_failed_, read lock-free
     std::string limit_message_;

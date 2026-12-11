@@ -137,7 +137,12 @@ struct CellObject : HeapObject {
 struct StructObject : HeapObject {
     std::shared_ptr<const StructType> type;
     std::vector<std::pair<Atom, Value>> fields;
-    explicit StructObject(std::shared_ptr<const StructType> t) : HeapObject(Kind::Struct), type(std::move(t)) {}
+    explicit StructObject(std::shared_ptr<const StructType> t) : HeapObject(Kind::Struct), type(std::move(t)) {
+        if (type) type->retain_instance();
+    }
+    ~StructObject() {
+        if (type) type->release_instance();
+    }
 };
 
 // Weekend collections (D-063): map(), set() and stack(). Identity-bearing

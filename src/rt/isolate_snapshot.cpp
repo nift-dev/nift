@@ -10,7 +10,7 @@ const std::uint16_t* atom_operand(const Instr& in) {
     switch (in.op) {
         case OpCode::ObjectSet:
         case OpCode::StructAdd: case OpCode::FieldSet: return &in.b;
-        case OpCode::GetMember: case OpCode::FieldGet: return &in.c;
+        case OpCode::GetMember: case OpCode::FieldGet: case OpCode::FieldGetPublic: return &in.c;
 
         default: return nullptr;
     }
@@ -107,7 +107,8 @@ bool remap_isolate_atoms(Program& clone, const IsolateTaskInput& input, std::str
             if (auto source = atom_operand(in)) {
                 const auto found = atoms.find(*source);
                 if (found == atoms.end()) { error = "invalid source atom operand"; return false; }
-                auto* operand = (in.op == OpCode::GetMember || in.op == OpCode::FieldGet) ? &in.c : &in.b;
+                auto* operand = (in.op == OpCode::GetMember || in.op == OpCode::FieldGet ||
+                             in.op == OpCode::FieldGetPublic) ? &in.c : &in.b;
                 *operand = found->second;
             }
         }

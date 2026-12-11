@@ -13,6 +13,7 @@ void Vm::retire_session_slots(const std::vector<std::uint16_t>& slots) {
         if (slot < named_functions_.size()) named_functions_[slot] = Value();
         if (slot < protos_.size()) protos_[slot] = nullptr;
     }
+    prune_struct_recipes();
 }
 void Vm::clear_session_execution() {
     // Values in this stack are command temporaries. Persistent cells live in

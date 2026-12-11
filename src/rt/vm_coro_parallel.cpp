@@ -121,6 +121,10 @@ bool Vm::Coro::create_parallel(Vm& vm, const Instr& in, const Proto* callee,
     record->input.has_seed_graph = true;
     record->input.seed_graph = std::move(graph);
     record->input.registered_struct_versions = vm.registered_struct_versions();
+    if (auto runtime = coro.parallel) {
+        runtime->pin_versions(record->input.registered_struct_versions);
+        record->versions_pinned = true;
+    }
     record->options = vm.options_;
     record->options.current_task.reset();  // queued work must not retain its parent record
     record->options.flush = nullptr;

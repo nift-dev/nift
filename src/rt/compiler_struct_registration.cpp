@@ -132,10 +132,7 @@ bool UnitCompiler::struct_dynamic(const Node& call, std::string_view name, int s
         fb_->note(at, std::string(name), false, false, session_ && (fb_->flags() & kInstrReturnCall));
         if (reg != fallback_base) fb_->emit(OpCode::Move, reg, fallback_base);
     } else {
-        const std::uint16_t fail_base = fb_->top();
-        if (!operand_window(fail_base, call.count)) return false;
-        for (std::uint32_t k = 0; k < call.count; ++k)
-            if (!window_value(args[k], static_cast<std::uint16_t>(fail_base + k))) return false;
+        // Legacy raises the undefined callable before evaluating any argument.
         fb_->set_offset(error_offset());
         std::string message = "undefined callable: " + std::string(name);
         if (in_return) message = "return: " + message;
@@ -279,89 +276,4 @@ bool UnitCompiler::struct_initializer(const Node& init, std::string_view init_na
 // R8 method dispatch: a receiver whose descriptor version this unit cannot
 // prove goes through the instance's own version. `this` and a binding built by
 // a provably earlier declaration keep the static fast path.
-bool UnitCompiler::struct_dispatch_dynamic(NodeId receiver, bool is_this, int s) const {
-    if (is_this || s < 0) return false;
-    const std::string_view name = plan_.structs[static_cast<std::size_t>(s)].name;
-    std::size_t declarations = 0;
-    for (const StructInfo& info : plan_.structs)
-        if (info.name == name) ++declarations;
-    const bool session_versions = session_ && session_->struct_names.count(std::string(name)) != 0;
-    if (declarations <= 1 && !session_versions) return false;
-    if (receiver != kNoNode) {
-        const Node& object = ast_.at(receiver);
-        if (object.kind == NodeKind::Ident) {
-            const Binding* binding = find_binding(text(object));
-            if (binding != nullptr && binding->struct_static && binding->struct_id == s) return false;
-        }
-    }
-    return true;
-}
-
-// An ordinary method call on an ambiguous receiver: look up the method in the
-// runtime recipe of the instance's descriptor version, check its arity before
-// any argument runs, then call it with the hidden receiver.
-// A field read on an instance whose schema version is not statically known:
-// the runtime field lookup is already keyed by atom, so it stays correct for
-// every descriptor version. Legacy refuses field access in loop code (L42).
-bool UnitCompiler::struct_member_dynamic(const Node& node, std::uint16_t dst) {
-    if (field_in_loop_code()) return fail(node, "context:struct-field");
-    const std::uint16_t mark = fb_->top();
-    std::uint16_t slot = 0;
-    if (!temp(slot) || !expr_to(node.a, slot)) return false;
-    const Atom key = atom(text(ast_.at(node.b)));
-    if (key.id > 0xffff) return fail(node, "limit:atoms");
-    fb_->set_offset(site(node));
-    fb_->note(fb_->emit(OpCode::FieldGet, dst, slot, static_cast<std::uint16_t>(key.id)),
-              std::string(text(ast_.at(node.b))));
-    fb_->release_to(mark > dst ? mark : static_cast<std::uint16_t>(dst + 1));
-    return builder_ok();
-}
-
-bool UnitCompiler::struct_method_dynamic(const Node& node, int s, std::uint16_t dst) {
-    (void)s;
-    const Node& callee = ast_.at(node.a);
-    const std::string_view name = text(ast_.at(callee.b));
-    if (!plain_postfix(node) || !plain_postfix(callee) || !no_trailing_comma(node)) return false;
-    const std::uint16_t mark = fb_->top();
-    std::uint16_t receiver_slot = 0;
-    if (!temp(receiver_slot) || !expr_to(callee.a, receiver_slot)) return false;
-    std::uint16_t name_key = 0;
-    if (!fb_->constant(make_string(name), name_key)) return builder_ok();
-    std::uint16_t callee_reg = 0;
-    if (!temp(callee_reg)) return false;
-    fb_->set_offset(site(node));
-    const std::size_t lookup = fb_->emit(OpCode::StructMethod, callee_reg, receiver_slot, name_key);
-    fb_->note(lookup, std::string(name));
-    const std::size_t found = fb_->emit(OpCode::JmpNotNull, callee_reg);
-
-    // Null (no method in the instance's schema version): the ordinary missing
-    // method error, before any argument runs. JmpNotNull skips this block.
-    fb_->set_offset(site(node));
-    const std::size_t absent = fb_->note(
-        fb_->emit(OpCode::Undefined, dst, 1), "struct has no method: " + std::string(name));
-    fb_->mark_deferred_raise(absent);
-    fb_->emit(OpCode::LoadNull, dst);
-    const std::size_t done = fb_->emit(OpCode::Jmp);
-
-    if (!fb_->patch(found, fb_->here())) return builder_ok();
-    std::uint16_t argc_key = 0;
-    if (!fb_->constant(Value::integer(node.count), argc_key)) return builder_ok();
-    fb_->set_offset(site(node));
-    fb_->emit(OpCode::StructMethodArity, callee_reg, argc_key);
-    const std::uint16_t base = fb_->top();
-    if (!operand_window(base, node.count + 1)) return false;
-    fb_->emit(OpCode::Move, base, receiver_slot);
-    const NodeId* args = ast_.list(node);
-    for (std::uint32_t k = 0; k < node.count; ++k)
-        if (!window_value(args[k], static_cast<std::uint16_t>(base + 1 + k))) return false;
-    const bool numeric_return = session_ && (fb_->flags() & kInstrReturnCall);
-    const std::size_t at = fb_->emit(OpCode::CallValue, base, callee_reg,
-                                     static_cast<std::uint16_t>(node.count + 1));
-    fb_->note(at, std::string(name), false, false, numeric_return);
-    if (dst != base) fb_->emit(OpCode::Move, dst, base);
-    if (!fb_->patch(done, fb_->here())) return builder_ok();
-    fb_->release_to(mark);
-    return builder_ok();
-}
-
 } // namespace nift::rt::detail

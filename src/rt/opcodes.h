@@ -85,7 +85,11 @@ namespace nift::rt {
     X(StructArity) /* R8: registered schema a must accept b constructor arguments      */                \
     X(StructFactory) /* R8: R[a] = registered factory for schema atom b, else null      */                \
     X(StructMethod) /* R8: R[a] = R[b]'s descriptor-version method named RK[c], else null */            \
+    X(StructMethodPublic) /* R8: as StructMethod but a private method is an error        */            \
+    X(StructMethodOwn) /* R8: as StructMethod; private allowed only for the caller schema */            \
+    X(StructMethodPresentation) /* R8: public zero-argument presentation method, else null */           \
     X(StructMethodArity) /* R8: method callable RK[a] must accept b arguments         */                \
+    X(FieldGetPublic) /* R8: R[a] = R[b].(atom c), private fields rejected              */                \
     X(NewStruct)  /* R[a] = a new instance of proto struct_types[b], no fields  */                   \
     X(StructAdd)  /* R[a].(atom b) = RK[c] while constructing                    */                   \
     X(FieldGet)   /* R[a] = R[b].(atom c): a field of the instance (a reference)  */                   \

@@ -247,8 +247,8 @@ void notify_wait_state(const std::shared_ptr<ParallelWait>& state) {
 }
 
 } // namespace
-
 ParallelTaskRecord::~ParallelTaskRecord() {
+    if (versions_pinned) if (auto rt = runtime.lock()) rt->unpin_versions(input.registered_struct_versions);
     if (!shared_id) return;
     auto& r = shared_detail::registry();
     std::lock_guard<std::recursive_mutex> lock(r.mutex);

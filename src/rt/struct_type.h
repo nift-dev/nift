@@ -18,6 +18,7 @@
 // Isolates never share a descriptor: a transfer writes it by value and the
 // receiving isolate interns it in its StructTypeTable (keyed by content,
 // version included), which the isolate's AtomTable owns.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -27,11 +28,34 @@
 
 namespace nift::rt {
 
+// R8 lifetime: one counter per schema version, shared by every descriptor
+// object with that version (a transfer interns a new object, not a new schema).
+struct StructLive {
+    std::atomic<std::uint32_t> count{0};
+};
+std::shared_ptr<StructLive> live_counter_for(std::uint64_t version);
+
 struct StructType {
     std::string name;
     std::vector<std::string> fields;    // declaration order
     std::vector<bool> private_fields;   // parallel to `fields`
     std::uint64_t version = 0;          // process-unique creation serial (content key for interning)
+    // Not part of the content/interning key; a transferred descriptor shares
+    // the version's counter so reclamation sees every live instance.
+    mutable std::shared_ptr<StructLive> live;
+    StructType() = default;
+    StructType(const StructType& other)
+        : name(other.name), fields(other.fields), private_fields(other.private_fields),
+          version(other.version), live(live_counter_for(other.version)) {}
+    StructType& operator=(const StructType& other) {
+        name = other.name; fields = other.fields; private_fields = other.private_fields;
+        version = other.version; live = live_counter_for(other.version); return *this;
+    }
+    void retain_instance() const { if (live) live->count.fetch_add(1, std::memory_order_relaxed); }
+    void release_instance() const { if (live) live->count.fetch_sub(1, std::memory_order_relaxed); }
+    std::uint32_t live_instance_count() const {
+        return live ? live->count.load(std::memory_order_relaxed) : 0;
+    }
 
     std::size_t size() const noexcept { return fields.size(); }
     bool is_private(std::size_t i) const noexcept { return i < private_fields.size() && private_fields[i]; }

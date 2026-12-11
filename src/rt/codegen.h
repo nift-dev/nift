@@ -51,6 +51,7 @@ public:
     void mark_indexed_capture_call(std::size_t index) { proto_->note_table[index].indexed_capture_call = true; }
     void mark_assign_path(std::size_t index) { proto_->note_table[index].assign_path = true; }
     void mark_deferred_raise(std::size_t index) { proto_->note_table[index].deferred_raise = true; }
+    void mark_return_prefix(std::size_t index) { proto_->note_table[index].return_prefix = true; }
     void mark_process_legacy(std::size_t index) { proto_->note_table[index].process_legacy = true; }
     void mark_internal_env(std::size_t index) { proto_->note_table[index].internal_env = true; }
     void mark_textual_index(std::size_t index) { proto_->note_table[index].textual_index = true; }

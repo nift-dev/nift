@@ -222,6 +222,8 @@ VmResult Vm::run(std::string& output) {
     struct SortRelease { Vm& vm; ~SortRelease() { vm.release_sort_protection(); } } sort_release{*this};
     return run_loop(output);
 }
+#define NIFT_R8_DYNAMIC_OPS OP(StructMethod) OP(StructMethodPublic) OP(StructMethodOwn) \
+    OP(StructMethodPresentation) OP(StructMethodArity) OP(FieldGetPublic)
 VmResult Vm::run_loop(std::string& output) {
     VmResult result; Fault fault; coro_output_ = &output;
     const Proto* proto = nullptr; std::size_t base = 0; Value* R = nullptr;
@@ -343,7 +345,7 @@ VmResult Vm::run_loop(std::string& output) {
     OP(ErrorJson) { if (!op_error_json(*pc, R, fault)) FAIL(); NEXT(); }
     OP(Nop) OP(Div) OP(Not) OP(Truth) OP(Neg) OP(Pos) OP(CallNative) OP(NewArray) OP(NewObject) OP(MakeImmutable)
     OP(LoadKFresh) OP(ObjectSet) OP(TypeMeet) OP(GetIndex) OP(SetIndex) OP(GetMember) OP(Push) OP(Length)
-    OP(StructRegister) OP(StructRegistered) OP(StructArity) OP(StructFactory) OP(StructMethod) OP(StructMethodArity)
+    OP(StructRegister) OP(StructRegistered) OP(StructArity) OP(StructFactory) NIFT_R8_DYNAMIC_OPS
     OP(NewStruct) OP(StructAdd) OP(FieldGet) OP(FieldSet) OP(CheckField) OP(StructIs) OP(CheckVariadicArity) {
         if (int step = __builtin_expect(pc->op == OpCode::CallNative, 0)  // R11 cooperative mutex wait
                           ? coro_pre_native(*pc, proto, R, K, base, pc, fault) : -1; step >= 0) {
