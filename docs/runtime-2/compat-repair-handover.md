@@ -8,14 +8,14 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Paused local HEAD: `98500abc` (branch tip before this handover commit)
+- R8 closure commit: `49f2566a` (branch tip before this handover update)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
 - The working tree was clean at pause; only ignored build artifacts and the
   normal build outputs are present.
 
-## Closed repairs (9/11)
+## Closed repairs (11/11)
 
 | Repair | Commit(s) |
 |---|---|
@@ -26,6 +26,8 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 | R5 filesystem APIs | `61209fdf`, `97b01a89` |
 | R6 function shadowing | `1e421964` |
 | R7 dynamic values + safe links | `c6595f44`, `f91c4cdf` |
+| R8 interactive sessions + schema order | `09b4311f`, `b3389206`, `49f2566a` |
+| R9 expression depth | `a5a49510`, `c5ba4c36` |
 | R10 streams/host APIs | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` |
 | R11 concurrency | `e639b077`, `3ed0a9b8`, `3dbef8e4` |
 
@@ -36,56 +38,45 @@ task-scoped mutex ownership, general handle propagation/unwinding, dynamic
 runtime-checked operations, safe-link chains, Host observer/write-ownership and
 per-context path policy.
 
-## R8 status (accepted increment, not fully closed)
+## R8 status (CLOSED at `49f2566a`)
 
-Accepted at `b3389206`:
+Accepted increments at `b3389206` and `49f2566a`:
 
 - Fresh session closures, closure factories, returned/nested closures and
   captured-cell mutation across interactive inputs.
 - Retained aliases survive callable replacement.
 - Persistent file/stream/command handles captured by synchronous session
-  closures stay alive across inputs and close at session end.
-- Failed cooperative session tasks abandon their dying handle graph (D-056).
+  closures stay alive across inputs and close at session end (D-056 on failed
+  cooperative tasks).
 - Handles cannot be transferred into thread/async tasks through callables,
   factories, aggregates or returns; async/thread tasks may create and use their
   own local handles.
+- Order-aware schema registration: a declaration registers where it executes;
+  construction resolves the current registration first, then the ordinary
+  lexical callable; failed/unexecuted declarations never publish or replace a
+  schema; a redefinition keeps old instances on their descriptor.
+- Descriptor-version-aware method dispatch: a registration carries its method
+  table; receivers whose version is not statically proven dispatch the method
+  of the instance's own version and validate arity before arguments. `this` and
+  provably earlier straight-line constructions keep the static fast path.
+  Ambiguous method result inference unions every candidate version.
+- Field reads through proven instances with an unknown version use the
+  atom-keyed path; direct constructor-member chains and loop-region
+  construction keep their established refusals.
+- Recipe lifetimes: each version owns the `Program` that compiled its methods,
+  so old instances and retained closures keep executing after redefinition and
+  code retirement. Versions are retained conservatively for the VM/session
+  lifetime because a descriptor may still be referenced by an instance.
 
-Two R8 residuals remain and are still open:
+The two previous residual classes are resolved:
 
-1. Same-unit `P := 5; struct(P) { ... }` is refused by the pre-existing
-   `struct-after-statement` fence (the cross-input form works).
-2. Same-name lambda/schema call with arguments: constructor precedence/arity
-   is only correct after the schema declaration has executed; before then the
-   current script path can prefer construction over a live binding.
+1. Same-unit `P := 5; struct(P) { ... }` is admitted; registration follows
+   execution order.
+2. A same-name lambda/schema call resolves the registered schema first and the
+   lexical callable only before registration.
 
-Two runtime schema-registration experiments were implemented and independently
-reviewed, and neither was accepted. The first was unsound for order-aware
-resolution (binding-before-declaration, unexecuted session declarations being
-published, use-before-redefinition resolving to the new descriptor). A second,
-more complete order-aware model passed the three rejected construction repros
-but was rejected because construction after a redefinition through a
-function/lambda/parameter still dispatched methods from the first declared
-schema (silent wrong result). They are preserved only in local stashes
-`stash@{0}` (v2) and `stash@{1}` (v1) plus `/tmp/r8-*.patch`; do not apply as-is.
-
-Required design for the next attempt:
-- construction resolution at runtime: if a schema of that name is currently
-  registered, construct it (constructor precedence); otherwise fall back to the
-  lexical binding/callable; a non-callable binding called errors normally;
-- method dispatch must follow the constructed instance's descriptor version, not
-  the unit's first textual declaration (v2 defect): either a registered method
-  table per schema version or a conservative refusal when a redefinition makes
-  the receiver version ambiguous;
-- session schemas are published only when their declaration actually executes;
-  a failed/unexecuted declaration must not become visible or replace the old
-  schema;
-- constructions before a later redefinition must use the currently registered
-  old descriptor/recipe (instances already keep their descriptor); this needs a
-  registered schema recipe (fields/initialisers/ctor), not just the compiled
-  plan descriptor;
-- keep static fast paths where the declaration is provably before the call.
-R8 remains PARTIAL until this model (or an owner-approved intentional
-restriction) is accepted.
+The rejected experiments remain preserved in `stash@{0}` (v2) and `stash@{1}`
+(v1), `/tmp/r8-*.patch`, and branches `r8-exp-v2-stash`/`r8-exp-v1-stash`.
 
 ## R9 status (CLOSED)
 
@@ -97,8 +88,7 @@ boundaries: grouped top-level output keeps a one-level conservative gap; the
 pre-existing explicit legacy 512 KiB-stack fallback can SIGSEGV (not the VM
 path); genuinely deep non-grouping shapes refuse cleanly.
 
-R8 remains PARTIAL (see above). The two residuals require an order-aware runtime
-schema model; do not apply the stashed experiment as-is.
+R8 is CLOSED (see above).
 
 ## Fresh integrated inventory (current candidate)
 
@@ -116,9 +106,8 @@ All previously failing integrated gates now pass:
   with exact VM results and exact legacy results (four environment-dependent
   legacy outputs pinned by exit only). No blanket names exemption exists.
 
-Remaining implementation blocker: R8 descriptor-version method dispatch (see
-above). Everything else in the known integrated inventory is green; rerun the
-full inventory against the final candidate.
+The original repair campaign has no remaining implementation blocker. R8
+closed at `49f2566a`; rerun the full inventory against the final candidate.
 
 ## Historical integrated verification failures (pre-existing baseline)
 
@@ -171,16 +160,14 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
    remote branch.
 2. Read `docs/runtime-2/compat-repair-ledger.md` for the detailed repair history,
    then this handover.
-3. Start with the two R8 residuals (fix or record as intentional), then the R9
-   focused closeout.
-4. Then build a fresh integrated failure inventory against the current candidate,
-   grouping by cause; repair genuine defects and reconcile obsolete expectations
-   without weakening assertions.
-5. Review the 3,220 R3 pins, the R4 containment/ownership barriers, the R7
+3. R8 and R9 are closed. Build a fresh integrated failure inventory against the
+   current candidate, grouping by cause; repair genuine defects and reconcile
+   obsolete expectations without weakening assertions.
+4. Review the 3,220 R3 pins, the R4 containment/ownership barriers, the R7
    dynamic fast-path distinction, and the R2 process exception.
-6. Run the complete integrated regression suite (in bounded batches if needed)
+5. Run the complete integrated regression suite (in bounded batches if needed)
    and obtain independent campaign-level review before declaring completion.
-7. Do not merge to main, publish a release, move `v4.13.0`, or publish public
+6. Do not merge to main, publish a release, move `v4.13.0`, or publish public
    benchmarks in this campaign.
 
 ## Latest verification evidence (at pause)

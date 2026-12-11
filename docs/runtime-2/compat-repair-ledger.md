@@ -19,7 +19,7 @@ Large logs belong in `docs/runtime-2/evidence/` or a scratch directory, not here
 | R5 | Filesystem APIs | CLOSED | `61209fdf`, `97b01a89` | Host copy, open_bytes, file read_bytes/read_all_bytes/cat run; R1 computed/staged arguments and R10 handle flow supply the rest. VM build scripts now carry Host observation, build-write ownership and the per-context path policy; see the closeout section below. |
 | R6 | Function shadowing | CLOSED | `1e421964` | Reservation categories split; user functions/bindings shadow built-ins; `first` un-reserved; `native::` reaches public natives; lexical thread/map/set/stack resolution. |
 | R7 | Member/postfix expressions | CLOSED | `f91c4cdf`, `c6595f44` | General grouped receivers; grouped struct receivers refuse before mutation. Dynamic/computed/chained receivers and full safe-link chains (member/index/method/call) lower to runtime-checked operations. Grouped inline-assignment receivers remain the intentional D2 evaluation-order restriction. |
-| R8 | Interactive RC | PARTIAL / ACCEPTED INCREMENT | `09b4311f`, `b3389206` | Session schema/value name coexistence and schema-constructor precedence. RC and most session behavior already worked. Working-tree increment: fresh closure parameters without a same-unit call use R7 runtime-checked dynamic lowering, and session functions/closures may capture persistent file/stream/command handles across inputs with D-056 abandonment on failed cooperative tasks. |
+| R8 | Interactive RC | CLOSED | `09b4311f`, `b3389206`, `49f2566a` | Session schema/value name coexistence, schema-constructor precedence, persistent closures and handles, plus order-aware schema registration and descriptor-version-aware method dispatch. |
 | R9 | Expression depth | CLOSED | `a5a49510`, `c5ba4c36` | Iterative grouping, compiler/parser depth, grouped-target rejection, low-stack/adversarial limits; deep Member/SafeMember inference now linear and the official parser oracle target links; intended depth/stack boundaries documented. |
 | R10 | Streams/host APIs | CLOSED | `1aa8609e`, `88e2cb5f`, `55471ddc`, `97b01a89` | Value I/O, arity crash fix, general handle propagation (args/returns/captures/stream results, unwind reachability, aggregate-store guard), and the closeout's observer/ownership/path wiring. Process host APIs are R2 (`f84580ab`); the R8 working-tree increment admits session closure captures while cross-isolate and aggregate-store refusals stay. |
 | R11 | Concurrency | ACCEPTED (async values/sessions; module ruling preserved) | `e639b077`, `3ed0a9b8`, `3dbef8e4` | Future value flow; task identity/cancellation unification; task-scoped mutex ownership; allocation class fix; TransferGraph race fix; first-class async function/lambda values; persistent session scheduler; module-composition investigation (D-064 init/capture kept). |
@@ -470,10 +470,42 @@ R8 working-tree increment (no commit; R8 closure/handle session gaps):
   (reproduced on a clean HEAD build), before the separately recorded
   b4/safety/vm-default/former-replay failures.
 
-R8 residual: same-unit `P:=5; struct(P){...}` remains refused by the pre-existing
-`struct-after-statement` fence; lambda-valued same-name call with arguments can
-hit `session:callable-flow`; RC loading and transactional session behavior were
-already implemented and were not changed.
+R8 closure (commit `49f2566a`):
+
+- **Order-aware schema registration.** Unlinked entry and session declarations
+  emit `StructRegister` where the declaration executes. Construction resolves
+  the currently registered schema first and otherwise falls back to the
+  ordinary lexical callable (or the undefined-callable error). Construction
+  before a declaration, failed admission, and a failing redefinition no longer
+  publish a schema or replace the previous one.
+- **Descriptor-version-aware method dispatch.** A registration carries the
+  method table of its declaration (proto, arity via the proto, privacy).
+  Receivers whose version the unit cannot prove (factory returns, parameters,
+  lambda captures, session values, unions and redefined schemas) use the new
+  `StructMethod`/`StructMethodArity` opcodes to resolve the method from the
+  instance's own descriptor version and validate arity before any argument.
+  A method absent from that version is the ordinary legacy
+  `struct has no method` error; a private method keeps the private error.
+  `this` and a straight-line construction proven by declaration order keep the
+  static fast path.
+- **Inference.** An ambiguous struct method call unites every candidate
+  version's result type instead of using the first textual declaration.
+- **Field access.** A proven instance with an unknown version reads fields
+  through the atom-keyed `FieldGet` path. Direct constructor-member chains keep
+  the established `type:member` refusal, and loop-region construction keeps the
+  established `context:struct-new` restriction; the unproved-version dynamic
+  construction path is the order-aware route.
+- **Lifetime.** A version recipe owns the compiled `Program` of its
+  declaration, so old instances and retained closures keep executing after
+  later redefinitions and session code retirement. Versions are retained for
+  the VM/session lifetime: an old descriptor may still be referenced by any
+  instance, so reclamation is conservative until the session is destroyed.
+- **Verification.** `vm_structs` 111 (including function/lambda/parameter/
+  closure flow, old+new instances, differing arity, missing/added methods,
+  field layouts and nested `this`), cp19 session namespaces 66, cp19 resources
+  277, b3 485, b4 13415, safety 1163 + fuzz 33512, former replay 34659,
+  adversarial 39626, vm-default and rt-lint all PASS. Supported cases execute
+  on the VM with zero legacy executions.
 
 ## R9 detail
 
