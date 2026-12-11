@@ -87,13 +87,20 @@ bool Inference::own_this(NodeId receiver) const {
            ast_.text(o) == "this";  // rt-lint: allow-string-compare compile time
 }
 
+int Inference::receiver_struct(NodeId object, const TyRef& receiver) {
+    const Node& o = ast_.at(object);
+    if (o.kind == NodeKind::Ident && ast_.text(o) == "this" &&  // rt-lint: allow-string-compare compile time
+        current_struct() >= 0)  // B4 N3: outside a struct, `this` is an ordinary binding
+        return record(object, any_ty()), current_struct();
+    return receiver->struct_id >= 0 ? receiver->struct_id : -1;
+}
+
 int Inference::receiver_struct(NodeId object) {
     const Node& o = ast_.at(object);
     if (o.kind == NodeKind::Ident && ast_.text(o) == "this" &&  // rt-lint: allow-string-compare compile time
         current_struct() >= 0)  // B4 N3: outside a struct, `this` is an ordinary binding
         return record(object, any_ty()), current_struct();
-    const TyRef t = expr(object);
-    return t->struct_id >= 0 ? t->struct_id : -1;
+    return receiver_struct(object, expr(object));
 }
 
 TyRef* Inference::struct_field(int s, std::string_view name) {

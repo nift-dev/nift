@@ -182,9 +182,9 @@ TyRef Inference::expr(NodeId id) {
             break;
         }
         case NodeKind::Member: case NodeKind::SafeMember: {
-            const TyRef error_receiver = expr(n.a);
-            if ((error_receiver->kinds & kKindError) &&
-                (error_receiver->kinds & ~(kKindError | kKindNull)) == 0) {
+            const TyRef receiver = expr(n.a);
+            if ((receiver->kinds & kKindError) &&
+                (receiver->kinds & ~(kKindError | kKindNull)) == 0) {
                 const std::string_view member = ast_.text(ast_.at(n.b));
                 if (member == "message" || member == "code" || member == "category" || member == "source")
                     t = kinds_ty(kKindString);
@@ -197,16 +197,16 @@ TyRef Inference::expr(NodeId id) {
                 break;
             }
             if (!plan_.structs.empty()) {  // CP12b: a struct field
-                const int s = receiver_struct(n.a);
+                const int s = receiver_struct(n.a, receiver);
                 if (s >= 0) {
                     const TyRef* field = struct_field(s, ast_.text(ast_.at(n.b)));
                     t = field ? *field : any_ty();
                     break;
                 }
             }
-            const TyRef o = expr(n.a);
             const std::string key(ast_.text(ast_.at(n.b)));
-            t = safe_value(element_of(o, &key, true), o, n.kind==NodeKind::SafeMember || safe_chain_expr(ast_,n.a));
+            t = safe_value(element_of(receiver, &key, true), receiver,
+                           n.kind==NodeKind::SafeMember || safe_chain_expr(ast_,n.a));
             break;
         }
         case NodeKind::Index: case NodeKind::SafeIndex: {
@@ -288,7 +288,7 @@ TyRef Inference::call(const Node& n) {
     }
     if ((callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) &&
         !plan_.structs.empty()) {  // CP12b: a struct method
-        const int s = receiver_struct(callee.a);
+        const int s = receiver_struct(callee.a, member_recv);
         if (s >= 0) {
             const StructMethodInfo* m = plan_.structs[static_cast<std::size_t>(s)].method(ast_.text(ast_.at(callee.b)));
             if (presentation_builtin_binds(plan_.structs[static_cast<std::size_t>(s)], ast_.text(ast_.at(callee.b)),

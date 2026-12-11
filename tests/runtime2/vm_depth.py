@@ -79,6 +79,14 @@ def method(n):
     return "s := \"a\"\nprint(s" + ".to_string()" * n + ")\n"
 
 
+def members(n):
+    return "o := {\"a\": 1}\nprint(o" + ".a" * n + ")\n"
+
+
+def safe_members(n):
+    return "o := {\"a\": 1}\nprint(o" + "?.a" * n + ")\n"
+
+
 def mixed(depth):
     n = depth - 3
     return "fn(id(x)) { return x }\nx := id(" + "[" * n + "-1" + "]" * n + ")\nprint(1)\n"
@@ -142,6 +150,25 @@ def main():
     for n in (96, 97):
         check("method-%d" % n, invoke(nift, method(n), timeout=args.timeout), "fallback",
               "opaque:nesting-limit")
+
+    # R9: deep member and safe-link chains at admitted depth are not a hang.
+    # Each link used to infer its receiver twice, doubling per link. The check
+    # is a process timeout (a broken inference is exponential, not slow); the
+    # plain chain is a stable type refusal at the second member, the safe one
+    # compiles with a null-propagating type.
+    deep_timeout = min(args.timeout, 15)
+    for n in (30, 60, 94):
+        result = invoke(nift, members(n), timeout=deep_timeout)
+        if result.get("timeout"):
+            failures.append("member-%d: timed out after %ss" % (n, deep_timeout))
+        else:
+            check("member-%d" % n, result, "fallback", "type:member")
+        result = invoke(nift, safe_members(n), timeout=deep_timeout)
+        if result.get("timeout"):
+            failures.append("safe-member-%d: timed out after %ss" % (n, deep_timeout))
+        else:
+            check("safe-member-%d" % n, result, "compiled")
+
     for depth in (96, 97):
         check("mixed-%d" % depth, invoke(nift, mixed(depth), timeout=args.timeout), "compiled")
     check("mixed-98", invoke(nift, mixed(98), timeout=args.timeout), "fallback", "opaque:nesting-limit")

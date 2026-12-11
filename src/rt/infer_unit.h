@@ -114,8 +114,10 @@ private:
     static KindSet value_kinds(const Value& v);
     void seed_struct_fields();
     // The struct of the receiver `object` of a member access or method call
-    // (`this` in a method, or an instance), or -1.
+    // (`this` in a method, or an instance), or -1. The overload reuses an
+    // already-inferred receiver (one walk per link, not one per use).
     int receiver_struct(NodeId object);
+    int receiver_struct(NodeId object, const TyRef& receiver);
     TyRef* struct_field(int s, std::string_view name);
     // A call of method `f` (a function index) with `n`'s arguments.
     TyRef method_call(std::size_t f, const Node& n);
