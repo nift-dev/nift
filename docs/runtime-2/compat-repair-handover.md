@@ -69,13 +69,18 @@ the schema is not yet registered, and deferred session publication until the
 declaration actually executes. R8 remains PARTIAL until that model (or an
 owner-approved intentional restriction) is accepted.
 
-## R9 status (largely implemented, closeout pending)
+## R9 status (CLOSED)
 
-Expression depth already has iterative redundant-paren collapsing, compiler
-nesting 256, parser expression depth 96, grouped-target rejection, explicit
-stack/VM budgets and low-stack adversarial coverage. Remaining work is a focused
-independent closeout against the current R4/R7 implementation; do not reopen a
-parser campaign for one-level legacy boundary differences.
+Expression depth is closed at `c5ba4c36`: iterative redundant-paren collapsing,
+compiler nesting 256, parser expression depth 96, grouped-target rejection,
+explicit stack/VM budgets, low-stack/adversarial coverage, linear deep Member/
+SafeMember inference, and a repaired official parser oracle target. Intended
+boundaries: grouped top-level output keeps a one-level conservative gap; the
+pre-existing explicit legacy 512 KiB-stack fallback can SIGSEGV (not the VM
+path); genuinely deep non-grouping shapes refuse cleanly.
+
+R8 remains PARTIAL (see above). The two residuals require an order-aware runtime
+schema model; do not apply the stashed experiment as-is.
 
 ## Integrated verification failures (pre-existing baseline)
 
