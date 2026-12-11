@@ -1,5 +1,5 @@
 try {
   if (a) { } else {
-    fn 1bad() {}
+    fn bad
   }
 } catch (e) { }

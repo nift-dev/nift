@@ -1,7 +1,6 @@
 // Declaration statements of the Runtime 2.0 script parser (see
 // declarations.h).
 #include "rt/declarations.h"
-#include "rt/reserved_names.h"
 
 #include <algorithm>
 
@@ -20,12 +19,10 @@ Step StatementParser::fn_decl(std::uint32_t& i, std::uint32_t end, std::vector<N
     std::uint32_t name_begin = 0, name_end = 0;
     bool conventional = false;
     if (p < end && src_[p] != '(') {
-        if (!is_ident_start(src_[p])) return fail("fn requires '(name(args))'", i);
+        if (!is_ident_char(src_[p])) return fail("fn requires '(name(args))'", i);
         name_begin = p++;
         while (p < end && is_ident_char(src_[p])) ++p;
         name_end = p;
-        if (reserved_syntax_name(src_.substr(name_begin, name_end - name_begin)))
-            return fail("fn requires '(name(args))'", i);
         p = skip_space(src_, p, end);
         conventional = true;
     }

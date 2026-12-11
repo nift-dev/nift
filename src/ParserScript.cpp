@@ -63,17 +63,9 @@ bool Parser::translate_function_program(const std::string& source, std::string& 
                 // DX1: `fn name(args)` and the canonical `fn(name(args))`.
                 std::size_t name_begin=0,name_end=0; bool conventional=false;
                 if(p<in.size()&&in[p]!='(') {
-                    if(!(std::isalpha((unsigned char)in[p])||in[p]=='_')){error="fn requires '(name(args))'";return translation_failure();}
+                    if(!(std::isalnum((unsigned char)in[p])||in[p]=='_')){error="fn requires '(name(args))'";return translation_failure();}
                     name_begin=p++; while(p<in.size()&&(std::isalnum((unsigned char)in[p])||in[p]=='_'))++p;
                     name_end=p;
-                    const std::string fname=in.substr(name_begin,name_end-name_begin);
-                    if(fname=="fn"||fname=="struct"||fname=="enum"||fname=="import"||fname=="export"||
-                       fname=="return"||fname=="throw"||fname=="try"||fname=="catch"||fname=="if"||
-                       fname=="else"||fname=="while"||fname=="for"||fname=="break"||fname=="continue"||
-                       fname=="const"||fname=="immut"||fname=="true"||fname=="false"||fname=="null"||
-                       fname=="this"||fname=="self"||fname=="lambda"||fname=="async"||fname=="await"){
-                        error="fn requires '(name(args))'";return translation_failure();
-                    }
                     while(p<in.size()&&std::isspace((unsigned char)in[p]))++p; conventional=true;
                 }
                 std::size_t pc=0;

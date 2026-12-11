@@ -325,7 +325,8 @@ template functions `@fn(name(args)) { … }`, standalone `.f` functions in both
 `fn(name(args)) { … }` and `fn name(args) { … }` spellings, single-brace bodies
 in Nift statement syntax, optional semicolons. The two script spellings share
 the translator, AST, inference and execution machinery (DX1); template
-functions keep the `@fn` spelling. Every checkpoint that adds or extends syntax checks the
+functions keep the `@fn` spelling, and struct member methods keep the
+`fn(name(args))` spelling. Every checkpoint that adds or extends syntax checks the
 documentation, legacy and the Runtime 2.0 parser, keeps documentation-derived
 executable fixtures run against both engines, and records any
 documentation/legacy disagreement for an owner decision before changing the

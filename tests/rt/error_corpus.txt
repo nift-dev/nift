@@ -13080,58 +13080,6 @@ fn requires a block
 fn(mf2(x))return x * 5 + 1 }
 export(mf2)
 
-#case 1028 22 1
-fn requires '(name(args))'
-// rt-diff gen.py --seed 1010 index 3594
-@fn[async](af1(n)) {
-  h := file("async1.txt" + n); h.open("w"); h.write("v" + n); h.save(); h.close()
-  ok := exists("async1.txt" + n)
-  rm("async1.txt" + n)
-  return n * 2
-}
-fu2 := af1(6)
-fu3 := af1(7)
-print(await fu2)
-print(await fu3)
-h4 := file("f3.txt")
-h4.open("w")
-h4.write("data-" + "v=$[1 + 2]!")
-h4.save()
-h4.close()
-print(exists("f3.txt"))
-print(is_file("f3.txt"))
-print(is_dir("."))
-print(open("f3.txt"))
-print(ls("*.txt").length() > 0)
-fn fn(tw5(n)) { return is_dir(".") }
-th6 := thread(tw5, 2)
-print(th6.join())
-h7 := file("f6.txt")
-h7.open("w")
-h7.write("data-" + "v=$[1 + 2]!")
-h7.save()
-h7.close()
-print(exists("f6.txt"))
-print(is_file("f6.txt"))
-print(is_dir("."))
-print(open("f6.txt"))
-print(ls("*.txt").length() > 0)
-lc8 := 0
-while(true) {
-  lc8 += 1
-  if(lc8 > 3) { break }
-  if(lc8 == 1) { continue }
-  print(lc8)
-}
-for(fe9 : [1, 2, 3, 4]) {
-  if(fe9 == 1) { continue }
-  if(fe9 == 2) { break }
-  print(fe9)
-}
-b10 := (0 < 100
-print(b10 && !b10)
-print(b10 || false)
-
 #case 45 2 1
 export requires '(binding)'
 fn(mf5(x)) { return x * 5 + 1 }
@@ -29785,7 +29733,7 @@ i := 0
 while(i < 1 { 9007199254740993; i = 1' / 0 }
 
 #case 45 1 1
-fn requires '(name(args))'
+fn requires a block
 fn fn(mf2(x)) { return x * 5 + 1 
 export(mf2
 

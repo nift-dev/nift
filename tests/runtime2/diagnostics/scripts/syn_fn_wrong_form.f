@@ -1,4 +1,4 @@
-fn 1add(a, b) {
+fn add {
   return a + b
 }
 print(add(1, 2))

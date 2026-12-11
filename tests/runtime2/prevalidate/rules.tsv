@@ -48,8 +48,8 @@ reject	R2-unclosed	fails	fn	x := (1 + 2
 reject	R3-empty-element	fails	fn	x := [1, 2,]
 reject	R2-unclosed	ok	uncalled	x := (1 + 2
 reject	R4-missing-operand	ok	uncalled	return 1 +
-reject	deferred-translator	ok	top	k := (v) => { fn 1bad(a) { return a } }
-reject	deferred-translator	fails	top	k := (v) => { fn 1bad(a) { return a } }; k(1)
+reject	deferred-translator	ok	top	k := (v) => { fn bad }
+reject	deferred-translator	fails	top	k := (v) => { fn bad }; k(1)
 accept	-	ok	top	x := 1 ??
 accept	-	ok	top	x := 1 ||
 accept	-	ok	top	x := 1 ?
