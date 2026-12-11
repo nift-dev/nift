@@ -114,6 +114,13 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         error = "invalid project config";
         return false;
     }
+    if (!has_config) {
+        for (const auto& entry : document.object)
+            if (entry.first != "tasks") {
+                error = "unknown config key '" + entry.first + "'";
+                return false;
+            }
+    }
 
     const auto& value = has_config ? document["config"] : empty_config;
     if (!string_field(value, "content-dir", config.content_dir) ||
@@ -232,8 +239,14 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     // platform shell from the project root; forwarded arguments are appended
     // shell-quoted by the CLI, so they never become shell syntax.
     config.tasks.clear();
-    const json::Document* task_table = value.has("tasks") ? &value["tasks"]
-        : (document.has("tasks") ? &document["tasks"] : nullptr);
+    const bool config_tasks = value.has("tasks");
+    const bool top_tasks = document.has("tasks");
+    if (config_tasks && top_tasks) {
+        error = "tasks must be declared either in the config object or at the top level, not both";
+        return false;
+    }
+    const json::Document* task_table = config_tasks ? &value["tasks"]
+        : (top_tasks ? &document["tasks"] : nullptr);
     if (task_table != nullptr) {
         if (!task_table->is_object()) {
             error = "tasks must be an object mapping names to command strings";
@@ -242,12 +255,18 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         for (const auto& entry : task_table->object) {
             const std::string& name = entry.first;
             const auto& command = entry.second;
-            if (name.empty() || name.find_first_of("\r\n") != std::string::npos) {
-                error = "task names must be non-empty and cannot contain line breaks";
+            if (name.empty() || std::any_of(name.begin(), name.end(), [](unsigned char c) {
+                    return c < 0x20 || c == 0x7f;
+                })) {
+                error = "task names must be non-empty and cannot contain control characters";
                 return false;
             }
             if (!command.is_string() || command.string.empty()) {
                 error = "task '" + name + "' must have a non-empty command string";
+                return false;
+            }
+            if (command.string.find('\0') != std::string::npos) {
+                error = "task '" + name + "' command cannot contain a NUL byte";
                 return false;
             }
             config.tasks[name] = command.string;

@@ -4,6 +4,7 @@
 #include "PreparedProcessPOSIX.h"
 #include "ProcessPOSIX.h"
 #include <cstdlib>
+#include <atomic>
 #include <cstring>
 #include <algorithm>
 #include <cctype>
@@ -169,6 +170,16 @@ static std::string exec_failure_message(const ProcessSpec& spec,const PreparedPr
     default: return "cannot execute "+spec.program+": "+std::strerror(error);
     }
 }
+#ifndef _WIN32
+namespace {
+std::atomic<pid_t> foreground_group{0};
+extern "C" void forward_foreground_signal(int sig) {
+    const pid_t group = foreground_group.load(std::memory_order_relaxed);
+    if (group > 0) kill(-group, sig);
+    if (sig == SIGTSTP) raise(SIGSTOP);
+}
+}
+#endif
 ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool capture,bool stream,std::uint64_t capture_limit){
     nift_trace_spawn(specs);
     std::unique_lock<std::mutex> launch_lock(nift_process_launch_mutex());
@@ -179,7 +190,12 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     // single-command foreground invocations from the shell use this path.
     const bool foreground = specs.size()==1 && specs[0].foreground_terminal;
     struct sigaction ig{}, otto{}, otin{}, oint{}, oquit{};
-    if(foreground && isatty(STDIN_FILENO)){ ig.sa_handler=SIG_IGN;sigaction(SIGTTOU,&ig,&otto);sigaction(SIGTTIN,&ig,&otin);sigaction(SIGINT,&ig,&oint);sigaction(SIGQUIT,&ig,&oquit); }
+    struct sigaction forwarder{}, old_term{}, old_hup{}, old_tstp{}, old_cont{}, old_int{}, old_quit{};
+    if(foreground){ forwarder.sa_handler=forward_foreground_signal;
+        sigaction(SIGTERM,&forwarder,&old_term); sigaction(SIGHUP,&forwarder,&old_hup);
+        sigaction(SIGTSTP,&forwarder,&old_tstp); sigaction(SIGCONT,&forwarder,&old_cont);
+        sigaction(SIGINT,&forwarder,&old_int); sigaction(SIGQUIT,&forwarder,&old_quit); }
+    if(foreground && isatty(STDIN_FILENO)){ ig.sa_handler=SIG_IGN;sigaction(SIGTTOU,&ig,&otto);sigaction(SIGTTIN,&ig,&otin); }
     std::vector<PreparedProcessPOSIX> prepared;prepared.reserve(specs.size());
     for(const auto& spec:specs)prepared.emplace_back(spec);
     std::vector<pid_t> pids;pids.reserve(specs.size());int prev=-1;
@@ -226,6 +242,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     // SIGKILL bounds teardown even for stopped children or ignored SIGTERM.
     if(!r.error.empty())for(pid_t p:pids)kill(p,SIGKILL);
     launch_lock.unlock();
+    if (foreground && !pids.empty()) foreground_group.store(pids.front(), std::memory_order_relaxed);
     int status = 0;
     auto status_code = [](int st) { return WIFEXITED(st) ? WEXITSTATUS(st) : (WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 1); };
     r.stages.assign(specs.size(), ProcessStageResult{});
@@ -274,6 +291,21 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
 #endif
             if (!waited) { usleep(static_cast<useconds_t>(pause_us)); if (pause_us < 2000) pause_us *= 2; }
         }
+    } else if (foreground && pids.size() == 1) {
+        // Foreground job control: when the child stops (Ctrl-Z), give the
+        // terminal back and stop with it; on SIGCONT re-foreground the child.
+        for (;;) {
+            int st = 0; pid_t done = -1;
+            do { done = waitpid(pids[0], &st, WUNTRACED); } while (done < 0 && errno == EINTR);
+            if (done == pids[0] && WIFSTOPPED(st)) {
+                if (isatty(STDIN_FILENO)) tcsetpgrp(STDIN_FILENO, getpgrp());
+                raise(SIGSTOP);
+                if (isatty(STDIN_FILENO)) tcsetpgrp(STDIN_FILENO, pids[0]);
+                continue;
+            }
+            stage_status[0] = st;
+            break;
+        }
     } else {
         for (std::size_t index = 0; index < pids.size(); ++index)
             while (waitpid(pids[index], &stage_status[index], 0) < 0 && errno == EINTR) {}
@@ -304,7 +336,11 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     }
     if (ofd >= 0) close(ofd);
     if (efd >= 0) close(efd);
-    if(foreground&&isatty(STDIN_FILENO)){ tcsetpgrp(STDIN_FILENO,getpgrp()); sigaction(SIGTTOU,&otto,nullptr);sigaction(SIGTTIN,&otin,nullptr);sigaction(SIGINT,&oint,nullptr);sigaction(SIGQUIT,&oquit,nullptr); }
+    if(foreground) { foreground_group.store(0, std::memory_order_relaxed);
+        sigaction(SIGTERM,&old_term,nullptr); sigaction(SIGHUP,&old_hup,nullptr);
+        sigaction(SIGTSTP,&old_tstp,nullptr); sigaction(SIGCONT,&old_cont,nullptr);
+        sigaction(SIGINT,&old_int,nullptr); sigaction(SIGQUIT,&old_quit,nullptr); }
+    if(foreground&&isatty(STDIN_FILENO)){ tcsetpgrp(STDIN_FILENO,getpgrp()); sigaction(SIGTTOU,&otto,nullptr);sigaction(SIGTTIN,&otin,nullptr); }
     return r;
 }
 ProcessResult nift_run_process(const ProcessSpec&s,bool capture,bool stream,std::uint64_t capture_limit){return nift_run_pipeline({s},capture,stream,capture_limit);}
@@ -518,6 +554,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capt
             cmdline = widen(build_command_line(program, runner));
         }
         else { if (!resolved.empty()) program = resolved; cmdline = widen(build_command_line(program, args)); }
+        if (!spec.raw_command_line.empty()) cmdline = widen(spec.raw_command_line);
 
         DWORD setup_error=routing_ok?ERROR_SUCCESS:GetLastError();
         auto environment=child_environment(spec.env);

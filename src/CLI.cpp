@@ -56,6 +56,8 @@
 #include <exception>
 #include <new>
 #include <optional>
+#include <cerrno>
+#include <cstring>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -3130,17 +3132,10 @@ namespace {
 
 // DX2: `nift run <task> [args...]`. A task's command is a shell string from
 // `.nift/config.json`; forwarded arguments are appended as quoted words so
-// they can never turn into shell syntax.
+// they cannot turn into shell syntax.
+constexpr char kTaskStackSeparator = '\x1f';
+#ifndef _WIN32
 std::string task_shell_quote(const std::string& word) {
-#ifdef _WIN32
-    std::string out = "\"";
-    for (char c : word) {
-        if (c == '"') out += "\\\"";
-        else out += c;
-    }
-    out += '"';
-    return out;
-#else
     std::string out = "'";
     for (char c : word) {
         if (c == '\'') out += "'\\''";
@@ -3148,7 +3143,39 @@ std::string task_shell_quote(const std::string& word) {
     }
     out += '\'';
     return out;
+}
 #endif
+
+#ifdef _WIN32
+bool task_cmd_argument_safe(const std::string& word) {
+    for (unsigned char c : word)
+        if (c == '"' || c == '%' || c == '!' || c == '\0' || c == '\r' || c == '\n') return false;
+    return true;
+}
+std::string task_cmd_quote(const std::string& word) { return "\"" + word + "\""; }
+#endif
+
+// A raw command string must not end in syntax that would turn appended
+// arguments into a new command or swallow them in a comment.
+bool task_command_can_forward(const std::string& command) {
+    const std::size_t end = command.find_last_not_of(" \t\r");
+    if (end == std::string::npos) return true;
+    const char last = command[end];
+    if (last == '\n' || last == ';' || last == '|' || last == '&' || last == '>' || last == '<' ||
+        last == '#' || last == '\\') return false;
+    const std::size_t line_start = command.find_last_of('\n');
+    const std::string line = command.substr(line_start == std::string::npos ? 0 : line_start + 1);
+    bool single = false, dbl = false, escape = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (escape) { escape = false; continue; }
+        if (c == '\\' && !single) { escape = true; continue; }
+        if (c == '\'' && !dbl) { single = !single; continue; }
+        if (c == '"' && !single) { dbl = !dbl; continue; }
+        if (c == '#' && !single && !dbl && (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1]))))
+            return false;
+    }
+    return true;
 }
 
 std::vector<std::string> task_stack() {
@@ -3167,10 +3194,41 @@ std::vector<std::string> task_stack() {
     return entries;
 }
 
+std::string task_display_name(const std::string& entry) {
+    const std::size_t at = entry.find(kTaskStackSeparator);
+    return at == std::string::npos ? entry : entry.substr(at + 1);
+}
+
+std::string task_identity(const std::filesystem::path& root, const std::string& name) {
+    return root.lexically_normal().generic_string() + kTaskStackSeparator + name;
+}
+
+fs::path task_project_root() {
+    std::error_code error;
+    fs::path path = fs::absolute(fs::current_path(), error);
+    if (error) return {};
+    while (true) {
+        if (filesystem::path_exists(path / ".nift/config.json")) return path;
+        const fs::path parent = path.parent_path();
+        if (parent == path) return {};
+        path = parent;
+    }
+}
+
 int run_named_task(int argc, char** argv) {
-    ProjectInfo project;
-    if (!project.open()) return 1;
-    const auto& tasks = project.config.tasks;
+    const fs::path root = task_project_root();
+    if (root.empty()) {
+        console::error("not a Nift project (no .nift/config.json found from " +
+                       fs::current_path().generic_string() + ")");
+        return 1;
+    }
+    Config config;
+    std::string error;
+    if (!project_read::load_config(root, config, error)) {
+        console::error(error);
+        return 1;
+    }
+    const auto& tasks = config.tasks;
     if (argc <= 2) {
         if (tasks.empty()) {
             std::cout << "no tasks configured in .nift/config.json\n";
@@ -3201,35 +3259,52 @@ int run_named_task(int argc, char** argv) {
         if (!literal && arg == "--") { literal = true; continue; }
         forwarded.push_back(arg);
     }
+    const std::string identity = task_identity(root, name);
     const auto stack = task_stack();
     std::string chain;
     for (const auto& entry : stack) {
         if (!chain.empty()) chain += " -> ";
-        chain += entry;
+        chain += task_display_name(entry);
     }
     for (const auto& entry : stack) {
-        if (entry != name) continue;
+        if (entry != identity) continue;
         if (!chain.empty()) chain += " -> ";
         chain += name;
         console::error("recursive task invocation: " + chain);
         return 1;
     }
     std::string command = found->second;
+    if (!forwarded.empty() && !task_command_can_forward(command)) {
+        console::error("cannot forward arguments to task '" + name +
+                       "': its command ends with a shell operator or comment");
+        return 1;
+    }
+#ifdef _WIN32
+    for (const auto& arg : forwarded) {
+        if (!task_cmd_argument_safe(arg)) {
+            console::error("cannot forward this argument on Windows: it contains an unsafe quote, "
+                           "percent, bang or line break");
+            return 1;
+        }
+        command += " " + task_cmd_quote(arg);
+    }
+#else
     for (const auto& arg : forwarded) command += " " + task_shell_quote(arg);
+#endif
 
     std::string child_stack;
     for (const auto& entry : stack) child_stack += entry + "\n";
-    child_stack += name;
+    child_stack += identity;
 
     ProcessSpec spec;
 #ifdef _WIN32
     spec.program = "cmd.exe";
-    spec.args = {"/C", command};
+    spec.raw_command_line = "cmd.exe /D /S /C \"" + command + "\"";
 #else
     spec.program = "/bin/sh";
     spec.args = {"-c", command};
 #endif
-    spec.cwd = project.root;
+    spec.cwd = root;
     spec.env["NIFT_TASK_STACK"] = child_stack;
     spec.foreground_terminal = true;
     const ProcessResult result = nift_run_process(spec, false, false);

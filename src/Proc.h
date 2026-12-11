@@ -19,6 +19,9 @@ struct ProcessSpec {
     // Bash. Used only for simple foreground commands in the Nift shell; run()/
     // cmd() structured capture never sets it.
     bool foreground_terminal=false;
+    // Windows only: a pre-built CreateProcess command line (used by the task
+    // runner for cmd.exe, whose quoting is not the C runtime's argv quoting).
+    std::string raw_command_line;
 };
 // launched: every stage started executing. On POSIX an exec failure in the
 // child (missing or non-executable program) gives launched=false, error

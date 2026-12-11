@@ -85,19 +85,22 @@ cat > .nift/config.json <<'JSON'
   "redir":"printf x > task-out.txt",
   "pwd":"pwd",
   "rec1":"\"$NIFT_BIN\" run rec2",
-  "rec2":"\"$NIFT_BIN\" run rec1"
+  "rec2":"\"$NIFT_BIN\" run rec1",
+  "semi":"printf setup; ",
+  "comment":"printf setup # trailing comment"
 }}}
 JSON
 test "$("$NIFT_BIN" run hello)" = "hello" || { echo "FAIL: task hello" >&2; exit 1; }
-out=$("$NIFT_BIN" run args 'a b' '*c*' '$(echo nope)')
-test "$out" = $'[a b]\n[*c*]\n[$(echo nope)]' || { echo "FAIL: forwarded args became shell syntax: $out" >&2; exit 1; }
+out=$("$NIFT_BIN" run args 'a b' '*c*' '$(echo nope)' '' 'q"x' 'a;b')
+test "$out" = $'[a b]\n[*c*]\n[$(echo nope)]\n[]\n[q"x]\n[a;b]' || {
+    echo "FAIL: forwarded args became shell syntax: $out" >&2; exit 1; }
 test "$(TASK_TEST=value "$NIFT_BIN" run envtest)" = "value" || { echo "FAIL: task env inheritance" >&2; exit 1; }
 test "$("$NIFT_BIN" run pipe)" = "2" || { echo "FAIL: task pipeline" >&2; exit 1; }
 "$NIFT_BIN" run redir
 test "$(cat task-out.txt)" = "x" || { echo "FAIL: task redirection" >&2; exit 1; }
 case "$("$NIFT_BIN" run pwd)" in "$(pwd)"*) ;; *) echo "FAIL: task working directory" >&2; exit 1;; esac
 "$NIFT_BIN" run > tasks-list.txt
-for wanted in hello args fail envtest pipe redir pwd rec1 rec2; do
+for wanted in hello args fail envtest pipe redir pwd rec1 rec2 semi comment; do
     grep -qE "^  $wanted  " tasks-list.txt || { echo "FAIL: task list lacks $wanted" >&2; exit 1; }
 done
 if "$NIFT_BIN" run nope >/dev/null 2>&1; then echo "FAIL: unknown task succeeded" >&2; exit 1; fi
@@ -106,15 +109,36 @@ grep -qF "unknown task 'nope'" unknown.err || { echo "FAIL: unknown task diagnos
 if "$NIFT_BIN" run fail >/dev/null 2>&1; then :; else test $? -eq 7 || { echo "FAIL: task exit status" >&2; exit 1; }; fi
 if "$NIFT_BIN" run rec1 >/dev/null 2>rec.err; then echo "FAIL: recursive task ran" >&2; exit 1; fi
 grep -qF "recursive task invocation:" rec.err || { echo "FAIL: recursion diagnostic" >&2; exit 1; }
+if "$NIFT_BIN" run semi touch pwned >/dev/null 2>&1; then echo "FAIL: forwarded arg after ; became a command" >&2; exit 1; fi
+test ! -e pwned || { echo "FAIL: forwarded arg executed after ;" >&2; exit 1; }
+if "$NIFT_BIN" run comment ARG >/dev/null 2>&1; then echo "FAIL: forwarded arg after comment accepted" >&2; exit 1; fi
 
-# The primary config may also be tasks-only (no `config` wrapper).
+# A different project with the same task name is not a recursive invocation.
+mkdir -p rec-a/.nift rec-b/.nift
+cat > rec-a/.nift/config.json <<'JSON'
+{"tasks":{"dev":"cd ../rec-b && \"$NIFT_BIN\" run dev"}}
+JSON
+cat > rec-b/.nift/config.json <<'JSON'
+{"tasks":{"dev":"printf b"}}
+JSON
+test "$(cd rec-a && "$NIFT_BIN" run dev)" = "b" || { echo "FAIL: cross-project task recursion" >&2; exit 1; }
+
+# The primary config may also be tasks-only (no `config` wrapper, no
+# tracked.json) and still runs tasks.
 mkdir -p tasks-only/.nift
 cat > tasks-only/.nift/config.json <<'JSON'
 {"tasks":{"hi":"printf hi","where":"pwd"}}
 JSON
-printf '{"tracked":[]}\n' > tasks-only/.nift/tracked.json
 test "$(cd tasks-only && "$NIFT_BIN" run hi)" = "hi" || { echo "FAIL: tasks-only config" >&2; exit 1; }
 test "$(cd tasks-only && "$NIFT_BIN" run where)" = "$(cd tasks-only && pwd)" || { echo "FAIL: tasks-only cwd" >&2; exit 1; }
+printf '{"tasks":{"hi":"printf hi"},"bogus":1}\n' > tasks-only/.nift/config.json
+if (cd tasks-only && "$NIFT_BIN" run hi >/dev/null 2>&1); then
+    echo "FAIL: tasks-only unknown top-level key accepted" >&2; exit 1
+fi
+printf '{"config":{"tasks":{"a":"printf a"}},"tasks":{"b":"printf b"}}\n' > tasks-only/.nift/config.json
+if (cd tasks-only && "$NIFT_BIN" run a >/dev/null 2>&1); then
+    echo "FAIL: duplicate task tables accepted" >&2; exit 1
+fi
 
 echo "tasks smoke test passed"
 
