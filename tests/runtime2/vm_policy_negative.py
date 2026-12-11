@@ -368,6 +368,24 @@ CASES += [
 
 
 
+# R3 binding-type diagnostics are exact witnesses (former-replay calls-6).
+import binding_type_witnesses as _btw  # noqa: E402
+BT = "R3 binding-type witness"
+_bt_src, _bt = next(iter(_btw.WITNESSES.items()))
+_bt_source = _bt["source"].encode()
+_bt_leg = (_bt["legacy_out"].encode(), d(_bt["legacy"][0], _bt["legacy"][1], _bt["legacy"][2].encode()), 1)
+_bt_vm = (_bt["vm_out"].encode(), d(_bt["vm"][0], _bt["vm"][1], _bt["vm"][2].encode()), 1)
+CASES += [
+    ("binding-type witness: exact source/results", _bt_leg, _bt_vm, st(outcome="vm-error"), _bt_source, A, BT),
+    ("binding-type witness: wrong message", _bt_leg,
+     (b"", d(_bt["vm"][0], _bt["vm"][1], b"other"), 1), st(outcome="vm-error"), _bt_source, C, None),
+    ("binding-type witness: wrong position", _bt_leg,
+     (b"", d(_bt["vm"][0], _bt["vm"][1] + 1, _bt["vm"][2].encode()), 1), st(outcome="vm-error"), _bt_source, C, None),
+    ("binding-type witness: VM success", _bt_leg, (b"2\n", b"", 0), st(outcome="vm"), _bt_source, C, None),
+    ("binding-type witness: wrong stdout", _bt_leg,
+     (b"WRONG\n", _bt_vm[1], 1), st(outcome="vm-error"), _bt_source, C, None),
+]
+
 # R3 is exact-pin-only. The positive controls are real pinned entries; each
 # negative is the same pinned source with one result field changed, or an
 # unlisted source, and must stay unapproved.

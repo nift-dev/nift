@@ -59,6 +59,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vm_sites  # noqa: E402
 import d040_witnesses  # noqa: E402
+import binding_type_witnesses  # noqa: E402
 
 # Every consumer needs the independent AST oracle, including direct invocations.
 vm_sites.require_tool()
@@ -70,7 +71,7 @@ TASK_CONTEXTS = (b"thread: ", b"future: ")
 
 POLICIES = ("D-001#4 recursion", "D-018c diagnostics", "D-009#5 return prefix", "D-040 independent copy",
             "D-018c interpolation", "CP23 thread host-error context",
-            "R3 lexical declarations")
+            "R3 lexical declarations", "R3 binding-type witness")
 
 
 R3_PIN_PATH = os.path.join(HERE, "r3", "approved.json")
@@ -535,6 +536,8 @@ def _classify(legacy, vm, st, source=None):
     if (st.get("outcome") == "vm-error" and legacy[0] == vm[0] and legacy[2] == 1 and vm[2] == 1
             and thread_host_context(legacy[1], vm[1], st, source)):
         return "approved", "CP23 thread host-error context"
+    if binding_type_witnesses.match(_source_bytes(source, st), legacy, vm, st):
+        return "approved", "R3 binding-type witness"
     if r3_lexical_difference(legacy, vm, st, source):
         return "approved", "R3 lexical declarations"
     return "diff", None
