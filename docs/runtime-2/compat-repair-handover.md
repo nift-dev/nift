@@ -58,17 +58,24 @@ Two R8 residuals remain and are still open:
    is only correct after the schema declaration has executed; before then the
    current script path can prefer construction over a live binding.
 
-A runtime schema-registration experiment was implemented, independently
-reviewed, and NOT accepted: it was unsound for order-aware resolution
-(binding-before-declaration, unexecuted session declarations being published,
-and use-before-redefinition resolving to the new descriptor). It is preserved
-only in local stash `stash@{0}` and `/tmp/r8-runtime-struct-experiment.patch`;
-do not apply it as-is.
+Two runtime schema-registration experiments were implemented and independently
+reviewed, and neither was accepted. The first was unsound for order-aware
+resolution (binding-before-declaration, unexecuted session declarations being
+published, use-before-redefinition resolving to the new descriptor). A second,
+more complete order-aware model passed the three rejected construction repros
+but was rejected because construction after a redefinition through a
+function/lambda/parameter still dispatched methods from the first declared
+schema (silent wrong result). They are preserved only in local stashes
+`stash@{0}` (v2) and `stash@{1}` (v1) plus `/tmp/r8-*.patch`; do not apply as-is.
 
 Required design for the next attempt:
 - construction resolution at runtime: if a schema of that name is currently
   registered, construct it (constructor precedence); otherwise fall back to the
   lexical binding/callable; a non-callable binding called errors normally;
+- method dispatch must follow the constructed instance's descriptor version, not
+  the unit's first textual declaration (v2 defect): either a registered method
+  table per schema version or a conservative refusal when a redefinition makes
+  the receiver version ambiguous;
 - session schemas are published only when their declaration actually executes;
   a failed/unexecuted declaration must not become visible or replace the old
   schema;
@@ -95,18 +102,20 @@ schema model; do not apply the stashed experiment as-is.
 
 ## Fresh integrated inventory (current candidate)
 
-At `f21dc4c8` plus the R9/no-handle-strings fixes:
+At `4352440e`:
 
-- `test-runtime2-b3`: 1 failure — `session display-interpolation`.
-- `test-runtime2-b4`: 7 failures — host-handle-flow atomic/mutex interpolation
-  and `json_atomic_nested` wording.
-- `test-runtime2-vm-default`: 60 failures.
-- `vm_former_replay` seed 1: 4 failures.
-- Adversarial default: 97 `names-*` differences (baseline).
-- `test-runtime2-deferral-dependencies`: PASS (fixed).
-- `test-rt-handles` / `no_handle_strings`: PASS (fixed; live-injection keys now
-  use a non-legacy prefix and exact legacy-tag detection lines are allowlisted).
-- `test-runtime2-safety`: historical 465; rerun during the next batch.
+- `test-runtime2-b3`: PASS (485 checks).
+- `test-runtime2-b4`: PASS (13,415 checks).
+- `test-runtime2-safety`: PASS (1,163 cases + 33,512-program fuzz).
+- `test-runtime2-deferral-dependencies`: PASS.
+- `test-rt-handles` / `no_handle_strings`: PASS.
+- CP19 resources: PASS (277 checks, both dispatches).
+- Shared registry handles (mutex/atomic/channel) are now legal aggregate values;
+  non-shared file/stream/process/command handles remain refused, including
+  object literals. Compiler-built read_val/inject environments are exempt only
+  internally and omit non-serializable bindings.
+- Remaining: `test-runtime2-vm-default` 60 failures, `vm_former_replay` seed 1
+  4 failures, adversarial `names-*` 97 baseline differences.
 These are current observations, not accepted release conditions.
 
 ## Historical integrated verification failures (pre-existing baseline)
