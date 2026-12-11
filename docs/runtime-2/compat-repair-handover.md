@@ -50,15 +50,24 @@ Accepted at `b3389206`:
   factories, aggregates or returns; async/thread tasks may create and use their
   own local handles.
 
-Two R8 residuals remain:
+Two R8 residuals remain and are still open:
 
-1. Same-unit `P := 5; struct(P) { ... }` is still refused by the pre-existing
+1. Same-unit `P := 5; struct(P) { ... }` is refused by the pre-existing
    `struct-after-statement` fence (the cross-input form works).
-2. Same-name lambda call with arguments still refuses
-   (`static-error:struct-arity`); the ledger's older `session:callable-flow`
-   label for this residual is stale.
+2. Same-name lambda/schema call with arguments: constructor precedence/arity
+   is only correct after the schema declaration has executed; before then the
+   current script path can prefer construction over a live binding.
 
-Resolve these or record them as intentional before declaring R8 closed.
+A runtime schema-registration experiment was implemented, independently
+reviewed, and NOT accepted: it was unsound for order-aware resolution
+(binding-before-declaration, unexecuted session declarations being published,
+and use-before-redefinition resolving to the new descriptor). It is preserved
+only in local stash `stash@{0}` and `/tmp/r8-runtime-struct-experiment.patch`;
+do not apply it as-is. A correct fix needs runtime schema lookup by
+name/version with execution-time registration, fallback to a live binding when
+the schema is not yet registered, and deferred session publication until the
+declaration actually executes. R8 remains PARTIAL until that model (or an
+owner-approved intentional restriction) is accepted.
 
 ## R9 status (largely implemented, closeout pending)
 
