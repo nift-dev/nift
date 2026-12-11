@@ -114,8 +114,15 @@ At `4352440e`:
   non-shared file/stream/process/command handles remain refused, including
   object literals. Compiler-built read_val/inject environments are exempt only
   internally and omit non-serializable bindings.
-- Remaining: `test-runtime2-vm-default` 60 failures, `vm_former_replay` seed 1
-  4 failures, adversarial `names-*` 97 baseline differences.
+- `vm_former_replay` seed 1: PASS. The four former `calls-6` binding-type
+  failures are approved only by an exact four-source witness set (source hash +
+  complete legacy/VM stdout, exit and path-insensitive diagnostic), with
+  positive/negative policy controls. No general wording rule is allowed.
+- Remaining: `test-runtime2-vm-default` 60 failures and adversarial `names-*`
+  97 differences. The VM-default failures are dominated by stale expectations
+  that literal `run()`/`callable:run` must be refused/fallback after R2; they
+  need reclassification, not runtime changes. The names differences need
+  coherent R6 semantic grouping.
 These are current observations, not accepted release conditions.
 
 ## Historical integrated verification failures (pre-existing baseline)
