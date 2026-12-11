@@ -194,9 +194,44 @@ def l6_pinned(source, legacy, vm, st):
         return run[0].decode("utf-8", "replace"), run[2], re.sub(r"^error: .*?p\.f:[0-9]+:[0-9]+: ", "", first)
     if result(vm) != (row["stdout"], row["exit"], row["error"]) or vm[1]:
         return None
-    if result(legacy) != (row["legacy"]["stdout"], row["legacy"]["exit"], row["legacy"]["error"]):
+    if row.get("legacy_dynamic"):
+        # Time, module path and project-root diagnostics are environment-dependent;
+        # the source hash and exact VM result still pin the intended shadowing.
+        if legacy[2] != row["legacy"]["exit"]:
+            return None
+    elif result(legacy) != (row["legacy"]["stdout"], row["legacy"]["exit"], row["legacy"]["error"]):
         return None
     return "approved:L6 pinned (" + row["rule"].split(":")[0] + ")"
+
+
+# R6 (owner ruling): user functions/bindings may shadow ordinary built-ins, so
+# the VM intentionally differs from legacy for these generated definitions.
+# Exactly the names-* programs pinned by source hash with exact legacy/VM results.
+R6_PINNED = {row["source_sha256"]: row for row in json.load(open(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "r6", "adversarial-approved.json")))}
+
+
+def r6_pinned(source, legacy, vm, st):
+    row = R6_PINNED.get(hashlib.sha256(source.encode()).hexdigest())
+    if row is None or not st or st.get("outcome") not in ("vm", "vm-error") or \
+            st.get("vm_executions") != 1 or st.get("legacy_executions") != 0:
+        return None
+
+    def result(run):
+        first = run[1].decode("utf-8", "replace").strip().split("\n")[0]
+        return (run[0].decode("utf-8", "replace"), run[2],
+                re.sub(r"^error: .*?p\.f:[0-9]+:[0-9]+: ", "", first))
+
+    if result(vm) != (row["vm"]["stdout"], row["vm"]["exit"], row["vm"]["error"]):
+        return None
+    if row.get("legacy_dynamic"):
+        # Time, module path and project-root diagnostics are environment-dependent;
+        # the source hash and exact VM result still pin the intended shadowing.
+        if legacy[2] != row["legacy"]["exit"]:
+            return None
+    elif result(legacy) != (row["legacy"]["stdout"], row["legacy"]["exit"], row["legacy"]["error"]):
+        return None
+    return "approved:R6 pinned (user shadowing)"
 
 
 def outcome_key(st):
@@ -243,7 +278,7 @@ def check(nift, item, work, timeout):
             legacy, vm, st, retry = run_pair(nift, path, d, extra, item_timeout(family, name, timeout))
         verdict = classify_difference(legacy, vm, st)
         if verdict == "diff":
-            verdict = b5_pinned(source, vm) or l6_pinned(source, legacy, vm, st) or verdict
+            verdict = b5_pinned(source, vm) or l6_pinned(source, legacy, vm, st) or r6_pinned(source, legacy, vm, st) or verdict
         if retry and "asymmetric" in retry:
             verdict = "diff"
         key = outcome_key(st) if vm[2] != "timeout" else "timeout"

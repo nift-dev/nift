@@ -1,0 +1,1748 @@
+[
+ {
+  "source": "fn(arch(a)) { return 42 }\nprint(arch(1))\n",
+  "source_sha256": "9f65b715b61c45ba1d64e5e5b2c766d66a50f4cd846d40049ce2e9f96a94e68a",
+  "name": "names-arch-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "arch: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(attr_escape(a)) { return 42 }\nprint(attr_escape(1))\n",
+  "source_sha256": "6110d07b82fe0eee2d6881c819aeb45a61cae2e9b2f956e235d4ca7dd73a6672",
+  "name": "names-attr_escape-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(build(a)) { return 42 }\nprint(build(1))\n",
+  "source_sha256": "572306f6b697a431aa744ab455eb5c4a59294439afa059cc64f9010538a38b7a",
+  "name": "names-build-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "build: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(build_all(a)) { return 42 }\nprint(build_all(1))\n",
+  "source_sha256": "1793c75736f928e00b08b828e16856f7afeea0aa7627f1b5012dfe653b50e0fa",
+  "name": "names-build_all-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "build_all: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(build_names(a)) { return 42 }\nprint(build_names(1))\n",
+  "source_sha256": "c841108e54fecff722c078dbc9f74ed4577f4b1c31f7af56947c3b8a650cd3b9",
+  "name": "names-build_names-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "build_names: not a Nift project (no .nift/config.json found from /tmp/tmp3fgpderp)"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": true
+ },
+ {
+  "source": "fn(build_repair(a)) { return 42 }\nprint(build_repair(1))\n",
+  "source_sha256": "d7dd20eae054214eacb0e9820d4fd7948a65bb7f52427d1c23fe77ab6ba3b29a",
+  "name": "names-build_repair-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "build_repair: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(bytes(a)) { return 42 }\nprint(bytes(1))\n",
+  "source_sha256": "64f7b279915aaa3feeb708c4a23e642ab61e7f87617b386568ba96281c206c46",
+  "name": "names-bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "bytes: expected an array of integers"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(cd(a)) { return 42 }\nprint(cd(1))\n",
+  "source_sha256": "f9d8b685ca92762676e18ddd59e1d3c86874e5b07455e6e577e2a14b23a3aacb",
+  "name": "names-cd-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "cd: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(close(a)) { return 42 }\nprint(close(1))\n",
+  "source_sha256": "1946d05954355a0e8f81ef0413420712845cf9d93cad7f0de7cd077474bbbefc",
+  "name": "names-close-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "close: expected stream"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(env(a)) { return 42 }\nprint(env(1))\n",
+  "source_sha256": "b6975f9ac917ffd806f8df87314f9df03a77df3e683104f7ba33e82fa1cf4c96",
+  "name": "names-env-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "env: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(epoch(a)) { return 42 }\nprint(epoch(1))\n",
+  "source_sha256": "acd47388498f91aa153e9aa1cf3ff8dc29b15137f5d8872f6e57e2725d117e88",
+  "name": "names-epoch-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "epoch: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(epoch()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(epoch()); i0 += 1 }\n",
+  "source_sha256": "2a9dfd3cec72a118bfe3ecc14d9351a8ac1acb7520d41d91b14f49ee3a8d8447",
+  "name": "names-epoch-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1797003559665\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": true
+ },
+ {
+  "source": "fn(err(a)) { return 42 }\nprint(err(1))\n",
+  "source_sha256": "d93e91f195816d4e9f674d8c7d1db5a673ae20370de16805059efc96c483c41f",
+  "name": "names-err-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "null\n",
+   "exit": 0,
+   "error": "1"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(exists(a)) { return 42 }\nprint(exists(1))\n",
+  "source_sha256": "162d94c7d8dce978dc27421cddf93dab681a1f9f540b6da165c37e2ec9f06164",
+  "name": "names-exists-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "exists: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_buffer(a)) { return 42 }\nprint(ffi_buffer(1))\n",
+  "source_sha256": "a74361a9c36732773d42ff31f4418e153c5f6e4823ee056df6877778d493a43e",
+  "name": "names-ffi_buffer-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_buffer: expected string, bytes, or byte array"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_buffer()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(ffi_buffer()); i0 += 1 }\n",
+  "source_sha256": "dcc03fcb6e0574a54ff8a0565fe33e966a6b77ea04ea20cb065b7dfb5eccd934",
+  "name": "names-ffi_buffer-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_buffer: expected string, bytes, or byte array"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_bytes(a)) { return 42 }\nprint(ffi_bytes(1))\n",
+  "source_sha256": "8bc96e6a62e7cfd2238ce0290e3ced826e6b5daea134e55d682edf64ad611ab5",
+  "name": "names-ffi_bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_bytes: expected buffer handle"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_call(a)) { return 42 }\nprint(ffi_call(1))\n",
+  "source_sha256": "88f229673ae46b28bc9dd6c66311715056ba717b53446c99301c51a50d4e0548",
+  "name": "names-ffi_call-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_call: expected library, symbol, signature and optional arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_callback(a)) { return 42 }\nprint(ffi_callback(1))\n",
+  "source_sha256": "8ca8e807382bf9bf16e19a9006efa8dbef8a8bcd361e4bf6b870a61b92256cdb",
+  "name": "names-ffi_callback-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_callback: expected callable and signature"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_close(a)) { return 42 }\nprint(ffi_close(1))\n",
+  "source_sha256": "382af8210cbccd4fd63c0c44658c227752ef0a16acee84357f47fddab92205bf",
+  "name": "names-ffi_close-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_close: expected library handle"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_open(a)) { return 42 }\nprint(ffi_open(1))\n",
+  "source_sha256": "8738ab2109d06fdd6fd15f11ae2a06d703138108b804732ec259daf7a8206b2e",
+  "name": "names-ffi_open-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_open: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_sizeof(a)) { return 42 }\nprint(ffi_sizeof(1))\n",
+  "source_sha256": "0a6d83c046a17e723ea7e4610702b64d8ffcc0b3edbccb6992838501a88bfd68",
+  "name": "names-ffi_sizeof-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_sizeof: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_snapshot_bytes(a)) { return 42 }\nprint(ffi_snapshot_bytes(1))\n",
+  "source_sha256": "9bf4e5240ac5546e69acb5e013b847dddd262e7ae8ad1678bdec0b7ab899430f",
+  "name": "names-ffi_snapshot_bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_snapshot_bytes: expected buffer handle"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_snapshot_bytes()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(ffi_snapshot_bytes()); i0 += 1 }\n",
+  "source_sha256": "b21e1cd6bb8786c527f5507f9ea1efd2daf61854476f56ba28cd420d8bc06fec",
+  "name": "names-ffi_snapshot_bytes-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_snapshot_bytes: expected buffer handle"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ffi_struct(a)) { return 42 }\nprint(ffi_struct(1))\n",
+  "source_sha256": "becb974618794ae9807c5f12eaaa3e35340e9d3b8872d782a04e969e45253186",
+  "name": "names-ffi_struct-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ffi_struct: expected layout and values"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(file(a)) { return 42 }\nprint(file(1))\n",
+  "source_sha256": "2e177c595f80bfa8ae74da6991e9322c7bbb41de84e720f30c46f63be22a9e3c",
+  "name": "names-file-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "file: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(file()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(file()); i0 += 1 }\n",
+  "source_sha256": "6b6a94d5202e070e12b91e1cfa3f730559478fc6f2f5b6f1dc119fff78265a3d",
+  "name": "names-file-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "script failed"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(getenv(a)) { return 42 }\nprint(getenv(1))\n",
+  "source_sha256": "a7f2f32367a328e6e2f4c411831b44301bf9bbe9fce8576467027283924a94bc",
+  "name": "names-getenv-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "getenv: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(hardware_concurrency(a)) { return 42 }\nprint(hardware_concurrency(1))\n",
+  "source_sha256": "d72cf2e020d8bdb90094755511bde992664d63df33e7a0eebd99f615655b29ab",
+  "name": "names-hardware_concurrency-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "hardware_concurrency: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(html_escape(a)) { return 42 }\nprint(html_escape(1))\n",
+  "source_sha256": "894a24a082421e1d39c61bdc39927981a0c8a18dd5bd4038f0c8583c6e97a40d",
+  "name": "names-html_escape-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ifstream(a)) { return 42 }\nprint(ifstream(1))\n",
+  "source_sha256": "cce0a88d57fb82787292f57f9b7e0ed65088b2c7609b3f0f5e4f643a0ec7a681",
+  "name": "names-ifstream-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ifstream: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_array(a)) { return 42 }\nprint(is_array(1))\n",
+  "source_sha256": "30407fba7eff124e4aa5c284ef614ad00939494ffb3fd022fb39e74fec6e94d1",
+  "name": "names-is_array-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_bool(a)) { return 42 }\nprint(is_bool(1))\n",
+  "source_sha256": "9fb345265fdc35f28b5f2b04135217a8d2de1ebc381a174e3c5c9519de996cf9",
+  "name": "names-is_bool-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_bytes(a)) { return 42 }\nprint(is_bytes(1))\n",
+  "source_sha256": "8fa2cf631c28841114d4ddda211f91aff0ea8286c363c49c562727f4dd3709df",
+  "name": "names-is_bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_collection(a)) { return 42 }\nprint(is_collection(1))\n",
+  "source_sha256": "a75ab07ed4926fac0765311ebedeb92f5076fe527834a88ee3cf7b3bb9fc13c3",
+  "name": "names-is_collection-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_dir(a)) { return 42 }\nprint(is_dir(1))\n",
+  "source_sha256": "22665a3be0a11c7006367d5d71c3775b40194aec341575b1a32b3ecc0c73bae2",
+  "name": "names-is_dir-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "is_dir: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_enum(a)) { return 42 }\nprint(is_enum(1))\n",
+  "source_sha256": "0717347f0eea7c07937b590570dbad9c1ae59e2699de1d531568791b4e705ee8",
+  "name": "names-is_enum-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_file(a)) { return 42 }\nprint(is_file(1))\n",
+  "source_sha256": "f2dd4b5fbe62deeb1a1235a026eb3893961d9f89c4aa775327ee1c4e1e1fb333",
+  "name": "names-is_file-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "is_file: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_float(a)) { return 42 }\nprint(is_float(1))\n",
+  "source_sha256": "4e080290f403a91b29237a001952cfbda799d150f5d88ccee94062bb3ee4f72a",
+  "name": "names-is_float-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_function(a)) { return 42 }\nprint(is_function(1))\n",
+  "source_sha256": "9bb92541e2cb8dc11cb653559451f0edc519d5a156a07d49cc7226dbf5bb5144",
+  "name": "names-is_function-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_int(a)) { return 42 }\nprint(is_int(1))\n",
+  "source_sha256": "6078b1925a5340f591809523fe765481d50e0ed937f28e6dac2bce88d40f1fab",
+  "name": "names-is_int-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "true\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_null(a)) { return 42 }\nprint(is_null(1))\n",
+  "source_sha256": "0122e196916c9aed3755846c7f80ab90e540ad243d4f7a169c111d51cacc68a8",
+  "name": "names-is_null-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_number(a)) { return 42 }\nprint(is_number(1))\n",
+  "source_sha256": "53330814abe885489a28fc2e58caa7165e0eaf71e4a5fdaaa6d9a3d53361c52e",
+  "name": "names-is_number-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "true\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_object(a)) { return 42 }\nprint(is_object(1))\n",
+  "source_sha256": "72916ca7cbb8d4cf64ce9f312e7507c82e5c0079014c7c31c670a9269e84099d",
+  "name": "names-is_object-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_string(a)) { return 42 }\nprint(is_string(1))\n",
+  "source_sha256": "debcb9968736d51f4f020f432e5de4495534112ea18cd0c649fd9732b3f1e610",
+  "name": "names-is_string-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(is_struct(a)) { return 42 }\nprint(is_struct(1))\n",
+  "source_sha256": "16139d26aa721b15edc5cd4f193a005acb2744eb5aa18a76685bd76a4f9316ef",
+  "name": "names-is_struct-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "false\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(make_dir(a)) { return 42 }\nprint(make_dir(1))\n",
+  "source_sha256": "382e8a588e1a5b62951c0e638a8b85ac4b02c5890636530cd9428df54fc874f4",
+  "name": "names-make_dir-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "make_dir: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(max(a)) { return 42 }\nprint(max(1))\n",
+  "source_sha256": "b2688d7aeedef53f60872ee0906fdb845d237adf31a47aac27fa5194d9cca3d7",
+  "name": "names-max-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(min(a)) { return 42 }\nprint(min(1))\n",
+  "source_sha256": "a81fbdf504cdc52f376cb91f3c50b4887312c3b902f6ca71822f298b36e7e80b",
+  "name": "names-min-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(minify(a)) { return 42 }\nprint(minify(1))\n",
+  "source_sha256": "95b5ab50e513475ecfce557d360f4468167e7603dd96e22bf3264307b504d575",
+  "name": "names-minify-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "minify: source or path must be a string"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(module_path(a)) { return 42 }\nprint(module_path(1))\n",
+  "source_sha256": "07dfd465eae7fc62197d5aaf62270280710c25c1127ab77bc9a605a7abde1306",
+  "name": "names-module_path-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "module_path: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(module_path()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(module_path()); i0 += 1 }\n",
+  "source_sha256": "df6d4a84b057592d7bb76d3570f93c5671662aa16903c04229e04588e60b7498",
+  "name": "names-module_path-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "/tmp/tmpt6vysie0\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": true
+ },
+ {
+  "source": "fn(move(a)) { return 42 }\nprint(move(1))\n",
+  "source_sha256": "43ae196c9ac11f5863eeaeba410163a56804fc3fa5b6ef750d6f71c3315b4487",
+  "name": "names-move-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "move: expected source(s) and destination"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(move()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(move()); i0 += 1 }\n",
+  "source_sha256": "dda97c80aa33aaa832cca72553c13d6f1839a8d1b7573369ab113cbd283b20a5",
+  "name": "names-move-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "move: expected source(s) and destination"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(mutex(a)) { return 42 }\nprint(mutex(1))\n",
+  "source_sha256": "a223d99757c703375d6d7daf0b3897d276a914b3d04cc1dc43a9618cf9d3cced",
+  "name": "names-mutex-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "print: value is not directly renderable"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "name := 5\nname = 6\nprint(name + 1)\n",
+  "source_sha256": "fe738a630fb30fb338355db0e84f8702c5a1f45014a18d506d20c8c97f7b8804",
+  "name": "names-name-assign",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "declaration name is reserved: name"
+  },
+  "vm": {
+   "stdout": "7\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "name := 5\nprint(name)\n",
+  "source_sha256": "118746c9955287901a51e3ea4864f493e5fe133ebcf3adc8226a11884b76fe98",
+  "name": "names-name-bind",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "declaration name is reserved: name"
+  },
+  "vm": {
+   "stdout": "5\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(ofstream(a)) { return 42 }\nprint(ofstream(1))\n",
+  "source_sha256": "0d6b92677584567e6aacbb5469ac994c38197fda9a7455dadeff6c4499a0fda9",
+  "name": "names-ofstream-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "ofstream: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(open(a)) { return 42 }\nprint(open(1))\n",
+  "source_sha256": "40dec192c580fd1c6b95fab0132e1feb0978295fa8f62efa6a1e64d81e1ea843",
+  "name": "names-open-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "open: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(open_bytes(a)) { return 42 }\nprint(open_bytes(1))\n",
+  "source_sha256": "aabe2dd327c98d3fc7d14931022d7635ca890bb6b6dc75829331bf03c1d07dcb",
+  "name": "names-open_bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "open_bytes: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(os(a)) { return 42 }\nprint(os(1))\n",
+  "source_sha256": "b190f635301f08a09b45caa53bb0cd1b15ef366a4c67332ee6525973ebf67902",
+  "name": "names-os-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "os: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(package_path(a)) { return 42 }\nprint(package_path(1))\n",
+  "source_sha256": "6003df66413a20741c715ec314409d5b448983a6f567e5ba533ffd7469283fcb",
+  "name": "names-package_path-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "package_path: current module is not owned by a package"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(package_path()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(package_path()); i0 += 1 }\n",
+  "source_sha256": "295dbd7395a2ddd7350a2e4c5c74c665bea6e107b1a96262292862fb2914a040",
+  "name": "names-package_path-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "package_path: current module is not owned by a package"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(page(a)) { return 42 }\nprint(page(1))\n",
+  "source_sha256": "1bfd5b6581e94798d1c02601728559f696bc8a637f27e533dfbd458e96b5c629",
+  "name": "names-page-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "page: name must be a string"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(platform(a)) { return 42 }\nprint(platform(1))\n",
+  "source_sha256": "dd284df6053dd6626235629ae71d462c353a228beb2e68934bed55f2c97eb4ed",
+  "name": "names-platform-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "platform: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "print := 5\nprint = 6\nprint(print + 1)\n",
+  "source_sha256": "34616387c6f26e553ec65956178f55863cd73ece7357b0b4c9a215989a5f7034",
+  "name": "names-print-assign",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "7\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "",
+   "exit": 1,
+   "error": "undefined callable: print"
+  },
+  "outcome": "vm-error",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "print := 5\nprint(print)\n",
+  "source_sha256": "eea8c96a4dea8b3e83ff2f552ec2ece896ee06bd9f13e8ea9d56baf5862a9365",
+  "name": "names-print-bind",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "5\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "",
+   "exit": 1,
+   "error": "undefined callable: print"
+  },
+  "outcome": "vm-error",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "i0 := 0\nwhile (i0 < 2) { print := i0; print(print); i0 += 1 }\n",
+  "source_sha256": "4062ad2a3a872089831d722de658248b57a80897ea2aa21abc72477aa1f40f4f",
+  "name": "names-print-bindloop",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "0\n1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "",
+   "exit": 1,
+   "error": "undefined callable: print"
+  },
+  "outcome": "vm-error",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(print(a)) { return 42 }\nprint(print(1))\n",
+  "source_sha256": "48776ff7167652648127c21cd9352375909412f1224d8cf5cedd8eac8b56a374",
+  "name": "names-print-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\nnull\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(project_root(a)) { return 42 }\nprint(project_root(1))\n",
+  "source_sha256": "ff2562df005da7324114fac5cb4bbbf1ab8d7e30e2a782ba304a1321ba49fa86",
+  "name": "names-project_root-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "project_root: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(pwd(a)) { return 42 }\nprint(pwd(1))\n",
+  "source_sha256": "2d026267dfba88ef04f3066de0abe85ece662b1277d892196e442413c2176dd7",
+  "name": "names-pwd-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "pwd: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(range(a)) { return 42 }\nprint(range(1))\n",
+  "source_sha256": "c62cf2ded90c1d09344b08c38dd86ec4991595f8bbc4e8dd8618a6cce242b7f6",
+  "name": "names-range-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "print: value is not directly renderable"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(read(a)) { return 42 }\nprint(read(1))\n",
+  "source_sha256": "ef2039d7cd49f765698b6cb9a80a955209735c73855bd9a520faa33f06b18d05",
+  "name": "names-read-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "read: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(remove(a)) { return 42 }\nprint(remove(1))\n",
+  "source_sha256": "bea1252a84339bb9c3b8a869efc3a187c717a00968cad09fc81c2ac5acac2d9f",
+  "name": "names-remove-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "remove: expected string path or array of paths"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(run(a)) { return 42 }\nprint(run(1))\n",
+  "source_sha256": "8eaae850e6dae8dd038fffe059e15acbe2ae9393ddfaae7d5c5b5e20818ab99c",
+  "name": "names-run-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "print: value is not directly renderable"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(same(a)) { return 42 }\nprint(same(1))\n",
+  "source_sha256": "63908aba10d837ba65b3cf413560e8eecd5b3cd12bb7dced2291cb876e90efb3",
+  "name": "names-same-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "same: expected two values"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(secure_random_bytes(a)) { return 42 }\nprint(secure_random_bytes(1))\n",
+  "source_sha256": "48ced6b7db2490133e4e49d1294ed3f1977c9ef6065c60f98ebab493b701a257",
+  "name": "names-secure_random_bytes-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "print: bytes values cannot be rendered as text"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(secure_random_bytes()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(secure_random_bytes()); i0 += 1 }\n",
+  "source_sha256": "f06b6d7c81c44c4c099a0a6c733e9ca54ded39af3293b3734ad2e959d0476ca2",
+  "name": "names-secure_random_bytes-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "secure_random_bytes: expected one byte count"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(setenv(a)) { return 42 }\nprint(setenv(1))\n",
+  "source_sha256": "861748c5fdea7b5a91a18e16a7a04c2764a77b8b4c2f3836393eb618b4d375ba",
+  "name": "names-setenv-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "setenv: expected name and value"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(sleep(a)) { return 42 }\nprint(sleep(1))\n",
+  "source_sha256": "3f0131e41bee3cffb70e6bcd668d42e448bf09b1a1a9784ad26662845c301d9e",
+  "name": "names-sleep-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "null\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(sleep()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(sleep()); i0 += 1 }\n",
+  "source_sha256": "e9ee3c1e918375c49e65baf68039b21b6d12aaf1ff3fc7e50f01b8fd67d09b0c",
+  "name": "names-sleep-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "sleep: expected one millisecond duration"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(stat(a)) { return 42 }\nprint(stat(1))\n",
+  "source_sha256": "62a66174148bc7d6a76925cebf35ac5b739052dc8e398b6e83efb0e667d91c72",
+  "name": "names-stat-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "stat: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(stat()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(stat()); i0 += 1 }\n",
+  "source_sha256": "4c7e55dca7e8b22d86b7a7451394be5b694ecf8851b7d864d4a8fe1163830dfc",
+  "name": "names-stat-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "script failed"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(status(a)) { return 42 }\nprint(status(1))\n",
+  "source_sha256": "f6e45aff739ad613d980f20e4a3c34bf648d4a62129d456eef2bf98c46a9edd8",
+  "name": "names-status-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "status: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(thread(a)) { return 42 }\nprint(thread(1))\n",
+  "source_sha256": "82dc89453450cbf47d9e1c1d3c0865243ec9a47b57c400c20083a0c22a34df2a",
+  "name": "names-thread-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "thread: first argument must be callable"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(timer(a)) { return 42 }\nprint(timer(1))\n",
+  "source_sha256": "2197f349693c0c11e0cc55f806baee02cfd4ddc83730004ebab5a28616c52cdc",
+  "name": "names-timer-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "timer: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(timer()) { return \"u\" }\ni0 := 0\nwhile (i0 < 1) { print(timer()); i0 += 1 }\n",
+  "source_sha256": "5d1247917d16023bbdcaadf9d2c3c038be5414d3dc3a0212519376630db30537",
+  "name": "names-timer-fn0",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "print: value is not directly renderable"
+  },
+  "vm": {
+   "stdout": "u\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "title := 5\ntitle = 6\nprint(title + 1)\n",
+  "source_sha256": "532fc6f7964aaa19335968c1c24d3ec3d52d4d73d64ce7434b75dafcd3dc7c1b",
+  "name": "names-title-assign",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "declaration name is reserved: title"
+  },
+  "vm": {
+   "stdout": "7\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "title := 5\nprint(title)\n",
+  "source_sha256": "98e2ad3677b4c1d915763b6b76686361e3bbbed2ab6e720aceb4e13e14b1c211",
+  "name": "names-title-bind",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "declaration name is reserved: title"
+  },
+  "vm": {
+   "stdout": "5\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(track(a)) { return 42 }\nprint(track(1))\n",
+  "source_sha256": "4d8e05affc0816010e47180a06032316cc43aa74cc2b2f8b047af7c4d7c5eb3f",
+  "name": "names-track-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "track: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(tracked(a)) { return 42 }\nprint(tracked(1))\n",
+  "source_sha256": "09e82f7f933ae134554d14f20227a91b075c3b164dea763930d7a28c211f5711",
+  "name": "names-tracked-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "tracked: expected no arguments"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(type(a)) { return 42 }\nprint(type(1))\n",
+  "source_sha256": "a80386b19b7f4a636f58db3e21782348aa850dfd729f09bc6ea63fb7f7c81de3",
+  "name": "names-type-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "int\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(unsetenv(a)) { return 42 }\nprint(unsetenv(1))\n",
+  "source_sha256": "84dcde632585ef64a9681c2f4502c9f8c16c80168d7ec7221a56533fd199f40e",
+  "name": "names-unsetenv-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "unsetenv: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(untrack(a)) { return 42 }\nprint(untrack(1))\n",
+  "source_sha256": "87e28b5541cf716605e4e849ea7094718f3c5cc453b1ae7b4c93e920cfd832d8",
+  "name": "names-untrack-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "untrack: not a Nift project (no .nift/config.json found from /tmp/tmp3i06cd2k)"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": true
+ },
+ {
+  "source": "fn(url_encode(a)) { return 42 }\nprint(url_encode(1))\n",
+  "source_sha256": "b3575f496f59417acc02b0bd388e1d4c68b5ca74307e8a0900bb54bde6574489",
+  "name": "names-url_encode-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "1\n",
+   "exit": 0,
+   "error": ""
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(warn(a)) { return 42 }\nprint(warn(1))\n",
+  "source_sha256": "20abda1cfbe6c8b01f0ef1baccc4c67ee3500c52d4a24d1781ac353245ac4d6d",
+  "name": "names-warn-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "null\n",
+   "exit": 0,
+   "error": "warning: 1"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ },
+ {
+  "source": "fn(which(a)) { return 42 }\nprint(which(1))\n",
+  "source_sha256": "6feca1e1daade2cb9f9463dd5272959a7f4f073c88f24723421d71ebeadb6523",
+  "name": "names-which-fn",
+  "rule": "R6 user shadowing (owner ruling)",
+  "legacy": {
+   "stdout": "",
+   "exit": 1,
+   "error": "which: expected string path"
+  },
+  "vm": {
+   "stdout": "42\n",
+   "exit": 0,
+   "error": ""
+  },
+  "outcome": "vm",
+  "legacy_dynamic": false
+ }
+]

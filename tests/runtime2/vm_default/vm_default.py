@@ -52,9 +52,9 @@ FAILS = []
 ISSUES = "https://github.com/nift-dev/nift/issues"
 
 UNSUPPORTED = ('f := file("side.txt")\nf.open("w")\nf.write("x")\nf.save()\nf.close()\n'
-               'print("before")\nr := run("e" + "cho", "hi")\nprint(type(r))\n')
+               'print("before")\nr := timer()\nprint(type(r))\n')
 REFUSED_AT = (7, 6)  # `run(` on line 7
-REASON = "callable:run"
+REASON = "callable:timer"
 SUPPORTED = 'f := file("made.txt")\nf.open("w")\nf.write("y")\nf.save()\nf.close()\nx := 2 + 3\nprint(x)\n'
 
 
@@ -115,7 +115,7 @@ def run(nift, cwd, args, extra, stdin=None, stats=True):
     return proc, rows
 
 
-RUN_FEATURE = "the call `run()`"
+RUN_FEATURE = "the call `timer()`"
 PLATFORM_SCRIPT = 'native::touch("side.txt")\nprint(platform())\n'
 
 
@@ -329,7 +329,7 @@ def site(root: Path):
     # `try` and run() are refused by the VM compiler: a VM-routed page would fail.
     (root / "content/index.html").write_text(
         '<p>@script { x := ""; try { x = open("data/inside.txt") } catch(e) { x = "ERR" }; return x }</p>\n')
-    (root / "content/about.html").write_text('<p>@script { r := run("echo", "about"); return r.stdout }</p>\n')
+    (root / "content/about.html").write_text('<p>about @script { return type(timer()) }</p>\n')
     (root / "scripts/pre.f").write_text('try { touch("hook-marker.txt") } catch(e) { }\n')
 
 
@@ -385,7 +385,7 @@ def main():
         d.mkdir()
         (d / "case.f").write_text(UNSUPPORTED)
         proc, rows = run(nift, d, ["case.f"], {"NIFT_VM": "0"})
-        check(proc.returncode == 0 and proc.stdout == "before\nobject\n" and (d / "side.txt").exists() and
+        check(proc.returncode == 0 and proc.stdout == "before\ntimer\n" and (d / "side.txt").exists() and
               rows == [], "NIFT_VM=0 runs the unsupported script on legacy",
               f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r} rows={rows}")
 
@@ -394,7 +394,7 @@ def main():
         d.mkdir()
         (d / "case.f").write_text(UNSUPPORTED)
         proc, rows = run(nift, d, ["case.f"], {"NIFT_VM": "1"})
-        check(proc.returncode == 0 and proc.stdout == "before\nobject\n" and (d / "side.txt").exists() and
+        check(proc.returncode == 0 and proc.stdout == "before\ntimer\n" and (d / "side.txt").exists() and
               len(rows) == 1 and rows[0].get("outcome") == "fallback" and rows[0].get("legacy_executions") == 1
               and rows[0].get("vm_executions") == 0 and "NIFT_VM=0" not in proc.stderr,
               "NIFT_VM=1 still falls back to legacy, without the hint",
@@ -403,8 +403,8 @@ def main():
         # 5. -e program and eval: refused by default; the hint repeats the invocation.
         d = work / "inline"
         d.mkdir()
-        proc, rows = run(nift, d, ["-e", 'native::touch("t.txt")\nr := run("e" + "cho", "hi")'], {})
-        hint = "-e 'native::touch(\"t.txt\")\nr := run(\"e\" + \"cho\", \"hi\")'"
+        proc, rows = run(nift, d, ["-e", 'native::touch("t.txt")\nr := timer()'], {})
+        hint = "-e 'native::touch(\"t.txt\")\nr := timer()'"
         problems = diagnostic_problems(proc.stderr, "<command-line>:2:6", hint)
         check(proc.returncode == 1 and proc.stdout == "" and not (d / "t.txt").exists() and not problems and
               [r.get("outcome") for r in rows] == ["require-error"],
@@ -416,8 +416,8 @@ def main():
         proc, rows = run(nift, d, ["eval", "1 + 2"], {})
         check(proc.returncode == 0 and proc.stdout == "3\n" and [r.get("outcome") for r in rows] == ["vm"],
               "eval runs on the VM by default", f"rc={proc.returncode} out={proc.stdout!r} rows={rows}")
-        proc, rows = run(nift, d, ["eval", 'run("e" + "cho", "x")'], {})
-        problems = diagnostic_problems(proc.stderr, "<eval>:1:1", "eval 'run(\"e\" + \"cho\", \"x\")'")
+        proc, rows = run(nift, d, ["eval", 'timer()'], {})
+        problems = diagnostic_problems(proc.stderr, "<eval>:1:1", "eval 'timer()'")
         check(proc.returncode == 1 and proc.stdout == "" and not problems and
               [r.get("outcome") for r in rows] == ["require-error"], "eval refused by default",
               f"rc={proc.returncode} {problems} rows={rows}")
@@ -446,7 +446,7 @@ def main():
         # typed REPL on a terminal reports it and returns to the prompt.
         d = work / "session"
         d.mkdir()
-        lines = 'x := 4\nprint(x)\nnative::touch("early.txt")\nr := run("echo", "hi");native::touch("refused.txt")\n' \
+        lines = 'x := 4\nprint(x)\nnative::touch("early.txt")\nr := timer();native::touch("refused.txt")\n' \
                 'print("B")\nnative::touch("late.txt")\n'
         sessions = {}
         for label, extra in (("unset", {}), ("require", {"NIFT_VM": "require"})):
@@ -475,7 +475,7 @@ def main():
         check(sessions["unset"] == sessions["require"], "REPL session: NIFT_VM=require is identical to the default",
               repr(sessions))
         # A multi-line unit: the position is the stream line of the refused call.
-        proc, rows = run(nift, d, ["-i"], {}, stdin='x := 4\nif(x > 1) {\n  r := run("echo", "hi")\n}\nprint(x + 1)\n')
+        proc, rows = run(nift, d, ["-i"], {}, stdin='x := 4\nif(x > 1) {\n  r := timer()\n}\nprint(x + 1)\n')
         problems = diagnostic_problems(proc.stderr, "<stdin>:3:8", "-i", session=True)
         check(proc.returncode == 1 and proc.stdout == "" and not problems,
               "nift -i on piped stdin: a multi-line refused unit is located at its stream line (<stdin>:3:8)",
@@ -484,14 +484,14 @@ def main():
             if (d / name).exists():
                 (d / name).unlink()
         proc, rows = run(nift, d, [], {"NIFT_VM": "0"}, stdin=lines + "print(type(r))\n")
-        check(proc.returncode == 0 and proc.stdout == "4\nnull\nB\nobject\n" and rows == [] and
+        check(proc.returncode == 0 and proc.stdout == "4\nnull\nB\ntimer\n" and rows == [] and
               all((d / n).exists() for n in ("early.txt", "refused.txt", "late.txt")),
               "NIFT_VM=0 piped session is legacy and unchanged (runs every statement, exit 0)",
               f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}")
         # Cleanup at the stop: a background job and an unsaved managed file of
         # earlier statements are finalized (the job is gone, nothing is saved).
         proc, rows = run(nift, d, [], {}, stdin='command /bin/sleep 30 &\nf := file("held.txt")\nf.open("w")\n'
-                                                'f.write("unsaved")\nr := run("echo", "hi")\nf.save()\n')
+                                                'f.write("unsaved")\nr := timer()\nf.save()\n')
         job = proc.stdout.split()[1] if proc.stdout.startswith("[1] ") else ""
         time.sleep(0.3)
         alive = False
@@ -513,7 +513,7 @@ def main():
             if (d / name).exists():
                 (d / name).unlink()
         status, out = run_tty(nift, d, [], {}, ['print("A")', 'native::touch("early.txt")',
-                                                'fn(gdef()){return 1};native::touch("refused.txt");r := run("echo")',
+                                                'fn(gdef()){return 1};native::touch("refused.txt");r := timer()',
                                                 "print(5)", "gdef()", "exit"])
         tty_diag = expected_session_diagnostic("<stdin>:3:56", "", note=TTY_SESSION_NOTE)
         check("A\n" in out and (d / "early.txt").exists() and tty_diag in out and
@@ -529,9 +529,9 @@ def main():
               all(r.get("legacy_executions", 0) == 0 and r.get("vm_executions", 0) == 0 for r in rows),
               "-i script: VM-owned session refuses the initial unit before effects, full diagnostic at the file "
               "position", f"rc={proc.returncode} out={proc.stdout!r} {problems} rows={rows}")
-        proc, rows = run(nift, d, ["-i", "-e", 'native::touch("t.txt");r := run("echo", "hi")'], {}, stdin="")
+        proc, rows = run(nift, d, ["-i", "-e", 'native::touch("t.txt");r := timer()'], {}, stdin="")
         problems = diagnostic_problems(proc.stderr, "<command-line>:1:29",
-                                       "-i -e 'native::touch(\"t.txt\");r := run(\"echo\", \"hi\")'", session=True)
+                                       "-i -e 'native::touch(\"t.txt\");r := timer()'", session=True)
         check(proc.returncode == 1 and proc.stdout == "" and not (d / "t.txt").exists() and not problems,
               "-i -e: the initial unit is refused before effects with the full, shell-quoted diagnostic",
               f"rc={proc.returncode} out={proc.stdout!r} {problems}")
@@ -592,13 +592,13 @@ def main():
         for args, where, hint, label in (
                 (["--platform=linux", "case.f"], f"{(d / 'case.f').resolve().as_posix()}:7:6",
                  "--platform=linux case.f", "script file"),
-                (["--platform=windows", "-e", 'native::touch("t.txt")\nr := run("e" + "cho", "hi")'], "<command-line>:2:6",
-                 "--platform=windows -e 'native::touch(\"t.txt\")\nr := run(\"e\" + \"cho\", \"hi\")'", "-e program"),
+                (["--platform=windows", "-e", 'native::touch("t.txt")\nr := timer()'], "<command-line>:2:6",
+                 "--platform=windows -e 'native::touch(\"t.txt\")\nr := timer()'", "-e program"),
                 (["--platform=linux", "-"], "<stdin>:2:6", "--platform=linux -", "stdin program")):
             for mode, extra in (("unset", {}), ("require", {"NIFT_VM": "require"})):
                 clean()
                 proc, rows = run(nift, d, args, extra,
-                                 stdin='native::touch("t.txt")\nr := run("e" + "cho", "hi")\n'
+                                 stdin='native::touch("t.txt")\nr := timer()\n'
                                  if args[-1] == "-" else None)
                 effects = [n for n in ("side.txt", "t.txt") if (d / n).exists()]
                 problems = diagnostic_problems(proc.stderr, where, hint)
@@ -608,7 +608,7 @@ def main():
                       f"--platform: unsupported {label} refused before effects, never legacy (NIFT_VM {mode})",
                       f"rc={proc.returncode} out={proc.stdout!r} effects={effects} {problems} rows={rows}")
         clean()
-        proc, rows = run(nift, d, ["--platform=linux"], {}, stdin='x := 1\nr := run("echo", "hi")\nprint(x)\n')
+        proc, rows = run(nift, d, ["--platform=linux"], {}, stdin='x := 1\nr := timer()\nprint(x)\n')
         problems = diagnostic_problems(proc.stderr, "<stdin>:2:6", "--platform=linux", session=True)
         check(proc.returncode == 1 and proc.stdout == "" and not problems and
               [r.get("outcome") for r in rows] == ["vm", "require-error"],
@@ -616,7 +616,7 @@ def main():
               f"rc={proc.returncode} out={proc.stdout!r} {problems} rows={rows}")
         clean()
         proc, rows = run(nift, d, ["--platform=linux", "case.f"], {"NIFT_VM": "1"})
-        check(proc.returncode == 0 and proc.stdout == "before\nobject\n" and (d / "side.txt").exists() and
+        check(proc.returncode == 0 and proc.stdout == "before\ntimer\n" and (d / "side.txt").exists() and
               len(rows) == 1 and rows[0].get("outcome") == "fallback" and rows[0].get("legacy_executions") == 1,
               "--platform under NIFT_VM=1: an unsupported program still falls back to legacy",
               f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r} rows={rows}")
@@ -627,7 +627,7 @@ def main():
         d.mkdir()
         # Reconciled 2026-11-28: the earlier top-level native::touch in main is
         # itself the first R1 module-host-op refusal; the fixture now uses the
-        # module's `run()` as the first host operation, preserving the original
+        # module's `timer()` as the first host operation, preserving the original
         # contract (module position, no execution) under the current R1 policy.
         (d / "m.nft").write_text('native::touch("mod-side.txt")\nfn(go()) {\n  return {"ok": true}\n}\n'
                                  'export(go)\n')
@@ -707,7 +707,7 @@ def main():
         result = json.loads((root / "child-result.json").read_text()) if (root / "child-result.json").exists() \
             else {}
         check(proc.returncode == 0 and tree(root / "public") == outputs["default"] and
-              result.get("exit_code") == 1 and "not compiled for the VM (callable:run)" in result.get("stderr", "")
+              result.get("exit_code") == 1 and "not compiled for the VM (callable:timer)" in result.get("stderr", "")
               and result.get("stdout") == "" and not (root / "side.txt").exists(),
               "build hook: a child `nift child.f` is refused by the VM default; the site renders unchanged",
               f"rc={proc.returncode} err={proc.stderr!r} child={result}")
@@ -718,19 +718,19 @@ def main():
         # exit 1, a tty REPL returns to the prompt.
         d = work / "interpolation"
         d.mkdir()
-        proc, rows = run(nift, d, [], {}, stdin='print("A")\ncommand /usr/bin/touch made.txt $[run("echo","x")]\n'
+        proc, rows = run(nift, d, [], {}, stdin='print("A")\ncommand /usr/bin/touch made.txt $[timer()]\n'
                                                 'print("B")\n')
         # Located at the stdin line and the column of `run`, quoted as typed.
-        expected = ('error: command interpolation failed: $[run("echo","x")]: <stdin>:2:35: NIFT_VM session '
+        expected = ('error: command interpolation failed: $[timer()]: <stdin>:2:35: NIFT_VM session '
                     f"refused: {REASON}: {RUN_FEATURE} is not supported by the Runtime 2.0 VM yet\n" +
                     notes("", SESSION_NOTE))
         check(proc.returncode == 1 and proc.stdout == "A\n" and proc.stderr == expected and
               not (d / "made.txt").exists() and "no part of it ran" not in proc.stderr,
               "$[...] refusal (piped): full diagnostic, the command did not run, session stopped with exit 1",
               f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}")
-        status, out = run_tty(nift, d, [], {}, ['print("A")', 'command /usr/bin/touch made.txt $[run("echo","x")]',
+        status, out = run_tty(nift, d, [], {}, ['print("A")', 'command /usr/bin/touch made.txt $[timer()]',
                                                 'print(7)', "exit"])
-        expected = ('error: command interpolation failed: $[run("echo","x")]: <stdin>:2:35: NIFT_VM session '
+        expected = ('error: command interpolation failed: $[timer()]: <stdin>:2:35: NIFT_VM session '
                     f"refused: {REASON}: {RUN_FEATURE} is not supported by the Runtime 2.0 VM yet\n" +
                     notes("", TTY_SESSION_NOTE))
         check(expected in out and not (d / "made.txt").exists() and "\n7\n" in out and status == 0,
@@ -740,13 +740,13 @@ def main():
         # 13. A refused `$[...]` abandons the whole command line: no later `;`
         # segment, `&&`/`||` branch or pipeline stage runs (piped: then the
         # session stops with exit 1; tty: back at a usable prompt).
-        lines = (("`;`", 'touch s1.txt; echo $[run("x")]; touch s2.txt', ["s1.txt"], ["s2.txt"]),
-                 ("`||`", 'echo A $[run("x")] || touch fallback.txt', [], ["fallback.txt"]),
-                 ("`&&`", 'touch a1.txt && echo $[run("x")] && touch a2.txt', ["a1.txt"], ["a2.txt"]),
-                 ("`;` then `||`", 'echo A $[run("x")] ; touch b.txt || touch c.txt', [], ["b.txt", "c.txt"]),
-                 ("pipeline", 'touch q0.txt; /bin/echo hi | /usr/bin/tee p1.txt $[run("x")] | /usr/bin/tee p2.txt',
+        lines = (("`;`", 'touch s1.txt; echo $[timer()]; touch s2.txt', ["s1.txt"], ["s2.txt"]),
+                 ("`||`", 'echo A $[timer()] || touch fallback.txt', [], ["fallback.txt"]),
+                 ("`&&`", 'touch a1.txt && echo $[timer()] && touch a2.txt', ["a1.txt"], ["a2.txt"]),
+                 ("`;` then `||`", 'echo A $[timer()] ; touch b.txt || touch c.txt', [], ["b.txt", "c.txt"]),
+                 ("pipeline", 'touch q0.txt; /bin/echo hi | /usr/bin/tee p1.txt $[timer()] | /usr/bin/tee p2.txt',
                   ["q0.txt"], ["p1.txt", "p2.txt"]),
-                 ("pipeline first stage", 'echo $[run("x")] | /usr/bin/tee p3.txt', [], ["p3.txt"]))
+                 ("pipeline first stage", 'echo $[timer()] | /usr/bin/tee p3.txt', [], ["p3.txt"]))
         names = ("s1.txt", "s2.txt", "fallback.txt", "a1.txt", "a2.txt", "b.txt", "c.txt", "q0.txt", "p1.txt",
                  "p2.txt", "p3.txt", "later.txt", "after.txt")
         for label, line, made, never in lines:
@@ -756,7 +756,7 @@ def main():
             proc, rows = run(nift, d, [], {}, stdin=line + '\ntouch later.txt\n')
             check(proc.returncode == 1 and all((d / n).exists() for n in made) and
                   not any((d / n).exists() for n in never + ["later.txt"]) and "A" not in proc.stdout and
-                  proc.stderr.count("NIFT_VM session refused: callable:run") == 1 and
+                  proc.stderr.count("NIFT_VM session refused: callable:timer") == 1 and
                   "the session stopped here" in proc.stderr,
                   f"$[...] refusal abandons the whole line ({label}, piped): earlier segments ran, nothing after",
                   f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r} "
@@ -778,20 +778,20 @@ def main():
         d.mkdir()
         (d / "keep.txt").write_text("original")
         proc, rows = run(nift, d, [], {}, stdin='f := file("keep.txt")\nf.open("rw")\nf.write("dirty")\n'
-                                                'r := run("echo", "hi")\nprint("LATER")\n')
+                                                'r := timer()\nprint("LATER")\n')
         left_open = f"error: managed file left open: {(d / 'keep.txt').resolve().as_posix()} (unsaved changes discarded)\n"
         check(proc.returncode == 1 and (d / "keep.txt").read_text() == "original" and left_open in proc.stderr and
-              "NIFT_VM session refused: callable:run" in proc.stderr and "LATER" not in proc.stdout and
+              "NIFT_VM session refused: callable:timer" in proc.stderr and "LATER" not in proc.stdout and
               proc.stderr.index("NIFT_VM session refused") < proc.stderr.index("managed file left open"),
               "refusal stop: unsaved changes not committed but reported (left open), refusal shown, LATER not "
               "run, exit 1", f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r} "
                             f"file={(d / 'keep.txt').read_text()!r}")
         (d / "saved.txt").write_text("")
         proc, rows = run(nift, d, [], {}, stdin='g := file("saved.txt")\ng.open("w")\ng.write("one")\ng.save()\n'
-                                                'g.write("two")\nr := run("echo", "hi")\nprint("LATER")\n')
+                                                'g.write("two")\nr := timer()\nprint("LATER")\n')
         left_open = f"error: managed file left open: {(d / 'saved.txt').resolve().as_posix()} (unsaved changes discarded)\n"
         check(proc.returncode == 1 and (d / "saved.txt").read_text() == "one" and left_open in proc.stderr and
-              "NIFT_VM session refused: callable:run" in proc.stderr and "LATER" not in proc.stdout,
+              "NIFT_VM session refused: callable:timer" in proc.stderr and "LATER" not in proc.stdout,
               "refusal stop after save(): the saved write is kept, the later unsaved write is reported, exit 1",
               f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r} file={(d / 'saved.txt').read_text()!r}")
 
@@ -801,7 +801,7 @@ def main():
         # diagnostic with the "interrupted" note and continues at a usable
         # prompt. Piped, the session still stops with exit 1 before running it.
         startup = ('print("{tag}-START")\nnative::touch("{tag}-early.txt")\nfn(greet()){{return "hello"}}\nearly := 5\n'
-                   'r := run("echo", "x")\nnative::touch("{tag}-late.txt")\nlate := 6\n')
+                   'r := timer()\nnative::touch("{tag}-late.txt")\nlate := 6\n')
         typed = ["print(early)", "print(greet())", 'native::touch("typed.txt")', "print(late)", "exit"]
         for label, args, name, tag in (("~/.niftrc", [], ".niftrc", "RC"), ("nift -i file", ["-i", "init.f"],
                                                                             "init.f", "INIT")):
@@ -814,7 +814,7 @@ def main():
             status, out = run_tty(nift, d, args, {}, typed)
             diag = (f"error: {path}:5:6: NIFT_VM session refused: {REASON}: {RUN_FEATURE} is not supported by the "
                     "Runtime 2.0 VM yet\n" + STATEMENT_NOTE +
-                    f"note: initialisation from {path} was interrupted at line 5 (`r := run(\"echo\", \"x\")`); later "
+                    f"note: initialisation from {path} was interrupted at line 5 (`r := timer()`); later "
                     "statements in it were not run\n"
                     "note: the session continues at the prompt\n"
                     f"note: to run it on the legacy interpreter: NIFT_VM=0 nift{' -i init.f' if args else ''}\n"
@@ -931,7 +931,7 @@ def main():
         # stops the session with exit 1 (documented in REFUSAL_MATRIX.md).
         d = work / "ie-tty"
         d.mkdir()
-        status, out = run_tty(nift, d, ["-i", "-e", 'native::touch("e.txt");r := run("echo", "hi")'], {},
+        status, out = run_tty(nift, d, ["-i", "-e", 'native::touch("e.txt");r := timer()'], {},
                               ['native::touch("typed.txt")', "exit"])
         check(status == 1 and "the session stopped here" in out and not (d / "e.txt").exists() and
               not (d / "typed.txt").exists(),
@@ -981,14 +981,14 @@ def main():
         # top-level statement boundaries: multi-line definitions and blocks are
         # one statement each (a physical line is not a statement).
         multi = ('fn(greet(name)) {\n  print("hi " + name)\n  return 1\n}\nif(1 < 2) {\n  print("block")\n}\n'
-                 'greet("a")\nr := run("echo", "x")\nprint("later")\n')
+                 'greet("a")\nr := timer()\nprint("later")\n')
         for label, args, name in (("~/.niftrc", [], ".niftrc"), ("nift -i file", ["-i", "init.f"], "init.f")):
             d = work / f"multiline-{name.strip('.').replace('.', '-')}"
             d.mkdir()
             (d / name).write_text(multi)
             path = (d / name).resolve().as_posix()
             status, out = run_tty(nift, d, args, {}, ['greet("b")', "exit"])
-            head = f"error: {path}:9:6: NIFT_VM session refused: callable:run"
+            head = f"error: {path}:9:6: NIFT_VM session refused: callable:timer"
             # No value echo: only what the statements print.
             path_control(work, out, "block", "block")
             check(status == 0 and out.startswith("block\nhi a\nerror: ") and program_lines(out).count("block") == 1 and
@@ -1196,26 +1196,26 @@ def main():
         # keeps its recorded position across units).
         d = work / "has-position"
         d.mkdir()
-        (d / "first.f").write_text('run("" + "x")\nprint("after")\n')
+        (d / "first.f").write_text('timer()\nprint("after")\n')
         first = (d / "first.f").resolve().as_posix()
         proc, rows = run(nift, d, ["first.f"], {})
         check(proc.returncode == 1 and proc.stderr.startswith(f"error: {first}:1:1: not compiled for the VM "
-                                                              "(callable:run)") and "no exact position" not in
+                                                              "(callable:timer)") and "no exact position" not in
               proc.stderr and rows and (rows[0].get("line"), rows[0].get("column")) == (1, 1),
               "has_position: a genuine 1:1 refusal of a file is reported exactly as :1:1", f"err={proc.stderr!r}")
-        proc, rows = run(nift, d, ["-e", 'run("" + "x")'], {})
+        proc, rows = run(nift, d, ["-e", 'timer()'], {})
         check(proc.returncode == 1 and proc.stderr.startswith("error: <command-line>:1:1: not compiled for the VM") and
               "no exact position" not in proc.stderr,
               "has_position: a genuine 1:1 refusal of an -e program is reported exactly as :1:1", f"err={proc.stderr!r}")
         status, out = run_tty(nift, d, ["-i", "first.f"], {}, ['print("PROMPT")', "exit"])
-        check(f"error: {first}:1:1: NIFT_VM session refused: callable:run" in out and "no exact position" not in out
+        check(f"error: {first}:1:1: NIFT_VM session refused: callable:timer" in out and "no exact position" not in out
               and "PROMPT\n" in out and "\nafter" not in out,
               "has_position: a genuine 1:1 refusal in a tty -i file is reported exactly as :1:1", f"out={out!r}")
         # An async function declaration is no longer a whole-unit session
         # refusal (R11 persistent coroutines): the session keeps its prompt.
-        status, out = run_tty(nift, d, [], {}, ['run("x")', 'fn(f(a)) { return a.size() }', "f(3)",
+        status, out = run_tty(nift, d, [], {}, ['timer()', 'fn(f(a)) { return a.size() }', "f(3)",
                                                 "fn[async](g()){return 6}", 'print("PROMPT")', "exit"])
-        check("error: <stdin>:1:1: NIFT_VM session refused: callable:run" in out and
+        check("error: <stdin>:1:1: NIFT_VM session refused: callable:timer" in out and
               "<stdin>: in earlier input, at line 1, column 19 of the unit that defined it" in out and
               "session:coroutine" not in out and "PROMPT\n" in out,
               "has_position in a persistent tty session: exact 1:1, a recorded position inside an earlier unit, and "
@@ -1260,13 +1260,13 @@ def main():
                   f"rc={proc.returncode} out={proc.stdout!r} err={proc.stderr[:300]!r}")
         # A genuine 1:1 refusal alongside a coroutine unit keeps its exact
         # position (the coroutine itself is now admitted, not refused).
-        (d / "genuine.f").write_text('run("" + "x")\n' + coro)
+        (d / "genuine.f").write_text('timer()\n' + coro)
         proc, rows = run(nift, d, ["genuine.f"], {})
-        refused(proc, f"{(d / 'genuine.f').resolve().as_posix()}:1:1", "callable:run",
+        refused(proc, f"{(d / 'genuine.f').resolve().as_posix()}:1:1", "callable:timer",
                 "genuine 1:1 alongside a coroutine unit is reported exactly as :1:1", rows)
         check(nopos not in proc.stderr, "genuine 1:1 alongside a coroutine unit: no 'no exact position' label")
-        proc, rows = run(nift, d, ["-e", 'run("" + "x")\n' + coro], {})
-        refused(proc, "<command-line>:1:1", "callable:run", "genuine 1:1 alongside a coroutine unit (-e): exact :1:1")
+        proc, rows = run(nift, d, ["-e", 'timer()\n' + coro], {})
+        refused(proc, "<command-line>:1:1", "callable:timer", "genuine 1:1 alongside a coroutine unit (-e): exact :1:1")
 
         d = work / "positions-name-clash"
         d.mkdir()
@@ -1316,14 +1316,14 @@ def main():
         # (`&`) segment; NIFT_VM=1 sessions stop like the default.
         d = work / "matrix"
         d.mkdir()
-        proc, rows = run(nift, d, ["-"], {}, stdin='native::touch("t.txt")\nr := run("e" + "cho", "hi")\n')
+        proc, rows = run(nift, d, ["-"], {}, stdin='native::touch("t.txt")\nr := timer()\n')
         problems = diagnostic_problems(proc.stderr, "<stdin>:2:6", "-")
         check(proc.returncode == 1 and proc.stdout == "" and not (d / "t.txt").exists() and not problems and
               [r.get("outcome") for r in rows] == ["require-error"],
               "`-` stdin program: refused as a whole before effects, exit 1", f"rc={proc.returncode} {problems}")
-        for label, line, never in (("redirect", '/bin/echo $[run("x")] > red.txt; touch after.txt',
+        for label, line, never in (("redirect", '/bin/echo $[timer()] > red.txt; touch after.txt',
                                     ["red.txt", "after.txt"]),
-                                   ("background `&`", '/usr/bin/touch bg.txt $[run("x")] &', ["bg.txt"])):
+                                   ("background `&`", '/usr/bin/touch bg.txt $[timer()] &', ["bg.txt"])):
             for name in never + ["later.txt", "typed.txt"]:
                 if (d / name).exists():
                     (d / name).unlink()
@@ -1346,7 +1346,7 @@ def main():
             if (d / name).exists():
                 (d / name).unlink()
         proc, rows = run(nift, d, [], {"NIFT_VM": "1"},
-                         stdin='native::touch("early.txt")\nr := run("echo", "hi")\nnative::touch("late.txt")\n')
+                         stdin='native::touch("early.txt")\nr := timer()\nnative::touch("late.txt")\n')
         check(proc.returncode == 1 and (d / "early.txt").exists() and not (d / "late.txt").exists() and
               "the session stopped here" in proc.stderr and all(r.get("legacy_executions", 0) == 0 for r in rows),
               "NIFT_VM=1 piped session: VM-owned, stops at the refusal like the default (no legacy fallback)",
@@ -1374,7 +1374,7 @@ def main():
               "control: platform VM-execution predicate rejects a legacy run with matching output")
         good = expected_diagnostic("p.f:1:1", "p.f")
         check(not diagnostic_problems(good, "p.f:1:1", "p.f"), "control: diagnostic predicate accepts the format")
-        for drop in ("not executed", "NIFT_VM=0 nift p.f", ISSUES, REASON, "p.f:1:1", "the call `run()`"):
+        for drop in ("not executed", "NIFT_VM=0 nift p.f", ISSUES, REASON, "p.f:1:1", "the call `timer()`"):
             check(bool(diagnostic_problems(good.replace(drop, "X"), "p.f:1:1", "p.f")),
                   f"control: diagnostic predicate rejects a diagnostic without {drop!r}")
         good = expected_session_diagnostic("<stdin>:3:6", "")
@@ -1385,7 +1385,7 @@ def main():
         check(bool(diagnostic_problems(f"error: NIFT_VM session refused: {REASON}\n", "<stdin>:3:6", "",
                                        session=True)),
               "control: session diagnostic predicate rejects the old short refusal line")
-        for drop in ("not executed", "NIFT_VM=0 nift\n", ISSUES, REASON, "<stdin>:3:6", "the call `run()`"):
+        for drop in ("not executed", "NIFT_VM=0 nift\n", ISSUES, REASON, "<stdin>:3:6", "the call `timer()`"):
             check(bool(diagnostic_problems(good.replace(drop, "X"), "<stdin>:3:6", "", session=True)),
                   f"control: session diagnostic predicate rejects a diagnostic without {drop!r}")
 
