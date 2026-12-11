@@ -26,6 +26,19 @@ ALLOWED = {
      'if (text.rfind("\\x1fnift:", 0) == 0) return fail(error, "unknown value or malformed expression: ");'):
         'detects a legacy tagged string as malformed input; it does not create or pass a handle '
         '(str_encode, package write_bytes reconciliation D-166)',
+    ('src/rt/literal.cpp', 135, 'if (text.rfind("\\x1fnift:collection:", 0) == 0) {'):
+        'detects/rejects a legacy collection-tagged string as unserializable input; it does not '
+        'create or pass a handle (R4 write_val opaque-tag rejection).',
+    ('src/rt/literal.cpp', 139,
+     'if (text.rfind("\\x1fnift:stream:", 0) == 0 || text.rfind("\\x1fnift:callable:", 0) == 0 ||'):
+        'detects/rejects legacy stream/callable-tagged strings as unserializable input; it does not '
+        'create or pass a handle (R4 write_val opaque-tag rejection).',
+    ('src/rt/literal.cpp', 140, 'text.rfind("\\x1fnift:file:", 0) == 0) {'):
+        'detects/rejects a legacy file-tagged string as unserializable input; it does not create or '
+        'pass a handle (R4 write_val opaque-tag rejection).',
+    ('src/rt/literal.cpp', 144, 'if (text.rfind("\\x1fnift:struct:", 0) == 0) {'):
+        'detects/rejects a legacy struct-tagged string as unserializable input; it does not create '
+        'or pass a handle (R4 write_val opaque-tag rejection).',
 }
 
 

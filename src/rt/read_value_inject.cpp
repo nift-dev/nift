@@ -22,8 +22,8 @@
 
 namespace nift::rt::natives {
 namespace {
-constexpr std::string_view kResultKey = "\x1fnift:inject:result";
-constexpr std::string_view kCommitKey = "\x1fnift:inject:commit";
+constexpr std::string_view kResultKey = "\x1enift:inject:result";
+constexpr std::string_view kCommitKey = "\x1enift:inject:commit";
 thread_local int evaluating_live = 0;
 
 struct ProtectedScope {
@@ -228,7 +228,7 @@ Status execute_live_unit(const Context& context, const LiveEnvironment& env, std
 
 bool live_inject_environment(const Value& environment) {
     if (!environment.is(Kind::Object)) return false;
-    return object_get(environment, atom(std::string("\x1fnift:inject:live"))) != nullptr;
+    return object_get(environment, atom(std::string("\x1enift:inject:live"))) != nullptr;
 }
 
 Status eval_live_inject(const Context& context, std::string_view token, const Value& environment, Value& out,

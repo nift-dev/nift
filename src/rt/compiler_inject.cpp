@@ -32,10 +32,10 @@ void set_inject_protected_names(const std::vector<std::string>* names) {
 const std::vector<std::string>* inject_protected_names() { return inherited_protected_names; }
 
 namespace {
-constexpr std::string_view kOmittedNamesKey = "\x1fnift:inject:omitted";
-constexpr std::string_view kLiveBindingsKey = "\x1fnift:inject:live";
-constexpr std::string_view kResultKey = "\x1fnift:inject:result";
-constexpr std::string_view kCommitKey = "\x1fnift:inject:commit";
+constexpr std::string_view kOmittedNamesKey = "\x1enift:inject:omitted";
+constexpr std::string_view kLiveBindingsKey = "\x1enift:inject:live";
+constexpr std::string_view kResultKey = "\x1enift:inject:result";
+constexpr std::string_view kCommitKey = "\x1enift:inject:commit";
 constexpr std::size_t kLiveScopeLimit = 1024;
 
 bool usable_binding_name(std::string_view name) {

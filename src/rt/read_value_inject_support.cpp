@@ -14,8 +14,8 @@
 
 namespace nift::rt::natives {
 namespace {
-constexpr std::string_view kLiveBindingsKey = "\x1fnift:inject:live";
-constexpr std::string_view kOmittedNamesKey = "\x1fnift:inject:omitted";
+constexpr std::string_view kLiveBindingsKey = "\x1enift:inject:live";
+constexpr std::string_view kOmittedNamesKey = "\x1enift:inject:omitted";
 
 const Value* field(const Value& object, std::string_view name) {
     return object.is(Kind::Object) ? object_get(object, atom(std::string(name))) : nullptr;

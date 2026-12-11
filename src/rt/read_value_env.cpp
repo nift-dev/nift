@@ -174,7 +174,7 @@ bool valid_binding_name(std::string_view name) {
 }
 
 
-constexpr std::string_view kOmittedNamesKey = "\x1fnift:inject:omitted";
+constexpr std::string_view kOmittedNamesKey = "\x1enift:inject:omitted";
 
 std::string omitted_reason(std::string_view name, std::string_view fallback) {
     if (reserved_invocation_name(name))
