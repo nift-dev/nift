@@ -183,9 +183,9 @@ nift run test -- -k fast
 A task command is a shell command string, so quoting, arguments, pipelines,
 redirection and conditional commands work as they do in the platform shell.
 The task runs in the project root with the current environment and inherits
-standard input, output and error. Ctrl-C, SIGTERM, SIGHUP and Ctrl-Z are
-forwarded to the task's process group; interactive and long-running processes
-keep their terminal. Arguments after the task name are appended as quoted
+standard input, output and error. On POSIX, Ctrl-C, SIGTERM, SIGHUP and
+Ctrl-Z are forwarded to the task's process group; interactive and long-running
+processes keep their terminal. Arguments after the task name are appended as quoted
 words, so they cannot become shell syntax; a command ending in an unquoted
 shell operator or comment refuses forwarded arguments instead of turning them
 into a new command. Exit codes and signals propagate. Recursive `nift run`

@@ -22,9 +22,9 @@ SOURCES := $(CORE_SOURCES) $(EMBED_SOURCES)
 MARKUP_C_NAMES := blocks buffer cmark cmark_ctype houdini_href_e houdini_html_e houdini_html_u html inlines iterator node references render scanners utf8
 MARKUP_C_SOURCES := $(addprefix markuppp/vendor/cmark/,$(addsuffix .c,$(MARKUP_C_NAMES)))
 MARKUP_C_OBJECTS := $(MARKUP_C_SOURCES:.c=.o)
-OBJECTS := $(SOURCES:.cpp=.o) $(MARKUP_C_OBJECTS)
 CORE_SOURCES += src/shell/Spawn.cpp
 SOURCES += src/shell/Spawn.cpp
+OBJECTS := $(SOURCES:.cpp=.o) $(MARKUP_C_OBJECTS)
 CLI_OBJECTS := $(CORE_SOURCES:.cpp=.o) $(MARKUP_C_OBJECTS)
 PARSER_OBJECTS := $(PARSER_SOURCES:.cpp=.o)
 DEPFILES := $(OBJECTS:.o=.d)

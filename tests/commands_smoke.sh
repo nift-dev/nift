@@ -87,7 +87,10 @@ cat > .nift/config.json <<'JSON'
   "rec1":"\"$NIFT_BIN\" run rec2",
   "rec2":"\"$NIFT_BIN\" run rec1",
   "semi":"printf setup; ",
-  "comment":"printf setup # trailing comment"
+  "comment":"printf setup # trailing comment",
+  "semi_comment":"printf setup;# comment",
+  "open_dq":"printf '%s' \"",
+  "open_sq":"printf '%s' '"
 }}}
 JSON
 test "$("$NIFT_BIN" run hello)" = "hello" || { echo "FAIL: task hello" >&2; exit 1; }
@@ -100,7 +103,7 @@ test "$("$NIFT_BIN" run pipe)" = "2" || { echo "FAIL: task pipeline" >&2; exit 1
 test "$(cat task-out.txt)" = "x" || { echo "FAIL: task redirection" >&2; exit 1; }
 case "$("$NIFT_BIN" run pwd)" in "$(pwd)"*) ;; *) echo "FAIL: task working directory" >&2; exit 1;; esac
 "$NIFT_BIN" run > tasks-list.txt
-for wanted in hello args fail envtest pipe redir pwd rec1 rec2 semi comment; do
+for wanted in hello args fail envtest pipe redir pwd rec1 rec2 semi comment semi_comment open_dq open_sq; do
     grep -qE "^  $wanted  " tasks-list.txt || { echo "FAIL: task list lacks $wanted" >&2; exit 1; }
 done
 if "$NIFT_BIN" run nope >/dev/null 2>&1; then echo "FAIL: unknown task succeeded" >&2; exit 1; fi
@@ -112,6 +115,14 @@ grep -qF "recursive task invocation:" rec.err || { echo "FAIL: recursion diagnos
 if "$NIFT_BIN" run semi touch pwned >/dev/null 2>&1; then echo "FAIL: forwarded arg after ; became a command" >&2; exit 1; fi
 test ! -e pwned || { echo "FAIL: forwarded arg executed after ;" >&2; exit 1; }
 if "$NIFT_BIN" run comment ARG >/dev/null 2>&1; then echo "FAIL: forwarded arg after comment accepted" >&2; exit 1; fi
+if "$NIFT_BIN" run semi_comment ARG >/dev/null 2>&1; then echo "FAIL: forwarded arg after ;# comment accepted" >&2; exit 1; fi
+if "$NIFT_BIN" run open_dq '"; touch pwned_dq; #' >/dev/null 2>&1; then
+    echo "FAIL: unterminated double quote bypass accepted" >&2; exit 1
+fi
+if "$NIFT_BIN" run open_sq '; touch pwned_sq; #' >/dev/null 2>&1; then
+    echo "FAIL: unterminated single quote bypass accepted" >&2; exit 1
+fi
+test ! -e pwned_dq && test ! -e pwned_sq || { echo "FAIL: quote bypass executed" >&2; exit 1; }
 
 # A different project with the same task name is not a recursive invocation.
 mkdir -p rec-a/.nift rec-b/.nift

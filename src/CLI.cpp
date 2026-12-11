@@ -3150,7 +3150,7 @@ std::string task_shell_quote(const std::string& word) {
 bool task_cmd_argument_safe(const std::string& word) {
     for (unsigned char c : word)
         if (c == '"' || c == '%' || c == '!' || c == '\0' || c == '\r' || c == '\n') return false;
-    return true;
+    return word.empty() || word.back() != '\\';
 }
 std::string task_cmd_quote(const std::string& word) { return "\"" + word + "\""; }
 #endif
@@ -3172,12 +3172,35 @@ bool task_command_can_forward(const std::string& command) {
         if (c == '\\' && !single) { escape = true; continue; }
         if (c == '\'' && !dbl) { single = !single; continue; }
         if (c == '"' && !single) { dbl = !dbl; continue; }
-        if (c == '#' && !single && !dbl && (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1]))))
+        if (c == '#' && !single && !dbl &&
+            (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1])) ||
+             std::string(";|&()<>").find(line[i - 1]) != std::string::npos))
             return false;
     }
-    return true;
+    // Appending arguments to an incomplete quote/substitution would let the
+    // argument close the shell's open syntax and execute the rest.
+    bool quote_s = false, quote_d = false, slash = false, backtick = false;
+    int parens = 0, braces = 0;
+    for (std::size_t i = 0; i < command.size(); ++i) {
+        const char c = command[i];
+        if (slash) { slash = false; continue; }
+        if (quote_s) { if (c == '\'') quote_s = false; continue; }
+        if (quote_d) {
+            if (c == '\\') slash = true;
+            else if (c == '"') quote_d = false;
+            continue;
+        }
+        if (c == '\\') { slash = true; continue; }
+        if (c == '\'') { quote_s = true; continue; }
+        if (c == '"') { quote_d = true; continue; }
+        if (c == '`') { backtick = !backtick; continue; }
+        if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') { ++parens; ++i; continue; }
+        if (c == '$' && i + 1 < command.size() && command[i + 1] == '{') { ++braces; ++i; continue; }
+        if (c == ')' && parens > 0) { --parens; continue; }
+        if (c == '}' && braces > 0) { --braces; continue; }
+    }
+    return !quote_s && !quote_d && !slash && !backtick && parens == 0 && braces == 0;
 }
-
 std::vector<std::string> task_stack() {
     std::vector<std::string> entries;
     const char* env = std::getenv("NIFT_TASK_STACK");
@@ -3208,13 +3231,20 @@ fs::path task_project_root() {
     fs::path path = fs::absolute(fs::current_path(), error);
     if (error) return {};
     while (true) {
-        if (filesystem::path_exists(path / ".nift/config.json")) return path;
+        const bool has_config = filesystem::path_exists(path / ".nift/config.json");
+        const bool has_tracked = filesystem::path_exists(path / ".nift/tracked.json");
+        if (has_config && has_tracked) return path;
+        if (has_config) {
+            Config config;
+            std::string config_error;
+            if (!project_read::load_config(path, config, config_error)) return path;  // report it
+            if (!config.tasks.empty()) return path;
+        }
         const fs::path parent = path.parent_path();
         if (parent == path) return {};
         path = parent;
     }
 }
-
 int run_named_task(int argc, char** argv) {
     const fs::path root = task_project_root();
     if (root.empty()) {
@@ -3299,7 +3329,9 @@ int run_named_task(int argc, char** argv) {
     ProcessSpec spec;
 #ifdef _WIN32
     spec.program = "cmd.exe";
-    spec.raw_command_line = "cmd.exe /D /S /C \"" + command + "\"";
+    std::string shell;
+    if (!nift_find_executable("cmd.exe", shell)) shell = "cmd.exe";
+    spec.raw_command_line = "\"" + shell + "\" /D /S /C \"" + command + "\"";
 #else
     spec.program = "/bin/sh";
     spec.args = {"-c", command};
