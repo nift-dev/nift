@@ -8,7 +8,7 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- R8 closure commits: `49f2566a`, `ae6cb398`, `36ac3842` (branch tip before this update)
+- Branch tip after DX work: `52a29342` (R8 `49f2566a`; integration `36ac3842`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
@@ -174,13 +174,27 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   opt into the VM, and website builds must not run the VM/compiler except the
   `@import` syntax-check boundary.
 
-## DX / later campaigns (not started)
+## DX progress
 
-- Script-only `fn name(args)` syntax and `nift run taskname`.
-- Broader benchmark compatibility rediscovery.
+- DX1 (CLOSED, `5d697095`): script function declarations accept both
+  `fn name(args) { ... }` and `fn(name(args)) { ... }`, including async and
+  variadic forms, through the same translator, AST, inference and execution
+  machinery. Template functions keep `@fn`. Regressions: parser unit, VM/legacy
+  semantics script (recursion, closures, callable aliases, async), imported
+  module using both spellings, session inputs, invalid-signature diagnostics.
+- DX2 (CLOSED, `52a29342`): named tasks in `.nift/config.json` (config object or
+  top-level `tasks`) and `nift run [task] [args...]`. Commands are platform
+  shell strings run from the project root with inherited environment and
+  standard streams; forwarded arguments are quoted, exit/signal status
+  propagates, recursion is detected, and `nift run` lists tasks. Portable smoke
+  coverage is in `tests/commands_smoke.sh` (`test-commands`).
+
+Remaining programme:
+
+- Benchmark compatibility rediscovery (Labs repositories, eight suites).
 - Linode-only performance certification against v4.12.0.
 - Cross-platform release certification.
-- Release publication and competitive benchmark updates.
+- Release preparation, then owner authorization for publication.
 
 ## Resume instructions (fresh session)
 
