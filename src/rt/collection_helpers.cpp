@@ -1,4 +1,5 @@
 #include "rt/collection_helpers.h"
+#include "rt/shared_state.h"
 #include "rt/aggregate.h"
 #include "rt/atom.h"
 #include "rt/compare.h"
@@ -53,7 +54,7 @@ void short_circuit(Value* s) {
 }
 bool consume(const Key& bk,M m,Value* s,const natives::Context&,Fault& f) {
     const Value& r=s[Returned];
-    if (m!=M::Reduce&&r.is(Kind::Handle))
+    if (m!=M::Reduce&&unsafe_aggregate_handle(r))
         return error(f,"host-handle-flow: cannot store a handle in an aggregate");
     const std::string_view name=collection_names[static_cast<unsigned>(m)];
     switch(m) {

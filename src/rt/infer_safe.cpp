@@ -1,4 +1,5 @@
 #include "rt/infer_safe.h"
+#include "rt/infer_walk.h"
 
 namespace nift::rt::infer_detail {
 
@@ -61,6 +62,18 @@ TyRef safe_null_result(const TyRef& value, bool safe) {
 
 TyRef safe_value(const TyRef& value, const TyRef& receiver, bool safe) {
     return safe_null_result(value, safe && (receiver->any || (receiver->kinds & kKindNull) != 0));
+}
+
+} // namespace nift::rt::infer_detail
+
+namespace nift::rt::infer_detail {
+
+int Inference::receiver_struct(NodeId object) {
+    const Node& o = ast_.at(object);
+    if (o.kind == NodeKind::Ident && ast_.text(o) == "this" &&  // rt-lint: allow-string-compare compile time
+        current_struct() >= 0)  // B4 N3: outside a struct, `this` is an ordinary binding
+        return record(object, any_ty()), current_struct();
+    return receiver_struct(object, expr(object));
 }
 
 } // namespace nift::rt::infer_detail

@@ -239,8 +239,10 @@ bool UnitCompiler::read_val_with_environment(const Node& node, const natives::Bu
         std::uint16_t value = 0;
         if (!read_binding(binding, value)) return false;
         const Atom key = atom(name);
-        if (key.id <= 0xffff)
-            fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
+        if (key.id <= 0xffff) {
+            const std::size_t at = fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
+            fb_->mark_internal_env(fb_->note(at, std::string()));
+        }
         fb_->release_to(before);
     }
     fb_->set_offset(node.begin);

@@ -1,4 +1,5 @@
 #include "rt/vm_struct.h"
+#include "rt/shared_state.h"
 
 #include "rt/aggregate.h"
 #include "rt/vm_in_place.h"
@@ -42,7 +43,7 @@ bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, 
         case OpCode::StructAdd: {
             const build::InPlaceKey key = VmInPlace::key();
             const Value& value = rk(R, K, in.c);
-            if (value.is(Kind::Handle))
+            if (unsafe_aggregate_handle(value))
                 return raise(fault, StopReason::Error, "host-handle-flow: cannot store a handle in an aggregate");
             // rt-lint: storage-ok fresh, the instance NewStruct just made
             Construction::struct_add_field(key, R[in.a], Atom{in.b}, value);

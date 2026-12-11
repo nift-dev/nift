@@ -1725,9 +1725,9 @@
   "stdout": "b\n"
  },
  "h_channel_interp_stringify_session": {
-  "exit": 1,
-  "stderr": "error: <stdin>:3:11: NIFT_VM session refused: interpolation:unknown-type: this string interpolation (unknown-type) is not supported by the Runtime 2.0 VM yet\nnote: this statement was not executed; earlier statements in this session may already have executed\nnote: the session stopped here: no later input was run (exit status 1)\nnote: to run it on the legacy interpreter: NIFT_VM=0 nift -i\nnote: please report unsupported programs at https://github.com/nift-dev/nift/issues\n",
-  "stdout": "b\n"
+  "exit": 0,
+  "stderr": "error: opaque runtime value is not serializable\n",
+  "stdout": "b\nafter\n"
  },
  "h_channel_interp_stringify_top": {
   "exit": 1,
@@ -2615,9 +2615,9 @@
   "stdout": "b\n"
  },
  "h_mutex_interp_stringify_session": {
-  "exit": 1,
-  "stderr": "error: <stdin>:3:11: NIFT_VM session refused: interpolation:unknown-type: this string interpolation (unknown-type) is not supported by the Runtime 2.0 VM yet\nnote: this statement was not executed; earlier statements in this session may already have executed\nnote: the session stopped here: no later input was run (exit status 1)\nnote: to run it on the legacy interpreter: NIFT_VM=0 nift -i\nnote: please report unsupported programs at https://github.com/nift-dev/nift/issues\n",
-  "stdout": "b\n"
+  "exit": 0,
+  "stderr": "error: opaque runtime value is not serializable\n",
+  "stdout": "b\nafter\n"
  },
  "h_mutex_interp_stringify_top": {
   "exit": 1,

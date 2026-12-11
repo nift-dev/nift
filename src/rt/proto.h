@@ -63,6 +63,9 @@ struct Note {
     bool textual_index = false;
     // Entry-script run(): legacy's historical process-group/exec reporting.
     bool process_legacy = false;
+    // Compiler-built read_val/inject environment object: internal values may be
+    // stored even when they are non-shared handles; the evaluator omits them.
+    bool internal_env = false;
 };
 
 class SourceMap;

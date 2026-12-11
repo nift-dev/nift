@@ -28,6 +28,11 @@ struct SharedOpError {
 
 const char* shared_handle_type_name(const Value& value);
 bool is_shared_handle(const Value& value);
+// R10/R11: only non-shared resource handles are barred from aggregate storage;
+// mutex/atomic/channel values are registry-backed and safe to store.
+inline bool unsafe_aggregate_handle(const Value& value) {
+    return value.is(Kind::Handle) && !is_shared_handle(value);
+}
 std::shared_ptr<void> shared_handle_backing(const Value& value);
 Value shared_handle_from_backing(HandleKind kind, std::uint64_t id, std::shared_ptr<void> backing);
 bool shared_handle_kind(HandleKind kind);

@@ -276,7 +276,7 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
         {
             build::Array array(in.c);
             for (std::uint16_t k = 0; k < in.c; ++k) {
-                if (R[in.b + k].is(Kind::Handle))
+                if (unsafe_aggregate_handle(R[in.b + k]))
                     return raise(fault, StopReason::Error,
                                  "host-handle-flow: cannot store a handle in an aggregate");
                 array.push(R[in.b + k]);
@@ -297,6 +297,9 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
             break;
         case OpCode::ObjectSet: {
             Value value = RK(in.c);
+            if (!(note && note->internal_env) && unsafe_aggregate_handle(value))
+                return raise(fault, StopReason::Error,
+                             "host-handle-flow: cannot store a handle in an aggregate");
             // Tooling 2 (in place, tooling.md 2.4): the object NewObject made in this
             // register, filled key by key across instructions (no builder can live
             // in a register); the compiler keeps the register unaliased until done.

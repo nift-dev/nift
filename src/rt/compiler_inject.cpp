@@ -235,7 +235,8 @@ bool UnitCompiler::inject_snapshot_environment(const Node& node, std::uint16_t b
         if (!read_binding(names[name], value)) return false;
         const Atom key = atom(std::string(name));
         if (key.id > 0xffff) return false;
-        fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
+        const std::size_t at = fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(key.id), value);
+        fb_->mark_internal_env(fb_->note(at, std::string()));
         fb_->release_to(before);
     }
     std::uint16_t omitted_constant = 0;
@@ -245,8 +246,9 @@ bool UnitCompiler::inject_snapshot_environment(const Node& node, std::uint16_t b
               static_cast<std::uint16_t>(omitted_constant & ~kConstantBit));
     const Atom omitted_key = atom(std::string(kOmittedNamesKey));
     if (omitted_key.id > 0xffff) return false;
-    fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(omitted_key.id),
-              static_cast<std::uint16_t>(base + 2));
+    const std::size_t omitted_at = fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(omitted_key.id),
+                                             static_cast<std::uint16_t>(base + 2));
+    fb_->mark_internal_env(fb_->note(omitted_at, std::string()));
     fb_->release_to(static_cast<std::uint16_t>(base + 2));
     fb_->set_offset(site(node));
     fb_->emit(OpCode::CallNative, base,
@@ -357,8 +359,9 @@ bool UnitCompiler::inject_live_environment(const Node& node, std::uint16_t base,
               static_cast<std::uint16_t>(omitted_constant & ~kConstantBit));
     const Atom omitted_key = atom(std::string(kOmittedNamesKey));
     if (omitted_key.id > 0xffff) return false;
-    fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(omitted_key.id),
-              static_cast<std::uint16_t>(base + 2));
+    const std::size_t omitted_at = fb_->emit(OpCode::ObjectSet, env, static_cast<std::uint16_t>(omitted_key.id),
+                                             static_cast<std::uint16_t>(base + 2));
+    fb_->mark_internal_env(fb_->note(omitted_at, std::string()));
     fb_->release_to(static_cast<std::uint16_t>(base + 2));
 
     fb_->set_offset(site(node));

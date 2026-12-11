@@ -112,8 +112,11 @@ SESSIONS = [
     # ordinary error (b4/dispatch). Nothing private is shown either way.
     ("display-bare", SCHEMA + '\nc := P()\nc\nexit\n', "parity"),
     ("display-bare-user-method", UMETHOD + 'c := C()\nc\nexit\n', "parity"),
+    # R8/B4: interpolating a session struct is an ordinary statement error
+    # (the session continues), not a session refusal; the struct-render
+    # diagnostic is the approved category. Exact legacy wording is not required.
     ("display-interpolation", SCHEMA + '\nc := P()\nprint("v=$[c]")\nexit\n',
-     ("vm", "", "interpolation:unknown-type")),
+     ("error", "", "struct instances cannot be rendered as text")),
     ("display-interpolation-same-line", SCHEMA + '\nc := P(); print("v=$[c]")\nexit\n',
      ("error", "", "struct instances cannot be rendered as text")),
     # Owner ruling: implicit presentation in a session never runs the struct's
