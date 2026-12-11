@@ -63,11 +63,22 @@ reviewed, and NOT accepted: it was unsound for order-aware resolution
 (binding-before-declaration, unexecuted session declarations being published,
 and use-before-redefinition resolving to the new descriptor). It is preserved
 only in local stash `stash@{0}` and `/tmp/r8-runtime-struct-experiment.patch`;
-do not apply it as-is. A correct fix needs runtime schema lookup by
-name/version with execution-time registration, fallback to a live binding when
-the schema is not yet registered, and deferred session publication until the
-declaration actually executes. R8 remains PARTIAL until that model (or an
-owner-approved intentional restriction) is accepted.
+do not apply it as-is.
+
+Required design for the next attempt:
+- construction resolution at runtime: if a schema of that name is currently
+  registered, construct it (constructor precedence); otherwise fall back to the
+  lexical binding/callable; a non-callable binding called errors normally;
+- session schemas are published only when their declaration actually executes;
+  a failed/unexecuted declaration must not become visible or replace the old
+  schema;
+- constructions before a later redefinition must use the currently registered
+  old descriptor/recipe (instances already keep their descriptor); this needs a
+  registered schema recipe (fields/initialisers/ctor), not just the compiled
+  plan descriptor;
+- keep static fast paths where the declaration is provably before the call.
+R8 remains PARTIAL until this model (or an owner-approved intentional
+restriction) is accepted.
 
 ## R9 status (CLOSED)
 
@@ -82,7 +93,23 @@ path); genuinely deep non-grouping shapes refuse cleanly.
 R8 remains PARTIAL (see above). The two residuals require an order-aware runtime
 schema model; do not apply the stashed experiment as-is.
 
-## Integrated verification failures (pre-existing baseline)
+## Fresh integrated inventory (current candidate)
+
+At `f21dc4c8` plus the R9/no-handle-strings fixes:
+
+- `test-runtime2-b3`: 1 failure — `session display-interpolation`.
+- `test-runtime2-b4`: 7 failures — host-handle-flow atomic/mutex interpolation
+  and `json_atomic_nested` wording.
+- `test-runtime2-vm-default`: 60 failures.
+- `vm_former_replay` seed 1: 4 failures.
+- Adversarial default: 97 `names-*` differences (baseline).
+- `test-runtime2-deferral-dependencies`: PASS (fixed).
+- `test-rt-handles` / `no_handle_strings`: PASS (fixed; live-injection keys now
+  use a non-legacy prefix and exact legacy-tag detection lines are allowlisted).
+- `test-runtime2-safety`: historical 465; rerun during the next batch.
+These are current observations, not accepted release conditions.
+
+## Historical integrated verification failures (pre-existing baseline)
 
 These reproduce at the pre-R4/R8 checkpoints and are NOT accepted as release
 conditions; reconcile during closeout:
