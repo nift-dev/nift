@@ -121,6 +121,7 @@ private:
     TyRef* struct_field(int s, std::string_view name);
     // A call of method `f` (a function index) with `n`'s arguments.
     TyRef method_call(std::size_t f, const Node& n);
+    TyRef struct_method_type(NodeId receiver, const Node& call, int s);  // R8
     // CP12C: merge call arguments into every callable unit a callee value may
     // be, enqueue the ones that grew, and return the union of their returns.
     TyRef collection_callables(const TyRef&,const std::vector<TyRef>&,bool&);

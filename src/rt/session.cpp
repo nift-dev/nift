@@ -18,6 +18,27 @@
 
 // rt-lint: cold-file session compilation, code linking and publication
 namespace nift::rt {
+namespace {
+// R8: point the unit's code and registration metadata at this session's slots.
+void retarget_session_code(Program& program, const std::shared_ptr<Program>& owned,
+                           const std::shared_ptr<const SourceMap>& source_map,
+                           const std::vector<std::uint16_t>& slots) {
+    for (auto& proto : program.protos) {
+        proto->session_source = source_map;
+        proto->session_owner = owned;
+        for (auto& instruction : proto->code)
+            if (instruction.op == OpCode::Call || instruction.op == OpCode::Spawn || instruction.op ==
+                OpCode::LoadFunction || instruction.op == OpCode::Closure ||
+                instruction.op == OpCode::StructRegister) instruction.b = slots.at(instruction.b);
+    }
+    for (auto& registration : program.struct_registrations) {
+        if (registration.factory_proto < slots.size())
+            registration.factory_proto = slots.at(registration.factory_proto);
+        for (auto& method : registration.methods)
+            if (method.proto < slots.size()) method.proto = slots.at(method.proto);
+    }
+}
+} // namespace
 VmSession::VmSession(VmOptions options) {
     auto main = std::make_unique<Proto>();
     main->code.push_back(Instr{OpCode::Halt, 0, 0, 0, 0});
@@ -229,12 +250,10 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
                                       double prior_parse_us, double prior_compile_us) {
     if (closed_) throw std::logic_error("session is closed");
     retire_code();
-    const auto begin = std::chrono::steady_clock::now();
-    SessionResult result;
+    const auto begin = std::chrono::steady_clock::now(); SessionResult result;
     const auto text = session_text(source, path, namespace_, coherent);
     const auto source_map = std::make_shared<const SourceMap>(SourceMap::pieces(text.pieces));
-    Ast ast(text.text);
-    ParseResult parsed;
+    Ast ast(text.text); ParseResult parsed;
     if (expression) {
         const auto prefix = parse_script_range(ast, 0, text.unit_begin);
         const auto value = parse_eval_expression(ast, text.unit_begin, static_cast<std::uint32_t>(text.text.size()));
@@ -253,8 +272,7 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
             ast.set_list(parsed.root, statements);
         }
     } else parsed = parse_script(ast);
-    detail::Stats stats;
-    stats.path = path; stats.source_bytes = source.size();
+    detail::Stats stats; stats.path = path; stats.source_bytes = source.size();
     SessionCompileContext pending = namespace_;
     seed_session_locations(pending, globals_);
     pending.inspect_tail = inspect_tail; pending.coherent_recompile = coherent;
@@ -295,12 +313,13 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
     if (mode == VmMode::Classify || mode == VmMode::ClassifyAll) {
         stats.outcome = "compiled"; detail::report(stats); return result;
     }
+    const auto struct_registrations = compiled.struct_registrations;
     auto owned = std::shared_ptr<Program>(std::move(compiled.program));
     auto& program = *owned;
     session_definitions(ast, parsed.root, text, path, pending, program, executions_);
-    session_structures(ast, parsed.root, text, path, pending);
-    auto linked = linked_;
-    auto vacant = vacant_;
+    std::unordered_map<std::uint32_t, std::shared_ptr<const SessionDefinition>> created_structures;
+    session_structures(ast, parsed.root, text, path, pending, &created_structures);
+    auto linked = linked_; auto vacant = vacant_;
     std::vector<std::uint16_t> slots(program.protos.size());
     for (std::size_t k = 1; k < program.protos.size(); ++k) {
         if (!vacant.empty()) { slots[k] = vacant.back(); vacant.pop_back(); }
@@ -311,13 +330,7 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
         linked[slots[k]] = program.protos[k].get();
     }
     const auto targets = activation_targets(program);
-    for (auto& proto : program.protos) {
-        proto->session_source = source_map;
-        proto->session_owner = owned;
-        for (auto& instruction : proto->code)
-            if (instruction.op == OpCode::Call || instruction.op == OpCode::Spawn || instruction.op ==
-                OpCode::LoadFunction || instruction.op == OpCode::Closure) instruction.b = slots.at(instruction.b);
-    }
+    retarget_session_code(program, owned, source_map, slots);
     // Allocate all publication containers before admitting execution. Refusal
     // above has neither published bindings nor touched the live cell graph.
     units_.reserve(units_.size() + 1);
@@ -335,6 +348,7 @@ SessionResult VmSession::execute_unit(const std::string& source, std::string pat
     retire_code();  // old code may have lost its final owner during activation
     const auto execute_begin = std::chrono::steady_clock::now();
     result.execution = vm_->run_session_unit(*owned, linked_, output);
+    publish_executed_structs(pending, namespace_, struct_registrations, created_structures, *vm_, text.unit_begin);
     if (result.execution.reason != StopReason::None) result.execution.statement_text.clear();
     stats.execute_us = std::chrono::duration<double, std::micro>(
         std::chrono::steady_clock::now() - execute_begin).count();

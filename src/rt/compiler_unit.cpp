@@ -245,6 +245,8 @@ bool UnitCompiler::compile_program(NodeId root, Program& program) {
     if (session_ && !session_admit()) return false;
     program_ = &program;
     lambda_tasks_.clear();
+    struct_factory_tasks_.clear();
+    struct_registration_sites_.clear();
     prepare_captures();
     program.protos.clear();
     program.protos.resize(plan_.functions.size() + 1);
@@ -272,6 +274,11 @@ bool UnitCompiler::compile_program(NodeId root, Program& program) {
             program.protos.push_back(std::move(entry));
         }
         proto->is_async = (ast_.at(task.lambda).flags & kFlagAsync) != 0;  // CP22
+        program.protos[task.proto_slot] = std::move(proto);
+    }
+    for (const StructFactoryTask& task : struct_factory_tasks_) {
+        std::unique_ptr<Proto> proto;
+        if (!compile_struct_factory(task, proto)) return false;
         program.protos[task.proto_slot] = std::move(proto);
     }
     program_ = nullptr;

@@ -49,6 +49,7 @@ struct IsolateTaskInput {
     std::vector<std::size_t> constant_counts;
     std::vector<std::uint32_t> proto_wires;
     std::vector<std::pair<std::uint16_t, std::string>> atom_names;
+    std::vector<std::uint64_t> registered_struct_versions;  // R8: spawn-time schemas
 };
 
 struct IsolateTaskOutcome {
@@ -68,7 +69,8 @@ struct IsolateTaskOutcome {
 // The opcodes whose b operand is a proto index: an isolate clone shifts it by its wrapper slot (remap_code), and a
 // nested snapshot shifts it back (snapshot_isolate_program with `first`).
 inline bool proto_operand(OpCode op) {
-    return op == OpCode::Call || op == OpCode::Spawn || op == OpCode::LoadFunction || op == OpCode::Closure;
+    return op == OpCode::Call || op == OpCode::Spawn || op == OpCode::LoadFunction || op == OpCode::Closure ||
+           op == OpCode::StructRegister;
 }
 
 // `first`: the number of leading protos left out. A nested isolate leaves out its `<isolate-task>` wrapper (slot 0),

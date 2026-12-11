@@ -92,9 +92,11 @@ bool UnitCompiler::compile_main(NodeId program, std::unique_ptr<Proto>& out) {
     const NodeId* list = ast_.list(node);
     for (std::uint32_t k = 0; k < node.count; ++k) {
         if (ast_.at(list[k]).kind == NodeKind::Comment) continue;
-        if (ast_.at(list[k]).kind == NodeKind::FnDecl || ast_.at(list[k]).kind == NodeKind::StructDecl)
-            { if (session_ && ast_.at(list[k]).kind == NodeKind::FnDecl && !session_function(list[k])) return false;
-              continue; }  // planned by plan_unit (CP12b: struct declarations too)
+        if (ast_.at(list[k]).kind == NodeKind::FnDecl || ast_.at(list[k]).kind == NodeKind::StructDecl) {
+            if (session_ && ast_.at(list[k]).kind == NodeKind::FnDecl && !session_function(list[k])) return false;
+            if (ast_.at(list[k]).kind == NodeKind::StructDecl && !struct_register(ast_.at(list[k]))) return false;
+            continue;  // planned by plan_unit (CP12b: struct declarations too)
+        }
         if (!statement(list[k])) return false;
     }
     fb_->emit(OpCode::Halt);
@@ -361,6 +363,7 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
         }
     if (limits.session) record_session_history(ast, kinds, *limits.session, *program);
     result.deferred = compiler.deferred().sites;
+    result.struct_registrations = compiler.struct_registrations();
     result.program = std::move(program);
     return result;
 }

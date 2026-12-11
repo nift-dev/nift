@@ -230,8 +230,13 @@ bool UnitCompiler::struct_method(const Node& node, int s, std::uint16_t dst) {
 // `Name(args)` in an expression (D-NEXT-refsem: a new instance anywhere a
 // value is, e.g. `return P()`, `f(P())`, `[P()]`).
 int UnitCompiler::struct_callee(const Node& node, std::string_view name, std::uint16_t dst) {
-    if (const auto made = plan_.struct_index.find(name); made != plan_.struct_index.end())
-        return struct_construct(node, static_cast<int>(made->second), dst) ? 1 : 0;
+    if (const int s = struct_declaration_for(name); s >= 0) {
+        if (struct_call_static(name, node)) {
+            const int before = struct_before(name, node.begin);
+            return struct_construct(node, before, dst) ? 1 : 0;
+        }
+        return struct_dynamic(node, name, s, dst) ? 1 : 0;
+    }
     const int s = current_struct();
     if (s < 0 || plan_.index.count(name)) return -1;
     // A bare call of a built-in or native name is that built-in, even inside a
@@ -292,30 +297,11 @@ std::shared_ptr<const StructType> struct_descriptor(const UnitPlan& plan, Sessio
     return made;
 }
 
-// `Name(args)`: the instance in `reg`, fields from their initialisers, then
-// the constructor (if any) on it. A map()/set()/stack() initialiser is
-// evaluated afresh for every instance (D-NEXT-refsem #1: no two instances
-// ever share one collection), like legacy's per-construction evaluation.
-bool UnitCompiler::struct_construct(const Node& call, int s, std::uint16_t reg) {
-    const StructInfo& info = plan_.structs[static_cast<std::size_t>(s)];
-    if (loop_region()) return fail(call, "context:struct-new");
-    if (!plain_postfix(call) || !no_trailing_comma(call)) return false;
-    std::string display_name(info.name);
-    if (session_) {
-        const auto schema = session_->schema_templates.find(display_name);
-        if (schema != session_->schema_templates.end()) display_name = schema->second->name;
-    }
-    std::uint16_t type = 0;
-    const auto descriptor = struct_descriptor(plan_, session_, struct_descriptors_, s, display_name);
-    if (!fb_->struct_type(descriptor, type)) return builder_ok();
-    const std::uint16_t mark = fb_->top();
-    std::uint16_t fresh = 0;
-    if (!temp(fresh)) return false;
-    fb_->set_offset(site(call));
-    fb_->emit(OpCode::NewStruct, fresh, type);
+// R8: registration executes where the declaration statement runs (per run; persistent in a session).
+bool UnitCompiler::emit_struct_fields(const Node& at, const StructInfo& info, std::uint16_t fresh) {
     for (const StructFieldInfo& field : info.fields) {
         const Atom key = atom(field.name);
-        if (key.id > 0xffff) return fail(call, "limit:atoms");
+        if (key.id > 0xffff) return fail(at, "limit:atoms");
         if (field.value.is(Kind::Collection)) {
 #if defined(NIFT_REFSEM_MUTANT) && NIFT_REFSEM_MUTANT == 6
             std::uint16_t k = 0;  // R6: the initialiser is one cached constant shared by every instance
@@ -340,8 +326,51 @@ bool UnitCompiler::struct_construct(const Node& call, int s, std::uint16_t reg) 
         if (!fb_->constant(field.value, k)) return builder_ok();
         fb_->emit(OpCode::StructAdd, fresh, static_cast<std::uint16_t>(key.id), k);
     }
+    return true;
+}
+
+// `Name(args)`: the instance in `reg`, fields from their initialisers, then
+// the constructor (if any) on it. A map()/set()/stack() initialiser is
+// evaluated afresh for every instance (D-NEXT-refsem #1: no two instances
+// ever share one collection), like legacy's per-construction evaluation.
+bool UnitCompiler::struct_construct(const Node& call, int s, std::uint16_t reg) {
+    const StructInfo& info = plan_.structs[static_cast<std::size_t>(s)];
+    // The legacy loop evaluator keeps its own construction context (D-018);
+    // the order-aware dynamic path is the unproved-version route (R8).
+    if (loop_region()) return fail(call, "context:struct-new");
+    if (!plain_postfix(call) || !no_trailing_comma(call)) return false;
+    std::string display_name(info.name);
+    if (session_) {
+        const auto schema = session_->schema_templates.find(display_name);
+        if (schema != session_->schema_templates.end()) display_name = schema->second->name;
+    }
+    std::uint16_t type = 0;
+    const auto descriptor = struct_descriptor(plan_, session_, struct_descriptors_, s, display_name);
+    if (!fb_->struct_type(descriptor, type)) return builder_ok();
+    const bool in_return = (fb_->flags() & kInstrReturnCall) != 0;
+    const auto error_offset = [&] {
+        return in_return && deferred_.return_statement != 0 ? deferred_.return_statement : site(call);
+    };
+    const std::uint16_t ctor_arity = info.ctor < 0 ? 0
+        : info.methods[static_cast<std::size_t>(info.ctor)].params;
+    if (call.count != ctor_arity) {
+        // R8-B: legacy's constructor-arity error at the call, with no field
+        // initialiser or argument evaluated.
+        std::string message = "struct constructor argument count mismatch: " + std::string(info.name);
+        if (in_return) message = "return: " + message;
+        fb_->set_offset(error_offset());
+        const std::size_t at = fb_->note(fb_->emit(OpCode::Undefined, reg, 1), std::move(message));
+        fb_->mark_deferred_raise(at);
+        fb_->emit(OpCode::LoadNull, reg);
+        return builder_ok();
+    }
+    const std::uint16_t mark = fb_->top();
+    std::uint16_t fresh = 0;
+    if (!temp(fresh)) return false;
+    fb_->set_offset(site(call));
+    fb_->emit(OpCode::NewStruct, fresh, type);
+    if (!emit_struct_fields(call, info, fresh)) return false;
     if (info.ctor < 0) {
-        if (call.count != 0) return fail(call, "static-error:struct-arity");
         fb_->emit(OpCode::Move, reg, fresh);
         fb_->release_to(mark > reg ? mark : static_cast<std::uint16_t>(reg + 1));
         return builder_ok();

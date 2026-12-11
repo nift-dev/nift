@@ -91,6 +91,8 @@ bool init_safe(OpCode op) {
     case OpCode::JmpNotLe: case OpCode::JmpNotGt: case OpCode::JmpNotGe: case OpCode::JmpNotEq:
     case OpCode::JmpNotNe: case OpCode::NewArray: case OpCode::NewObject: case OpCode::MakeImmutable:
     case OpCode::LoadKFresh: case OpCode::ObjectSet: case OpCode::GetIndex: case OpCode::SetIndex:
+    case OpCode::StructRegister: case OpCode::StructRegistered: case OpCode::StructArity: case OpCode::StructFactory:
+    case OpCode::StructMethod: case OpCode::StructMethodArity:
     case OpCode::NewStruct: case OpCode::StructAdd:
     case OpCode::GetMember: case OpCode::Push: case OpCode::Length: case OpCode::GetGlobal:
     case OpCode::GetGlobalChecked: case OpCode::SetGlobal: case OpCode::MarkGlobal: case OpCode::CheckGlobal:

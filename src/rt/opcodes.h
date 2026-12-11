@@ -80,6 +80,12 @@ namespace nift::rt {
     X(GetUpvalueCell) /* R[a] = the cell Value of closure upvalue b            */                    \
     X(SetUpvalue) /* check/store R[b] into closure cell a; text type RK[c]      */                    \
     X(Undefined)  /* raise "unknown value or malformed expression" (lambda free name) */                \
+    X(StructRegister) /* R8: registry[atom a] = factory R[b] + proto type c             */                \
+    X(StructRegistered) /* R8: R[a] = Bool(registry has the schema named atom b)        */                \
+    X(StructArity) /* R8: registered schema a must accept b constructor arguments      */                \
+    X(StructFactory) /* R8: R[a] = registered factory for schema atom b, else null      */                \
+    X(StructMethod) /* R8: R[a] = R[b]'s descriptor-version method named RK[c], else null */            \
+    X(StructMethodArity) /* R8: method callable RK[a] must accept b arguments         */                \
     X(NewStruct)  /* R[a] = a new instance of proto struct_types[b], no fields  */                   \
     X(StructAdd)  /* R[a].(atom b) = RK[c] while constructing                    */                   \
     X(FieldGet)   /* R[a] = R[b].(atom c): a field of the instance (a reference)  */                   \

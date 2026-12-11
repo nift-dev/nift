@@ -1,24 +1,20 @@
 #pragma once
 // The Runtime 2.0 register VM (CP11): executes a compiled Program.
-//
 // Frames live on a heap frame stack (std::vector<Frame>) and registers on a
 // heap register stack; a Nift-to-Nift call pushes a frame and continues in
 // the same dispatch loop, so calls never recurse on the C++ stack
 // (architecture.md #4). A callee's registers start at the caller's argument
 // window (arguments are passed without copying). Recursion depth is a frame
 // budget (semantics.md "Recursion", approved change D-001).
-//
 // CP12: a run either completes or stops with a program error that the VM
 // reports itself (legacy's message format, the position of the failing
 // expression, exit status 1; D-018c), or with an internal failure (exit 70). Nothing is ever re-run
 // on the legacy engine: the engine was selected before the first
 // instruction. Output is streamed: the buffer is handed to `flush` whenever
 // it grows past `flush_threshold` and at the end of the run.
-//
 // Recursion (D-001#4): the frame budget replaces legacy's 64-frame limit; it stops with the error
 // depth exceeded: <function>" (legacy fails the same program at depth 64
 // with that error family).
-//
 // Memory (review R1, round 2 R5): the register stack is bounded
 // (`max_registers`) and the whole run is bounded by `heap_budget`: the exact
 // live rt heap of the isolate (rt/heap_account.h: every string, array,
@@ -32,6 +28,7 @@
 #include "rt/transfer_heap.h"
 #include "Diagnostic.h"
 #include "rt/proto.h"
+#include "rt/vm_struct_recipe.h"
 #include "rt/source_map.h"
 #include "rt/mutation.h"
 #include "rt/value_cycle.h"
@@ -40,7 +37,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 namespace nift::rt {
@@ -60,45 +60,36 @@ struct VmOptions {
     std::size_t max_registers = std::size_t(16) << 20;      // 16M values, 256 MiB
     std::size_t heap_budget = kDefaultHeapBudget;  // live rt heap + register and frame stacks (bytes)
     std::size_t flush_threshold = std::size_t(64) << 10;
-    // Called with the buffered output when it exceeds flush_threshold (and
-    // by the caller at the end). Null: everything stays in the buffer.
+    // Called past flush_threshold and at the end; null keeps everything buffered.
     void (*flush)(std::string& output, void* context) = nullptr;
     void* flush_context = nullptr;
     // CP13B: origins for Error values. Null is allowed for runs that cannot
     // raise an Error; an origin requested without a map is an internal stop.
     const SourceMap* source_map = nullptr;
-    // Optional owned result capture (CP19 expression entry). Cold TopReturn
-    // path only; caller keeps the Value alive through run and serialization.
-    // Callable values still require their Program lifetime, as elsewhere.
+    // Optional owned result capture (CP19 expression entry). Cold TopReturn path
+    // only; the caller keeps the Value and callable Program alive.
     Value* return_value = nullptr;
     std::vector<Value>* session_globals = nullptr;  // stable cells/types, owned by the session
-    // CP22: append top-level return to CLI output before remaining tasks finish.
-    // Embedders keep the value separate in VmResult::return_text.
+    // CP22: append top-level return before remaining tasks; embedders use return_text.
     bool return_in_output = false;
-    // CP23: capture the TopReturn value without rendering it. The isolate task
-    // wrapper transfers any Value, including ones the renderer does not print.
+    // CP23: capture TopReturn without rendering; the task wrapper transfers it.
     bool return_value_only = false;
-    // CP23: the cooperative CP22 path (no OS workers). Default false; the CLI
-    // sets it from NIFT_VM_COOPERATIVE_THREADS=1.
+    // CP23: cooperative CP22 path (no OS workers); CLI reads NIFT_VM_COOPERATIVE_THREADS.
     bool cooperative_tasks = false;
-    // CP23: the bounded worker admission shared by an isolate and every nested
-    // isolate it spawns. Null with cooperative_tasks (or before the Vm starts).
+    // CP23: bounded worker admission shared by nested isolates; null cooperatively.
     std::shared_ptr<ParallelRuntime> parallel;
     std::shared_ptr<ParallelOutput> parallel_output;
-    // CP23: the shared record of the worker task running this Vm (null for the
-    // parent run), used for cooperative cancellation checks.
+    // CP23: the worker task record for cooperative cancellation; null in the parent.
     std::shared_ptr<ParallelTaskRecord> current_task;
-    // CP23: the wait state shared by an isolate family so cancellation wakes
-    // every blocked await/join in the family.
+    // CP23: isolate-family wait state; cancellation wakes every blocked await/join.
     std::shared_ptr<ParallelWait> parallel_wait;
     // Keeps an isolate's cloned Program alive while its worker tasks run.
     std::shared_ptr<const Program> program_keepalive;
-    // CP23: canonical wire map of the isolate's cloned Program. Worker
-    // TransferGraphs use the root program's proto indices at every depth, so
-    // a transferred task result can be decoded in any isolate.
+    // CP23: canonical wire map of the clone (root proto indices at every depth).
     std::shared_ptr<const TransferProtoMap> transfer_map;
     const host::HostCallEnv* host_env = nullptr;
     const std::vector<std::uint8_t>* global_ready_seed = nullptr;
+    std::vector<std::uint64_t> registered_struct_versions;  // R8: schemas at task spawn time
     const std::vector<const void*>* unsafe_callable_codes = nullptr;
     std::vector<const void*>* caller_owned_containers = nullptr;
     const std::vector<Value>* injection_roots = nullptr;
@@ -111,9 +102,7 @@ struct VmResult {
     StopReason reason = StopReason::None;  // None: the program completed
     std::string message;                   // legacy's message (Error) or the failure (Internal)
     std::uint32_t offset = 0;              // source offset of the failing expression
-    // The source offset of main's instruction active at the stop (its call
-    // when the stop is in a callee): where in the top-level code the program
-    // was (CP12b modules: which module was initialising).
+    // Offset of main's active instruction at the stop (its call inside a callee).
     std::uint32_t main_offset = 0;
     bool returned = false;                 // the script ended with `return value`
     std::string return_text;               // rendering of that value
@@ -157,7 +146,6 @@ inline void fault_into(VmResult& result, const Fault& fault) {
     result.code = fault.code;
     result.catchable = fault.catchable;
 }
-
 class Vm {
 public:
     Vm(const Program& program, VmOptions options = VmOptions());
@@ -192,6 +180,9 @@ public:
     const Value* sort_protected(std::size_t k) const noexcept;
     static std::size_t live_sort_protections() noexcept;
     static std::size_t started_sort_protections() noexcept;
+    // R8: the schema version currently registered under a name, if any.
+    std::optional<std::uint64_t> registered_struct_version(std::string_view name) const;
+    std::vector<std::uint64_t> registered_struct_versions() const;
     // CP22 coroutines (vm_coro.h): the scheduler of a program with async code.
     struct Coro;
     struct CoroDelete { void operator()(Coro* coro) const noexcept; };
@@ -217,6 +208,10 @@ private:
         std::uint16_t reg_top = 0;
     };
     bool reserve_registers(std::size_t needed);
+    void register_struct_recipe(std::string_view name, const std::shared_ptr<const StructType>& type,
+                                const Proto* factory, std::shared_ptr<const Program> owner,
+                                const std::vector<StructMethodRegistration>* methods);
+    void seed_registered_structs();
     void open_handle_runtime();
     void complete_run(VmResult& result);
     void close_handle_runtime(VmResult& result, bool on_error = false);
@@ -396,5 +391,7 @@ private:
     std::size_t global_taken_ = 0;  // C6: globals nulled by global_take and not yet put back
     std::uint64_t next_callable_display_id_ = 1;
     std::uint64_t next_session_callable_id_ = 1;
+    std::unordered_map<std::string, StructRecipe> struct_recipes_;      // the current schema per name
+    std::unordered_map<std::uint64_t, StructRecipe> struct_versions_;   // every version instances may still use
 };
 } // namespace nift::rt

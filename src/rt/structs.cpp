@@ -178,7 +178,8 @@ bool plan_structs(const Ast& ast, NodeId root, UnitPlan& plan, const LinkedUnit*
     }
     // An earlier statement may observe a declaration from its own module or
     // one of its dependencies. Independent earlier modules have no lexical
-    // route to this type. Entry statements keep the original prefix fence.
+    // route to this type. Linked modules keep the prefix fence; unlinked
+    // entry/session units register schemas at run time instead (R8).
     const bool linked_script = linked && linked->linked;
     std::vector<bool> blocked(linked_script ? linked->graph.modules.size() : 1, false);
     const auto seal = [&](std::size_t owner) {
@@ -201,16 +202,21 @@ bool plan_structs(const Ast& ast, NodeId root, UnitPlan& plan, const LinkedUnit*
         if (st.kind == NodeKind::FnDecl) continue;
         const std::size_t owner = linked_script ? linked->locate(st.begin).module : 0;
         if (st.kind != NodeKind::StructDecl) {
-            const bool safe_module_data = owner > 0 && st.kind == NodeKind::Declare &&
-                st.b != kNoNode && module_prefix_data(ast, ast.at(st.b));
-            if (!safe_module_data) seal(owner);
+            if (linked_script) {
+                const bool safe_module_data = owner > 0 && st.kind == NodeKind::Declare &&
+                    st.b != kNoNode && module_prefix_data(ast, ast.at(st.b));
+                if (!safe_module_data) seal(owner);
+            }
             continue;
         }
-        if (blocked[owner]) return refuse(plan, st, "struct-after-statement");
+        if (linked_script && blocked[owner]) return refuse(plan, st, "struct-after-statement");
         const std::string_view name = ast.text(ast.at(st.a));
         const bool reserved = reserved_name(name) || name == "this";  // rt-lint: allow-string-compare
         if (reserved) return refuse(plan, st, "struct-name");
-        if (plan.struct_index.count(name)) return refuse(plan, st, "struct-redeclared");  // L47
+        // R8: an unlinked declaration executes where its statement runs; a
+        // later declaration of the same name is a new schema version. Linked
+        // modules keep the unique-name rule.
+        if (linked_script && plan.struct_index.count(name)) return refuse(plan, st, "struct-redeclared");  // L47
         if (plan.index.count(name)) return refuse(plan, st, "struct-shadows-fn");        // L48
         StructInfo info;
         info.name = name;

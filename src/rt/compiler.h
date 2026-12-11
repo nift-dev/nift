@@ -33,6 +33,11 @@ struct CompileResult {
     bool positioned = false;
     // Slot 3: sites compiled to a deferred raise (reason, offset); classify-all lists them as `deferred:<reason>`.
     std::vector<std::pair<std::string, std::uint32_t>> deferred;
+    // R8: schemas whose StructRegister instruction this unit emits, with the
+    // source offset the declaration executes at and its descriptor version.
+    struct StructSite { std::string name; std::uint32_t begin = 0; std::uint64_t version = 0;
+                        std::shared_ptr<const StructType> type; };
+    std::vector<StructSite> struct_registrations;
 };
 
 // Slot 3 (rt/compiler_deferred.h): a unit's deferred sites (reason, offset), its name-scan results and the
@@ -112,6 +117,17 @@ struct SessionCompileContext {
     std::unordered_set<std::string> imported_functions, phased_functions, inactive_imports, reserved_rebindings;
     std::unordered_map<const SessionDefinition*, std::string> named_templates;
     std::unordered_map<std::string, std::shared_ptr<const SessionDefinition>> schema_templates;
+    // R8: descriptor/definition versions published by actual execution, kept
+    // across session inputs so a failed redefinition can restore the old one.
+    std::unordered_map<std::uint64_t, std::shared_ptr<const SessionDefinition>> struct_definition_versions;
+    std::unordered_map<std::uint64_t, std::shared_ptr<const StructType>> struct_type_versions;
+    // Names a session has ever declared as schemas (including a declaration
+    // that failed before executing): calls still lower to the runtime
+    // registration check, whose fallback is the ordinary lexical value.
+    std::unordered_set<std::string> struct_names;
+    // R8: method names declared by any session schema (for runtime dispatch on
+    // a receiver whose instance kind is not statically proven).
+    std::unordered_set<std::string> struct_method_names;
     std::unordered_map<std::string, NodeId> declarations;
     std::unordered_map<std::string, NodeId> lambda_templates;
     std::unordered_map<const SessionDefinition*, NodeId> callable_templates;

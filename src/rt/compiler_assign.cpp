@@ -80,6 +80,8 @@ bool UnitCompiler::declare(const Node& node) {
         fb_->release_to(mark);
         return builder_ok();
     }
+    if (init.kind == NodeKind::Lambda && struct_declaration_for(name) >= 0)
+        forced_lambda_bodies_.insert(node.b);
     std::uint16_t reg = 0;
     Binding binding;
     if (!new_binding(name, target, reg, binding)) return false;
@@ -95,15 +97,12 @@ bool UnitCompiler::declare(const Node& node) {
     binding.decl_from_expression = !init_is_literal;
 #endif
     // CP12b structs: `p := Name(args)` makes the instance the binding holds.
-    const auto made = init.kind == NodeKind::Call && ast_.at(init.a).kind == NodeKind::Ident
-                          ? plan_.struct_index.find(text(ast_.at(init.a)))
-                          : plan_.struct_index.end();
-    if (made != plan_.struct_index.end()) {
-        binding.struct_id = static_cast<int>(made->second);
-        if (!struct_construct(ast_.at(node.b), binding.struct_id, reg)) return false;
-    } else if (!expr_to(node.b, reg)) {
-        return false;
-    }
+    // R8: only a provably earlier declaration uses the static construction;
+    // otherwise the call resolves the registered schema or the lexical value.
+    const std::string_view init_name = init.kind == NodeKind::Call && ast_.at(init.a).kind == NodeKind::Ident
+                                           ? text(ast_.at(init.a)) : std::string_view{};
+    const int schema = init_name.empty() ? -1 : struct_declaration_for(init_name);
+    if (!struct_initializer(init, init_name, schema, reg, binding)) return false;
     std::uint16_t text_type = 0;
     const TextType& inferred = text_type_at(node.b);
     binding.decl_kinds = kinds(node.b);

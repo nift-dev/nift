@@ -98,10 +98,25 @@ struct Proto {
     std::vector<std::shared_ptr<const infer_detail::Ty>> session_parameter_shapes, session_capture_shapes;
 };
 
+// R8: one executable schema registration compiled into the unit. The
+// registration instruction uses the name atom; this metadata lets an isolate
+// seed the same recipes in its cloned Program without replaying source.
+struct StructMethodRegistration {
+    std::string name;
+    std::uint16_t proto = 0;  // the method's proto slot (hidden `this` first)
+    bool priv = false;
+};
+struct StructRegistration {
+    std::string name;
+    std::shared_ptr<const StructType> type;
+    std::uint16_t factory_proto = 0;
+    std::vector<StructMethodRegistration> methods;
+};
 struct Program {
     bool has_collection_boundaries = false;
     bool has_coroutines = false;  // CP22: some proto is async (the VM creates its scheduler)
     std::vector<std::unique_ptr<Proto>> protos;  // protos[0] is the top-level program
+    std::vector<StructRegistration> struct_registrations;
     const Proto& main() const { return *protos.front(); }
 };
 

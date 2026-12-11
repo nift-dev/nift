@@ -90,6 +90,9 @@ bool UnitCompiler::compile_lambda_body(const Node& lambda,const NodeId* params,b
     bool unreachable_parameters = false;
     for (std::uint32_t k = 0; k < lambda.count; ++k)
         unreachable_parameters = unreachable_parameters || kinds_.of(params[k]) == 0;
+    // R8: a lambda bound to a name that also has a struct declaration may be
+    // the lexical callable used before that declaration executes.
+    if (forced_lambda_bodies_.count(node_id(lambda))) unreachable_parameters = false;
     // Empty inputs justify eliding pure bodies, never hiding an unsupported
     // call, suspension, nested callable or opaque body from whole-unit checks.
     if(unreachable_parameters) {

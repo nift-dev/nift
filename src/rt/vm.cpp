@@ -63,6 +63,7 @@ Vm::Vm(const Program& program, VmOptions options)
     open_handle_runtime();
     for (const auto& proto : program_.protos) protos_.push_back(proto.get());
     named_functions_.resize(protos_.size());
+    seed_registered_structs();
     stack_.resize(256);
     global_ready_.resize(256);
     frames_.reserve(64);
@@ -341,8 +342,9 @@ VmResult Vm::run_loop(std::string& output) {
     OP(ErrorNew) { if (!op_error_new(*pc, R, fault)) FAIL(); NEXT(); }
     OP(ErrorJson) { if (!op_error_json(*pc, R, fault)) FAIL(); NEXT(); }
     OP(Nop) OP(Div) OP(Not) OP(Truth) OP(Neg) OP(Pos) OP(CallNative) OP(NewArray) OP(NewObject) OP(MakeImmutable)
-    OP(LoadKFresh) OP(ObjectSet) OP(TypeMeet) OP(GetIndex) OP(SetIndex) OP(GetMember) OP(Push) OP(Length) OP(NewStruct)
-    OP(StructAdd) OP(FieldGet) OP(FieldSet) OP(CheckField) OP(StructIs) OP(CheckVariadicArity) {
+    OP(LoadKFresh) OP(ObjectSet) OP(TypeMeet) OP(GetIndex) OP(SetIndex) OP(GetMember) OP(Push) OP(Length)
+    OP(StructRegister) OP(StructRegistered) OP(StructArity) OP(StructFactory) OP(StructMethod) OP(StructMethodArity)
+    OP(NewStruct) OP(StructAdd) OP(FieldGet) OP(FieldSet) OP(CheckField) OP(StructIs) OP(CheckVariadicArity) {
         if (int step = __builtin_expect(pc->op == OpCode::CallNative, 0)  // R11 cooperative mutex wait
                           ? coro_pre_native(*pc, proto, R, K, base, pc, fault) : -1; step >= 0) {
             if (step == 0) FAIL(); else if (step == 2) goto done; else DISPATCH(); }
@@ -358,8 +360,7 @@ VmResult Vm::run_loop(std::string& output) {
     default: raise(fault, StopReason::Internal, "bad opcode"); FAIL();
     }
 #endif
-bail:
-    if (handle_bail(fault, result, R, K, proto, base, pc)) DISPATCH();
+bail: if (handle_bail(fault, result, R, K, proto, base, pc)) DISPATCH();
     if (fault.reason == StopReason::Error && fault.catchable && fault.error.is(Kind::Error)) {
         uncaught_error_ = fault.error;
         has_uncaught_error_ = true;

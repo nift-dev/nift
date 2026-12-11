@@ -198,6 +198,11 @@ bool build_wrapper(Proto& wrapper, const std::vector<Value>& globals,
 bool prepare_clones(const Program& source, Program& clone, std::string& error) {
     clone.has_collection_boundaries = source.has_collection_boundaries;
     clone.has_coroutines = source.has_coroutines;
+    clone.struct_registrations = source.struct_registrations;
+    for (auto& registration : clone.struct_registrations) {
+        ++registration.factory_proto;
+        for (auto& method : registration.methods) ++method.proto;
+    }
     clone.protos.resize(source.protos.size() + 1);
     for (auto& proto : clone.protos) proto = std::make_unique<Proto>();
     const ProgramIndex source_index(source);
@@ -357,6 +362,7 @@ IsolateTaskOutcome execute_isolate_task(const Program& source, const IsolateTask
     options.return_value_only = true;
     options.return_value = nullptr;      // never the parent's CP19 result slot (review F1)
     options.session_globals = nullptr;   // never the parent's CP19 session globals
+    options.registered_struct_versions = input.registered_struct_versions;  // R8: spawn-time schemas
     options.program_keepalive = clone;
     options.transfer_map = map;
     Vm vm(*clone, options);

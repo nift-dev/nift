@@ -289,13 +289,7 @@ TyRef Inference::call(const Node& n) {
     if ((callee.kind == NodeKind::Member || callee.kind == NodeKind::SafeMember) &&
         !plan_.structs.empty()) {  // CP12b: a struct method
         const int s = receiver_struct(callee.a, member_recv);
-        if (s >= 0) {
-            const StructMethodInfo* m = plan_.structs[static_cast<std::size_t>(s)].method(ast_.text(ast_.at(callee.b)));
-            if (presentation_builtin_binds(plan_.structs[static_cast<std::size_t>(s)], ast_.text(ast_.at(callee.b)),
-                                           n.count, own_this(callee.a))) return kinds_ty(kKindString);
-            if (m != nullptr) return method_call(m->function, n);
-            return empty_ty();  // B4: "struct has no method", a run-time error before the arguments
-        }
+        if (s >= 0) return struct_method_type(callee.a, n, s);
         if (mixed_presentation_call(n)) return mixed_presentation(n);  // B4: the user method or the built-in
     }
     if (callee.kind == NodeKind::Ident && !plan_.structs.empty()) {

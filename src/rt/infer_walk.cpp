@@ -1,19 +1,13 @@
 #include "rt/infer_walk.h"
 #include "rt/aggregate.h"
-
 #include "rt/module_data.h"
 #include "rt/number.h"
 #include "rt/session_mutation_shape.h"
 #include "rt/structs.h"
-
 #include <memory>
-
 // rt-lint: cold-file compile-time analysis, once per unit
-
 namespace nift::rt::infer_detail {
-
 namespace {
-
 // A sole return reads the same binding as the immediately preceding test.
 // Leave flow and binding types unchanged; only the returned value is non-null.
 NodeId nonnull_return(const Ast& ast, const Node& branch) {
@@ -27,7 +21,6 @@ NodeId nonnull_return(const Ast& ast, const Node& branch) {
     const auto& value = ast.at(ret.a);
     return value.kind == NodeKind::Ident && ast.text(value) == ast.text(ast.at(test.a)) ? ret.a : kNoNode;
 }
-
 } // namespace
 
 int Inference::current_struct() const {

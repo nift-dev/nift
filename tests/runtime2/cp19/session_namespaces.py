@@ -56,6 +56,35 @@ positive = [
     ('lambda-value-constructor-precedence',
      'struct(P){v:=7}\nP:=()=>9\nprint(type(P()))\n'
      'r:=P()\nprint(r.v)\nexit\n'),
+    ('lambda-value-zero-arg-schema-construction',
+     'struct(P){v:=7};P:=(x)=>x+1;p:=P();print(p.v)\nexit\n'),
+    ('value-then-struct-same-unit',
+     'P:=5;struct(P){v:=7;fn(get()){return v}};print(P);q:=P();print(q.get())\nexit\n'),
+    ('binding-call-before-later-schema',
+     'P:=(x)=>x+1;q:=P(2);struct(P){v:=7};print(q);r:=P();print(r.v)\nexit\n'),
+    ('same-unit-schema-redefinition-retains-instances',
+     'struct(P){v:=1};p:=P();q:=P();struct(P){v:=2}\n'
+     'print(p.v);print(q.v);r:=P();print(r.v)\nexit\n'),
+    # R8: the schema registration persists across inputs.
+    ('schema-retained-across-inputs',
+     'struct(P){v:=7;fn(get()){return v}}\n'
+     'p:=P()\n'
+     'print(p.get())\nexit\n'),
+    # R8: instances from before and after a redefinition keep their method
+    # version through a factory, a parameter and a retained closure.
+    ('schema-version-methods-across-inputs',
+     'struct(P){v:=1;fn(show()){return "one"}}\n'
+     'fn(make()){return P()}\n'
+     'p1:=P()\n'
+     'struct(P){v:=2;fn(show()){return "two"}}\n'
+     'p2:=make()\n'
+     'print(p1.v);print(p1.show());print(p2.v);print(p2.show())\n'
+     'fn(showit(p)){return p.show()}\n'
+     'print(showit(p1));print(showit(p2))\n'
+     'fn(keep(p)){return ()=>p.show()}\n'
+     'ca:=keep(p1)\n'
+     'cb:=keep(p2)\n'
+     'print(ca());print(cb())\nexit\n'),
 ]
 for name, source in positive:
     baseline = None
@@ -79,6 +108,49 @@ for name, source in positive:
             assert len(rows) == source.count('\n') - 1, row
             assert all(x['outcome'] == 'vm' and x['vm_executions'] == 1 and
                        x['legacy_executions'] == 0 for x in rows), row
+
+# R8-B: a schema call with arguments and no constructor is legacy's
+# constructor-arity error at the call. The lambda value with the same name is
+# not called and no argument is evaluated (SIDE must not print); the VM executes
+# the error at the same point as legacy.
+runtime_errors = [
+    ('lambda-value-constructor-arity',
+     ['struct(P){v:=7}', 'P:=(x)=>x+1', 'fn(side(x)){print("SIDE");return x}',
+      'P(side(2))', 'exit'], 'struct constructor argument count mismatch: P'),
+    ('failed-new-schema-not-published',
+     ['x:=1/0; struct(P){v:=7}', 'p:=P()', 'exit'], 'undefined callable: P'),
+    ('failed-redefinition-keeps-old-schema',
+     ['struct(P){v:=1}', 'x:=1/0; struct(P){v:=2}', 'p:=P()', 'print(p.v)', 'exit'], None),
+]
+for name, lines, reason in runtime_errors:
+    source = '\n'.join(lines) + '\n'
+    baseline = None
+    for mode in ['0', '1', 'require']:
+        with tempfile.TemporaryDirectory(prefix='cp19-namespaces-err-') as td:
+            stats = Path(td) / 'stats'
+            env = {k: v for k, v in os.environ.items() if not k.startswith('NIFT_')}
+            env.update(HOME=td, NIFT_VM=mode, NIFT_VM_STATS=str(stats), NO_COLOR='1')
+            r = subprocess.run([binary, '-i'], input=source, cwd=td, env=env,
+                               text=True, capture_output=True, timeout=30)
+            rows = [json.loads(x) for x in stats.read_text().splitlines()] if stats.exists() else []
+            row = dict(case=name, mode=mode, status=r.returncode, stdout=r.stdout,
+                       stderr=r.stderr, stats=rows, source=source)
+            records.append(row)
+            a.out.write_text(json.dumps(records, indent=2) + '\n')
+            assert r.returncode == 0 and 'SIDE' not in r.stdout, row
+            if reason is not None:
+                assert reason in r.stderr, row
+            channels = (r.returncode, r.stdout, r.stderr)
+            if baseline is None:
+                baseline = channels
+                continue
+            assert channels == baseline, row
+            if reason is not None:
+                assert rows[-1]['outcome'] == 'vm-error', row
+            if name == 'failed-redefinition-keeps-old-schema':
+                assert r.stdout == '1\n' or r.stdout.endswith('1\n'), row
+            assert all(x['outcome'] in ('vm', 'vm-error') for x in rows), row
+            assert all(x['legacy_executions'] == 0 for x in rows), row
 
 negative = [
     ('struct-vs-function',

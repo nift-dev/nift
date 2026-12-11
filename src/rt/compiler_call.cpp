@@ -27,18 +27,23 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
     if (callee.kind != NodeKind::Ident) return fail(callee, "callee");
     if (!plain_postfix(node) || !no_trailing_comma(node)) return false;
     const std::string_view name = text(callee);
+    const bool declared_schema = struct_declaration_for(name) >= 0;
+    const bool schema = declared_schema ||
+        (session_ && session_->struct_names.count(std::string(name)) != 0);
     const Binding* bound = find_binding(name);
 #if !(defined(NIFT_ARGSCMD_MUTANT) && NIFT_ARGSCMD_MUTANT == 3)  // test-only control (args_cmd/mutants.sh)
     const bool invocation_cmd = bound && (bound->invocation || invocation_shadows_.count(bound->decl_node));
     if (invocation_cmd && name == "cmd") bound = nullptr;  // rt-lint: allow-string-compare compile time
 #endif
     // R6: binding/callable value, named functions, struct construction, native/built-in.
-    if (!(session_ && plan_.struct_index.count(name)) && bound && (!(session_ && plan_.index.count(name)) ||
+    if (!schema && bound && (!(session_ && plan_.index.count(name)) ||
         session_->phased_functions.count(std::string(name)))) return call_value(node, node.a, false, dst);
     NativeInfo native{}; const auto fn = plan_.index.find(name);
     if (fn != plan_.index.end() && indexed_return(fn->second)) return indexed_call_value(node, fn->second, dst);
     if (fn == plan_.index.end() && name == "error")  // rt-lint: allow-string-compare Error constructor
         return error_new(node, dst);  // a user function/binding named error shadows it
+    if (fn == plan_.index.end() && !declared_schema && schema)
+        return struct_dynamic(node, name, -1, dst);  // a failed/earlier session schema: lexical fallback
     if (fn == plan_.index.end()) if (const int r = struct_callee(node, name, dst); r >= 0) return r == 1;
     if (fn == plan_.index.end() && name == "run")  // rt-lint: allow-string-compare compile time
         if (const int result = process_call(node, node, kNoNode, dst); result >= 0) return result == 1;
@@ -194,6 +199,11 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
     bool is_this = false;  // CP12b: a struct method
     if (const int s = struct_of_receiver(callee.a, is_this); s >= 0) {
         if (grouped_receiver_root(node)) return fail(node, "struct-value");
+        // R8: presentation names keep the established B3 selection; ordinary
+        // methods on a receiver whose schema version is not statically proven
+        // dispatch through the instance's descriptor version.
+        if (!presentation_name(text(ast_.at(callee.b))) && struct_dispatch_dynamic(callee.a, is_this, s))
+            return struct_method_dynamic(node, s, dst);
         return struct_method(node, s, dst);
     }
     if (!plain_postfix(node) || !plain_postfix(callee) || !no_trailing_comma(node)) return false;
@@ -204,6 +214,26 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
     if (int r = collection_method_call(node, dst); r >= 0) return r == 1;
     if (int r = future_method(node, dst); r >= 0) return r == 1;  // CP22
     if (error_method_call(node, dst, name, callee.a)) return true;
+    // R8: the receiver is proven to be an instance but its schema version is not
+    // (a session value or a union): dispatch the method through its descriptor.
+    const KindSet struct_receiver = kinds(callee.a);
+    if ((struct_receiver & kKindStruct) != 0 && (struct_receiver & ~kKindStruct) == 0 &&
+        !presentation_name(name))
+        return struct_method_dynamic(node, -1, dst);
+    // A session value or parameter may be an instance without a proved schema
+    // version. When the name belongs to some schema method and no ordinary
+    // built-in owns it, lower to the runtime descriptor-version lookup.
+    const bool maybe_struct_receiver = struct_receiver == 0 || (struct_receiver & (kKindUnknown | kKindDynamic)) != 0;
+    if (maybe_struct_receiver && !presentation_name(name)) {
+        bool known_method = false;
+        for (const StructInfo& info : plan_.structs)
+            if (info.method(name) != nullptr) { known_method = true; break; }
+        if (!known_method && session_ && session_->struct_method_names.count(std::string(name)) != 0)
+            known_method = true;
+        const natives::BuiltinSpec* probe = nullptr;
+        if (known_method && bind_method(0, name, probe) == MethodBinding::NotBuiltin)
+            return struct_method_dynamic(node, -1, dst);
+    }
     // `length()`/`size()` keep the CP11/CP12 Length opcode (the fast path,
     // with its own kind checks and the context:object-length refusal, Q3).
     const bool length_opcode =
@@ -290,6 +320,13 @@ bool UnitCompiler::member(const Node& node, std::uint16_t dst) {
         return struct_member(node, s, is_this, dst);
     }
     if (!plain_postfix(node)) return false;
+    // R8: a proven instance whose schema version is not statically known reads
+    // the field through the instance's descriptor (FieldGet is keyed by atom).
+    if (node.kind == NodeKind::Member && ast_.at(node.a).kind == NodeKind::Ident) {
+        const KindSet receiver_kinds = kinds(node.a);
+        if ((receiver_kinds & kKindStruct) != 0 && (receiver_kinds & ~kKindStruct) == 0)
+            return struct_member_dynamic(node, dst);
+    }
     std::string location;
     if (!argument_path(node, location)) return false;
     if (error_member_access(node, dst, node.a)) return true;

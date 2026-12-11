@@ -11,6 +11,7 @@ const std::uint16_t* atom_operand(const Instr& in) {
         case OpCode::ObjectSet:
         case OpCode::StructAdd: case OpCode::FieldSet: return &in.b;
         case OpCode::GetMember: case OpCode::FieldGet: return &in.c;
+
         default: return nullptr;
     }
 }
@@ -24,6 +25,14 @@ bool snapshot_isolate_program(const Program& source, const TransferProtoMap& map
     auto copy = std::make_shared<Program>();
     copy->has_collection_boundaries = source.has_collection_boundaries;
     copy->has_coroutines = source.has_coroutines;
+    for (const auto& registration : source.struct_registrations) {
+        if (registration.factory_proto < first) continue;
+        auto adjusted = registration;
+        adjusted.factory_proto = static_cast<std::uint16_t>(registration.factory_proto - first);
+        for (auto& method : adjusted.methods)
+            if (method.proto >= first) method.proto = static_cast<std::uint16_t>(method.proto - first);
+        copy->struct_registrations.push_back(std::move(adjusted));
+    }
     std::unordered_map<const Proto*, std::size_t> indices;
     for (std::size_t i = 0; i < count; ++i) {
         indices.emplace(source.protos[first + i].get(), i);

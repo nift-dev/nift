@@ -68,7 +68,11 @@ struct Binding {
     bool indexed_alias = false;
     bool forward_indexed_alias = false;
     // CP12b structs: an instance of UnitPlan::structs[struct_id] (-1: none).
+    // R8: struct_static marks a construction whose descriptor version this
+    // unit proved; a dynamic construction (schema order) keeps it false and
+    // method dispatch goes through the instance's descriptor version.
     int struct_id = -1;
+    bool struct_static = false;
 };
 
 // D-062 (owner, 2026-10-31): a write to an invocation binding (`args = …`,

@@ -7,6 +7,7 @@
 #include "rt/cell.h"
 #include "rt/mutation.h"
 #include "rt/vm_ops.h"
+#include "rt/string.h"
 
 // rt-lint: cold-file struct instance operations (CP12b): construction, field
 // reads and writes through a register holding the instance, and the field
@@ -22,10 +23,127 @@ std::string note_of(const Note* note) { return note == nullptr ? std::string() :
 const Value& rk(const Value* R, const Value* K, std::uint16_t x) {
     return (x & kConstantBit) ? K[x & 0x7fffu] : R[x];
 }
+std::string schema_name(const Value* R, const Value* K, std::uint16_t operand) {
+    const Value& value = rk(R, K, operand);
+    return value.is(Kind::String) ? std::string(string_view_of(value)) : std::string();
+}
 } // namespace
+
+void Vm::register_struct_recipe(std::string_view name, const std::shared_ptr<const StructType>& type,
+                                const Proto* factory, std::shared_ptr<const Program> owner,
+                                const std::vector<StructMethodRegistration>* methods) {
+    const std::uint16_t arity = factory == nullptr ? 0 : factory->nparams;
+    StructRecipe recipe{type, std::move(owner), factory, arity, {}};
+    if (methods != nullptr) {
+        recipe.methods.reserve(methods->size());
+        for (const auto& method : *methods) {
+            if (method.proto >= protos_.size()) continue;
+            recipe.methods.push_back(StructMethodRecipe{method.name, protos_[method.proto], method.priv});
+        }
+    }
+    if (type) struct_versions_[type->version] = recipe;
+    struct_recipes_[std::string(name)] = std::move(recipe);
+}
+
+void Vm::seed_registered_structs() {
+    if (options_.registered_struct_versions.empty()) return;
+    for (const auto& registration : program_.struct_registrations) {
+        if (std::find(options_.registered_struct_versions.begin(), options_.registered_struct_versions.end(),
+                      registration.type->version) == options_.registered_struct_versions.end()) continue;
+        if (registration.factory_proto >= protos_.size()) continue;
+        register_struct_recipe(registration.name, registration.type, protos_[registration.factory_proto],
+                               options_.program_keepalive, &registration.methods);
+    }
+}
+
+std::optional<std::uint64_t> Vm::registered_struct_version(std::string_view name) const {
+    const auto found = struct_recipes_.find(std::string(name));
+    if (found == struct_recipes_.end() || !found->second.type) return std::nullopt;
+    return found->second.type->version;
+}
+
+std::vector<std::uint64_t> Vm::registered_struct_versions() const {
+    std::vector<std::uint64_t> versions;
+    versions.reserve(struct_recipes_.size());
+    for (const auto& entry : struct_recipes_) if (entry.second.type) versions.push_back(entry.second.type->version);
+    return versions;
+}
 
 bool Vm::struct_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault, const Proto* proto) {
     switch (in.op) {
+        case OpCode::StructRegister: {
+            if (in.b >= protos_.size() || in.c >= proto->struct_types.size())
+                return internal(fault, "struct registration operand");
+            const Proto* factory = protos_[in.b];
+            if (factory == nullptr) return internal(fault, "struct factory operand");
+            auto owner = factory->session_owner.lock();
+            if (!owner) owner = options_.program_keepalive;
+            const auto& descriptor = proto->struct_types[in.c];
+            const std::vector<StructMethodRegistration>* methods = nullptr;
+            const auto unit = proto->session_owner.lock();
+            const Program& metadata = unit ? *unit : program_;
+            for (const auto& registration : metadata.struct_registrations)
+                if (registration.type == descriptor) { methods = &registration.methods; break; }
+            register_struct_recipe(schema_name(R, K, in.a), descriptor, factory, std::move(owner), methods);
+            return true;
+        }
+        case OpCode::StructRegistered:
+            R[in.a] = Value::boolean(struct_recipes_.find(schema_name(R, K, in.b)) != struct_recipes_.end());
+            return true;
+        case OpCode::StructArity: {
+            const auto found = struct_recipes_.find(schema_name(R, K, in.a));
+            if (found == struct_recipes_.end()) return true;
+            const auto* code = found->second.factory;
+            if (code != nullptr && code->accepts_arity(in.b)) return true;
+            return raise(fault, StopReason::Error,
+                         note ? note->text : "struct constructor argument count mismatch: " +
+                             std::string(found->second.type ? found->second.type->name : std::string()));
+        }
+        case OpCode::StructFactory: {
+            const auto found = struct_recipes_.find(schema_name(R, K, in.b));
+            if (found == struct_recipes_.end() || found->second.factory == nullptr) {
+                R[in.a] = Value::null();
+                return true;
+            }
+            auto* function = new FunctionObject();
+            function->name = found->first;
+            function->code = found->second.factory;
+            function->program_owner = found->second.owner;
+            heap_retally(function);
+            R[in.a] = Value::adopt(function);
+            return true;
+        }
+        case OpCode::StructMethod: {
+            R[in.a] = Value::null();
+            const Value& receiver = rk(R, K, in.b);
+            if (!receiver.is(Kind::Struct)) return true;
+            const auto found = struct_versions_.find(struct_type_ref(receiver)->version);
+            if (found == struct_versions_.end()) return true;
+            const std::string name = schema_name(R, K, in.c);
+            const StructMethodRecipe* method = nullptr;
+            for (const auto& candidate : found->second.methods)
+                if (candidate.name == name) { method = &candidate; break; }
+            if (method == nullptr || method->proto == nullptr) return true;
+            if (method->priv)
+                return raise(fault, StopReason::Error, "private struct method: " + name);
+            auto* function = new FunctionObject();
+            function->name = name;
+            function->code = method->proto;
+            function->program_owner = found->second.owner;
+            heap_retally(function);
+            R[in.a] = Value::adopt(function);
+            return true;
+        }
+        case OpCode::StructMethodArity: {
+            const Value& callee = rk(R, K, in.a);
+            if (!callee.is(Kind::Function)) return true;
+            const auto* function = callee.heap_as<FunctionObject>();
+            const auto* code = static_cast<const Proto*>(function->code);
+            const std::int64_t argc = rk(R, K, in.b).as_int();
+            if (argc < 0 || argc > 0xffff) return true;
+            if (code != nullptr && code->accepts_arity(static_cast<std::uint16_t>(argc + 1))) return true;
+            return raise(fault, StopReason::Error, "struct method argument count mismatch");
+        }
         case OpCode::NewStruct: R[in.a] = make_struct(proto->struct_types[in.b]); return true;  // B3: its descriptor
         case OpCode::StructIs: {  // B4: an instance of that declaration (descriptor versions are unique per compile)
             const Value& v = R[in.b];

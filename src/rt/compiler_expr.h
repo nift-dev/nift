@@ -3,6 +3,7 @@
 #include "rt/ast.h"
 #include "rt/compiler.h"
 #include "rt/compiler_lambda_task.h"
+#include "rt/compiler_struct_registration.h"
 #include "rt/codegen.h"
 #include "rt/compiler_order_guard.h"
 #include "rt/globals.h"
@@ -26,9 +27,9 @@ public:
     bool compile_program(NodeId root, Program& program);
     const std::string& reason() const { return reason_; }
     std::uint32_t offset() const { return offset_; } bool positioned() const { return positioned_; }
-    // kKindUnknown (refused anyway) is never acceptable (CP12 round 1, D1); such a unit recompiles in probe mode.
-    // to report the underlying refusal reason; the probe's program is discarded even if it compiles (compiler.cpp).
+    // kKindUnknown is never acceptable (D1); probe mode reports the underlying refusal.
     bool unknown_hit() const { return unknown_hit_; } const DeferredSites& deferred() const { return deferred_; }
+    const std::vector<CompileResult::StructSite>& struct_registrations() const { return struct_registration_sites_; }
     void probe_unknown() { probe_ = true; }
     void set_session(SessionCompileContext* session, const std::vector<InvocationBinding>* invocation = nullptr);
     void expression_result() { expression_result_ = true; }
@@ -96,8 +97,7 @@ private:
     bool error_new(const Node& node, std::uint16_t dst);
     bool error_method_call(const Node& node, std::uint16_t dst, std::string_view name, NodeId receiver);
     bool error_member_access(const Node& node, std::uint16_t dst, NodeId receiver);
-    // CP22 coroutine units (compiler_coro.cpp): Call or Spawn for function f; `type(future)` and `sleep(ms)` (-1: not
-    // handled, 0 refused, 1 compiled); `.done()`/`.status()` on a future (same convention); `await e`.
+    // CP22 coroutine units: Call/Spawn, future type/sleep, done/status, await (-1 handled, 0 refused).
     OpCode call_opcode(std::size_t f) const;
     int coro_call(const Node& node, std::string_view name, const natives::BuiltinSpec* builtin, std::uint16_t dst);
     int future_method(const Node& node, std::uint16_t dst);
@@ -151,12 +151,9 @@ private:
     bool expr_to(NodeId id, std::uint16_t dst); bool expr_any(NodeId id, std::uint16_t& operand);
     bool reg_any(NodeId id, std::uint16_t& reg);
     bool constant_of(const Node& node, Value& value, bool& is_constant);
-    // CP15B: lower an interpolated String node (children: StringPart/literal
-    // text and expressions) into existing string operations.
+    // CP15B: lower an interpolated String node into existing string operations.
     bool interpolation(const Node& node, std::uint16_t dst);
-    // Conservative local scalar proof for interpolation parts. The unit kind inference does not visit String children
-    // (infer*.cpp is not ours), so this uses bindings, literals, operators, native result rules and simple
-    // user-function returns. kKindUnknown means "not proven".
+    // Conservative local scalar proof for interpolation parts (kKindUnknown: not proven).
     KindSet interpolation_kind_impl(NodeId id, std::unordered_set<std::size_t>& active,
                                          bool literal_only) const;
     KindSet interpolation_kind(NodeId id, std::unordered_set<std::size_t>& active) const;
@@ -226,32 +223,22 @@ private:
     bool text_type_of(const TextType& type, const Node& at, std::uint16_t& operand, bool allow_unbound = false);
     bool text_type_operand(NodeId value, std::uint16_t& operand);
     bool pass_param_types(std::size_t f, std::uint32_t argc, const NodeId* args, std::uint16_t base);
-    // compiler_rules.cpp: legacy contexts and kind checks (CP12, D-018) Code legacy runs on its prepared evaluator: a
-    // loop region of this function (except statements legacy runs textually), or anywhere in a function called from
-    // such code.
+    // compiler_rules.cpp: legacy contexts and kind checks (CP12, D-018).
     bool loop_region() const { return loop_depth_ > 0 && !textual_statement_; }
     bool loop_reachable() const {  // CP12b: struct methods count as called from loops (conservative)
         return loop_region() || (!in_lambda_ && in_function_ &&
                                  (loop_called_[function_] || plan_.is_method(function_)));
     }
     void update_flags();
-    // A binding type legacy derives from `type` may differ from the type of
-    // the value (kinds) in scope `scope` (functions 0..n-1, main n).
+    // A binding type legacy derives from `type` may differ from the value kinds.
     bool may_double(const TextType& type, std::size_t scope) const;
     bool type_mismatch_possible(const TextType& type, KindSet kinds, std::size_t scope) const;
-    // Can the binding-type check of an assignment of a value of kinds `value` to binding `b` fail? Legacy words that
-    // error differently in loop code (D-018c), so such loop code is refused (context:assignment-error, review round
-    // 2).
+    // Can a binding-type assignment check fail (legacy words it differently in loop code)?
     bool binding_error_possible(const Binding& b, KindSet value) const;
     bool binding_error_certain(const Binding& b, KindSet value) const;
-    // A free function called from a loop runs legacy's prepared path, whose
-    // type-check wording differs (and the caller is not known here). Struct
-    // methods and top-level code keep the canonical wording; an actual loop
-    // region is marked on its instructions (kInstrLoopPath) and checked at
-    // run time with the prepared wording.
-    // A read in legacy's return value reports its reached error at the
-    // return statement, with one return: prefix per return-valued caller.
-    // Loop-region code and a loop-called free function keep the plain site.
+    // Loop-called free functions use legacy's prepared wording; loop-region code
+    // is marked on its instructions and checked at run time. A reached read error
+    // in a return value reports at the return statement with its return prefixes.
     bool return_error_attribution() const;
     bool loop_type_error_ambiguous() const;
     std::size_t scope_index() const { return in_function_ ? function_ : plan_.functions.size(); }
@@ -270,8 +257,7 @@ private:
     bool receiver_text_wording(const Node& node, const Node& chain) const;
     bool may_fault(NodeId id) const;
     KindSet kinds(NodeId id) const;
-    // True when kinds `k` include kKindUnknown and the check must pass (probe
-    // mode only); outside the probe it records that Unknown decided a refusal.
+    // Probe-mode Unknown deferral; outside the probe it records the refusal cause.
     bool unknown_defers(KindSet k) const;
     bool no_trailing_comma(const Node& node);
     bool temp(std::uint16_t& reg); bool operand_window(std::uint16_t base, std::uint32_t count);
@@ -288,10 +274,8 @@ private:
     bool global_take(const Binding& b, std::uint16_t& reg, std::string_view name = {});
     void global_put(const Binding& b, std::uint16_t reg);
     std::size_t binding_scope(const Binding& b) const { return b.global ? plan_.functions.size() : scope_index(); }
-    // CP12b structs (compiler_structs.cpp): instances live in bindings and are used only as receivers of their fields
-    // and methods (no copies, so legacy's references and the VM's values never differ). Legacy's loop evaluator fails
-    // on struct field access (L42) in loop bodies and in functions called from loops; a method's own body is
-    // canonical unless it has a loop of its own.
+    // CP12b structs (compiler_structs.cpp): instances are references in bindings;
+    // legacy refuses field access in loop code (L42), kept by field_in_loop_code.
     bool field_in_loop_code() const;
     int current_struct() const; bool lambda_references_this(NodeId body) const;
     bool lambda_locals_free(const Node& lambda);
@@ -299,13 +283,27 @@ private:
     int struct_of_receiver(NodeId object, bool& is_this) const;
     int inferred_struct(NodeId id) const;
     bool receiver_value(NodeId object, std::uint16_t dst);
+    bool struct_register(const Node& decl);
     bool struct_construct(const Node& call, int s, std::uint16_t reg);
+    bool struct_initializer(const Node& init, std::string_view init_name, int schema,
+                            std::uint16_t reg, Binding& binding);
+    bool struct_dynamic(const Node& call, std::string_view name, int s, std::uint16_t reg);
+    bool struct_dispatch_dynamic(NodeId receiver, bool is_this, int s) const;
+    bool struct_method_dynamic(const Node& node, int s, std::uint16_t dst);
+    bool emit_struct_fields(const Node& at, const StructInfo& info, std::uint16_t fresh);
+    bool compile_struct_factory(const StructFactoryTask& task, std::unique_ptr<Proto>& out);
+    int struct_declaration_for(std::string_view name) const;
+    int struct_before(std::string_view name, std::uint32_t offset) const;
+    bool struct_call_static(std::string_view name, const Node& call) const;
     std::vector<std::shared_ptr<const StructType>> struct_descriptors_;  // B3, per plan_.structs (compiler_structs)
+    std::vector<StructFactoryTask> struct_factory_tasks_;
+    std::vector<CompileResult::StructSite> struct_registration_sites_;
     int presentation_dispatch(const Node& node, KindSet receiver, std::string_view name, std::uint16_t dst);  // B3
     bool presentation_select(const Node& node, std::string_view name, std::uint16_t dst);  // B4: run-time choice
     bool struct_call(const Node& node, int s, const StructMethodInfo& m, NodeId receiver, int receiver_reg,
                      std::uint16_t dst);
     bool struct_member(const Node& node, int s, bool is_this, std::uint16_t dst);
+    bool struct_member_dynamic(const Node& node, std::uint16_t dst);
     bool struct_method(const Node& node, int s, std::uint16_t dst);  // `p.m(args)`, `this.m(args)`
     // A call by name of a struct (refused: only `p := Name(args)`) or, in a
     // method, of a method of its struct: 1 compiled, 0 refused, -1 neither.
@@ -335,6 +333,7 @@ private:
     std::unordered_map<std::string_view, Binding> top_level_bindings_;  // every direct top-level declaration
     std::unordered_set<NodeId> top_level_decl_ids_;
     std::unordered_set<NodeId> captured_bindings_;
+    std::unordered_set<NodeId> forced_lambda_bodies_;  // R8: same-name schema may be registered later
     std::unordered_set<NodeId> selector_roots_;
     std::unordered_map<NodeId, NodeId> direct_indexed_lambdas_;
     std::unordered_set<std::string_view> declared_names_;

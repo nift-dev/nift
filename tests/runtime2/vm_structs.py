@@ -58,7 +58,113 @@ SHAPES = {
                      'print(p.add("b"))\nprint(p.add("c"))\n', "vm"),
     "this-shadow": ('struct (P) {\n  x := 1\n  fn(set(x)) {\n    this.x = x\n    return this.x\n  }\n}\np := P()\n'
                     'print(p.set(4))\nprint(p.x)\n', "vm"),
-    "ctor-arity": ('struct (P) {\n  x := 1\n}\np := P(3)\n', "static-error:struct-arity"),
+    "ctor-arity": ('struct (P) {\n  x := 1\n}\np := P(3)\n', "vm"),
+    "ctor-arity-suppresses-args": ('struct (P) {\n  x := 1\n}\nfn(side()) { print("SIDE"); return 3 }\n'
+                                   'p := P(side())\n', "vm"),
+    "ctor-arity-zero-arg": ('struct (P) {\n  x := 7\n}\np := P()\nprint(p.x)\n', "vm"),
+    "value-then-struct-same-unit": ('P := 5\nstruct(P) { v := 1 }\nq := P()\nprint(P)\nprint(q.v)\n', "vm"),
+    # The declaration is admitted; the direct constructor-member chain keeps
+    # the pre-existing kind-inference refusal (both engines reject the chain).
+    "value-then-struct-direct-member": ('P := 5\nstruct(P) { v := 1 }\nq := P()\nprint(P)\nprint(P().v)\n',
+                                       "type:member"),
+    "statement-before-struct": ('x := 1\ny := x + 1\nprint(y)\nstruct(P) { v := 1 }\np := P()\nprint(p.v)\n', "vm"),
+    "computed-binding-before-struct": ('x := 1\nf := (v) => v + 1\ny := f(x)\nstruct(P) { v := 1 }\n'
+                                       'p := P()\nprint(p.v + y)\n', "vm"),
+    "function-called-after-struct": ('fn(make()) { return P() }\nstruct(P) { v := 1 }\np := make()\n'
+                                     'print(p.v)\n', "vm"),
+    # R8: a construction before the declaration executes raises legacy's
+    # undefined callable at run time (no whole-program use-order refusal).
+    "earlier-construction-direct": ('p := P()\nstruct(P) { v := 1 }\n', "vm"),
+    "function-called-before-struct": ('fn(make()) { return P() }\nx := make()\nstruct(P) { v := 1 }\n', "vm"),
+    "function-return-before-struct": ('fn(make()) { return P() }\nf := make\nf()\nstruct(P) { v := 1 }\n', "vm"),
+    "lambda-called-after-struct": ('f := () => P()\nstruct(P) { v := 1 }\np := f()\nprint(p.v)\n', "vm"),
+    "lambda-called-before-struct": ('f := () => P()\nf()\nstruct(P) { v := 1 }\n', "vm"),
+    "lambda-passed-before-struct": ('a := [1]\na.map(x => P())\nstruct(P) { v := 1 }\n', "vm"),
+    "object-field-callable-before-struct": ('o := {"cb": () => P()}\no.cb()\nstruct(P) { v := 1 }\n', "vm"),
+    "struct-method-before-struct": ('struct(S) { fn(make()) { return P() } }\nx := S()\nx.make()\n'
+                                    'struct(P) { v := 1 }\n', "vm"),
+    "other-constructor-before-struct": ('struct(S) { fn(S()) { return P() } }\nx := S()\n'
+                                        'struct(P) { v := 1 }\n', "vm"),
+    "loop-construct-before-struct": ('i := 0\nwhile(i < 1) { p := P(); i += 1 }\nstruct(P) { v := 1 }\n',
+                                     "vm"),
+    "loop-unrelated-before-struct": ('i := 0\nwhile(i < 1) { i += 1 }\nstruct(P) { v := 1 }\n'
+                                     'p := P()\nprint(p.v)\n', "vm"),
+    # Dead code is not an earlier construction: execution order decides.
+    "dead-branch-construction": ('if (false) { p := P() }\nstruct(P) { v := 1 }\n'
+                                 'p := P()\nprint(p.v)\n', "vm"),
+    "unreachable-construction": ('fn(f()) { return 1; q := P() }\nprint(f())\n'
+                                 'struct(P) { v := 1 }\n', "vm"),
+    "zero-iteration-loop-construction": ('i := 0\nwhile(i < 0) { p := P(); i += 1 }\n'
+                                         'struct(P) { v := 1 }\np := P()\nprint(p.v)\n', "vm"),
+    "uncalled-lambda": ('f := () => P()\nstruct(P) { v := 1 }\np := P()\nprint(p.v)\n', "vm"),
+    "scope-shadowed-name": ('fn(f(P)) { return P }\nP := 5\nstruct(P) { v := 1 }\n'
+                            'p := P()\nprint(p.v)\nprint(f(3))\n', "vm"),
+    # R8-B: a schema wins over a same-name lambda binding in every position.
+    "script-lambda-binding-zero-arg": ('struct(P) { v := 7 }\nP := (x) => x + 1\n'
+                                       'p := P()\nprint(p.v)\n', "vm"),
+    "script-lambda-binding-arity": ('struct(P) { v := 7 }\nP := (x) => x + 1\nP(2)\n', "vm"),
+    "script-lambda-binding-arity-side": ('struct(P) { v := 7 }\nP := (x) => x + 1\n'
+                                         'fn(side(x)) { print("SIDE"); return x }\nP(side(2))\n', "vm"),
+    "binding-before-struct-value-call": ('P := (x) => x + 1\nq := P(2)\nstruct(P) { v := 7 }\n'
+                                         'print(q)\nr := P()\nprint(r.v)\n', "vm"),
+    "same-unit-redefinition-retains": ('struct(P) { v := 1 }\np := P()\nstruct(P) { v := 2 }\n'
+                                       'q := P()\nprint(p.v)\nprint(q.v)\n', "vm"),
+    "ctor-arity-wrong-count": ('struct(P) { v := 7\n fn(P(x)) { v = x } }\nq := P()\n', "vm"),
+    # R8: an instance created after a redefinition must execute the method of
+    # its own descriptor version when it flows through a function, a lambda or
+    # a parameter (the rejected v2 experiment dispatched the first schema).
+    "redefinition-method-function-flow": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'a := make()\nprint(a.v)\nprint(a.show())\n', "vm"),
+    "redefinition-method-lambda-flow": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n}\n'
+        'f := () => P()\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'a := f()\nprint(a.v)\nprint(a.show())\n', "vm"),
+    "redefinition-method-parameter-flow": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n}\n'
+        'p1 := P()\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'p2 := P()\nfn(showit(p)) { return p.show() }\n'
+        'print(showit(p1))\nprint(showit(p2))\n', "vm"),
+    "redefinition-method-closure-retained": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n}\n'
+        'a := P()\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'b := P()\nfn(keep(p)) { return () => p.show() }\n'
+        'fa := keep(a)\nfb := keep(b)\nprint(fa())\nprint(fb())\n', "vm"),
+    "redefinition-method-nested-this": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n'
+        '  fn(twice()) { return this.show() + "!" }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n'
+        '  fn(twice()) { return this.show() + "!" }\n}\n'
+        'a := make()\nprint(a.twice())\n', "vm"),
+    "redefinition-method-field-layout": (
+        'struct(P) { a := 1\n  fn(get()) { return a }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { b := 2\n  fn(get()) { return b }\n}\n'
+        'p1 := P()\nq := make()\nprint(p1.get())\nprint(q.get())\n', "vm"),
+    # The receiver version's own arity decides; no argument is evaluated.
+    "redefinition-method-arity-error": (
+        'struct(P) { v := 1\n  fn(show(x)) { print("SIDE"); return "one:" + x }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'a := make()\nprint(a.show())\n', "vm"),
+    # A method in the first schema and not the second is still missing on the
+    # redefined instance; a method only in the second is found.
+    "redefinition-method-missing": (
+        'struct(P) { v := 1\n  fn(show()) { return "one" }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { v := 2\n  fn(other()) { return "two" }\n}\n'
+        'a := make()\nprint(a.show())\n', "vm"),
+    "redefinition-method-added": (
+        'struct(P) { v := 1\n  fn(other()) { return "one" }\n}\n'
+        'fn(make()) { return P() }\n'
+        'struct(P) { v := 2\n  fn(show()) { return "two" }\n}\n'
+        'a := make()\nprint(a.show())\n', "vm"),
     "private-field": ('struct (C) {\n  private n := 0\n  fn(next()) {\n    n = n + 1\n    return n\n  }\n}\n'
                       'c := C()\nprint(c.next())\nprint(c.next())\n', "vm"),
     "private-read": ('struct (C) {\n  private n := 0\n}\nc := C()\nprint(c.n)\n', "struct-private"),
@@ -78,15 +184,15 @@ SHAPES = {
 
 # The legacy probes (directory -> outcome on the VM, or the refusal reason).
 PROBES = {
-    "basic": "vm", "concat": "type:+", "constructor": "static-error:arity",
+    "basic": "vm", "concat": "type:+", "constructor": "vm",
     # D-NEXT-refsem #4: element_member_assign was struct-construction, equality
     # and reference were aliasing, type was struct-value (instances are values).
     "element_member_assign": "struct-value", "equality": "vm",
-    "field_init_time": "struct-after-statement", "field_type": "vm", "loop": "vm", "method_arity": "static-error:arity",
-    "method_free_caller": "free-name", "method_free_global": "struct-after-statement",
+    "field_init_time": "struct-field-init", "field_type": "vm", "loop": "vm", "method_arity": "static-error:arity",
+    "method_free_caller": "free-name", "method_free_global": "free-name",
     "method_on_call": "opaque:legacy-runtime-error", "nested": "struct-field-init", "new_field": "struct-no-field",
     "no_field": "struct-no-field", "print": "struct-field-init", "private_field": "struct-private",
-    "private_method": "struct-private", "redeclared": "struct-redeclared", "reference": "vm",
+    "private_method": "struct-private", "redeclared": "type:member", "reference": "vm",
     "self_call": "vm", "shadows_fn": "struct-shadows-fn", "stringify": "struct-field-init",
     "this_assign": "assign-free-name", "this_outside": "free-name", "type": "vm",
 }
