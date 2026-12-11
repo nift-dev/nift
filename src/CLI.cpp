@@ -3157,22 +3157,17 @@ std::string task_cmd_quote(const std::string& word) { return "\"" + word + "\"";
 
 // A raw command string must not end in syntax that would turn appended
 // arguments into a new command or swallow them in a comment.
-bool task_command_can_forward(const std::string& command) {
-    const std::size_t end = command.find_last_not_of(" \t\r");
-    if (end == std::string::npos) return true;
-    const char last = command[end];
-    if (last == '\n' || last == ';' || last == '|' || last == '&' || last == '>' || last == '<' ||
-        last == '\\') return false;
-    // Appending arguments to incomplete shell syntax (quotes, substitutions,
-    // backticks) would let an argument close it and execute the tail. Skip
-    // comments so a quote in a comment cannot mask a real unbalanced quote.
+// True when forwarded arguments can be appended to the command text without
+// changing its shell syntax. Complex commands receive arguments as POSIX
+// positional parameters ($@) instead; Windows refuses that form.
+bool task_command_simple(const std::string& command) {
     bool quote_s = false, quote_d = false, slash = false, backtick = false, comment = false;
     int parens = 0, braces = 0;
     bool word_start = true;
     for (std::size_t i = 0; i < command.size(); ++i) {
         const char c = command[i];
         if (comment) {
-            if (c == '\n') { comment = false; word_start = true; }
+            if (c == '\n') return false;
             continue;
         }
         if (slash) { slash = false; word_start = false; continue; }
@@ -3186,7 +3181,9 @@ bool task_command_can_forward(const std::string& command) {
         if (c == '\'') { quote_s = true; word_start = false; continue; }
         if (c == '"') { quote_d = true; word_start = false; continue; }
         if (c == '`') { backtick = !backtick; word_start = false; continue; }
-        if (c == '#' && word_start) { comment = true; continue; }
+        if (c == '#' && word_start) return false;  // a comment would swallow appended args
+        if (c == '$' && i + 2 < command.size() && command[i + 1] == '(' && command[i + 2] == '(')
+            return false;  // arithmetic expansion: use positional arguments instead
         if (c == '$' && i + 1 < command.size() && command[i + 1] == '(') {
             ++parens; word_start = true; ++i; continue;
         }
@@ -3195,8 +3192,8 @@ bool task_command_can_forward(const std::string& command) {
         }
         if (c == ')' && parens > 0) { --parens; word_start = false; continue; }
         if (c == '}' && braces > 0) { --braces; word_start = false; continue; }
-        word_start = std::isspace(static_cast<unsigned char>(c)) ||
-                     std::string(";|&(<>").find(c) != std::string::npos;
+        if (std::string(";|&<>()").find(c) != std::string::npos || c == '\n') return false;
+        word_start = std::isspace(static_cast<unsigned char>(c));
     }
     return !quote_s && !quote_d && !slash && !backtick && !comment && parens == 0 && braces == 0;
 }
@@ -3303,12 +3300,14 @@ int run_named_task(int argc, char** argv) {
         return 1;
     }
     std::string command = found->second;
-    if (!forwarded.empty() && !task_command_can_forward(command)) {
+    const bool simple = task_command_simple(command);
+    bool positional = !simple && !forwarded.empty();
+#ifdef _WIN32
+    if (positional) {
         console::error("cannot forward arguments to task '" + name +
-                       "': its command ends with a shell operator or comment");
+                       "' on Windows: the command is not a single simple command");
         return 1;
     }
-#ifdef _WIN32
     for (const auto& arg : forwarded) {
         if (!task_cmd_argument_safe(arg)) {
             console::error("cannot forward this argument on Windows: it contains an unsafe quote, "
@@ -3318,7 +3317,7 @@ int run_named_task(int argc, char** argv) {
         command += " " + task_cmd_quote(arg);
     }
 #else
-    for (const auto& arg : forwarded) command += " " + task_shell_quote(arg);
+    for (const auto& arg : forwarded) if (simple) command += " " + task_shell_quote(arg);
 #endif
 
     std::string child_stack;
@@ -3334,6 +3333,10 @@ int run_named_task(int argc, char** argv) {
 #else
     spec.program = "/bin/sh";
     spec.args = {"-c", command};
+    if (positional) {
+        spec.args.push_back("nift-task");
+        spec.args.insert(spec.args.end(), forwarded.begin(), forwarded.end());
+    }
 #endif
     spec.cwd = root;
     spec.env["NIFT_TASK_STACK"] = child_stack;
