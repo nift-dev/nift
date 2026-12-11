@@ -45,8 +45,8 @@ THE FIVE CHECKS (all must hold to approve a row, with 1' and 6 above):
 
 FAIL CLOSED. A row is UNCLASSIFIED (it stays a difference and blocks the gate) when any check
 fails or when preservation cannot be established statically: rt-parse-dump cannot parse P or an
-imported module, P or a module has a node kind outside the known list, declares structs (struct
-`==` is identity), calls an identity-sensitive, handle/reference or concurrency built-in (same,
+imported module, P or a module has a node kind outside the known list, calls an
+identity-sensitive, handle/reference or concurrency built-in (same,
 file, ifstream, ofstream, mutex, channel, atomic, map, set, stack, thread, async, parallel, ...),
 awaits or declares an async/thread function, a closure captures a parameter of an enclosing
 function, a declared function's name is rebound or shadowed by a parameter, an import cannot be
@@ -62,6 +62,9 @@ KNOWN_KINDS = {
     "For", "ForBinding", "Break", "Continue", "Try", "Throw", "FnDecl", "Param", "Call", "Member",
     "Index", "Ident", "Number", "String", "StringPart", "True", "False", "Binary", "Unary",
     "Logical", "Array", "Object", "Property", "Lambda", "Import", "Export",
+    # R8: struct declarations are part of the admitted language; the runtime
+    # checks still fail closed when deepcopy cannot preserve struct identity.
+    "StructDecl", "StructField",
 }
 # Built-ins whose result is identity-sensitive or a handle/reference value (deepcopy would keep or
 # change identity in ways the oracle cannot judge).

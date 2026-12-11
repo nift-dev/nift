@@ -241,14 +241,14 @@ CASES["f5-unchanged-array-literal"] = refused("opaque", PRE + 'print("before")\n
 # ---- F6: legacy method precedence -----------------------------------------------------------------------------------
 # write_bytes is a VM stream native since the package ecosystem campaign; a
 # field of that name is not the legacy method-precedence oracle any more.
-PINNED = ("all any append count count_by cwd done elapsed env filter find find_index group_by group_by_each "
-          "index_by insert insert_after insert_before map max_by min_by partition pause paused pipe prepend "
-          "reduce replace_once reset resume run running sort_by start status "
-          "stderr stdin stdout stop unique_by").split()
+PINNED = ("all any append count count_by done elapsed filter find find_index group_by group_by_each "
+          "index_by insert insert_after insert_before map max_by min_by partition pause paused prepend "
+          "reduce replace_once reset resume running sort_by start status stop unique_by").split()
 # These names are VM natives now (cat, the stream byte reads and value I/O). A
 # field call cannot become legacy-method-precedence because the builtin is
 # bound first; the VM refuses it as builtin-receiver:* before the field runs.
-BUILTIN_RECEIVER_PINNED = {"cat", "read_all_bytes", "read_bytes", "read_val", "write_val"}
+BUILTIN_RECEIVER_PINNED = {"cat", "cwd", "env", "pipe", "read_all_bytes", "read_bytes", "read_val",
+                           "run", "stderr", "stdin", "stdout", "write_val"}
 
 
 # Legacy calls the field for these; the VM refuses them as builtin-receiver:* before L6 and C145 (pre-existing,
@@ -316,10 +316,11 @@ def _f6_entry(nift):
             files={"m.f": 'fn(g()) {\n  o := {"find": (p) => "U"}\n  return o.find("a")\n}\nexport(g)\n'})
     if m[0] != 1 or m[1] or "(legacy-method-precedence)" not in m[2]:
         problems.append("module: %s" % show(m))
-    # A refused receiver keeps its own reason: `cmd(...).run()` is callable:cmd, not legacy-method-precedence.
-    c = run(nift, 'print("before")\nr := cmd("ls").run()\n', True)
-    if c[0] != 1 or c[1] or "(callable:cmd)" not in c[2] or "legacy-method-precedence" in c[2]:
-        problems.append("cmd receiver: %s" % show(c))
+    # A refused receiver keeps its own reason: `timer().run()` is callable:timer,
+    # not legacy-method-precedence (`cmd(...).run()` is supported since R2).
+    c = run(nift, 'print("before")\nr := timer().run()\n', True)
+    if c[0] != 1 or c[1] or "(callable:timer)" not in c[2] or "legacy-method-precedence" in c[2]:
+        problems.append("timer receiver: %s" % show(c))
     # Sessions keep their own refusal, session:legacy-method-precedence (D-106: not narrowed or replaced by C145).
     s = run(nift, None, True, args=["-i"], stdin='o := {"cat": (p) => "U"}\nprint(o.cat("a"))\n')
     if "session refused: session:legacy-method-precedence" not in s[2] or "U" in s[1]:

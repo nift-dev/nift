@@ -118,5 +118,29 @@
   "count": 1,
   "justification": "R6 (owner ruling, Phase III): registered built-in names are not reserved; lexical user definitions shadow them. VM-only execution, zero legacy.",
   "test": "tests/runtime2/r6_shadowing.py and the owning gate"
+ },
+ {
+  "id": "r8-callee_struct-stderr",
+  "decision": "D-009#3,#4",
+  "entry": "vm-corpus/cp04/callee_struct.f",
+  "source_sha256": "d078d26364e3a0d0be1a9ea7878ae61c3cdb2325686efaa51b3eadb222a494a2",
+  "channel": "stderr",
+  "old": "error: $ROOT/callee_struct.f:3:7: run: expected executable and optional arguments",
+  "new": "error: $ROOT/callee_struct.f:2:18: struct constructor argument count mismatch: Acc",
+  "count": 1,
+  "justification": "R6/R8: a lexical user function named run shadows the registered native (R6), and R8-B reports the reached constructor-arity error at its call; legacy instead reports the process-native run error first. Both exit 1; the VM executes only its own code with zero legacy executions.",
+  "test": "tests/runtime2/vm_parity.py (rt-diff corpus vm-corpus/cp04/callee_struct.f)"
+ },
+ {
+  "id": "r8-callee_struct-combined",
+  "decision": "D-009#3,#4",
+  "entry": "vm-corpus/cp04/callee_struct.f",
+  "source_sha256": "d078d26364e3a0d0be1a9ea7878ae61c3cdb2325686efaa51b3eadb222a494a2",
+  "channel": "combined",
+  "old": "error: $ROOT/callee_struct.f:3:7: run: expected executable and optional arguments",
+  "new": "error: $ROOT/callee_struct.f:2:18: struct constructor argument count mismatch: Acc",
+  "count": 1,
+  "justification": "R6/R8: a lexical user function named run shadows the registered native (R6), and R8-B reports the reached constructor-arity error at its call; legacy instead reports the process-native run error first. Both exit 1; the VM executes only its own code with zero legacy executions.",
+  "test": "tests/runtime2/vm_parity.py (rt-diff corpus vm-corpus/cp04/callee_struct.f)"
  }
 ]

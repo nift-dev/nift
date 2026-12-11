@@ -130,7 +130,7 @@ CASES = [
         "main.f": 'struct(S) { a := 1 }\n'
                   'fn(w()) { print(S(1, 2)); return 0 }\n'
                   'print("before")\n'
-                  'print(w())\n'}, "refusal"),
+                  'print(w())\n'}, "runtime"),
     ("struct-method-arity", {
         "main.f": 'struct(S) {\n'
                   '  a := 1\n'
