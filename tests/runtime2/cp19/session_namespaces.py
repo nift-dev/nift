@@ -70,6 +70,13 @@ positive = [
      'struct(P){v:=7;fn(get()){return v}}\n'
      'p:=P()\n'
      'print(p.get())\nexit\n'),
+    # DX1: the conventional `fn name(args)` spelling is accepted in session
+    # inputs and shares the canonical compiler/execution machinery.
+    ('dx1-conventional-function-syntax',
+     'fn add(a,b){return a+b}\n'
+     'print(add(2,3))\n'
+     'fn(fact(n)){if(n<2){return 1}return n*fact(n-1)}\n'
+     'print(fact(5))\nexit\n'),
     # R8: instances from before and after a redefinition keep their method
     # version through a factory, a parameter and a retained closure.
     ('schema-version-methods-across-inputs',

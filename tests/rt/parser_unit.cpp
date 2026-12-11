@@ -49,7 +49,9 @@ void lexer_tests() {
 }
 
 void statement_errors() {
-    verdict("fn f() {}", "1:1: fn requires '(name(args))'");
+    verdict("fn 1bad() {}", "1:1: fn requires '(name(args))'");
+    contains("fn f() { return 1 }", "FnDecl");
+    contains("fn(f()) { return 1 }", "FnDecl");
     verdict("fn(f()) x", "1:1: fn requires a block");
     verdict("x := 1\nwhile(true) {", "2:1: function while requires a block");
     verdict("while x {}", "1:1: function while requires '(...)'");

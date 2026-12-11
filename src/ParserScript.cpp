@@ -60,12 +60,31 @@ bool Parser::translate_function_program(const std::string& source, std::string& 
             if(boundary(i,"fn")) {
                 std::size_t p=i+2; while(p<in.size()&&std::isspace((unsigned char)in[p]))++p; bool async=false;
                 if(p+7<=in.size() && in.compare(p,7,"[async]")==0){async=true;p+=7;while(p<in.size()&&std::isspace((unsigned char)in[p]))++p;}
+                // DX1: `fn name(args)` and the canonical `fn(name(args))`.
+                std::size_t name_begin=0,name_end=0; bool conventional=false;
+                if(p<in.size()&&in[p]!='(') {
+                    if(!(std::isalpha((unsigned char)in[p])||in[p]=='_')){error="fn requires '(name(args))'";return translation_failure();}
+                    name_begin=p++; while(p<in.size()&&(std::isalnum((unsigned char)in[p])||in[p]=='_'))++p;
+                    name_end=p;
+                    const std::string fname=in.substr(name_begin,name_end-name_begin);
+                    if(fname=="fn"||fname=="struct"||fname=="enum"||fname=="import"||fname=="export"||
+                       fname=="return"||fname=="throw"||fname=="try"||fname=="catch"||fname=="if"||
+                       fname=="else"||fname=="while"||fname=="for"||fname=="break"||fname=="continue"||
+                       fname=="const"||fname=="immut"||fname=="true"||fname=="false"||fname=="null"||
+                       fname=="this"||fname=="self"||fname=="lambda"||fname=="async"||fname=="await"){
+                        error="fn requires '(name(args))'";return translation_failure();
+                    }
+                    while(p<in.size()&&std::isspace((unsigned char)in[p]))++p; conventional=true;
+                }
                 std::size_t pc=0;
                 if(p>=in.size()||in[p]!='('||!find_balanced(in,p,'(',')',pc)){error="fn requires '(name(args))'";return translation_failure();}
                 std::size_t bo=pc+1; while(bo<in.size()&&std::isspace((unsigned char)in[bo]))++bo; std::size_t bc=0;
                 if(bo>=in.size()||in[bo]!='{'||!find_balanced(in,bo,'{','}',bc)){error="fn requires a block";return translation_failure();}
                 std::string body;SourceView body_view;if(!convert(in.substr(bo+1,bc-bo-1),body,view.slice(bo+1,bc-bo-1),body_view))return false;
-                generated(async?"@fn[async](":"@fn(",i);copied(p+1,pc-p-1);generated("){",bo);nested(body,body_view);generated("}",bc); i=bc+1; continue;
+                generated(async?"@fn[async](":"@fn(",i);
+                if(conventional){copied(name_begin,name_end-name_begin);generated("(",p);copied(p+1,pc-p-1);generated(")",pc);}
+                else copied(p+1,pc-p-1);
+                generated("){",bo);nested(body,body_view);generated("}",bc); i=bc+1; continue;
             }
             if(boundary(i,"enum")) {
                 std::size_t p=i+4;while(p<in.size()&&std::isspace((unsigned char)in[p]))++p;std::size_t ns=p;while(p<in.size()&&(std::isalnum((unsigned char)in[p])||in[p]=='_'))++p;std::string name=in.substr(ns,p-ns);while(p<in.size()&&std::isspace((unsigned char)in[p]))++p;std::size_t bc=0;

@@ -3,7 +3,7 @@ syn_unclosed_paren	approved:D-022#3	S1	control for A-1: unclosed ( errors at the
 syn_unterminated_string	site-dx	S1	Assessment A silent failure #1 (string): exit 0, rest of file dropped; to change under site-dx/D-020
 syn_unterminated_array	site-dx	S1	Assessment A silent failure #1 (array): exit 0, rest of file dropped; to change under site-dx/D-020
 syn_dollar_line_silent	site-dx	S1	a script line starting with $ (not $[) is silently dropped; established as a defect candidate (scratch site-review/dollar-line.md); behaviour unchanged until decided
-syn_fn_wrong_form	parity	S1	fn add(a,b): message names the canonical form
+syn_fn_wrong_form	parity	S1	fn 1add(a,b): invalid conventional name keeps the translator diagnostic
 syn_if_no_block	parity	S1	"function if requires a block"
 syn_stray_brace	approved:D-022#3	S1	stray } : message quotes the rest of the file (multi-line)
 name_undefined_value	parity	S2	

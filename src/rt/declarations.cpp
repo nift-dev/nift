@@ -1,10 +1,14 @@
 // Declaration statements of the Runtime 2.0 script parser (see
 // declarations.h).
 #include "rt/declarations.h"
+#include "rt/reserved_names.h"
 
 #include <algorithm>
 
 namespace nift::rt::detail {
+
+NodeId fn_signature_parts(Ast& ast, NodeId fn, std::uint32_t name_begin, std::uint32_t name_end,
+                          std::uint32_t pbegin, std::uint32_t pend, bool method);
 
 // fn [async] (name(args)) { body }
 Step StatementParser::fn_decl(std::uint32_t& i, std::uint32_t end, std::vector<NodeId>& out) {
@@ -12,6 +16,19 @@ Step StatementParser::fn_decl(std::uint32_t& i, std::uint32_t end, std::vector<N
     std::uint32_t p = skip_space(src_, i + 2, end);
     bool async = false;
     if (starts(src_, p, end, "[async]")) { async = true; p = skip_space(src_, p + 7, end); }
+    // DX1: `fn name(args)` and the canonical `fn(name(args))`.
+    std::uint32_t name_begin = 0, name_end = 0;
+    bool conventional = false;
+    if (p < end && src_[p] != '(') {
+        if (!is_ident_start(src_[p])) return fail("fn requires '(name(args))'", i);
+        name_begin = p++;
+        while (p < end && is_ident_char(src_[p])) ++p;
+        name_end = p;
+        if (reserved_syntax_name(src_.substr(name_begin, name_end - name_begin)))
+            return fail("fn requires '(name(args))'", i);
+        p = skip_space(src_, p, end);
+        conventional = true;
+    }
     std::uint32_t pc = 0;
     if (p >= end || src_[p] != '(' || !balanced(p, end, '(', ')', pc)) return fail("fn requires '(name(args))'", i);
     const std::uint32_t bo = skip_space(src_, pc + 1, end);
@@ -23,7 +40,8 @@ Step StatementParser::fn_decl(std::uint32_t& i, std::uint32_t end, std::vector<N
     NodeId fn = ast_.add(NodeKind::FnDecl, i, bc + 1);
     if (async) ast_.at(fn).flags |= kFlagAsync;
     ast_.at(fn).b = body;
-    out.push_back(fn_signature(ast_, fn, p, pc, false));
+    out.push_back(conventional ? fn_signature_parts(ast_, fn, name_begin, name_end, p + 1, pc, false)
+                               : fn_signature(ast_, fn, p, pc, false));
     i = bc + 1;
     return Step::Done;
 }
@@ -31,25 +49,18 @@ Step StatementParser::fn_decl(std::uint32_t& i, std::uint32_t end, std::vector<N
 // Mirrors the @fn( handler (src/ParserTemplate.cpp) and
 // parse_callable_parameters (src/ParserHelpers.cpp). A malformed signature is
 // reported by legacy only when the declaration runs: Opaque.
-NodeId fn_signature(Ast& ast, NodeId fn, std::uint32_t open, std::uint32_t close, bool method) {
+NodeId fn_signature_parts(Ast& ast, NodeId fn, std::uint32_t name_begin, std::uint32_t name_end,
+                          std::uint32_t pbegin, std::uint32_t pend, bool method) {
     const std::string_view src = ast.source();
-    const std::string_view inner = src.substr(open + 1, close - open - 1);
-    const std::string_view sig = trim(inner);
-    const std::uint32_t sig_begin = open + 1 + static_cast<std::uint32_t>(sig.data() - inner.data());
-    const auto lp = sig.find('(');
     auto opaque = [&]() {
         const Node node = ast.at(fn);
         return make_opaque(ast, node.begin, node.end, OpaqueReason::LegacyRuntimeError);
     };
-    if (lp == std::string_view::npos || sig.back() != ')') return opaque();
-    const std::string_view name = trim(sig.substr(0, lp));
+    const std::string_view name = src.substr(name_begin, name_end - name_begin);
     if (!valid_identifier(name)) return opaque();
-    const NodeId name_id = ast.add(NodeKind::Ident, sig_begin + static_cast<std::uint32_t>(name.data() - sig.data()),
-                                    sig_begin + static_cast<std::uint32_t>(name.data() - sig.data() + name.size()));
+    const NodeId name_id = ast.add(NodeKind::Ident, name_begin, name_end);
     std::vector<NodeId> params;
     std::vector<std::string_view> names;
-    const std::uint32_t pbegin = sig_begin + static_cast<std::uint32_t>(lp) + 1;
-    const std::uint32_t pend = sig_begin + static_cast<std::uint32_t>(sig.size()) - 1;
     // `f( )`: parse_callable_parameters rejects a whitespace-only list.
     if (pend > pbegin && trim(src.substr(pbegin, pend - pbegin)).empty()) return opaque();
     if (pend > pbegin) {
@@ -76,6 +87,28 @@ NodeId fn_signature(Ast& ast, NodeId fn, std::uint32_t open, std::uint32_t close
     ast.at(fn).a = name_id;
     ast.set_list(fn, params);
     return fn;
+}
+
+NodeId fn_signature(Ast& ast, NodeId fn, std::uint32_t open, std::uint32_t close, bool method) {
+    const std::string_view src = ast.source();
+    const std::string_view inner = src.substr(open + 1, close - open - 1);
+    const std::string_view sig = trim(inner);
+    const std::uint32_t sig_begin = open + 1 + static_cast<std::uint32_t>(sig.data() - inner.data());
+    const auto lp = sig.find('(');
+    if (lp == std::string_view::npos || sig.back() != ')') {
+        const Node node = ast.at(fn);
+        return make_opaque(ast, node.begin, node.end, OpaqueReason::LegacyRuntimeError);
+    }
+    const std::string_view name = trim(sig.substr(0, lp));
+    if (!valid_identifier(name)) {
+        const Node node = ast.at(fn);
+        return make_opaque(ast, node.begin, node.end, OpaqueReason::LegacyRuntimeError);
+    }
+    const std::uint32_t name_begin = sig_begin + static_cast<std::uint32_t>(name.data() - sig.data());
+    const std::uint32_t name_end = name_begin + static_cast<std::uint32_t>(name.size());
+    const std::uint32_t pbegin = sig_begin + static_cast<std::uint32_t>(lp) + 1;
+    const std::uint32_t pend = sig_begin + static_cast<std::uint32_t>(sig.size()) - 1;
+    return fn_signature_parts(ast, fn, name_begin, name_end, pbegin, pend, method);
 }
 
 // enum Name { members }
