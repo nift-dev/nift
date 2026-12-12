@@ -123,7 +123,7 @@ void check_fallbacks() {
         {"f := (x) => x\n", ""},
         {"if(1 { }\n", "parse-error"},
         {"x := 2\nprint(!x + 1)\n", "opaque:irregular-legacy-parse"},
-        {"x := 2\ny := 1\nprint(y && !x || true)\n", "prefix-not-precedence"},
+        {"x := 2\ny := 1\nprint(y && !x || true)\n", ""},
         // D2: legacy ignores a jump followed by statements in its block.
         {"i := 0\nwhile(i < 3) { i += 1; break; print(\"after\") }\n", "jump-not-last"},
         {"i := 0\nwhile(i < 3) { i += 1; if(true) { continue; print(\"x\") } }\n", "jump-not-last"},
@@ -741,6 +741,29 @@ void check_nested_path_argument() {
     CHECK(r.output == "3\n");
 }
 
+void check_benchmark_compat() {
+    // G3: conventional `!` precedence; the receiver side effect runs once.
+    const auto prefix = rt_vm_tool::run(
+        "fn(side()) { print(\"S\"); return \"a.md\" }\n"
+        "print(!side().ends_with(\".md\") && true)\n");
+    CHECK(prefix.reason.empty());
+    CHECK(prefix.result.reason == StopReason::None);
+    CHECK(prefix.output == "S\nfalse\n");
+    // G4: computed member/method receivers in loop-called code.
+    const auto computed = rt_vm_tool::run(
+        "fn(fo()) { return {\"k\": 1} }\n"
+        "i := 0\nwhile(i < 1) { print(fo().k); i += 1 }\n");
+    CHECK(computed.reason.empty());
+    CHECK(computed.result.reason == StopReason::None);
+    CHECK(computed.output == "1\n");
+    // G8: the same string/integral number conversion in loop code.
+    const auto convert = rt_vm_tool::run(
+        "i := 0\nwhile(i < 1) { print(\"42\".to_int()); x := 7.0; print(x.to_int()); i += 1 }\n");
+    CHECK(convert.reason.empty());
+    CHECK(convert.result.reason == StopReason::None);
+    CHECK(convert.output == "42\n7\n");
+}
+
 void check_r8_dispatch() {
     // R8: a later schema version's presentation method wins through a function
     // parameter; the first textual declaration must not be used.
@@ -776,6 +799,7 @@ int main() {
     check_memory_budget();
     check_legacy_names();
     check_r8_dispatch();
+    check_benchmark_compat();
     check_nested_path_argument();
     check_code_shape();
     check_round3_fallbacks();

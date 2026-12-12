@@ -163,9 +163,9 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     if (index_depth_ > 0) return fail(node, "path-in-index");
     const KindSet object_kinds = kinds(node.a), key_kinds = kinds(node.b);
     const bool array = (object_kinds & ~kKindArray) == 0;
-    const bool bytes = object_kinds == kKindBytes && key_kinds && !(key_kinds & ~kKindNumber) &&
-        (!loop_reachable() || (loop_region() && key_kinds == kKindInt && ast_.at(node.a).kind == NodeKind::Ident &&
-                              ast_.at(node.b).kind == NodeKind::Ident));
+    // Owner decision (benchmark compatibility): read-only bytes indexing has
+    // the same run-time bounds/type contract in every execution context.
+    const bool bytes = object_kinds == kKindBytes && key_kinds && !(key_kinds & ~kKindNumber);
     const bool object = (object_kinds & ~kKindObject) == 0 && (key_kinds & ~kKindString) == 0;
     const Node& key_ast = ast_.at(node.b);
     // A loop print argument is re-parsed textually; it rejects object length().

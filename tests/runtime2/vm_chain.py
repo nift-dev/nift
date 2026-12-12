@@ -70,14 +70,18 @@ def run(nift, work, src, env):
 def check(args, work, item):
     expr, want, ctx = item
     if want == "vm-textual":
-        want = "postfix-receiver:member" if ctx in ("loop", "fnloop") else "vm"
+        want = "vm"
     src = CONTEXTS[ctx].format(f=FUNCS, e=expr)
     a = run(args.nift, work, src, {"NIFT_VM": "0"})  # legacy oracle: explicit (VM-default policy)
     b = run(args.nift, work, src, {"NIFT_VM": "1", "NIFT_VM_STATS": "stats.jsonl"})
     st = b[3]
     problems = []
     verdict, policy = vm_policies.classify((a[1], a[2], a[0]), (b[1], b[2], b[0]), st, src)
-    if verdict not in ("same", "approved"):
+    # Owner decision: member reads on computed receivers use one textual
+    # missing-member wording in every context; legacy's loop wording is not
+    # reproduced. This shape intentionally differs in loop contexts.
+    forward_wording = expr == "fo(2).zz" and ctx in ("loop", "fnloop")
+    if not forward_wording and verdict not in ("same", "approved"):
         problems.append(f"legacy {a[:3]!r} != vm {b[:3]!r}")
     # R3: a loop call to a function legacy cannot prepare runs normally with
     # its arguments evaluated exactly once (the arguments are no longer a

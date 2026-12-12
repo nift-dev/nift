@@ -252,12 +252,8 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
         if (!package_method_call(node, callee.a, name, dst, package_matched)) return false;
         if (package_matched) return true;
         const KindSet k = kinds(callee.a);
-        // A proved fractional number in loop code keeps the prepared/canonical
-        // difference refusal. An unproved or string-capable receiver is
-        // legacy's run-time conversion (the native validates the reached value).
-        if (name == "to_int" && k != 0 && (k & kKindFrac) &&  // rt-lint: allow-string-compare B4
-            loop_reachable())
-            return fail(node, "context:number-to-int");
+        // Owner decision (benchmark compatibility): number-to-int has the same
+        // run-time conversion in every context; the native validates the value.
         const natives::BuiltinSpec* spec = nullptr;
         switch (bind_method(k, name, spec)) {
             case MethodBinding::Bound: case MethodBinding::Dead: break;
@@ -268,6 +264,17 @@ bool UnitCompiler::method_call_body(const Node& node, std::uint16_t dst) {
                 return fail(callee, "method:" + std::string(name));
             }
             case MethodBinding::Receiver:
+                // Owner decision (benchmark compatibility): an unproved scalar
+                // receiver still gets the ordinary to_int conversion; the VM
+                // redispatches by reached family and validates it.
+                if (name == "to_int" &&  // rt-lint: allow-string-compare cold path
+                    (k == 0 || (k & (kKindUnknown | kKindDynamic)) != 0)) {
+                    const natives::BuiltinSpec* numeric =
+                        natives::find_builtin(natives::Receiver::String, name);
+                    if (numeric == nullptr)
+                        numeric = natives::find_builtin(natives::Receiver::Number, name);
+                    if (numeric != nullptr) return builtin_call(node, *numeric, callee.a, dst, true);
+                }
                 // CP19 x CP23: CP23's mutex `set` made `set` a builtin name;
                 // a session keeps its specific refusal for a name legacy
                 // treats as a special method (as before the integration).

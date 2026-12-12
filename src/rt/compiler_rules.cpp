@@ -162,37 +162,9 @@ bool UnitCompiler::plain_postfix(const Node& node) {
             src.substr(left.end, 12) != ".to_string()")  // rt-lint: allow-string-compare compile time
             return fail(node, "postfix-receiver");
     }
-    // A member read (not a method's callee: no `(` follows) on a call result
-    // or literal: legacy's missing-member message depends on the context
-    // ("JSON value 'f()' has no member 'k'" in textual code, "value has no
-    // member: k" in loop code, L43). CP12b: compiled with the textual
-    // wording (member()); in loop code, where legacy words it differently,
-    // refused (no context-dependent wording, owner decision).
-    const bool path = left.kind == NodeKind::Ident || left.kind == NodeKind::Member ||
-                      left.kind == NodeKind::Index || left.kind == NodeKind::SafeMember ||
-                      left.kind == NodeKind::SafeIndex;
-    // R2: a process result object has a closed, known field set, so reading
-    // one of those fields has no context-dependent legacy wording.
-    const auto process_result_field = [&] {
-        if (left.kind != NodeKind::Call) return false;
-        const auto field = text(ast_.at(node.b));
-        if (field != "exit_code" &&  // rt-lint: allow-string-compare
-            field != "stdout" && field != "stderr" &&  // rt-lint: allow-string-compare
-            field != "launched" && field != "error" &&  // rt-lint: allow-string-compare
-            field != "stages")  // rt-lint: allow-string-compare
-            return false;
-        const auto& callee = ast_.at(left.a);
-        if (callee.kind == NodeKind::Ident && text(callee) == "run" &&  // rt-lint: allow-string-compare
-            !plan_.index.count("run"))
-            return true;
-        if (callee.kind == NodeKind::Member && text(ast_.at(callee.b)) == "run" &&  // rt-lint: allow-string-compare
-            kinds(callee.a) == kKindCommand)
-            return true;
-        return false;
-    };
-    if (node.kind == NodeKind::Member && !path && (node.end >= src.size() || src[node.end] != '(') &&
-        (loop_region() || loop_type_error_ambiguous()) && !process_result_field())
-        return fail(node, "postfix-receiver:member");
+    // Owner decision (benchmark compatibility): member reads on computed
+    // receivers use the ordinary dynamic member path, with runtime validation,
+    // in every execution context rather than a context-dependent refusal.
     return true;
 }
 
@@ -337,10 +309,11 @@ bool UnitCompiler::ends_with_not(NodeId id) const {
 }
 
 bool UnitCompiler::infix_left_ok(const Node& node) {
-    if (!ends_with_not(node.a)) return true;
-    if (node.kind == NodeKind::Logical && in_function_ && !session_ && boolean_method_condition(node_id(node)))
-        return true;
-    return fail(node, "prefix-not-precedence");
+    // Owner decision (benchmark compatibility): the AST's conventional
+    // `(!a) op b` meaning is the forward contract. Legacy's textual prefix
+    // precedence is not reproduced; explicit grouping still decides.
+    (void)node;
+    return true;
 }
 
 // A comparison whose operand is itself a comparison (`1 != 1 == 1`,

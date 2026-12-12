@@ -1,0 +1,4 @@
+before
+5
+error: number_to_int_loop.f:5:28: to_int: invalid or out-of-range integer
+[exit 1]

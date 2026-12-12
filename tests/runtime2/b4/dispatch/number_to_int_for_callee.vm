@@ -1,0 +1,3 @@
+before
+error: number_to_int_for_callee.f:2:18: to_int: invalid or out-of-range integer
+[exit 1]

@@ -1,0 +1,5 @@
+f := file("bytes.bin"); f.open("w"); f.write("ABC"); f.save(); f.close()
+data := open_bytes("bytes.bin")
+print(data[0])
+print(data[data.size() - 1])
+print(data[1])

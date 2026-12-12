@@ -45,6 +45,7 @@ PRE = ('a := ["ab", "cd"]\ni := 1\n'
        'n := 7\n')
 
 POSITIVE = [
+    "fo().k",
     "fs().trim().to_upper()",
     "fa()[1][1].to_string()",
     'fa()[2].trim().split(" ").join(",")',
@@ -263,9 +264,6 @@ REFUSALS = [
     ('fn(f()) { return 1 }\nprint("before")\nprint((f)())\n', "opaque:legacy-runtime-error"),
     # Grouped inline assignment receiver stays refused (D2 order hazard).
     ('b := [6]\nprint("before")\nprint((b = [20]).size())\n', "postfix-spelling"),
-    # L43: the loop wording of a member read on a call result is refused.
-    ('fn(fo()) { return {"k": 1} }\nprint("before")\ni := 0\nwhile (i < 1) {\n  i += 1\n'
-     '  print(fo().k)\n}\n', "postfix-receiver:member"),
     # A string is not indexable: legacy errors; the VM keeps its kind refusal.
     ('s := "abc"\nprint("before")\nprint((s)[0])\n', "type:index"),
     # An unbound method name stays refused.

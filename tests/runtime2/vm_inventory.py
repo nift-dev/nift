@@ -26,7 +26,7 @@ CASES = [
     # CP12b: compiled outside loop code (textual wording, L43); refused in loops.
     ("chained-member", 'fn(f()) { return {"k": 1} }\nprint(f().k)\n', set()),
     ("chained-member-loop", 'fn(f()) { return {"k": 1} }\ni := 0\nwhile (i < 1) {\n  i += 1\n  print(f().k)\n}\n',
-     {"postfix-receiver:member"}),
+     set()),
     ("lambda-argument", "xs := [1, 2]\ny := xs.map((v) => v + 1)\nprint(y.join(\",\"))\n",
      set()),
     ("for-and-try", "for (i : [1, 2]) {\n  print(i.zap())\n}\ntry {\n  print(1)\n  nothere()\n} catch (e) {\n"
