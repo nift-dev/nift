@@ -18,7 +18,13 @@ bool UnitCompiler::argument_path(const Node& node, std::string& note) {
     // the conservative location refusal.
     if (path_arg_ == kNoNode) {
         if (path_allow_nested_) return true;
-        return fail(node, "path-in-call-argument");
+        // A nested scalar path is read as an ordinary value in an argument
+        // expression. Aggregates keep the conservative location refusal.
+        const KindSet k = kinds(node_id(node));
+        if (k == 0 || (k & ~kKindScalar) != 0) return fail(node, "path-in-call-argument");
+        note = std::string(text(node));
+        path_chain_ = node.a;
+        return true;
     }
     const bool top = path_arg_ != kNoNode && &node == &ast_.at(path_arg_);
     if (!top && (path_chain_ == kNoNode || &node != &ast_.at(path_chain_)))

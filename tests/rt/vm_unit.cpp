@@ -729,6 +729,18 @@ void check_kind_inference() {
     }
 }
 
+void check_nested_path_argument() {
+    // A scalar element path nested in a larger argument expression is read as
+    // an ordinary value (benchmark adapters pass p[i].to_int()).
+    const auto r = rt_vm_tool::run(
+        "fn(take(x)) { return x + 1 }\n"
+        "p := [\"1\", \"2\"]\n"
+        "print(take(p[1].to_int()))\n");
+    CHECK(r.reason.empty());
+    CHECK(r.result.reason == StopReason::None);
+    CHECK(r.output == "3\n");
+}
+
 void check_r8_dispatch() {
     // R8: a later schema version's presentation method wins through a function
     // parameter; the first textual declaration must not be used.
@@ -764,6 +776,7 @@ int main() {
     check_memory_budget();
     check_legacy_names();
     check_r8_dispatch();
+    check_nested_path_argument();
     check_code_shape();
     check_round3_fallbacks();
     check_deep_inputs();
