@@ -8,7 +8,7 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip after review and benchmark rediscovery: `f5202caa`
+- Branch tip: `130b23b0` (review/benchmark records; code fixes through `f5202caa`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
@@ -188,6 +188,32 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   standard streams; forwarded arguments are quoted, exit/signal status
   propagates, recursion is detected, and `nift run` lists tasks. Portable smoke
   coverage is in `tests/commands_smoke.sh` (`test-commands`).
+
+## Independent review status
+
+- R8: independent review FAILed the first implementation with concrete
+  privacy, argument-order, presentation, async-seeding and lifetime defects;
+  fixes were landed at `7af1ec7b`, then re-reviewed through several rounds
+  (isolate atom remap, per-version live counts, task pinning, comment-aware
+  task forwarding) and finally **PASS** on `7af1ec7b` plus subsequent
+  changes. Residual risks: pinned task versions defer reclamation; live-counter
+  map growth; name-based own-schema privacy; session slot-retirement window.
+- DX1: independent review found missing corpus goldens and cross-spelling
+  reserved/malformed-name divergence; fixed at `2ef1a020`/`3e7897e4` and
+  re-reviewed **PASS**. Residual: diagnostic timing for non-identifier
+  malformed names; struct methods remain canonical-only.
+- DX2: independent review found Windows quoting, forwarding-injection, job
+  control, recursion and config-validation defects. Fixed through
+  `c36f14d9`...`34845fab`; final design appends arguments only for a simple
+  command and uses POSIX positional forwarding for complex commands. Re-reviewed
+  **PASS** on Linux/POSIX; Windows native execution remains a certification
+  prerequisite.
+- Integrated campaign review: conditional acceptance initially, with two test
+  debts (`contract-outside-root` obsolete expectation, stale skip inventory).
+  Both were reconciled at `e70f9eb0`; `test-project-state` and
+  `test-runtime2-certification-guard` now pass. The async-memory suite also
+  passed twice on this host (64/64 production, 20/20 mutants); the earlier
+  timeout was environmental.
 
 ## Benchmark compatibility rediscovery (f5202caa)
 
