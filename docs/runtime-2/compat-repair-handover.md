@@ -8,7 +8,7 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip: `130b23b0` (review/benchmark records; code fixes through `f5202caa`)
+- Branch tip: `86ed791a` (records; code fixes through `f5202caa`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
@@ -214,6 +214,10 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   `test-runtime2-certification-guard` now pass. The async-memory suite also
   passed twice on this host (64/64 production, 20/20 mutants); the earlier
   timeout was environmental.
+- Final rerun after the path fix: b3 485, b4 13415, safety+fuzz 33512,
+  vm-parity (0 differing, 65 approvals, 8 sharing-oracle), project-state,
+  certification guard, commands, vm-corpus completeness and rt-lint all pass
+  at `86ed791a`.
 
 ## Benchmark compatibility rediscovery (f5202caa)
 
