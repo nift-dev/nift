@@ -37,7 +37,7 @@ A configured contract namespace:
 
 1. is a valid identifier and cannot collide with built-in metadata/reserved
    bindings;
-2. maps to a non-empty project-relative path that must stay inside the project;
+2. maps to a non-empty JSON path; it may be outside the project (D-002);
 3. is loaded lazily only when its namespace is resolved;
 4. is parsed as immutable JSON using the same build-wide shared JSON cache as
    `@json`;

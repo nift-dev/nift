@@ -172,6 +172,31 @@ void test_valid_parity() {
     const TrackedInfo* feed = state.find("feed");
     CHECK(feed && state.output_path(*feed) == root / "public/feed.xml");
 
+    // D-002: a contract path may live outside the project. Both readers must
+    // accept it (containment was removed intentionally).
+    {
+        const fs::path outside = make_fixture("valid-outside-contract");
+        write_valid_project(outside);
+        std::string config = kConfig;
+        const std::string inside = R"("site": "content/site.json")";
+        const auto at = config.find(inside);
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos)
+            config.replace(at, inside.size(), R"("site": "../secret.json")");
+        write_file(outside / ".nift/config.json", config);
+
+        ProjectInfo outside_project;
+        outside_project.root = outside;
+        CHECK(outside_project.load_config());
+        CHECK(outside_project.load_tracking());
+        CHECK(outside_project.config.contracts["site"] == "../secret.json");
+
+        ProjectState outside_state;
+        CHECK(outside_state.open(outside, error));
+        CHECK(outside_state.config().contracts.count("site") != 0 &&
+              outside_state.config().contracts.at("site") == "../secret.json");
+    }
+
     // Concurrent shared reads: find + geometry are immutable; the read caches
     // are mutex-protected. 8 threads hammer both and must observe stable data.
     constexpr int kThreads = 8;
@@ -210,7 +235,6 @@ void test_invalid_parity() {
         {"bad-build-threads", R"({"config":{"build-threads":1.5}})", kTracked.c_str()},
         {"bad-contract-name", R"({"config":{"contracts":{"9bad":"content/site.json"}}})", kTracked.c_str()},
         {"reserved-contract", R"({"config":{"contracts":{"title":"content/site.json"}}})", kTracked.c_str()},
-        {"contract-outside-root", R"({"config":{"contracts":{"site":"../secret.json"}}})", kTracked.c_str()},
         {"contract-non-string", R"({"config":{"contracts":{"site":5}}})", kTracked.c_str()},
         {"minify-exts-not-array", R"({"config":{"minify-exts":"css"}})", kTracked.c_str()},
         {"minify-exts-unsupported", R"({"config":{"minify-exts":[".ts"]}})", kTracked.c_str()},
