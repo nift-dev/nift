@@ -8,7 +8,7 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip after DX work: `52a29342` (R8 `49f2566a`; integration `36ac3842`)
+- Branch tip after review and benchmark rediscovery: `f5202caa`
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
@@ -189,9 +189,30 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   propagates, recursion is detected, and `nift run` lists tasks. Portable smoke
   coverage is in `tests/commands_smoke.sh` (`test-commands`).
 
+## Benchmark compatibility rediscovery (f5202caa)
+
+A separate ledger is at `docs/runtime-2/benchmark-compat-ledger.md`.
+
+- scripting-benchmark: PASS 43/43 available Nift workloads with
+  `NIFT_VM=require`, zero legacy executions and golden output/exit match.
+- shell-benchmark: PASS 26/26 Nift smoke workloads after documented ports of
+  the intentional `native::` and prefix-precedence language rules.
+- filesystem-automation: PASS 8 protocol kinds against the Python adapter after
+  documented ports; `large-read` remains unsupported (bytes indexing).
+- task-runners: PASS a 20-task Nift build graph with certified actions/outputs.
+- build-systems: PASS a 50-unit light Nift native build.
+- website-generator-benchmark: PASS a 10-page build with exact route/content
+  checks and no VM/compiler execution on the ordinary rendering path.
+- concurrency: still blocked by G7 (unknown-typed index path as a call argument
+  after `split(read())`); recorded as a genuine compatibility gap, not worked
+  around.
+- G1 (nested scalar path argument) was a genuine general gap and was fixed at
+  `f5202caa` with a VM unit regression.
+
 Remaining programme:
 
-- Benchmark compatibility rediscovery (Labs repositories, eight suites).
+- Resolve G7 and decide G4/G5 before claiming full concurrency/filesystem
+  compatibility.
 - Linode-only performance certification against v4.12.0.
 - Cross-platform release certification.
 - Release preparation, then owner authorization for publication.
