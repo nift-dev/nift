@@ -8,12 +8,12 @@ per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip: `86ed791a` (records; code fixes through `f5202caa`)
+- Branch tip: `84d64958` (G3–G8 benchmark repairs; records through `86ed791a`, base code `f5202caa`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
-- The working tree was clean at pause; only ignored build artifacts and the
-  normal build outputs are present.
+- The working tree is clean after the G3–G8 commit; only ignored build
+  artifacts and normal build outputs are present.
 
 ## Closed repairs (11/11)
 
@@ -219,30 +219,34 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   certification guard, commands, vm-corpus completeness and rt-lint all pass
   at `86ed791a`.
 
-## Benchmark compatibility rediscovery (f5202caa)
+## Benchmark compatibility repairs (G3–G8, `84d64958`)
 
 A separate ledger is at `docs/runtime-2/benchmark-compat-ledger.md`.
 
 - scripting-benchmark: PASS 43/43 available Nift workloads with
   `NIFT_VM=require`, zero legacy executions and golden output/exit match.
-- shell-benchmark: PASS 26/26 Nift smoke workloads after documented ports of
-  the intentional `native::` and prefix-precedence language rules.
-- filesystem-automation: PASS 8 protocol kinds against the Python adapter after
-  documented ports; `large-read` remains unsupported (bytes indexing).
+- shell-benchmark: PASS 26/26 Nift smoke workloads; only `native::` name
+  qualification remains (intentional G2).
+- filesystem-automation: PASS 9/9 protocol kinds against the Python adapter,
+  including restored `large-read`; only `ls` → `native::ls` remains.
 - task-runners: PASS a 20-task Nift build graph with certified actions/outputs.
 - build-systems: PASS a 50-unit light Nift native build.
 - website-generator-benchmark: PASS a 10-page build with exact route/content
   checks and no VM/compiler execution on the ordinary rendering path.
-- concurrency: still blocked by G7 (unknown-typed index path as a call argument
-  after `split(read())`); recorded as a genuine compatibility gap, not worked
-  around.
-- G1 (nested scalar path argument) was a genuine general gap and was fixed at
-  `f5202caa` with a VM unit regression.
+- concurrency: advances past G7/G8 but is blocked at G9
+  (`type:element-assignment` on an unproved queue buffer); the prototype
+  relaxation was reverted because it changed the B4 refusal inventory.
+- G1 fixed at `f5202caa`; G3/G4/G5/G7/G8 fixed at `84d64958`; G6 direct
+  `.join()` is already supported (array-held handles use `await h`).
+- Tests at `84d64958`: vm-unit 40433/0, b3 485/0, b4 13423/0,
+  safety 33512 programs, vm-parity PASS, vm chain/postfix/corpus PASS,
+  cp25r PASS.
 
 Remaining programme:
 
-- Resolve G7 and decide G4/G5 before claiming full concurrency/filesystem
-  compatibility.
+- Resolve G9 (and observed method/for/comparison gaps behind it) before
+  claiming full concurrency compatibility.
+- Embedded template-engine adapter needs a clean `make embed` + adapter build.
 - Linode-only performance certification against v4.12.0.
 - Cross-platform release certification.
 - Release preparation, then owner authorization for publication.

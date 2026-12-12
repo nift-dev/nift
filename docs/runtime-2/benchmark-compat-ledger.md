@@ -1,6 +1,6 @@
 # Benchmark compatibility rediscovery ledger
 
-Candidate: code `f5202caa`, records tip `2df131ce` on `runtime-2-diff-cert` (Linux x86_64, local host).
+Candidate: code after G3–G8 repairs on `runtime-2-diff-cert` (Linux x86_64, local host); base candidate `f5202caa`.
 Purpose: record whether the original Nift Labs workloads run on the current
 Runtime 2.0 candidate, and separate genuine gaps from intentional language
 changes and local toolchain limits. Local runs are functional correctness
@@ -22,13 +22,13 @@ Eight suites:
 | template-engines | embedded Nift Engine rendering vs Jinja2/Nunjucks/Handlebars/LiquidJS |
 | website-generator-benchmark | 100/1000/10000-page Nift/Hugo/Astro/VitePress builds |
 
-## Functional results at `f5202caa`
+## Functional results at the G3–G8 candidate
 
 | Suite | Result | Evidence |
 |---|---|---|
 | scripting-benchmark | **PASS 43/43** available Nift workloads; `NIFT_VM=require`, every run `outcome=vm`, `legacy_executions=0`, golden stdout/exit match | Copied `benchmarks/` to a scratch root; ran each `.f` with `NIFT_VM=require`; JSON at `/tmp/scripting-bm-functional.json` during the session |
-| shell-benchmark | **PASS 26/26 Nift smoke cases** after documented syntax ports (below) | `workload_campaign.py --shells nift --smoke` against a temp copy; all Nift cases PASS, `WORKLOADS_PASS` |
-| filesystem-automation | **PASS 8 protocol kinds** (`walk`, `read`, `hash-portable`, `manifest`, `copy`, `filter`, `mixed`, `generate`) vs the Python adapter, sorted JSON equality; `NIFT_VM=require` | Temp adapted adapter; `large-read` omitted (G5) |
+| shell-benchmark | **PASS 26/26 Nift smoke cases** with only `native::` name qualification | `workload_campaign.py --shells nift --smoke` against a temp copy; all Nift cases PASS, `WORKLOADS_PASS` |
+| filesystem-automation | **PASS 9/9 protocol kinds** vs the Python adapter, sorted JSON equality; `NIFT_VM=require` | Original adapter with only `ls` → `native::ls` (G2); G3/G4/G5/G8 need no source port |
 | task-runners | **PASS** 20-task Nift build graph; all 20 actions started/completed once, outputs certified | `generate(...,20,'nift',4)` + `nift build --all` + `certify` |
 | build-systems | **PASS** 50-unit/light Nift native build; `build/bin/app.exe` produced and ran (`2057`) | `native.generate(...,50,'light',2)` + `nift build` |
 | website-generator-benchmark | **PASS** 10-page Nift fixture; 10 routes, exact title/heading/content; no VM/compiler execution (`NIFT_VM_STATS` absent) | `benchmark.nift_fixture` + `nift build --all` |
@@ -52,70 +52,76 @@ Eight suites:
 - Port used for benchmark verification: replace with `native::ls` / `native::touch`.
 - Not a runtime defect; documented current-language contract.
 
-### G3 — Prefix `!` precedence (INTENTIONAL, R9/CP10)
+### G3 — Prefix `!` precedence (FIXED, general)
 - Original adapters use `!rel.ends_with(...)` inside logical expressions.
-- Current VM refuses the legacy prefix precedence. Port used: explicit nested
-  `if` blocks (or `== false` where safe).
-- Not a runtime defect; the original source depends on legacy's textual
-  precedence.
+- Decision: conventional prefix `!` precedence is the forward contract.
+- Fix: `src/rt/compiler_rules.cpp` accepts prefix `!` as a unary operand;
+  `vm_chain`/`vm_postfix` expectations updated. Original filesystem conditions
+  now compile unchanged.
 
-### G4 — Member on a call result in loop-ambiguous code (PORTED; residual)
+### G4 — Member on a call result in loop-ambiguous code (FIXED, general)
 - Original: `stat(p).size` and `substr(...).to_int()` inside loop-called code.
-- Current VM refuses `postfix-receiver:member` when the legacy error wording
-  could depend on the loop context.
-- Port used: assign the call result to a binding, then read the field/method.
-- This is a candidate general relaxation (known `stat`/process result shapes),
-  but it was not changed during rediscovery; keep it as a residual capability
-  gap to review before certification.
+- Fix: removed the loop-context `postfix-receiver:member` refusal; computed
+  receivers use the ordinary dynamic member path and runtime validation.
+- Filesystem now passes `manifest`/`filter` and every other kind without the
+  intermediate-binding ports.
 
-### G5 — Bytes indexing in filesystem `large-read` (UNSUPPORTED; documented)
+### G5 — Bytes indexing in filesystem `large-read` (FIXED, general)
 - Original: `data := open_bytes(p); v = data[0]*256 + data[data.size()-1]`.
-- Current VM refuses the bytes index (`type:index`).
-- The adapted functional probe omitted only the `large-read` kind; every other
-  filesystem protocol kind was compared exactly against Python.
-- This is an intentional limitation for now, not a benchmark modification used
-  to claim parity.
+- Fix: `src/rt/compiler_dispatch.cpp` admits bytes indexing by number in any
+  context (not only outside loops).
+- Regression: `tests/runtime2/semantics/bytes_index.*`; `large-read` restored
+  and passes against the Python adapter.
 
-### G6 — Thread future `.join()` (PORTED)
-- Original concurrency adapter uses `h.join()` on `thread(...)` handles.
-- Current VM refuses member access on a future (`coro-future-flow:Member`).
-- Port used: `await h`. Equivalent for the measured join semantics.
+### G6 — Thread future `.join()` (SUPPORTED)
+- Direct `thread(...).join()` is already supported by the VM (verified:
+  `t := thread(work, 21); print(t.join())` → `42`).
+- The concurrency adapter stores handles in arrays; `.join()` on an array
+  element is refused by the conservative task-flow check, so the adapted probe
+  uses `await h` (equivalent join semantics). No runtime gap for a direct
+  handle.
 
-### G7 — Unknown-typed index path as call argument (OPEN)
-- Concurrency adapter: `p := line.split("|"); execute(p[0], p[1].to_int(), ...)`
-  after `line := read()`; inference cannot prove `p[0]` is scalar, so the VM
-  still refuses `path-in-call-argument` even with G1 fixed.
-- Minimal repro: `while(true) { line := read(); if(line == null) { break }; p := line.split("|"); print(p[0]); break }`
-  under `NIFT_VM=require` (the equivalent `if/else` shape compiles).
-- This blocks the original concurrency adapter before any scenario runs. It is
-  a genuine compatibility gap (unknown-typed scalar path argument), not a
-  benchmark-specific issue. No benchmark-recognizer workaround was applied.
+### G7 — Unknown-typed index path as call argument (FIXED, minimal request loop)
+- Original concurrency parse: `p := line.split("|"); p[1].to_int()` after
+  `line := read()`.
+- Fixes: `src/rt/infer_walk.cpp` narrows `x` to non-null after
+  `if (x == null) { break/continue/return/throw }`; `compiler_call.cpp` routes
+  an unproved `to_int` receiver through dynamic redispatch.
+- Minimal request loop now compiles and runs. The concurrency adapter advances
+  past the parser to G9.
 
-### G8 — Loop-context number-to-int (OPEN, after G7 port)
-- Porting the concurrency request parse to bind `p[0]`/`p[1]` intermediates
-  reaches `context:number-to-int` for `p[1].to_int()` inside the request loop.
-- The VM intentionally refuses the context-dependent legacy number-to-int
-  behaviour in prepared/loop code. The original adapter parses requests inside
-  `while(true)`, so the concurrency suite is not VM-compatible without a
-  general loop-context number conversion decision or an adapter restructure.
-- Not a benchmark-specific recognizer; recorded for a general decision.
+### G8 — Loop-context number-to-int (FIXED, general)
+- Decision: number-to-int has one context-independent run-time conversion.
+- Fix: removed `context:number-to-int`; B4 refusal fixtures for loop/callee
+  conversion moved to `tests/runtime2/b4/dispatch` with `.vm` goldens.
+- Regression: `tests/rt/vm_unit.cpp` `check_benchmark_compat` covers string
+  and fractional conversions inside a loop (`42`, `7`).
+
+### G9 — Dynamic element assignment in concurrency queue (OPEN)
+- After G7, the adapted concurrency adapter fails at `buf[tail] = id` with
+  `type:element-assignment` because the queue value is unproved.
+- A general fix would admit `SetIndex` for an unproved receiver/key and let the
+  runtime validate the reached array/object; this was prototyped but reverted
+  because it changed B4 refusal inventory (209 checks). Concurrency remains
+  blocked until the expected refusal inventory is updated with the owner.
+- Further observed blockers behind G9 (not yet accepted): unproved zero/one-arg
+  method dispatch (`trim`, `lock`, `set`, `fetch_add`), unknown `for` source,
+  and unproved comparison operands.
 
 ## Adapter ports used for verification
 
 Only syntax required by intentional current-language rules was changed; work,
-fixtures, operations and outputs were preserved. Ports:
+fixtures, operations and outputs were preserved. Remaining ports:
 - `ls(` → `native::ls(`; `touch(` → `native::touch(` (G2).
-- `!member_call(...)` → explicit nested condition or `== false` (G3).
-- `stat(p).size` / `substr(...).to_int()` → bind the call result first (G4).
-- `h.join()` → `await h` (G6).
-- filesystem `large-read` omitted from the adapted probe (G5); no other kind was
-  removed.
+- concurrency `h.join()` → `await h` for array-held handles (G6; direct join is
+  supported).
+- concurrency queue blocked at G9; no workaround was claimed as passing.
 
 ## Residual certification-host work
 
 - Run the full official suites only on the authorized Linode/certification host.
-- Resolve G7 generally before claiming concurrency adapter compatibility.
-- Decide whether G4/G5 become general repairs or documented limitations.
+- Resolve G9 (and the observed method/for/comparison gaps behind it) before
+  claiming concurrency adapter compatibility.
 - Embedded template-engine adapter needs a clean `make embed` + adapter build
   from the certified candidate.
 - Build-systems full matrix requires Ninja and Make on the certification host;
