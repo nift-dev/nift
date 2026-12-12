@@ -1,6 +1,6 @@
 # Benchmark compatibility rediscovery ledger
 
-Candidate: `f5202caa` on `runtime-2-diff-cert` (Linux x86_64, local host).
+Candidate: code `f5202caa`, records tip `2df131ce` on `runtime-2-diff-cert` (Linux x86_64, local host).
 Purpose: record whether the original Nift Labs workloads run on the current
 Runtime 2.0 candidate, and separate genuine gaps from intentional language
 changes and local toolchain limits. Local runs are functional correctness
@@ -85,11 +85,20 @@ Eight suites:
 - Concurrency adapter: `p := line.split("|"); execute(p[0], p[1].to_int(), ...)`
   after `line := read()`; inference cannot prove `p[0]` is scalar, so the VM
   still refuses `path-in-call-argument` even with G1 fixed.
-- Minimal repro: `line := read(); p := line.split("|"); print(p[0])` (or pass
-  `p[0]` to a function) under `NIFT_VM=require`.
+- Minimal repro: `while(true) { line := read(); if(line == null) { break }; p := line.split("|"); print(p[0]); break }`
+  under `NIFT_VM=require` (the equivalent `if/else` shape compiles).
 - This blocks the original concurrency adapter before any scenario runs. It is
   a genuine compatibility gap (unknown-typed scalar path argument), not a
   benchmark-specific issue. No benchmark-recognizer workaround was applied.
+
+### G8 — Loop-context number-to-int (OPEN, after G7 port)
+- Porting the concurrency request parse to bind `p[0]`/`p[1]` intermediates
+  reaches `context:number-to-int` for `p[1].to_int()` inside the request loop.
+- The VM intentionally refuses the context-dependent legacy number-to-int
+  behaviour in prepared/loop code. The original adapter parses requests inside
+  `while(true)`, so the concurrency suite is not VM-compatible without a
+  general loop-context number conversion decision or an adapter restructure.
+- Not a benchmark-specific recognizer; recorded for a general decision.
 
 ## Adapter ports used for verification
 
