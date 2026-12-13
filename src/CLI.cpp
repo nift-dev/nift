@@ -3324,7 +3324,11 @@ int run_named_task(int argc, char** argv) {
     spec.program = "cmd.exe";
     std::string shell;
     if (!nift_find_executable("cmd.exe", shell)) shell = "cmd.exe";
-    spec.raw_command_line = "\"" + shell + "\" /D /S /C \"" + command + "\"";
+    spec.program = shell;
+    // Pass the command as one quoted argument. A hand-built raw command line
+    // loses the quoting around forwarded metacharacters when /S strips the
+    // outer pair (for example an argument containing '&').
+    spec.args = {"/D", "/S", "/C", command};
 #else
     spec.program = "/bin/sh";
     spec.args = {"-c", command};
