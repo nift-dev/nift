@@ -28,6 +28,20 @@ owner's explicit spending authorization.
   campaign: 12 hours primary + 6 hours contingency, hard spending ceiling
   **US$25 total**. Stop and delete immediately at the ceiling.
 
+## Local guidance only (not certification)
+
+`make bench-rt-vm` at `4039e082` on the local i7-12700H host (shared machine,
+not publication evidence) showed the VM far ahead of v4.12.0 on instructions
+and steady kernels: loop 112 vs 2,946, add 178 vs 4,828, call 550 vs 12,662,
+array index 430 vs 5,209, push 429 vs 4,397, object member 745 vs 5,074,
+string append 3,114 vs 8,953; fib call 382 vs 177,251 top-level and 382 vs
+13,833 in a loop. Whole-process medians: fib(22) 4.91 ms vs 848.6 ms,
+1M loop 17.2 ms vs 342.0 ms, 200k calls 9.36 ms vs 195.8 ms. The one visible
+local concern is short-lived startup: 4.69 ms candidate vs 2.41 ms v4.12
+(legacy path 3.13 ms), so startup/compile overhead is a named Linode target.
+These numbers are guidance only; the official decision uses the Linode ABBA
+campaign.
+
 ## Measurement protocol
 
 - Paired ABBA ordering per workload: baseline/candidate, candidate/baseline,
