@@ -226,8 +226,11 @@ public:
 #endif
         if (!admits(array, Kind::Array))
             return detail::admit_failure(array, Kind::Array, "push", "an array", detail::text_of(receiver_text));
-        if (unsafe_aggregate_handle(operand)) return detail::handle_store_failure();
-        if (closes(array, operand, graph)) return detail::cycle_failure(0);
+        // Scalars and strings cannot carry a handle or close a cycle.
+        if (operand.kind() >= Kind::Array) {
+            if (unsafe_aggregate_handle(operand)) return detail::handle_store_failure();
+            if (closes(array, operand, graph)) return detail::cycle_failure(0);
+        }
 #if !(defined(NIFT_MUTATION_MUTANT) && NIFT_MUTATION_MUTANT == 1)
         Storage::array_push(array, operand);
 #endif
@@ -242,8 +245,10 @@ public:
             return detail::admit_failure(array, Kind::Array, "set", "an array", detail::text_of(receiver_text));
         if (index >= array.heap_as<ArrayObject>()->items.size())
             return detail::bounds_failure("set: index out of range");
-        if (unsafe_aggregate_handle(item)) return detail::handle_store_failure();
-        if (closes(array, item, graph)) return detail::cycle_failure(0);
+        if (item.kind() >= Kind::Array) {
+            if (unsafe_aggregate_handle(item)) return detail::handle_store_failure();
+            if (closes(array, item, graph)) return detail::cycle_failure(0);
+        }
         Storage::array_set(array, index, item);
         return {};
     }
