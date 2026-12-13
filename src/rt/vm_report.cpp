@@ -314,8 +314,9 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
                 return note && note->assign_path && path_step(note, R[in.b], RK(in.c), out, fault);
             break;
         case OpCode::SetIndex: {
-            if (__builtin_expect(options_.caller_owned_containers != nullptr &&
-                                 !options_.caller_owned_containers->empty(), 0) &&
+            // Outside live injection the pointer is null; the helper's own
+            // empty-vector early exit covers an injection VM with no captures.
+            if (__builtin_expect(options_.caller_owned_containers != nullptr, 0) &&
                 reject_unsafe_callable_store(R[in.a], RK(in.c), options_.unsafe_callable_codes,
                                              options_.caller_owned_containers, fault)) return false;
             bool cycle = false;
@@ -325,8 +326,7 @@ bool Vm::cold(const Instr& in, const Proto* proto, const Note* note, Value* R, c
         }
         case OpCode::GetMember: if (!get_member(note, R[in.b], Atom{in.c}, out, fault)) return false; break;
         case OpCode::Push: {
-            if (__builtin_expect(options_.caller_owned_containers != nullptr &&
-                                 !options_.caller_owned_containers->empty(), 0) &&
+            if (__builtin_expect(options_.caller_owned_containers != nullptr, 0) &&
                 reject_unsafe_callable_store(R[in.a], RK(in.b), options_.unsafe_callable_codes,
                                              options_.caller_owned_containers, fault)) return false;
             bool cycle = false;
