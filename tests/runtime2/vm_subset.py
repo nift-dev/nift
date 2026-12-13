@@ -201,6 +201,7 @@ while (i < 1) {
     # Owner 2026-12-13: an uncertain compound loop assignment reaches its
     # ordinary run-time CheckType (vm_unit covers the widening-error shape).
     out.append(("context-assignment-error", "z := 8\ni := 0\nwhile (i < 2) { z /= 2; i += 1 }\nprint(z)\n"))
+    out.append(("alias-argument", 'fn(f(p)) { p.push(9) }\no := {"k": [1]}\nf(o.k)\nprint(o.k.stringify())\n'))
     return out
 
 
@@ -276,7 +277,6 @@ UNSUPPORTED = [
     # CP14 wiring: split is a bound built-in; replace_once is batch C (CP16).
     ("method", 'x := "a,b"\nprint(x.replace_once("a", "b"))\n', "method:replace_once"),
     ("native", "print(stringify(1))\n", "callable:stringify"),
-    ("alias-argument", 'fn(f(p)) { p.push(9) }\no := {"k": [1]}\nf(o.k)\n', "alias-argument"),
     # Statically known errors (review round 2: refused, no longer replayed).
     ("redeclared", "x := 1\nx := 2\n", "static-error:redeclared"),
     # CP25-R: arity errors compile outside loop code and return expressions.

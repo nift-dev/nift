@@ -936,5 +936,1139 @@
    "exit": 1,
    "error": "return: modulo requires integer-valued operands"
   }
+ },
+ {
+  "name": "alias-5-0-top",
+  "source_sha256": "887d1d4ae45c2b71e7363c29bc8fcba4fb046b94e2edc8494e5b556770b62cf8",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-0-loop",
+  "source_sha256": "b48dda8f108eb207eefbe5e0502dd02b62ca57a6f3455c04bc33716c02607923",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-1-top",
+  "source_sha256": "fd52fd4af4fd3edf5e467725c5b84e87bbe7d1e4e72dce5925bc74f06f1c6cec",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "1\n1\n1\n1\n5\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-1-loop",
+  "source_sha256": "8a2c0b1d5e6612baf1f34d64444c0e133dc16e67c762cbf01d7b1cbd00c2ad3b",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "1\n1\n1\n1\n5\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-3-top",
+  "source_sha256": "4585310f6e03547356a256812009a44effb6629b169f597d7244a9675d0444c4",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-3-loop",
+  "source_sha256": "35f072bfed52e63d074d6d1ed10305acf52429b6d06819422bf9dd904b290004",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-5-top",
+  "source_sha256": "508222452de69aabd7e013fbde489bbecddca3d80a5821c1f7b15e1f5246d72a",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-5-5-loop",
+  "source_sha256": "b373e22b0b623e0fdc9091a62e7b789c0ce346ae1cf74138d3810598dfff5a3c",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-0-top",
+  "source_sha256": "2b9e812b95b655b096ef3c3ce01fd2bb4f348a0c7760647fecafbab6346e5b9f",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-0-loop",
+  "source_sha256": "46b61b057460d43ebb4c37294b93705003f9e55a338866e6a4f0897b6525f936",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-1-top",
+  "source_sha256": "071811fa0292b037f1fd601e1f6c3a6b5436cd189e0f82e28291d11c1a64cd83",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "1\n1\n1\n1\n5\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-1-loop",
+  "source_sha256": "8cf65b12bc81e9e3ff2216d67f4904ee458cadf6244b8d0a0c70341275aec078",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "1\n1\n1\n1\n5\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-3-top",
+  "source_sha256": "5eacae0a5baed280f6c045aa3749bd897eb2afcbfa24b96d3c625830933e29e7",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-3-loop",
+  "source_sha256": "a84a4b7e694e5a76137a20d5534400ba5e05bee65f20f8095af526548bb91e0d",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-5-top",
+  "source_sha256": "0cc13bb2e27f1ceed0a183b608b50b2687b0fde994a7dad13fd6f6397971eefd",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "alias-6-5-loop",
+  "source_sha256": "c99f2ba9a6f03d035ae18cee0d29757a6fe40ece559bc93941e2bc269f6422b6",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "Q3 plan section 3 \"Call arguments\": computed aggregate path shares identity (owner 2026-12-13)",
+  "stdout": "2\n1\n1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "1\n1\n1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-stmt-loop",
+  "source_sha256": "a906a3f29f3fc382642605b5be722602493f2b84c030246b4009ddab58b6bd0f",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-stmt-loop2",
+  "source_sha256": "25d6b72ce5c9148645f42a66b878c56313d4086a9d22b35e6c51b13ae242d575",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-stmt-while-cond",
+  "source_sha256": "be6919710e3d80fde2c5675e61bdf787a6119513d72463de1981c77a66175269",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g0\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g0\ng0\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-stmt-fnloop",
+  "source_sha256": "7c5d31d410b67c816a8f6187e15720e6e61d1d72222207b6738375268ad6f534",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-decl-loop",
+  "source_sha256": "c021a5c2eff1cbdf08ce5f40a8d9f7a8fa900bc660dbaa95b4611956eb379b8d",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-decl-loop2",
+  "source_sha256": "32a877110aa15ac2a67cf99f2174b7f962ef30531c018a33b3ef93188009852a",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-decl-fnloop",
+  "source_sha256": "563354181f4b50e75ed859a420de49655bd721c1f0cfd4cab43709bd870a555b",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-print-loop",
+  "source_sha256": "6f3c15e0b6aac9a9fe121ff0b79f442b07d1e4d894b6b3ea3315fae06ab19663",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-print-loop2",
+  "source_sha256": "ea548813b0f5bf0430d021b830df73a6d154dd0ff63bbf602e00db9f34b71db0",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-print-fnloop",
+  "source_sha256": "31d0c16b46d319c4b2576a4ab701ea2f9e4e4eef43d4aa5d22bb017fec61ff2e",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-assign-loop",
+  "source_sha256": "78bfb4cc58dab5855c99a4dc1a17875a499f6234a9a8a5f00cd690714c76f71f",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-assign-loop2",
+  "source_sha256": "7590deec7955f78b8f9ab7dd6c33969d5d14b94a6adc12775a1290928cab9cc5",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-assign-fnloop",
+  "source_sha256": "efe4218f23dd6678d5681826709492e7a680c0b240834ca448a0ed56c02a939d",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-arg2-loop",
+  "source_sha256": "73401607c18c81524c60d0186934cbcf951b98c4fc1eb734a69c67dc4f9e1a04",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\n3\ng1\ng2\n3\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\n3\ng1\ng1\ng2\ng2\n3\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-arg2-loop2",
+  "source_sha256": "22031e000e4e649b7075ebe5af67d66dceb32f2f570fb880b6ad1bd83ea874d4",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\n3\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\n3\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-arg2-fnloop",
+  "source_sha256": "88ff8a42047a3507b6cdb38b3156f7aeb6e843207ada9b2e79c904e5de808606",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\n3\ng1\ng2\n3\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\n3\ng1\ng1\ng2\ng2\n3\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-cond-loop",
+  "source_sha256": "d5974f5246e50c2ecf12de896752a1f6c9e5491a2b88435c939b89292c8db839",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nt\ng1\nt\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nt\ng1\ng1\nt\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-cond-loop2",
+  "source_sha256": "837446d5ce85c5a7e684aa967bb48b9f4f53a1574668b8c1e4f4d6915ac1a307",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nt\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nt\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-cond-fnloop",
+  "source_sha256": "29a3f5ced8e5b622cfb1db49e9b8d6981ed93f4d5a96ac1bf5ab2ff2a30c55ce",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nt\ng1\nt\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nt\ng1\ng1\nt\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-nested-loop",
+  "source_sha256": "cc0aa5bdf534d4dfab5f583eb0f20110c2410c519a4d641fbe248dc2d8662953",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-nested-loop2",
+  "source_sha256": "e7f7dddc717a6a5109537814f54b8a02a6b14f0034afdad66342bc9cb3457239",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-bare-nested-fnloop",
+  "source_sha256": "ff4a73c42d5aa29c09d87342258165dbc616e3735ac84c7380fcd47c7f6c5617",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-stmt-loop",
+  "source_sha256": "814bea490f3024c8dc672ebf379e650dd6584aac8904fe9344ab96e4e3079740",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-stmt-loop2",
+  "source_sha256": "8284d50ff32a823c7f8301a08481622a918a33332fb5f2876e4739773f76705f",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-stmt-while-cond",
+  "source_sha256": "b6b8c297f156ec399b59ba5f5864069c19fc28b39c788dd807dc184388f3361e",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g0\n",
+  "exit": 1,
+  "error": "ordering comparisons require two numbers or two strings",
+  "legacy": {
+   "stdout": "g0\ng0\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-stmt-fnloop",
+  "source_sha256": "a352796b615608d53a76977bc77f6b290b3eb8262702327b9299c0b741ddab93",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-decl-loop",
+  "source_sha256": "06a23e0c1501b93bed6c974f39f9e9de29353f5a7736ffeb6ae89d6446f242a3",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-decl-loop2",
+  "source_sha256": "a86e2b57a398ab62bc4d5feb8d8568718fc0cd8aead11e88188f773ef85d7722",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-decl-fnloop",
+  "source_sha256": "338818c3207f876b51d7935c9b3885c377c5615ec7d18645b0494ba2f1942bfb",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-print-loop",
+  "source_sha256": "a86b7a61bc0dc1a800bd0d141c6179595f38adb9775fc20e60a97ed5285bfa5e",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nv\ng1\nv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nv\ng1\ng1\nv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-print-loop2",
+  "source_sha256": "4ebe8a4b282f4a5258873cf4c48937e0a83651296cc245f65db0d627448b71b8",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-print-fnloop",
+  "source_sha256": "92ba08d8ab01d1720530288a7caabf6aede849760125870068ce9c307a57e3a3",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\nv\ng1\nv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\nv\ng1\ng1\nv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-assign-loop",
+  "source_sha256": "dd16524bf242779ba84071dc97b50e953ced9c29d42ca8ae4c602ab201e12024",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "",
+  "exit": 1,
+  "error": "not compiled for the VM (context:assignment-error): a context-dependent legacy behaviour (assignment-error) is not supported by the Runtime 2.0 VM yet",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "cannot change binding type: r0"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-assign-loop2",
+  "source_sha256": "ac1ef2dee907945805c762550cafbf43e8c19c817eaf020de6a3c86ab374dc73",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "",
+  "exit": 1,
+  "error": "not compiled for the VM (context:assignment-error): a context-dependent legacy behaviour (assignment-error) is not supported by the Runtime 2.0 VM yet",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "cannot change binding type: r0"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-assign-fnloop",
+  "source_sha256": "596fc69c3f9de5c198fa6e08a4099c0b4ffec850900a488f275b3091d99bdeba",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "",
+  "exit": 1,
+  "error": "not compiled for the VM (context:assignment-error): a context-dependent legacy behaviour (assignment-error) is not supported by the Runtime 2.0 VM yet",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "cannot change binding type: r0"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-arg2-loop",
+  "source_sha256": "a4b2f81d2943d3943db849f18d6c2f6e6e1bfe997494db7d29af86c7b056439a",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\nvv\ng1\ng2\nvv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\nvv\ng1\ng1\ng2\ng2\nvv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-arg2-loop2",
+  "source_sha256": "39d010bc89b4b400176c9de3dcc8edac54310458372c03a104f0108bf58c2b64",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\nvv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\nvv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-arg2-fnloop",
+  "source_sha256": "6f8061f0cc9f697ab01f9c985e76822d21fd33684b79bb4eb1e7d90ef57dda83",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng2\nvv\ng1\ng2\nvv\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng2\ng2\nvv\ng1\ng1\ng2\ng2\nvv\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-cond-loop",
+  "source_sha256": "f13e4889ce69231088160311371df21b0fced8afbe2bfcf9f8b24561ded95f6a",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 1,
+  "error": "ordering comparisons require two numbers or two strings",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-cond-loop2",
+  "source_sha256": "b5b0cdea4e1d544149027024d7a4e5fb352942a02646c6fc10f9150d81fc7c4a",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 1,
+  "error": "ordering comparisons require two numbers or two strings",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-cond-fnloop",
+  "source_sha256": "1dbd40c34c6c5e3d73aaebf5330ec1767621331d99e3d50dbffb7b47b680c561",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "",
+  "exit": 1,
+  "error": "not compiled for the VM (type:>): an operation whose operand types the VM cannot prove (>) is not supported by the Runtime 2.0 VM yet",
+  "legacy": {
+   "stdout": "g1\ng1\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-nested-loop",
+  "source_sha256": "553fe3b562910dfc45a321cdceb8e33eace61327dc1664b86ccfb96171285559",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-nested-loop2",
+  "source_sha256": "ea830f20e379f3fbbf4e1544999ff1875a48f6b6ce3d8486a18d6b1bd65432d4",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-ret-nested-fnloop",
+  "source_sha256": "28b45f4027f153a186a1a6469440be50e611fc3e323513dbf82cb2995f5dd9a7",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\ng1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\ng1\ng1\ng1\ng1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-stmt-loop",
+  "source_sha256": "fe0428c9c9c5aaa144a574c574d52d00583d02c64144364521617034bbddca57",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-stmt-loop2",
+  "source_sha256": "2ee5e9f02fb20aa30470eff6585e37528dae386b8af44f2bb6e946eab76f7769",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-stmt-fnloop",
+  "source_sha256": "1bc086e8bdbd428a62ef1c710c7bdccd4cc62925802e9d283bfe5196b6d8a935",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-decl-loop",
+  "source_sha256": "c4233fa5439e0b70efb0b0d48da013508e17828028b15015b6eed4dfbdb51f48",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-decl-loop2",
+  "source_sha256": "729169278a06730cadaddf4d0467aa0c3c909fac2e6f9e3d65333d74e86caed3",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-decl-fnloop",
+  "source_sha256": "f3963205c936d155b3bf81e3048fa30144a0cabdbc565d3a079f731a1cd3dbbd",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-print-loop",
+  "source_sha256": "c0caa0befa83146bdac96d200349858bfa993abbc02ecd7d82bd35b3f9be6b4e",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n0\ng1\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n0\ng1\ng1\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-print-loop2",
+  "source_sha256": "38db371d71376381d9484a6bd30a5aa81b2a9bb9529f6db2537ae90f805c76f4",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-print-fnloop",
+  "source_sha256": "1069b42be582ffe4b1355f76fd6f4aad88ba2d3bda60c5ce46b624b5ee6a6312",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n0\ng1\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n0\ng1\ng1\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-assign-loop",
+  "source_sha256": "42d5150e9eaff1305264d676f081e65b8b7537777d8902da64397bae67478f15",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-assign-loop2",
+  "source_sha256": "443bd6a59601364d9680919ff0c63af23f69f064429cbde2c31f8588a41942ce",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-assign-fnloop",
+  "source_sha256": "653debf9749e078cfefd121f4f6db12ef769dc8aba5f755254745fbd42efe1ed",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-arg2-loop",
+  "source_sha256": "ce34a13ecd12ea430d196e8e41b8cbf1198af079311c559a85e42352a3d039a1",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng2\n1\n0\ng1\n1\ng2\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng2\ng2\n1\n0\ng1\ng1\n1\ng2\ng2\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-arg2-loop2",
+  "source_sha256": "2f083e66383eee025b4182ae80ad1d09fca2b6296056c9442d8674d0be4087ef",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng2\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng2\ng2\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-arg2-fnloop",
+  "source_sha256": "145821803a46a21548924bc36ad4f0a8ed042dd23728fd38408748843e992196",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng2\n1\n0\ng1\n1\ng2\n1\n0\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng2\ng2\n1\n0\ng1\ng1\n1\ng2\ng2\n1\n0\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-cond-loop",
+  "source_sha256": "ad080903fd84f1c9f55bad6f78645affb1c4c7e7054c99e64d6277b3d27435ef",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-cond-loop2",
+  "source_sha256": "2ce6e1ae2e1df2aedb2b98603bd84eb8b3a61348f026d5e38d0a6316b12db144",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-cond-fnloop",
+  "source_sha256": "c8752799684eb3bbdb8cb0aae5e4da45b1f1b3eee89c4b3e5de9cbf5a51caf27",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\ng1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\ng1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-nested-loop",
+  "source_sha256": "e92028ac39abf4ad9ae353aeba5d167fabec9f4d255280a362bbcb168695b2c0",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n1\ng1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\n1\n1\ng1\ng1\n1\ng1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-nested-loop2",
+  "source_sha256": "d6debe3da6b5959acac588c096b032a22b016ed8ebac4275dcfb4b62d9ea1a0d",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
+ },
+ {
+  "name": "dupeval-obj-if-nested-fnloop",
+  "source_sha256": "492345036ab44823a5b1e132840bc755e7f93500e8c7f3fa9c579da51f1b2afd",
+  "b4b_tip": "refused:path-in-call-argument",
+  "rule": "B5 evaluation order: arguments and receivers evaluate exactly once (legacy loop evaluator repeats them)",
+  "stdout": "g1\n1\n1\ng1\n1\n1\n",
+  "exit": 0,
+  "error": "",
+  "legacy": {
+   "stdout": "g1\ng1\n1\ng1\n1\n1\ng1\ng1\n1\ng1\n1\n1\n",
+   "exit": 0,
+   "error": ""
+  }
  }
 ]

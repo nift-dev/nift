@@ -21,8 +21,8 @@ bool UnitCompiler::session_order_call_types(const Node& node, NodeId callee, std
                 const auto found = std::find(plan_.functions.begin(), plan_.functions.end(), target);
                 if (found == plan_.functions.end()) continue;
                 const auto f = static_cast<std::size_t>(found - plan_.functions.begin());
-                if (f < plan_.escaping.size() && k < plan_.escaping[f].size() && plan_.escaping[f][k] &&
-                    is_place_argument(ast_, argument)) return fail(ast_.at(argument), "alias-argument");
+                // B5 (owner 2026-12-13): computed aggregate arguments share
+                // identity; the callee never receives the caller's location.
             }
             const auto destination = static_cast<std::uint16_t>(base + node.count + k);
             while (fb_->top() <= destination) { std::uint16_t reg = 0; if (!temp(reg)) return false; }

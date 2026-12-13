@@ -125,9 +125,8 @@ bool UnitCompiler::struct_call(const Node& node, int s, const StructMethodInfo& 
         path_arg_ = escapes && index_depth_ == 0 && path_kind && bare_argument(node, k) ? args[k] : kNoNode;
         path_chain_ = kNoNode;
         if (ast_.at(args[k]).kind == NodeKind::Spread) ok = fail(ast_.at(args[k]), "spread");
-        else if (is_place_argument(ast_, args[k]) && f < plan_.escaping.size() && k < plan_.escaping[f].size() &&
-                 plan_.escaping[f][k])
-            ok = fail(ast_.at(args[k]), "alias-argument");
+        // B5 (owner 2026-12-13): a computed aggregate argument shares identity;
+        // the method receives a value, never the caller's storage location.
         else ok = window_value(args[k], static_cast<std::uint16_t>(base + k + 1));
     }
     if (ok && variadic) {

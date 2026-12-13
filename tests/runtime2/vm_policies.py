@@ -444,34 +444,35 @@ def thread_host_context(legacy_err, vm_err, st, source=None):
 
 
 
-NUMERIC_CONV = (b"to_int: invalid or out-of-range integer", b"to_double: invalid or out-of-range number")
+
+# Exact, reviewed forward-diagnostic witnesses (source hash + both complete
+# observable results). Unlike a wording heuristic this cannot approve an
+# unpinned program or a tampered R3 result.
+DIAG_PINS_PATH = os.path.join(HERE, "b5", "diagnostic-approved.json")
+DIAG_PINS = {}
+if os.path.isfile(DIAG_PINS_PATH):
+    DIAG_PINS = {row["source_sha256"]: row for row in json.load(open(DIAG_PINS_PATH))}
+DIAG_LINE = re.compile(rb"^error: .*?:[0-9]+:[0-9]+: (.*)$")
 
 
-def numeric_call_receiver_origin(legacy_err, vm_err, st, source=None):
-    """D-018c: legacy reports the enclosing print/return call; the VM reports
-    the receiver of the invalid numeric conversion. Approve only when the VM
-    position starts the receiver's `.to_int(` / `.to_double(` call and the
-    message and observable results are identical."""
-    lm, vm = DIAGNOSTIC.match(legacy_err), DIAGNOSTIC.match(vm_err)
-    if not lm or not vm or lm.group(1) != vm.group(1):
-        return False
-    legacy_msg, vm_msg = _strip_return(lm.group(4)), vm.group(4)
-    if legacy_msg != vm_msg or vm_msg not in NUMERIC_CONV:
-        return False
+def _diag_message(stream):
+    first = stream.splitlines()[0] if stream else b""
+    match = DIAG_LINE.match(first)
+    return match.group(1) if match else first
+
+
+def diagnostic_pin(legacy, vm, st, source=None):
     src = _source_bytes(source, st)
     if not src:
         return False
-    lpos = (int(lm.group(2)), int(lm.group(3)))
-    vpos = (int(vm.group(2)), int(vm.group(3)))
-    if lpos[0] != vpos[0] or vpos[1] <= lpos[1]:
+    row = DIAG_PINS.get(hashlib.sha256(src).hexdigest())
+    if row is None:
         return False
-    vm_off = vm_sites.offset_of(src, *vpos)
-    if vm_off is None:
-        return False
-    rest = src[vm_off:]
-    m = re.match(rb"[A-Za-z_][A-Za-z0-9_]*\.(to_int|to_double)\(", rest)
-    return m is not None or (m is None and rest.startswith(b"("))
-
+    def same(result, expected):
+        return (result[0].decode("utf-8", "replace") == expected["stdout"]
+                and result[2] == expected["exit"]
+                and _diag_message(result[1]).decode("utf-8", "replace") == expected["error"])
+    return same(legacy, row["legacy"]) and same(vm, row["vm"])
 
 def _return_prefix(legacy, vm, st, source):
     """D-009#5: the VM reports the same diagnostic at the same position; the
@@ -558,9 +559,6 @@ def _classify(legacy, vm, st, source=None):
             and diagnostics_match(legacy[1], vm[1], st, source)):
         return "approved", "D-018c diagnostics"
     if (st.get("outcome") == "vm-error" and legacy[0] == vm[0] and legacy[2] == 1 and vm[2] == 1
-            and numeric_call_receiver_origin(legacy[1], vm[1], st, source)):
-        return "approved", "D-018c diagnostics"
-    if (st.get("outcome") == "vm-error" and legacy[0] == vm[0] and legacy[2] == 1 and vm[2] == 1
             and arithmetic_loop_callee_origin(legacy[1], vm[1], st, source)):
         return "approved", "D-018c diagnostics"
     if (st.get("outcome") == "vm-error" and legacy[0] == vm[0] and legacy[2] == 1 and vm[2] == 1
@@ -573,4 +571,6 @@ def _classify(legacy, vm, st, source=None):
         return "approved", "R3 binding-type witness"
     if r3_lexical_difference(legacy, vm, st, source):
         return "approved", "R3 lexical declarations"
+    if st.get("outcome") == "vm-error" and diagnostic_pin(legacy, vm, st, source):
+        return "approved", "D-018c diagnostics"
     return "diff", None

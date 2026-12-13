@@ -151,9 +151,9 @@ def run_pair(nift, path, cwd, extra, t):
     return legacy, vm, st, (f"{first} timed out at {t:g}s, retried both at {t * RETRY_FACTOR:g}s: {outcome}")
 
 
-def classify_difference(legacy, vm, st):
+def classify_difference(legacy, vm, st, source=None):
     """'same', 'approved:<policy>' (vm_policies.py), 'endless' or 'diff'."""
-    verdict, policy = vm_policies.classify(legacy, vm, st)
+    verdict, policy = vm_policies.classify(legacy, vm, st, source)
     return f"approved:{policy}" if verdict == "approved" else verdict
 
 
@@ -276,7 +276,7 @@ def check(nift, item, work, timeout):
             return family, name, outcome_key(cst), "fallback" if ok else "fail", source, None, None, None
         with heavy_lock(name in HEAVY):
             legacy, vm, st, retry = run_pair(nift, path, d, extra, item_timeout(family, name, timeout))
-        verdict = classify_difference(legacy, vm, st)
+        verdict = classify_difference(legacy, vm, st, source)
         if verdict == "diff":
             verdict = b5_pinned(source, vm) or l6_pinned(source, legacy, vm, st) or r6_pinned(source, legacy, vm, st) or verdict
         if retry and "asymmetric" in retry:

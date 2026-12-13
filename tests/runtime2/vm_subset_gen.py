@@ -893,7 +893,6 @@ INJECT = [
     ("free-name", "fn(zg()) { return zglobal }\nfn(zh()) { zglobal := 1\nreturn zg() }", "print(zh())", "top",
      "free-name"),
     ("arity", "fn(zg(x)) { return x }", "print(zg())", "loop", "static-error:arity"),  # CP25-R: loop code only
-    ("alias-argument", "fn(zg(p)) { p.push(9)\nreturn 0 }", 'zo := {"k": [1]}\nzg(zo.k)', "any", "alias-argument"),
     ("bang-precedence", "", "zx := 2\nprint(!zx + 1)", "any", "opaque:irregular-legacy-parse"),
     ("postfix-space", "", "za := [1]\nprint(za [0])", "any", "opaque:legacy-runtime-error"),
 ]

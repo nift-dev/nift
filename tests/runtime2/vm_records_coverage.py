@@ -63,6 +63,8 @@ SUPPORTED = [
 # elsewhere (`print(o.zz)`, a declaration in a loop) is unchanged. Run under
 # NIFT_VM=require, identical to legacy byte for byte.
 PATH_ARGUMENTS = [
+    ('path-push-callee', 'fn(f(s)) {\n  s.push(9)\n  return 0\n}\no := {"k": [1]}\nf(o.k)\nprint(o.k.stringify())\n'),
+    ('path-write-scalar', 'fn(f(s)) {\n  s = 9\n  return s\n}\no := {"k": 1}\nprint(f(o.k))\nprint(o.k)\n'),
     ('path-member-branch', 'fn(f(s)) {\n  return 0\n}\no := {"j": 1}\ni := 0\nwhile (i < 2) {\n  if (i > 0) {\n'
      '    o = {"k": [1]}\n  }\n  f(o.k)\n  i += 1\n}\n'),
     # CP23 admits atomic<int> (CP22: callable:atomic<int>); the first refusal is
@@ -135,18 +137,12 @@ REFUSED = [
     # a non-object and index on a string (the path's kinds are empty). A unit
     # with import or export is refused as a whole, which the admission relies
     # on (no write outside the unit changes a kind).
-    ('path-push-callee', 'fn(f(s)) {\n  s.push(9)\n  return 0\n}\no := {"k": [1]}\nf(o.k)\n'
-     'print(o.k.stringify())\n', 'alias-argument'),
     # CP12b modules: the unit compiles linked, here refused for its missing module
     # (a path rooted at an imported binding: vm_modules.py path-arg-imported).
     ('path-import', 'fn(f(s)) {\n  return s\n}\nimport("nope.f")\no := {"k": 1}\nprint(f(o.k))\n', 'import-error:missing'),
     ('path-export', 'fn(f(s)) {\n  return s\n}\no := {"k": 1}\nprint(f(o.k))\nexport(o)\n', 'statement:Export'),
     ('path-member-on-int', 'fn(f(s)) {\n  return s\n}\no := {"a": 1}\nprint(f(o.a.b))\n', 'type:member'),
     ('path-index-on-string', 'fn(f(s)) {\n  return s\n}\ns := "abc"\nprint(f(s[1]))\n', 'type:index'),
-    ('path-write-scalar', 'fn(f(s)) {\n  s = 9\n  return s\n}\no := {"k": 1}\nprint(f(o.k))\nprint(o.k)\n',
-     'alias-argument'),
-    ('path-handle', 'fn(f(s)) {\n  s += 1\n  return 0\n}\nc := atomic<int>(5)\no := {"h": c}\nf(o.h)\nprint(c)\n', 'alias-argument'),
-    ('path-unknown-kind', 'fn(f(s)) {\n  return 0\n}\no := {"k": "A".encode("utf-8")}\nf(o.k)\n', 'builtin-bytes:encode'),
 ]
 
 

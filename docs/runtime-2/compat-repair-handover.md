@@ -237,14 +237,14 @@ A separate ledger is at `docs/runtime-2/benchmark-compat-ledger.md`.
   dynamic method/iteration/comparison/assignment work is in the working tree
   (uncommitted at this checkpoint).
 
-Verification at this checkpoint: vm-unit 40,448/0, b3 485/0, b4 13,426/0,
-safety 33,512, vm-parity PASS, vm-corpus/cp25r PASS, output-order and sharing
-oracle PASS. Remaining integration policy debt under `test-rt-vm`:
-`vm-adversarial` and `vm-former-replay` classify new forward diagnostics/alias
-shapes (path arguments and run-time binding checks) that the historical policy
-tables still mark as differences; this needs review before final acceptance.
-A runtime2 inventory row for `context:assignment-type` is intentionally
-`implemented-awaiting-review`.
+Verification at this checkpoint: `make test-rt-vm` 51/51 suites passed;
+vm-unit 40,458/0, b3 485/0, b4 13,426/0, safety 33,512, vm-parity PASS,
+vm-adversarial (39,633 programs) and vm-former-replay (34,659) zero
+non-approved differences, vm-corpus/cp25r/inventory PASS. Aggregate reference
+semantics are approved (B5): computed/indexed/member/nested arguments share
+identity, parameter rebinding never replaces caller storage, `copy()` and
+`deepcopy()` are explicit. Exact source-hash witnesses back the new diagnostic
+and evaluation-order approvals; no wording heuristic remains.
 
 Remaining programme:
 

@@ -82,7 +82,7 @@ review_d2_jump_not_last.f fallback jump-not-last
 review_d3_string_size.f fallback type:length
 review_d4_builtin_name.f vm approved=R6
 review_d5_reserved_binding.f vm approved=R6
-review_d6_alias_argument.f fallback alias-argument
+review_d6_alias_argument.f vm  # owner 2026-12-13: aggregate arguments share identity
 review_d6_alias_readonly.f vm  # owner 2026-12-13: read-only path arguments are values
 review_r1_frame_memory.f vm-error callable recursion depth exceeded
 review_n1_loop_decl_type.f vm approved=R3

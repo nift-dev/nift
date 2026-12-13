@@ -135,10 +135,6 @@ void check_fallbacks() {
         // CP25-R: a reserved parameter name is refused only when it is called
         // in the body (legacy calls the built-in there).
         {"fn(f(args)) { args(1)\nreturn 0 }\nprint(f(1))\n", "param-name-reserved"},
-        // D6: a place argument to a parameter the callee mutates (legacy alias).
-        {"fn(f(p)) { p.push(9) }\no := {\"k\": [1]}\nf(o.k)\n", "alias-argument"},
-        {"fn(f(p)) { p[0] = 5 }\na := [[1]]\nf(a[0])\n", "alias-argument"},
-        {"fn(h(z)) { z.push(8) }\nfn(f(p)) { h(p) }\no := {\"k\": [1]}\nf(o.k)\n", "alias-argument"},
         // Review round 2: statically known errors are refused, not replayed.
         {"x := 1\nx := 2\n", "static-error:redeclared"},
         // CP25-R: outside loop code and return expressions the call raises
@@ -150,6 +146,17 @@ void check_fallbacks() {
         const rt_vm_tool::Run r = rt_vm_tool::run(c.source);
         CHECK(r.reason == c.output);
         if (r.reason != c.output) std::fprintf(stderr, "  program: %s  reason [%s]\n", c.source, r.reason.c_str());
+    }
+    // Owner 2026-12-13 (B5): a computed aggregate place argument is a shared
+    // value; the callee may mutate the aggregate but never the caller's
+    // binding or storage location.
+    for (const char* source : {
+             "fn(f(p)) { p.push(9) }\no := {\"k\": [1]}\nf(o.k)\n",
+             "fn(f(p)) { p[0] = 5 }\na := [[1]]\nf(a[0])\n",
+             "fn(h(z)) { z.push(8) }\nfn(f(p)) { h(p) }\no := {\"k\": [1]}\nf(o.k)\n"}) {
+        const rt_vm_tool::Run r = rt_vm_tool::run(source);
+        CHECK(r.reason.empty());
+        CHECK(r.result.reason == StopReason::None);
     }
 }
 
@@ -807,6 +814,22 @@ void check_benchmark_compat() {
     CHECK(invalid_store.reason.empty());
     CHECK(invalid_store.result.reason == StopReason::Error);
     CHECK(invalid_store.result.message.find("assignment index") != std::string::npos);
+    // Owner 2026-12-13 (B5): aggregates keep identity through ordinary,
+    // indexed, member and nested paths; copy/deepcopy are explicit; parameter
+    // rebinding never replaces the caller's binding or storage location.
+    const auto aggregate_refs = rt_vm_tool::run(
+        "fn(push3(a)) { a.push(3) }\n"
+        "outer := [[1, 2]]\npush3(outer[0])\nprint(outer.stringify())\n"
+        "o := {\"k\": [1, 2]}\npush3(o.k)\nprint(o.k.stringify())\n"
+        "n := {\"k\": [[1, 2]]}\npush3(n.k[0])\nprint(n.k[0].stringify())\n"
+        "a := [1]\nb := a\npush3(b)\nprint(a.stringify())\n"
+        "c := [1]\nd := copy(c)\npush3(d)\nprint(c.stringify())\n"
+        "e := [1]\nf := deepcopy(e)\npush3(f)\nprint(e.stringify())\n"
+        "fn(rebind(x)) { x = [9] }\nz := [1]\nrebind(z)\nprint(z.stringify())\n"
+        "struct(S) { fn(mut(p)) { p.push(9) } }\ns := S()\nsa := [1]\ns.mut(sa)\nprint(sa.stringify())\n");
+    CHECK(aggregate_refs.reason.empty());
+    CHECK(aggregate_refs.result.reason == StopReason::None);
+    CHECK(aggregate_refs.output == "[[1,2,3]]\n[1,2,3]\n[1,2,3]\n[1,3]\n[1]\n[1]\n[1]\n[1,9]\n");
     // A zero-argument `.join()` on an open union in a coroutine unit is still
     // dynamic task join; an ordinary array join with a separator keeps the
     // array builtin even with an async declaration present.

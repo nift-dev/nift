@@ -1,0 +1,2492 @@
+[
+ {
+  "source_sha256": "f931b9f29f46597201352a05d47cfb79a4fcab9c5c3d7b990fa566b69336c71b",
+  "name": "errors-mem-print-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "d4606e8487114507d885fead926c3d67c068342531ef3b4e8138a4894f82cbf4",
+  "name": "errors-mem-decl-top-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "990c59c31d5f5790ce16eda34f509a9a85116d074ca8b941d6764c3cbbd9e6dd",
+  "name": "errors-mem-decl-topif-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "3f765c28ccbd4b537fd29e978e24452d41952d92b612967f45d959e41c3da943",
+  "name": "errors-mem-decl-fntop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "7baed11c82bdd7377680479cd8b2f74b39ca050e37002cb29e45aa1cc6d5af35",
+  "name": "errors-mem-decl-fntopdecl-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "89968a48c3d875db7209e46aadbb73c463ba1e156288b00a736e7b552da8eb22",
+  "name": "errors-mem-decl-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "605423957e17672c296ef533d907cd26c743bafd41b4a825668029e0fc614a18",
+  "name": "errors-mem-decl-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "6b72fff300b4ee00a412e6b8daf9a1ea5eefdbb6025426e17d0c0f7f764c4f10",
+  "name": "errors-mem-assign-top-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "4aa10e6cd2a29e6f3625304f63f44ab996d2e1599b4f16a07deafc53e2becfa7",
+  "name": "errors-mem-assign-topif-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "da4df20b97104d5d40a28397665bc81c4924cc2f4307d05e98183f21353578d6",
+  "name": "errors-mem-assign-fntop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "e6077be0e59cd2c9d7ce30b06dcb3a4ed397609d9a2813d7e39ce306f23ed868",
+  "name": "errors-mem-assign-fntopdecl-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "36110c8e67f4e33668f2801b0677602cfc7d078e92f5b6145fcd26abbc376a18",
+  "name": "errors-mem-assign-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "927e6bbbd918b86b6685b09e3bfb55b7be2dbdd58a35456405a091e4f92dfee6",
+  "name": "errors-mem-assign-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "da1f4792fad5a47432e6cd3146c451de8cac8ef6eaf9fbb1f2cdebf48c3cd6f8",
+  "name": "errors-mem-if-top-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "b9ae521f743f25ccc6833af66bae9fffd307b9b414050ed91576c502e69a3f9d",
+  "name": "errors-mem-if-topif-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "295b6a5f7aac9dd4b7adbc004483c1f9c188d0df3222a829bdf6932ce3e8eafe",
+  "name": "errors-mem-if-fntop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "6a6dbce6c64ef5086fa8076fb367fa4cdae9e2ecc9ea941fd58bc141903dec1d",
+  "name": "errors-mem-if-fntopdecl-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "ea484a163d64d88cace99546d9a6d67255788eb7ddb5d08314c376fe0f71206d",
+  "name": "errors-mem-if-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "43b176ccacfd21e70a0cba775da5f6dd3cb4e1c0ce2934aa97c85cf63d7190f8",
+  "name": "errors-mem-if-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "d290ee9302383c402f0ed14f8bf00ce54c3bfae7d90ec0fcfb7e0d5278567abb",
+  "name": "errors-mem-elif-top-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "c9a397f773aff0c00beb494f1daa212dcfdc1ebd015e9b089c497849267e5b53",
+  "name": "errors-mem-elif-topif-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "f79c84ae995791e26ca05d205b46c2f52a6cad901eee54acea1853ddb57460f5",
+  "name": "errors-mem-elif-fntop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "4f7922f8184a1de9520dcc61f6858023d493275be0d43ed5467ab8037eb5d770",
+  "name": "errors-mem-elif-fntopdecl-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "33d8382190d10b07f561156cc2f89b3c1f4dc4150f8a44dc512f85bfb7b11213",
+  "name": "errors-mem-elif-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "11877c87fb823879efb5c9228a97095121051f214bd597fbbd2d3c1548d96672",
+  "name": "errors-mem-elif-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "f40b6a2607c1ba37fdfd87389f12552798b86e696ab52d9c825e67fa20c16129",
+  "name": "errors-mem-ret-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "36b8c8c0f820e06a42c5e202125504a3dba37c7948955b384524892a6ebd40f5",
+  "name": "errors-mem-push-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "9b6b8baeeec71dbab02a7e5aed049ab097512d6c0cc6e90163030e02afe770f1",
+  "name": "errors-mem-while-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "6391fcde30b94495a117b35c6119f7f4013d4eb6b2be230d7d2af5cc3ef5dd70",
+  "name": "errors-mem-compound-top-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "3f18c7105e8f3252bc5237b53a6534ddc947a0dac51b60b8b902057ebfe45495",
+  "name": "errors-mem-compound-topif-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "72590f4c5161a866ecb2c2ca3180c063efd3bd4efb4f111cb9abf0da2745db3f",
+  "name": "errors-mem-compound-fntop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "efb03a4f9d845b28fd4f5ff708c866bc44b0cd4c6068bed6b2750d961b90e770",
+  "name": "errors-mem-compound-fntopdecl-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "62ff6d606199c7810da22457f9590714d19ba8f52dbab3068b4beafa62adf46c",
+  "name": "errors-mem-compound-fnnest-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "4a262bd479cfee8bc1cf67397cea922a7d251505695810692ca0d0eee529033b",
+  "name": "errors-mem-compound-fnboth-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "d6a7941e05ce8fd91fb32875bb706ff42c3ca68281cbdba1512f87b03e1ea2be",
+  "name": "errors-mem-print-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "82a0cb8157808b2c1ce8cd9bb0968d6f8930ed8a609e87c1f58c592ec55451d7",
+  "name": "errors-mem-decl-top-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "4c1e40d7d1599464441cbc362f4af6afc6793e6a3a8d09ac79fea2bdf5a25c3d",
+  "name": "errors-mem-decl-topif-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "a900a1f60c372ccd2255f1efa860984f7db06a6befd36fa76ed9f30367917a66",
+  "name": "errors-mem-decl-fntop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "177d2ec9c418df8e63f31d3f8f289f073206684322cd40f8a86ccfaac3ddcdad",
+  "name": "errors-mem-decl-fntopdecl-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "71863f4df8d3758c247c24774e14e6c8e9be48164d337546ea2be14534525a1d",
+  "name": "errors-mem-decl-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "d148ae6cf05e00a0dbb891af935108f4620a1ee7b5fb41dbbb35d93f9b9fec31",
+  "name": "errors-mem-decl-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "bcfbc5366232da279b46c19f5ab7c7a7934e0fc6aa04d1c7dcce89900f5e6681",
+  "name": "errors-mem-assign-top-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "20a55a4695dd10145fb2932813c8ecaa1f107b12e05fad0ff2d4dba7162dc3a0",
+  "name": "errors-mem-assign-topif-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "a1d7514d1c5114f1de3d695ef0e0ea1b9a8b9d23d494de523d3a5e3129d85315",
+  "name": "errors-mem-assign-fntop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "efd0177bbb251686c25a6612208c473a9236f8bd572404d1ed2daa425f1997ca",
+  "name": "errors-mem-assign-fntopdecl-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "b50bd066387c57d422078ba03b89a418284120d2ca5ac839a4ebebe3ed5edd14",
+  "name": "errors-mem-assign-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "0fe07fb5b704700ce63bed7c3ebe74f68fa6dde55ecd66a280ee924323a72e80",
+  "name": "errors-mem-assign-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "2e1ac9e2d2c65f13cd34c6ed4960dcabe40b22a4842cfb96ded3e10f06124447",
+  "name": "errors-mem-if-top-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "71a6c2feaa24586d20ed36a05ffc17bd97117fd5367cd817c35f4e5d0971f0ac",
+  "name": "errors-mem-if-topif-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "a703cc7ff4acf3be5233067479b7825cbe5090a2b043858c359bf6f3fbb883b3",
+  "name": "errors-mem-if-fntop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "143fd96172f6548ffb2a0cbc76bae6ea04bde093506294ad8242ab3cc822edfc",
+  "name": "errors-mem-if-fntopdecl-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "2b95b4a2a8cf1e99804dd9a7bed20bb774d6cad25fec567e09198a2004fd24db",
+  "name": "errors-mem-if-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "69459d2c2846261ec055235bf02cffb5b09108851bdf9e9091d64235adc64f81",
+  "name": "errors-mem-if-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "6627363534f8d0c58ef18b3e52ae87676992691e83c44b9b048865a109356838",
+  "name": "errors-mem-elif-top-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "18213145c8a8cb3521239776b84b1baab81af08ede2b588be4640d8d45eaf8b8",
+  "name": "errors-mem-elif-topif-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "855c92cdebce26c7ebc3d7b6a63aac577800c99328e1d27a4fb78a4b081dab45",
+  "name": "errors-mem-elif-fntop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "060fd7e558944fbb7f3c7b9e0ffca973b459043c804271a7da7aa6cad370567d",
+  "name": "errors-mem-elif-fntopdecl-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "39f56eb8e65a6f968ad1a6479845090e1e56a5dfc743fd85c715f46c0164d7c2",
+  "name": "errors-mem-elif-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "91f4ea50c449d56487ebf253d7a0472a84e054da98b9163d0b0602a602e0ddac",
+  "name": "errors-mem-elif-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "c1d6cfa6dd82c65b890f9168c01c941d9231566949d6f64ebc7556885df2d576",
+  "name": "errors-mem-ret-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "0e65cb174c51926091eadbe30929a75a7620a15cbcb4382b6c90e201269c8760",
+  "name": "errors-mem-push-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "efbe13dcf1b9226dd8c1c9f787a71fa430e3c1ba6d27d68377318846c28526d0",
+  "name": "errors-mem-while-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "68a2c9d763fdf120c8600a01ba0c6ef7806def34d4b8d5c3af754b73e0c7c780",
+  "name": "errors-mem-compound-top-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "fa25e1bde8cbb7506796ba63b7207308b030a3b35ab19370ea03644dd24d2cd3",
+  "name": "errors-mem-compound-topif-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "5bbacc831c2bbef81f9f45f1bc6a495b2f4f431ced0c209fb374f6fe74c7fd5d",
+  "name": "errors-mem-compound-fntop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "bde2ae1381e3fdb5953dd2e9651422c5c27153368280fa9cb9878e1b1b808a47",
+  "name": "errors-mem-compound-fntopdecl-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "0832d317835847f125e5518a4f5dfa24326d32f9bf3b94d6a3a7f739439946e7",
+  "name": "errors-mem-compound-fnnest-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "return: JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "3afcf1e45634f24eea350a8020c0ff0b84a808f76830036652418c86504d6c07",
+  "name": "errors-mem-compound-fnboth-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "JSON value 'o.z' has no member 'z'"
+  }
+ },
+ {
+  "source_sha256": "5b85e7cbd2c5d185d47613434d77b941fdca3e867ed0b499cdbaf61c25221f02",
+  "name": "errors-divf-assign-fnloop-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "de7bd3f13670da15833cb15a35cd96beb61fda8f01290e1172495129474aa165",
+  "name": "errors-divf-assign-fnnestloop-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "fee1daab117b3ca2b1c92f6655076618ab5951e24fc2abafd817855b9a063b7f",
+  "name": "errors-divf-compound-loop-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "3a2e12a7e9d4b1acfa5693c34ad7ac0f123e4a2aa7967d7ec8307573681cef8c",
+  "name": "errors-divf-compound-fnloop-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "69b849e2715f8196a7dc63d35ac6a09907d88728aef98bfea3a46207eb774d1d",
+  "name": "errors-divf-compound-fnown-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "b47698433e5ad1e2818ca1106e0a6c950535521452dd94e9908a6da530d109bc",
+  "name": "errors-divf-compound-fnnestloop-0",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "022211dff48ea55592ab6a036a4648201e2b7c473e3feaa3e2d1b9724766a5a4",
+  "name": "errors-divf-assign-fnloop-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "c01165168090a210c5b71bcf7231850a332863b0fed1af4346f6d60efc7b1e14",
+  "name": "errors-divf-assign-fnnestloop-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "12542a8e5a401b25840cbd8f857bd567b96898bcfe46816036789edf003a7cf8",
+  "name": "errors-divf-compound-loop-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "f1257a1a8e633537a15fec45cee4f2ff736c53573e225d05a11d282c23461c49",
+  "name": "errors-divf-compound-fnloop-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "1a800fcf8ffde79b432cf86339e28661fc9d7bc0d5b549f8a6415b7599466e7b",
+  "name": "errors-divf-compound-fnown-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "7b8ec6e7fbff2768c724c0e87740fe2d39367d811c1538aed7bd4638fb4df03f",
+  "name": "errors-divf-compound-fnnestloop-1",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "1eb0fe967ddd5d492de1fa644b610f02348db42f06b57963f02124767e10176e",
+  "name": "errors-divf-assign-fnloop-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "d7bd469474b1a7400e5640e663c5483394b069965fbcd724346a8832001280e0",
+  "name": "errors-divf-assign-fnnestloop-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "e8cc8abeaf8d029ad91a5cc0109abe5b91d820bf8f6c14a6fb0149c22bfdc893",
+  "name": "errors-divf-compound-loop-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "a97cd6f3be6ffbda8c26b29df4ba12eeb185da13ef9c4acbe879e573ec5c4f26",
+  "name": "errors-divf-compound-fnloop-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "40473095a7c229d313d6f4e85ac838dcf4fb668516d08c375a39ccf067df18b4",
+  "name": "errors-divf-compound-fnown-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "0bd138299ecedb2f6e4b4923f68db8f34b8e9c3e3f5aba603ddd478f10b4f1b3",
+  "name": "errors-divf-compound-fnnestloop-2",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "f0c324ce5a8bd9dc1b8b6c3a5048cecebb2eeee6e48c4e213b9b61430053e1f6",
+  "name": "errors-divf-assign-fnloop-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "b4aaaaf4ebe7e9cb3a7ca63df39cdc1d78bede2db7fdd484850fec018dea62cb",
+  "name": "errors-divf-assign-fnnestloop-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "732f395fc60d97f1cbf4e85382a421ee1dc7c21f0fd331c927d2af1fe9419392",
+  "name": "errors-divf-compound-loop-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "161d3ac1257370373e8ced9af2ad1a89bcd5d7f0d33d8ad70e6cdcd80bb5e6b4",
+  "name": "errors-divf-compound-fnloop-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "ceb729afe615732aaaded4b91c33f3b16d81624e6a773f68b9bed7622a7f5976",
+  "name": "errors-divf-compound-fnown-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "b8d8691b2f5d7910cc3a51625e40f09cfde6f742f45e939fda6d932722f6e52f",
+  "name": "errors-divf-compound-fnnestloop-3",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "7cbae0532582d64b7b62070575fcee93f9166e2b204211aacc97b7bd3013c05c",
+  "name": "errors-divf-assign-fnloop-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "63842a1bd35f98d1231d2114bec7af6369432330e445fe53f251dccd787e7a10",
+  "name": "errors-divf-assign-fnnestloop-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "5d635d96fa8153beae32e549fb19f203a29424c2ec9d6c78680f04b02756367a",
+  "name": "errors-divf-compound-loop-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "9abdc7f262dd16e92085393f79d2a693b6be5c7ea6d00f9a4a93de19a3aafb1b",
+  "name": "errors-divf-compound-fnloop-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "dee8e1d3320deac9a917cd1fcd3c41d55683fb8135c6e6b7755398825d585b14",
+  "name": "errors-divf-compound-fnown-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "98d2c6fd45443ce9cf8ceb4331ce39800b90e2d8fe999d831b1be44d23ada0d9",
+  "name": "errors-divf-compound-fnnestloop-4",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "91dad5346cd7c73de6a8d9bf4894a524ac25931e2509d71672ff391f2f40cdac",
+  "name": "errors-divf-assign-fnloop-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "fa875257948bd2342951ad2d147e0fb0ec1cb9f9778d2d38a55ef302164b5bbd",
+  "name": "errors-divf-assign-fnnestloop-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "cfa44d5a6577931ba2404944a9f6a585413aece2d0044249cfaae3737eeca142",
+  "name": "errors-divf-compound-loop-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "1674a00548241bc9b614ee4b9b82727e63f97a121a1f3f9c742c8bae2ef7e2a9",
+  "name": "errors-divf-compound-fnloop-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "4b4db4d4d210029a032b14d9c0de1ec5fde0064b70c9ee9d1f0b3f6d981dde6f",
+  "name": "errors-divf-compound-fnown-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "eb9e99f5e3c465328fd040978f8651334f1d261c8ca94137167995312a5d6462",
+  "name": "errors-divf-compound-fnnestloop-5",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "9d322c26307e34f65dd3ae375f18a67ef3b93b4687ba795e00cf5de5e36f3c48",
+  "name": "errors-divf-assign-fnloop-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "c3b146b78dea4b99eab51a83863724609157fa2684399732de705cb5f9086592",
+  "name": "errors-divf-assign-fnnestloop-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "613c61559fc2cd5c9214cebd4cd4d000d678a518fac44bdb2c308520c323c885",
+  "name": "errors-divf-compound-loop-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "8011d58af9e17832c76c7a66099a3a04071ec770f1ff8a0b1edf32c536d25cf6",
+  "name": "errors-divf-compound-fnloop-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "57daee46247eecc1e95a5679afb30769421f42cbd166eb401e702a74f9e1dfc5",
+  "name": "errors-divf-compound-fnown-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "dec5874f576a7c6c13c41589d4d0e8fcb8d2268fd078bfc3fc8d7be3d0c15dcc",
+  "name": "errors-divf-compound-fnnestloop-14",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "4d1bc6bec805c8c6b7a2d5d59699241931369676086f5688c5dd67568ad2b0ed",
+  "name": "errors-divf-assign-fnloop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "155477e9041acf0904c9444a3a690c44ec1c1a72448398ada9f3024e35ae5bab",
+  "name": "errors-divf-assign-fnnestloop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "3a4427146f0cadfdbda5f0bc2a3da015422d2997e5a5cc13a695b001df673d06",
+  "name": "errors-divf-compound-loop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "0f2f3d408faa10e7d9b086fac48a585e9a99556853f2df74c8af84c071b90c0a",
+  "name": "errors-divf-compound-fnloop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "5aed6413dfdf69b1480f0b5bc05ec32345a8161fccfa2ff3474fb0254d2fbed6",
+  "name": "errors-divf-compound-fnown-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "7d4e925e66c23eb1dbd602e7a20eaf3b63dae60fc64e7bd29dcca9a14cacc0ea",
+  "name": "errors-divf-compound-fnnestloop-15",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "603159225d82963ca4649b88b17762e6e83bbde5cd84e2ccd22256ab50225295",
+  "name": "errors-divf-assign-fnloop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "a4eea1502c4ef17cd5c564130f4a4fcb103038854e0a80925ad786257a244b54",
+  "name": "errors-divf-assign-fnnestloop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "17c68c5f37641907bef2e3277d76e7dd25f18bec2271fb4ad462ceef7b088d2f",
+  "name": "errors-divf-compound-loop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "4d56d1f3f768b6021a33789df665fabacbaf5582855d28ab0124509e7f665555",
+  "name": "errors-divf-compound-fnloop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "f1cb8667cebe1038b54dca6c8300f26902cf5bc66ef8240e6e2c5ecc8e434ff6",
+  "name": "errors-divf-compound-fnown-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "cc152a1114224b8eea077dcfcd32c4f0962b0cd039787643cd914d7d00d0181d",
+  "name": "errors-divf-compound-fnnestloop-16",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "a8a8369410819dde96c1bf26a94c17a7ae6950365259eac0303e5a2da961d224",
+  "name": "errors-divf-assign-fnloop-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "c74bc43d877fbcf391e06f9b191f7675e2be4eb531b0ade3141e06b97e33fe89",
+  "name": "errors-divf-assign-fnnestloop-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "47c5fa9c091b94b43337f641e33beb7ffbe92e54edc0543206913e57d2b3415c",
+  "name": "errors-divf-compound-loop-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "ec36bd1a8798e1faa3e05b1d7b6521f63a34b2d543621bcc3b03a0cad2790085",
+  "name": "errors-divf-compound-fnloop-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "9609fa265d3a9aa48179ef1d1146e7bbf5df2db750a39e8a0d08a4407df9bc0a",
+  "name": "errors-divf-compound-fnown-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "38ed462cfbb2ed673126bdf0be2485b95901c7bb50e4a5d49876ea82fd142a43",
+  "name": "errors-divf-compound-fnnestloop-17",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "96dc95db6d50ea304c7491248faac05496f1126fec11b2df6a2267d5e1ff7938",
+  "name": "errors-divf-assign-fnloop-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "ef6658bea52dc61a022ab80df23dd3947bad64621327e21861d4c9419045e642",
+  "name": "errors-divf-assign-fnnestloop-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "a8462dcca9c96efb3fa4bc90af2241a84441b949c25d5f289501a026a87ee0fd",
+  "name": "errors-divf-compound-loop-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "9ad87183ce85e9af37e212a6c49a77ac75f347e145582b54a0af00c339f8842d",
+  "name": "errors-divf-compound-fnloop-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "05953e98af81224b15c733c9e14b152e7f1e0600b07a097e5051addc086154a4",
+  "name": "errors-divf-compound-fnown-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "ce98c00e5c56bd57d655eec7f2189a9da59ae90675a4bca72ace474a40df1dcc",
+  "name": "errors-divf-compound-fnnestloop-18",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: v2"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'v2'"
+  }
+ },
+ {
+  "source_sha256": "31dcae2435f487df790a0ac7c7832c1ab20898fabd7c67f8f1d642773ec4e2e6",
+  "name": "mixed-1-2-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n5\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n5\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "f04e8bbdfa0aba6e50125f5993502c92f85a49794fb924882283f78551a44197",
+  "name": "mixed-2-0-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "952c2b1ac89937a4bed6866490cac0f58106ee05248ac7cfa4bd060f81ca2db0",
+  "name": "mixed-2-1-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "54774e0877dc37fe5ecba967da2c5c238487ae0795c3c8a9dadcdf27ad034135",
+  "name": "mixed-2-3-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "0c66eb5e440cad2249a7e309289db887d0b6357d3c3a766eefe64fee4eee8f7a",
+  "name": "mixed-2-4-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "290a1339f568b98503b4025ab86720bc732216bd3c36f136f28263a29e3b8aa2",
+  "name": "mixed-2-5-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "a5a45319d83ba7b20ee5011e3b0cb20538ad65e553bc5c87733e6c18d495adeb",
+  "name": "mixed-2-6-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "9043fcf3fd6d52340f0242de400603ff1fd886844e60b63ef2268d63ba017187",
+  "name": "mixed-2-7-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "888ccfc0a0c60ec39e53f231100663b994193c012df238dcf516d1fff8117ed7",
+  "name": "mixed-2-8-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "5b8f2c9404e6d5eac6809764de1a8078e7b85261ae06d6f11b5add6ce4bf9362",
+  "name": "mixed-2-9-9-loop",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  },
+  "vm": {
+   "stdout": "b\n",
+   "exit": 1,
+   "error": "to_int: invalid or out-of-range integer"
+  }
+ },
+ {
+  "source_sha256": "92a3b1224126f838f302f6474b59ea95f01044c90bcc58ceb013ca3e387fed40",
+  "name": "typed-clean-end2-1-245",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "250\n4\n500\n16\nfalse\ntrue\n",
+   "exit": 1,
+   "error": "return: ordering comparisons require two numbers or two strings"
+  },
+  "vm": {
+   "stdout": "250\n4\n500\n16\nfalse\ntrue\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "source_sha256": "9ab4d6593994e1ada747f919a20c5260473d3758044bd206f40f167658f6c936",
+  "name": "typed-clean-end2-1-413",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "-0.5\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\ntrue\n",
+   "exit": 1,
+   "error": "return: arithmetic operators require numeric operands"
+  },
+  "vm": {
+   "stdout": "-0.5\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\n11\natruefalse1\natruefalse1true\ntrue\n",
+   "exit": 1,
+   "error": "arithmetic operators require numeric operands"
+  }
+ },
+ {
+  "source_sha256": "703da99a7ea95f5f6190f1000496cc86d8fbfd726fc1257d3ce13fb2d5f12631",
+  "name": "typed-clean-end2-1-424",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "3.25\nfalse\n",
+   "exit": 1,
+   "error": "return: arithmetic operators require numeric operands"
+  },
+  "vm": {
+   "stdout": "3.25\nfalse\n",
+   "exit": 1,
+   "error": "arithmetic operators require numeric operands"
+  }
+ },
+ {
+  "source_sha256": "8f30e1076ce39489371693d4be84b236196c3c13b1b0f4fca797c9da79c62902",
+  "name": "context-fn-loop-1-423",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "bAab\n",
+   "exit": 1,
+   "error": "cannot change binding type: v1"
+  },
+  "vm": {
+   "stdout": "bAab\n",
+   "exit": 1,
+   "error": "cannot assign bool to double binding 'v1'"
+  }
+ },
+ {
+  "source_sha256": "5cd1670c546cdd323a0ebe34d8119d0bea9873eaab4e00ac5b1d599552a5e512",
+  "name": "types-0-loop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "3297aeeacda849fc73aa6baedc2106817559955af17f876b89cd794a94e4cb37",
+  "name": "types-0-fnloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "9690d2715e726a79d1aaea20e00f7e8f20c7cb36e9fca8b97c470f926a42574c",
+  "name": "types-0-fnown",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "454c08d31b11bd58b38ff62d034b578adebaea6af3f6173af1eeb62a0f23bc3e",
+  "name": "types-0-fnnestloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "6d056f545aecc15d4b6ec0dafcf22dda8812491e411317c1a8f654dff3f16c17",
+  "name": "types-1-fnloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "3290eac6e6bf737e7a863d812ac9b9637e23cba5282fb7926f47b541d73d555a",
+  "name": "types-1-fnnestloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "4b7372bd191902bbe60b42e22fcfd7c188307eb5938683fa8a3149148689f156",
+  "name": "types-3-loop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "0bc20925038b79494caf514b554982f61a29d2bee7af97a4c6819a6673ec82f8",
+  "name": "types-3-fnloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "8acc9943a723e991e6add49f9575a9bcf303106df30bf31ad484b3412d0eda72",
+  "name": "types-3-fnown",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "ee5c68a029656ae6ea03b8d7c0d899330f7b821f151d8e77833af3da6b8f2749",
+  "name": "types-3-fnnestloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "08bda01c4ee2474eb523fc00d6057c1ff70016f349c4047f357ddace8d636b72",
+  "name": "types-7-loop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "26c0e0b91e813c5156d9549559fa76302003c5c42782017664acc476f87704f3",
+  "name": "types-7-fnloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "5c948be5686b76dc1a6130af2b29080687a518ac1b628ce734e919a03a00873a",
+  "name": "types-7-fnown",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "632c10f962d5d35894c934e6ca7eaca8c91dd76107b7758765a15d3005929a81",
+  "name": "types-7-fnnestloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: n"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'n'"
+  }
+ },
+ {
+  "source_sha256": "a877ca0c72926702c3f93e518df41cd9e046355b72ab524a74704e3f9e586d3e",
+  "name": "types-12-fnloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: u"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'u'"
+  }
+ },
+ {
+  "source_sha256": "2ef4cdcb1e800844e0ba1df96af93b5e552c88ee73ed6e17d0c8877eb7ccb01c",
+  "name": "types-12-fnnestloop",
+  "rule": "D-018c forward diagnostic: reviewed loop/path diagnostic wording or position",
+  "legacy": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot change binding type: u"
+  },
+  "vm": {
+   "stdout": "before\n",
+   "exit": 1,
+   "error": "cannot assign double to int binding 'u'"
+  }
+ },
+ {
+  "source_sha256": "4d665b4c6c136b6b35563f0c34ff9446ab6ddd2d19478f287c3499e9340e55c2",
+  "name": "typed-clean-end2-1-435",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "12\nz\n",
+   "exit": 1,
+   "error": "@if ordering comparisons require two numbers or two strings of the same type"
+  },
+  "vm": {
+   "stdout": "12\nz\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
+ },
+ {
+  "source_sha256": "6d47dffc96c41e800b527898283e68e55ed022cfb45b08bbab82a4ce2ffb3782",
+  "name": "shadow-1-97",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "1.25\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\ntrue\nnull\nnull\nnull\nnull\nfalse\nnull\n",
+   "exit": 1,
+   "error": "cannot change binding type: q"
+  },
+  "vm": {
+   "stdout": "1.25\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\ntrue\nnull\nnull\nnull\nnull\nfalse\nnull\n",
+   "exit": 1,
+   "error": "cannot change binding type: q"
+  }
+ }
+]

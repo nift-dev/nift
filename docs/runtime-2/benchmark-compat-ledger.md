@@ -115,6 +115,15 @@ Eight suites:
   declared out-of-range cell.
 - Flush compatibility: the VM flushes each print like legacy, so persistent
   protocol adapters receive `BOOT`/results before EOF.
+- B5 aggregate references (owner 2026-12-13): computed/indexed/member/nested
+  aggregate arguments share identity; parameter rebinding never replaces the
+  caller's binding or storage location; `copy()`/`deepcopy()` are the explicit
+  copies. Pinned B5/evaluation-order witnesses plus exact diagnostic pins
+  reconcile `vm-adversarial` and `vm-former-replay` to **zero non-approved
+  differences**.
+- Final integrated checkpoint: `make test-rt-vm` 51/51 suites passed; template
+  embedding 393/393; concurrency 63/63 supported cells fresh and persistent;
+  filesystem 9/9; scripting 43/43.
 
 ## Adapter ports used for verification
 

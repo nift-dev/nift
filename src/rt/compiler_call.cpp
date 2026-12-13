@@ -131,10 +131,9 @@ bool UnitCompiler::call(const Node& node, std::uint16_t dst) {
         print_arg_ = is_native ? &ast_.at(args[k]) : nullptr;
         call_arg_span_ = &node;
         if (ast_.at(args[k]).kind == NodeKind::Spread) return fail(ast_.at(args[k]), "spread");
-        // A place argument is a legacy location reference (review D6).
-        if (!is_native && !arity_error && is_place_argument(ast_, args[k]) && f < plan_.escaping.size() &&
-            k < plan_.escaping[f].size() && plan_.escaping[f][k])
-            return fail(ast_.at(args[k]), "alias-argument");
+        // Owner 2026-12-13 (B5): an indexed/member aggregate argument passes
+        // its shared identity as a value. Parameter rebinding never replaces
+        // the caller's binding or storage location.
         if (is_native && !print_argument_ok(args[k], ast_.at(args[k]))) return false;
         if (!window_value(args[k], static_cast<std::uint16_t>(base + k))) return false;
     }

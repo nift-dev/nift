@@ -609,7 +609,7 @@ def main():
 # Expected outcomes of the agreeing D-041 fixtures that are not on the VM.
 FIXTURES = {"export_clash": "import-scope:collision", "circular": "import-error:cycle", "self_cycle": "import-error:cycle",
             "doc_try_import": "import-nested", "doc_math": "vm", "import_path_print": "vm",
-            "import_path_read": "path-in-call-argument:imported", "import_path_write": "alias-argument",
+            "import_path_read": "path-in-call-argument:imported", "import_path_write": "path-in-call-argument:imported",
             "nested_chain": "import-scope"}
 
 if __name__ == "__main__":
