@@ -1,0 +1,13 @@
+{
+  "instance_id": 113430486,
+  "label": "nift-perf-e52c9ed4",
+  "region": "ap-southeast",
+  "type": "g6-dedicated-4",
+  "created_utc": "2026-12-13T06:38:18Z",
+  "deleted_utc": "2026-12-13T07:27:00Z",
+  "hourly_usd": 0.108,
+  "estimated_hours": 0.85,
+  "estimated_cost_usd": 0.09,
+  "api_verification": "not-found after delete",
+  "spending_ceiling_usd": 10
+}

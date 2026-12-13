@@ -1,0 +1,9 @@
+{"kind": "meta", "checkpoint": "B2", "commit": "e30bd6c9a67239367748e74e5d9427bd000c83fd", "nift": "/root/nift-perf/b2/nift", "baseline": "/root/nift-perf/baseline/nift", "baseline_version": "Nift v4.12.0", "python": "Python 3.12.3", "host": {"platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39", "cpu": "AMD EPYC 7642 48-Core Processor", "nproc": 4, "python": "3.12.3", "time": "2026-12-13T07:07:50+0000"}, "loadavg": ["0.41", "1.38", "1.45"]}
+{"group": "ops", "name": "loop", "instr": {"v4.12": 3066, "legacy": 117, "vm": 117, "cpython": 364}, "vm_vs_v4.12": 26.21, "vm_vs_cpython": 0.32}
+{"group": "ops", "name": "add_local", "instr": {"v4.12": 4957, "legacy": 188, "vm": 188, "cpython": 666}, "vm_vs_v4.12": 26.37, "vm_vs_cpython": 0.28}
+{"group": "ops", "name": "call", "instr": {"v4.12": 13533, "legacy": 565, "vm": 565, "cpython": 976}, "vm_vs_v4.12": 23.95, "vm_vs_cpython": 0.58}
+{"group": "ops", "name": "array_index", "instr": {"v4.12": 5356, "legacy": 436, "vm": 436, "cpython": 740}, "vm_vs_v4.12": 12.28, "vm_vs_cpython": 0.59}
+{"group": "ops", "name": "array_push", "instr": {"v4.12": 4568, "legacy": 366, "vm": 366, "cpython": 535}, "vm_vs_v4.12": 12.48, "vm_vs_cpython": 0.68}
+{"group": "ops", "name": "object_member", "instr": {"v4.12": 5240, "legacy": 763, "vm": 763, "cpython": 820}, "vm_vs_v4.12": 6.87, "vm_vs_cpython": 0.93}
+{"group": "ops", "name": "string_concat", "instr": {"v4.12": 9385, "legacy": 3313, "vm": 3313, "cpython": 799}, "vm_vs_v4.12": 2.83, "vm_vs_cpython": 4.15}
+{"group": "ops", "name": "if_branch", "instr": {"v4.12": 6006, "legacy": 248, "vm": 248, "cpython": 811}, "vm_vs_v4.12": 24.22, "vm_vs_cpython": 0.31}

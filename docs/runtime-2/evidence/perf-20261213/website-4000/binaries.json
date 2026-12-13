@@ -1,0 +1,14 @@
+{
+  "base": {
+    "path": "/root/nift-perf/baseline/nift",
+    "sha256": "2055af752e270dd7326830eac0fc4813f65bcdb564e6efc167fc63b4977c5b50"
+  },
+  "default": {
+    "path": "/root/nift-perf/candidate/nift",
+    "sha256": "e94e09c48c24d61b9687d1745d1106a99cdb888cc31d4b8b6486b52678dc0dd2"
+  },
+  "switch": {
+    "path": "/root/nift-perf/candidate/nift",
+    "sha256": "e94e09c48c24d61b9687d1745d1106a99cdb888cc31d4b8b6486b52678dc0dd2"
+  }
+}

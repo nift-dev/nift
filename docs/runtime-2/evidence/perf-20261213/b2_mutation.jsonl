@@ -1,0 +1,7 @@
+{"kind": "meta", "checkpoint": "B2", "commit": "e30bd6c9a67239367748e74e5d9427bd000c83fd", "nift": "/root/nift-perf/b2/nift", "baseline": "/root/nift-perf/baseline/nift", "baseline_version": "Nift v4.12.0", "python": "Python 3.12.3", "host": {"platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39", "cpu": "AMD EPYC 7642 48-Core Processor", "nproc": 4, "python": "3.12.3", "time": "2026-12-13T07:06:45+0000"}, "loadavg": ["1.04", "1.68", "1.54"]}
+{"group": "mutation", "name": "array_set", "instr": {"vm": 380}}
+{"group": "mutation", "name": "array_push_pop", "instr": {"vm": 1286}}
+{"group": "mutation", "name": "array_insert_pop", "instr": {"vm": 2195}}
+{"group": "mutation", "name": "map_set", "instr": {"vm": 1463}}
+{"group": "mutation", "name": "set_add", "instr": {"vm": 1337}}
+{"group": "mutation", "name": "stack_push_pop", "instr": {"vm": 2121}}
