@@ -38,16 +38,46 @@ function Check($name, $condition, $detail) {
   if ($condition) { Write-Host "ok   $name" }
   else { $failures.Add("$name : $detail"); Write-Host "FAIL $name : $detail" }
 }
+# Quote one argument using the Windows command-line rules the child C runtime
+# parses (backslash-doubling before a quote, quotes doubled). PowerShell's
+# native `&` invocation re-marshals arguments and silently strips embedded
+# quotes, which made the quote-rejection case test nothing; build the command
+# line ourselves and launch through .NET so nift receives exact boundaries.
+function Quote-Arg([string]$a) {
+  if ($a -eq '') { return '""' }
+  if ($a -notmatch '[\s"]') { return $a }
+  $sb = New-Object System.Text.StringBuilder
+  [void]$sb.Append('"')
+  $bs = 0
+  foreach ($ch in $a.ToCharArray()) {
+    if ($ch -eq [char]92) { $bs++ }
+    elseif ($ch -eq [char]34) { [void]$sb.Append([char]92, 2*$bs + 1); [void]$sb.Append('"'); $bs = 0 }
+    else { if ($bs) { [void]$sb.Append([char]92, $bs); $bs = 0 }; [void]$sb.Append($ch) }
+  }
+  if ($bs) { [void]$sb.Append([char]92, 2*$bs) }
+  [void]$sb.Append('"')
+  return $sb.ToString()
+}
 function Invoke-Task([string[]]$taskArgs, [string]$stdin = $null) {
-  Push-Location $root
-  try {
-    if ($null -ne $stdin) {
-      $out = $stdin | & $Nift @taskArgs 2>&1 | Out-String
-    } else {
-      $out = & $Nift @taskArgs 2>&1 | Out-String
-    }
-    return @{ out = $out; code = $LASTEXITCODE }
-  } finally { Pop-Location }
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $Nift
+  $words = @()
+  foreach ($a in $taskArgs) { $words += (Quote-Arg $a) }
+  $psi.Arguments = ($words -join ' ')
+  $psi.WorkingDirectory = $root
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.RedirectStandardInput = ($null -ne $stdin)
+  $p = New-Object System.Diagnostics.Process
+  $p.StartInfo = $psi
+  [void]$p.Start()
+  if ($null -ne $stdin) { $p.StandardInput.Write($stdin + [Environment]::NewLine); $p.StandardInput.Close() }
+  $outTask = $p.StandardOutput.ReadToEndAsync()
+  $errTask = $p.StandardError.ReadToEndAsync()
+  $p.WaitForExit()
+  $out = $outTask.Result + $errTask.Result
+  return @{ out = $out; code = $p.ExitCode }
 }
 function Out-Code($r) { return $r.out.Trim() }
 

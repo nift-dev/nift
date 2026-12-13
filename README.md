@@ -192,9 +192,15 @@ positional parameters (`$@`/`$1`...) instead, so arguments can never become
 shell syntax; on Windows forwarding to a complex command is refused. Exit
 codes and signals propagate. Recursive `nift run`
 invocations for the same task in the same project are detected and refused.
-On Windows, forwarded arguments containing quotes, `%`, `!` or line breaks are
-refused because they cannot be passed safely through `cmd.exe`; Windows task
-behaviour is covered by native certification, not the POSIX smoke test.
+On Windows, arguments containing spaces and empty arguments are preserved;
+arguments containing embedded double quotes, `%`, `!` or line breaks are
+refused because they cannot be passed safely through `cmd.exe` (a literal `%`
+or `!` would be expanded, and an embedded quote would change the argument
+boundary). The refusal is deliberate and deterministic, never silent
+rewriting. On Windows the task and any descendants it starts belong to a job
+object that is killed when Nift exits, so cancelling or killing Nift cleans up
+the whole task process tree. Windows task behaviour is covered by native
+certification, not the POSIX smoke test.
 A tasks-only `.nift/config.json` does not require `.nift/tracked.json`.
 Standalone scripts still run directly with `nift scripts/build.f`.
 

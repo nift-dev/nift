@@ -466,6 +466,25 @@ HANDLE child_stdio(HANDLE source,DWORD access,size_t stage) {
     SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
     return CreateFileW(L"NUL",access,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
 }
+// Managed children die with Nift (§11.9). One process-lifetime job with
+// KILL_ON_JOB_CLOSE; the handle is intentionally never closed, so Windows
+// closes it when Nift terminates for any reason (including TerminateProcess)
+// and kills every assigned descendant. Children are created suspended and
+// assigned before they can start a descendant of their own.
+HANDLE managed_job() {
+    static HANDLE job = []() -> HANDLE {
+        HANDLE created = CreateJobObjectW(nullptr, nullptr);
+        if (!created) return nullptr;
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(created, JobObjectExtendedLimitInformation, &limits, sizeof limits)) {
+            CloseHandle(created);
+            return nullptr;
+        }
+        return created;
+    }();
+    return job;
+}
 } // namespace
 
 ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capture, bool stream, std::uint64_t capture_limit) {
@@ -564,7 +583,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capt
         BOOL created=FALSE;
         if(routing_ok && !environment.empty() && !nift_process_test_fail("spawn",i))
             created=CreateProcessW(nullptr,cmdline.data(),nullptr,nullptr,TRUE,
-                EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT,environment.data(),
+                EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT|CREATE_SUSPENDED,environment.data(),
                 cwd.empty()?nullptr:cwd.c_str(),&sx.StartupInfo,&pi);
         DWORD launch_error=routing_ok?GetLastError():setup_error;
         if(attributes_initialized)DeleteProcThreadAttributeList(sx.lpAttributeList);
@@ -588,6 +607,18 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capt
         if (err != INVALID_HANDLE_VALUE && err != out && err != capture_error) CloseHandle(err);
         prev_read = next_read;
         if (!created) break;
+        // Assign before the child runs so no descendant can escape the job,
+        // then resume. Assignment is best effort: if the host forbids nested
+        // jobs the child still runs (only the die-with-Nift guarantee is lost).
+        if (HANDLE job = managed_job()) (void)AssignProcessToJobObject(job, pi.hProcess);
+        if (::ResumeThread(pi.hThread) == static_cast<DWORD>(-1)) {
+            TerminateProcess(pi.hProcess, 126);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            r.error = "process resume failed";
+            ok = false;
+            break;
+        }
         CloseHandle(pi.hThread);
         nift_process_test_child(pi.dwProcessId);
         procs.push_back(pi.hProcess);
