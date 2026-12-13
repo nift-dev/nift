@@ -8,7 +8,11 @@ New-Item -ItemType Directory -Path $helperDir | Out-Null
 $helper = Join-Path $helperDir 'helper cmd.cmd'
 @'
 @echo off
-echo [%~1][%~2][%~3]
+setlocal EnableDelayedExpansion
+set "a=%~1"
+set "b=%~2"
+set "c=%~3"
+echo [!a!][!b!][!c!]
 '@ | Set-Content -Path $helper -Encoding ascii
 
 $tasks = [ordered]@{
