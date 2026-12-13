@@ -1,0 +1,23 @@
+{
+  "id": 113434849,
+  "label": "nift-perf-3621ad43",
+  "region": "ap-southeast",
+  "type": "g6-dedicated-4",
+  "image": "linode/ubuntu24.04",
+  "status": "running",
+  "created": "2026-12-13T07:45:50",
+  "updated": "2026-12-13T07:47:17",
+  "ipv4": [
+    "172.105.187.192"
+  ],
+  "tags": [
+    "nift-perf"
+  ],
+  "specs": {
+    "disk": 163840,
+    "memory": 8192,
+    "vcpus": 4,
+    "gpus": 0,
+    "transfer": 5000
+  }
+}

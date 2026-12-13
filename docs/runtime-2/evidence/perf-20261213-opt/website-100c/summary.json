@@ -1,0 +1,29 @@
+[
+  {
+    "binary": "base",
+    "median_ns": 12861208,
+    "median_95ci_ns": [
+      12692568,
+      13368344
+    ],
+    "samples": 31
+  },
+  {
+    "binary": "default",
+    "median_ns": 12952975,
+    "median_95ci_ns": [
+      12700537,
+      13354744
+    ],
+    "samples": 31
+  },
+  {
+    "binary": "switch",
+    "median_ns": 12859206,
+    "median_95ci_ns": [
+      12402406,
+      13176909
+    ],
+    "samples": 31
+  }
+]

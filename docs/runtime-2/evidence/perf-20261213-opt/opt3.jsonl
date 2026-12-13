@@ -1,0 +1,15 @@
+{"kind": "meta", "checkpoint": "OPT3", "commit": "cd657e9ec94209a92fcb7b40b1f65f1eff1397c8", "nift": "/root/nift-perf2/candidate/nift", "baseline": "/root/nift-perf2/baseline/nift", "baseline_version": "Nift v4.12.0", "python": "Python 3.12.3", "host": {"platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39", "cpu": "AMD EPYC 7642 48-Core Processor", "nproc": 4, "python": "3.12.3", "time": "2026-12-13T08:04:09+0000"}, "loadavg": ["2.31", "1.49", "1.22"]}
+{"group": "mutation", "name": "array_set", "instr": {"vm": 389}}
+{"group": "mutation", "name": "array_push_pop", "instr": {"vm": 1438}}
+{"group": "mutation", "name": "array_insert_pop", "instr": {"vm": 2467}}
+{"group": "mutation", "name": "map_set", "instr": {"vm": 1546}}
+{"group": "mutation", "name": "set_add", "instr": {"vm": 1401}}
+{"group": "mutation", "name": "stack_push_pop", "instr": {"vm": 2219}}
+{"group": "ops", "name": "loop", "instr": {"v4.12": 3066, "legacy": 117, "vm": 117, "cpython": 417}, "vm_vs_v4.12": 26.21, "vm_vs_cpython": 0.28}
+{"group": "ops", "name": "add_local", "instr": {"v4.12": 4957, "legacy": 188, "vm": 188, "cpython": 658}, "vm_vs_v4.12": 26.37, "vm_vs_cpython": 0.29}
+{"group": "ops", "name": "call", "instr": {"v4.12": 13533, "legacy": 568, "vm": 568, "cpython": 994}, "vm_vs_v4.12": 23.83, "vm_vs_cpython": 0.57}
+{"group": "ops", "name": "array_index", "instr": {"v4.12": 5356, "legacy": 454, "vm": 454, "cpython": 739}, "vm_vs_v4.12": 11.8, "vm_vs_cpython": 0.61}
+{"group": "ops", "name": "array_push", "instr": {"v4.12": 4568, "legacy": 374, "vm": 374, "cpython": 555}, "vm_vs_v4.12": 12.21, "vm_vs_cpython": 0.67}
+{"group": "ops", "name": "object_member", "instr": {"v4.12": 5240, "legacy": 769, "vm": 769, "cpython": 863}, "vm_vs_v4.12": 6.81, "vm_vs_cpython": 0.89}
+{"group": "ops", "name": "string_concat", "instr": {"v4.12": 9385, "legacy": 3325, "vm": 3325, "cpython": 771}, "vm_vs_v4.12": 2.82, "vm_vs_cpython": 4.31}
+{"group": "ops", "name": "if_branch", "instr": {"v4.12": 6006, "legacy": 247, "vm": 247, "cpython": 775}, "vm_vs_v4.12": 24.32, "vm_vs_cpython": 0.32}

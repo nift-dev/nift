@@ -1,0 +1,15 @@
+{
+  "instance_ids": [
+    113434849,
+    113442685
+  ],
+  "region": "ap-southeast",
+  "type": "g6-dedicated-4",
+  "hourly_usd": 0.108,
+  "instances_deleted_utc": [
+    "2026-12-13T09:38:35Z",
+    "2026-12-13T09:57:27Z"
+  ],
+  "api_verification": "not-found after delete",
+  "spending_ceiling_usd": 10
+}
