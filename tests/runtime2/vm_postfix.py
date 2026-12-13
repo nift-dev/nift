@@ -33,6 +33,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixture_paths import replace_fixture_root  # noqa: E402
+
 FUNCS = (
     'fn(fs()) { return "  Hi  " }\n'
     'fn(fa()) { return [3, [4, 5], " ab "] }\n'
@@ -294,7 +297,7 @@ CONTEXTS = {
 
 def run(nift, work, source, mode):
     d = tempfile.mkdtemp(dir=work)
-    with open(os.path.join(d, "t.f"), "w") as f:
+    with open(os.path.join(d, "t.f"), "w", newline="\n") as f:
         f.write(source)
     stats = os.path.join(d, "stats.jsonl")
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": d, "NIFT_VM": mode}
@@ -306,7 +309,7 @@ def run(nift, work, source, mode):
     if os.path.exists(stats):
         rows = [json.loads(line) for line in open(stats) if line.strip()]
         record = rows[-1] if rows else None
-    return (p.returncode, p.stdout, p.stderr.replace(os.fsencode(d), b"$D")), record
+    return (p.returncode, p.stdout, replace_fixture_root(p.stderr, d, "$D")), record
 
 
 def positive(args, work, item):

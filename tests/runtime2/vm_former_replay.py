@@ -212,7 +212,7 @@ def check(nift, item, work, timeout):
     family, name, source = item
     d = tempfile.mkdtemp(dir=work)
     path = os.path.join(d, "p.f")
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(source)
     try:
         legacy, _ = run(nift, path, d, None, {}, timeout)
