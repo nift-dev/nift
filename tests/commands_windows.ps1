@@ -27,7 +27,7 @@ $tasks = [ordered]@{
 $config = @{ tasks = $tasks } | ConvertTo-Json -Depth 5
 $niftDir = Join-Path $root '.nift'
 New-Item -ItemType Directory -Path $niftDir | Out-Null
-Set-Content -Path (Join-Path $niftDir 'config.json') -Value $config -Encoding utf8
+Set-Content -Path (Join-Path $niftDir 'config.json') -Value $config -Encoding ascii
 
 $failures = New-Object System.Collections.Generic.List[string]
 function Check($name, $condition, $detail) {
@@ -66,7 +66,7 @@ $r = Invoke-Task @('run','missing'); Check 'unknown task reported' ($r.code -ne 
 # Cancellation: kill the parent and verify the unique child command line is gone.
 $marker = 'NIFT_CANCEL_' + [guid]::NewGuid().ToString('N')
 $cancelTasks = [ordered]@{ sleeper = "set $marker=1& ping -n 30 127.0.0.1 >nul" }
-Set-Content -Path (Join-Path $niftDir 'config.json') -Value (@{ tasks = $cancelTasks } | ConvertTo-Json -Depth 5) -Encoding utf8
+Set-Content -Path (Join-Path $niftDir 'config.json') -Value (@{ tasks = $cancelTasks } | ConvertTo-Json -Depth 5) -Encoding ascii
 $p = Start-Process -FilePath $Nift -ArgumentList @('run','sleeper') -WorkingDirectory $root -PassThru
 Start-Sleep -Milliseconds 800
 Stop-Process -Id $p.Id -Force

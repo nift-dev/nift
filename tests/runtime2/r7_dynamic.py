@@ -93,8 +93,12 @@ def main():
                     path.write_text(text, encoding="utf-8")
             oracle = run_legacy(nift, roots["legacy"], source)
             proc, rows = run(nift, roots["vm"], source)
-            vm_err = proc.stderr.replace(str(roots["vm"]), "$D")
-            oracle_err = oracle.stderr.replace(str(roots["legacy"]), "$D")
+            def normalize_paths(text, root):
+                for spelling in {str(root), str(root).replace("\\", "/")}:
+                    text = text.replace(spelling, "$D")
+                return text
+            vm_err = normalize_paths(proc.stderr, roots["vm"])
+            oracle_err = normalize_paths(oracle.stderr, roots["legacy"])
             check(name, (proc.returncode, proc.stdout, vm_err) ==
                   (oracle.returncode, oracle.stdout, oracle_err),
                   (proc.returncode, proc.stdout, vm_err,

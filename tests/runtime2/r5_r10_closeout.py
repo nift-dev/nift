@@ -24,10 +24,15 @@ PASSES = 0
 
 def bounded():
     for kind, value in ((resource.RLIMIT_FSIZE, 256 << 20), (resource.RLIMIT_AS, 4 << 30)):
-        hard = resource.getrlimit(kind)[1]
-        if hard != resource.RLIM_INFINITY:
-            value = min(value, hard)
-        resource.setrlimit(kind, (value, value))
+        try:
+            hard = resource.getrlimit(kind)[1]
+            if hard != resource.RLIM_INFINITY:
+                value = min(value, hard)
+            resource.setrlimit(kind, (value, value))
+        except (OSError, ValueError):
+            # macOS does not support every rlimit in a preexec_fn; the
+            # platform subset records that environmental limit separately.
+            pass
 
 
 class Harness:
