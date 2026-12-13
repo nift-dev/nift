@@ -1,0 +1,31 @@
+# Cross-platform certification checkpoint — 2026-12-13
+
+Workflow: `.github/workflows/runtime2-cross-platform.yml`, dispatched on
+`runtime-2-diff-cert`. Runs: `49114994925`, `49125338704`, `49135594981`.
+
+## Reproduced failures / fixes
+
+- Linux and macOS `Subset make targets` fail in `test-rt-value` at
+  `tests/rt/value_destroy_oom.cpp:356` (`g_live != base.allocs`). Reproduced
+  locally on the pre-G checkpoint `b36fb4f3`; the immediately preceding commit
+  `4bb95e29^` passes, so the regression entered at `4bb95e29` (keyed-cell
+  locations), which is also in the published v4.13.0 tag. This is a real,
+  pre-existing value-destruction/OOM accounting defect and remains **OPEN**.
+- Windows named-task certification failed on JSON BOM and on the test helper's
+  unquoted `&` echo. Fixes: ASCII config writes and delayed-expansion helper
+  (`a9355236`). A repeated Windows run was not completed before this
+  checkpoint.
+- Windows VM subset reported safe-link/unary diagnostics whose VM and legacy
+  paths differed only by the `vm/` vs `legacy/` directory. `r7_dynamic.py` now
+  normalizes both slash spellings (`a31551e3`); unverified on a new run.
+- macOS `r5_r10_closeout` failed in `preexec_fn` setting RLIMIT; the harness now
+  tolerates unsupported limits (`a31551e3`); unverified on a new run.
+- Windows subset make-target failure needs reclassification after the above
+  fixes; do not claim it passed.
+
+## Not done
+
+- Windows-native named-task acceptance is not yet closed.
+- Remaining supported-platform matrix (FreeBSD etc. per policy), sanitizer,
+  packaging and release artifacts are not completed.
+- No release, tag, merge or competitive publication was performed.
