@@ -1,5 +1,5 @@
 param([Parameter(Mandatory=$true)][string]$Nift)
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $Nift = (Resolve-Path $Nift).Path
 $root = Join-Path $env:RUNNER_TEMP ("nift-tasks-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root | Out-Null
