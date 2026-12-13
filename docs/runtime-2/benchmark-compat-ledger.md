@@ -110,7 +110,7 @@ Eight suites:
 - B4 refusal inventory: one obsolete `context:assignment-error` fixture moved
   to a positive dispatch case (`decl_assignment_runtime_type.f`); all 13,426
   B4 checks pass.
-- Concurrency: all 64 supported scenario/cells pass fresh and persistent with
+- Concurrency: all 63 supported scenario/cells pass fresh and persistent with
   zero legacy executions; `waiting-memory-10000` remains the benchmark's
   declared out-of-range cell.
 - Flush compatibility: the VM flushes each print like legacy, so persistent

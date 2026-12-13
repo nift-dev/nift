@@ -227,7 +227,7 @@ A separate ledger is at `docs/runtime-2/benchmark-compat-ledger.md`.
   zero legacy executions).
 - shell-benchmark: PASS 26/26 smoke workloads; only `native::` qualification.
 - filesystem-automation: PASS 9/9 kinds including `large-read`.
-- concurrency: PASS 64/64 supported scenario/cells fresh and persistent;
+- concurrency: PASS 63/63 supported scenario/cells fresh and persistent;
   `waiting-memory-10000` is the suite's declared out-of-range cell.
 - task-runners: PASS 20-task graph. build-systems: PASS 50-unit build.
 - website-generator: PASS 10-page build with no compiler/VM on ordinary rendering.
