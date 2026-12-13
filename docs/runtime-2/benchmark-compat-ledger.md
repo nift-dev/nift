@@ -32,7 +32,7 @@ Eight suites:
 | task-runners | **PASS** 20-task Nift build graph; all 20 actions started/completed once, outputs certified | `generate(...,20,'nift',4)` + `nift build --all` + `certify` |
 | build-systems | **PASS** 50-unit/light Nift native build; `build/bin/app.exe` produced and ran (`2057`) | `native.generate(...,50,'light',2)` + `nift build` |
 | website-generator-benchmark | **PASS** 10-page Nift fixture; 10 routes, exact title/heading/content; no VM/compiler execution (`NIFT_VM_STATS` absent) | `benchmark.nift_fixture` + `nift build --all` |
-| template-engines | Not re-run locally (embedded `libnift_c` adapter build); website/template smoke passes unchanged | See residual |
+| template-engines | **PASS 393/393 certification cells** with a fresh `libnift_c.a` embedded adapter | `python3 scripts/certify.py` |
 
 ## Gap ledger
 
@@ -97,16 +97,24 @@ Eight suites:
 - Regression: `tests/rt/vm_unit.cpp` `check_benchmark_compat` covers string
   and fractional conversions inside a loop (`42`, `7`).
 
-### G9 — Dynamic element assignment in concurrency queue (OPEN)
-- After G7, the adapted concurrency adapter fails at `buf[tail] = id` with
-  `type:element-assignment` because the queue value is unproved.
-- A general fix would admit `SetIndex` for an unproved receiver/key and let the
-  runtime validate the reached array/object; this was prototyped but reverted
-  because it changed B4 refusal inventory (209 checks). Concurrency remains
-  blocked until the expected refusal inventory is updated with the owner.
-- Further observed blockers behind G9 (not yet accepted): unproved zero/one-arg
-  method dispatch (`trim`, `lock`, `set`, `fetch_add`), unknown `for` source,
-  and unproved comparison operands.
+### G9 — Dynamic element assignment in concurrency queue (FIXED, general)
+- Fix: unproved receiver/key element stores use the ordinary `SetIndex`
+  mutation protocol; known incompatible families keep the static refusal.
+  Computed receivers and keys (call results, nested paths) evaluate once in
+  receiver/value/key order and use the same protocol.
+- Follow-on general fixes from the same concurrency path: open-union method
+  dispatch (zero/one unobservable argument), unproved `for` source through
+  IterCheck, unproved arithmetic/ordering through the run-time opcodes,
+  task-handle `.join()` from aggregates, and unproved compound/assignment
+  binding checks through `CheckType`.
+- B4 refusal inventory: one obsolete `context:assignment-error` fixture moved
+  to a positive dispatch case (`decl_assignment_runtime_type.f`); all 13,426
+  B4 checks pass.
+- Concurrency: all 64 supported scenario/cells pass fresh and persistent with
+  zero legacy executions; `waiting-memory-10000` remains the benchmark's
+  declared out-of-range cell.
+- Flush compatibility: the VM flushes each print like legacy, so persistent
+  protocol adapters receive `BOOT`/results before EOF.
 
 ## Adapter ports used for verification
 

@@ -47,7 +47,12 @@ bool path_step(const Note* note, const Value& object, const Value& key, Value& o
 
 bool set_member(const Note* note, Value& object, const Value& key, const Value& value, Fault& fault,
                 const CycleGraph* graph, bool* cycle) {
-    if (!object.is(Kind::Object) || !key.is(Kind::String)) return internal(fault, "member assignment");
+    if (!object.is(Kind::Object)) return internal(fault, "member assignment");
+    // A dynamic element store can reach an object with a non-string key; the
+    // reached value is an ordinary error, not a compiler defect.
+    if (!key.is(Kind::String))
+        return raise(fault, StopReason::Error,
+                     "assignment index does not address an array or object: " + key_text(note));
     mutation::Env env;
     env.graph = graph;
     env.receiver_text = note ? std::string_view(note->text) : std::string_view();

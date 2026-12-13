@@ -98,7 +98,7 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     }
     Task& task = coro.tasks[id];
     const std::size_t g = coro.globals;
-    task.stack.assign(g + callee->nregs + 1u, Value());
+    task.stack.assign(std::max<std::size_t>(g + callee->nregs + 1u, g + 2u * argc + 1u), Value());
     task.ready.assign(vm.global_ready_.size(), 0);
     for (std::size_t k = 0; k < globals.size(); ++k) {
         const std::uint16_t slot = globals[k];
@@ -110,6 +110,10 @@ bool Vm::Coro::spawn(Vm& vm, const Instr& in, const Proto* callee, const Value& 
     }
     for (std::uint16_t k = 0; k < argc; ++k) {
         task.stack[g + k] = std::move(seeds[k]);
+        // A spawned callee has no caller-written textual type operands: its
+        // parameter type registers start untyped (-1), so BindType follows the
+        // reached values instead of the null default.
+        if (g + argc + k < task.stack.size()) task.stack[g + argc + k] = Value::integer(-1);
         R[in.a + k] = Value();
     }
     task.frames.assign(1, Frame{&coro.trampoline.code[1], g, &coro.trampoline, nullptr, false});

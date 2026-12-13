@@ -123,11 +123,12 @@ VM_ORACLE = {
                                       b"or error\nio.open_failed\n1\n", b"")}),
 }
 MUTANTS = {
-    1: ["print-cat-print", "cat-module", "cat-binary"],
-    2: ["write-close-fd", "write-flush-fd", "read-own-open", "read-own-cat"],
+    1: ["thread-print-cat", "async-print-cat"],
+    2: ["error-after-write-fd", "error-after-write-link", "error-after-write-proc",
+        "worker-std-stream", "async-std-stream", "worker-std-stream-name", "worker-file-open"],
     3: ["worker-std-stream", "async-std-stream", "worker-std-stream-name", "worker-file-open"],
-    4: ["write-print-close"],  # no publish before close() (REVIEW-C139 C1)
-    5: ["print-large-write"],  # no publish before write() (REVIEW-C139 C1)
+    4: ["write-print-close"],  # no publish/per-print flush before close() (REVIEW-C139 C1)
+    5: ["print-large-write"],  # no per-print flush: a direct write can overtake pending prints
 }
 
 

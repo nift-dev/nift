@@ -1,5 +1,5 @@
 #pragma once
-// Runtime 2.0 expression compilation and the compiler state shared with statements.
+// UnitCompiler expression/statement declarations.
 #include "rt/ast.h"
 #include "rt/compiler.h"
 #include "rt/compiler_lambda_task.h"
@@ -27,7 +27,6 @@ public:
     bool compile_program(NodeId root, Program& program);
     const std::string& reason() const { return reason_; }
     std::uint32_t offset() const { return offset_; } bool positioned() const { return positioned_; }
-    // kKindUnknown is never acceptable (D1); probe mode reports the underlying refusal.
     bool unknown_hit() const { return unknown_hit_; } const DeferredSites& deferred() const { return deferred_; }
     const std::vector<CompileResult::StructSite>& struct_registrations() const { return struct_registration_sites_; }
     void probe_unknown() { probe_ = true; }
@@ -85,7 +84,6 @@ private:
     bool collection_call(const Node& node, std::uint16_t dst, int method);
     bool comparator_sort(const Node& node, std::uint16_t dst, const Binding& binding);
     bool array_mutation(const Node& node, std::uint16_t dst, int method);
-    // D-063 keyed method status: -1 unhandled, 0 refused, 1 compiled.
     int keyed_method_call(const Node& node, std::uint16_t dst);
     bool keyed_mutation(const Node& node, std::uint16_t dst, int method);
     bool keyed_read_call(const Node& node, std::uint16_t dst, int method);
@@ -123,6 +121,8 @@ private:
     bool for_clear_register(std::uint16_t reg); bool return_statement(const Node& node);
     bool assign_value(const Node& node, const Binding& b);
     bool compound_op(const Node& node, const Binding& b);
+    bool computed_element_store(const Node& node, const Node& target, const std::uint16_t* result);
+    int open_method_call(const Node& node, const Node& callee, std::string_view name, std::uint16_t dst);
     bool compound_snapshot(const Node& node, const Binding& b);
     bool atomic_update(const Node& node, const Binding& b, std::uint16_t dst, bool expression);
     bool atomic_store(const Node& node, const Binding& b);

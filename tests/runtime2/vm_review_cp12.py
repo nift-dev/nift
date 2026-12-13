@@ -57,7 +57,9 @@ def programs():
                 ("alias", "a := [1]\nb := a\nb.push(2)\nprint(a.length())\n", None),
                 ("negzero", "x := 0\ni := 0\nwhile (i < 1) { i += 1\nprint(-x) }\n", "context:negative-zero"),
                 ("order", 'fn_v := 1\nprint("x" < 1)\n', "type:<"),
-                ("assign", "x := 1\ni := 0\nwhile (i < 2) { x = x + 0.5; i++ }\nprint(x)\n", "context:assignment-type"),
+                # Owner 2026-12-13: the uncertain assignment reaches the ordinary
+                # run-time CheckType (vm-error), not a context-dependent refusal.
+                ("assign", "x := 1\ni := 0\nwhile (i < 2) { x = x + 0.5; i++ }\nprint(x)\n", None),
                 ("objlen", None, "context:object-length"),
                 # Was refused "aliasing" (Phase A). B5 fix-up 2: `r := f(q)` returns q itself
                 # (owner 2026-11-01: arguments and returns share identity; compatibility.md

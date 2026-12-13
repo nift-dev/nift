@@ -346,7 +346,8 @@ bool UnitCompiler::false_jump(NodeId id, std::vector<std::size_t>& jumps) {
         // (found by vm_context_consistency.py: `if (p > 1)` with a string p).
         const bool ordering = node.op != Op::Eq && node.op != Op::Ne;
         const bool order_check = ordering && !ordering_kinds_ok(kinds(node.a), kinds(node.b)) &&
-            !unknown_defers(kinds(node.a) | kinds(node.b));
+            !unknown_defers(kinds(node.a) | kinds(node.b)) &&
+            !dynamic_operand_union(kinds(node.a), kinds(node.b));
         if (order_check && !order_guarded(node)) return fail(node, op_type_reason(node.op));
         std::uint16_t left = 0, right = 0;
 #if defined(NIFT_D2_MUTANT) && NIFT_D2_MUTANT == 2

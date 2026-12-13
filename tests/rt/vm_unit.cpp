@@ -214,7 +214,6 @@ void check_errors() {
     // Former replay reasons, and context-dependent legacy behaviour (D-018),
     // refused before execution.
     const Case refused[] = {
-        {"x := 1\ni := 0\nwhile(i < 2) { x = x + 0.5; i += 1 }\n", "context:assignment-type"},
         {"x := 0\ni := 0\nwhile(i < 1) { i += 1; print(-x) }\n", "context:negative-zero"},
         // A fused condition takes the comparison's kind check (an ordering
         // of a string and a number reached the VM as an internal failure).
@@ -223,7 +222,6 @@ void check_errors() {
         // Review round 2: a loop-code assignment whose binding-type check
         // could fail (legacy words that error differently there, D-018c).
         {"x := 0\ni := 0\nwhile (i < 1) { i += 1\nx = \"s\" }\n", "context:assignment-error"},
-        {"n := 7\nh := 5.5\ni := 0\nwhile (i < 1) { i += 1\nn += h }\n", "context:assignment-error"},
         {"fn(f(a)) {\nx := 1\nx = a\nreturn x }\ni := 0\nwhile (i < 1) { i += 1\nprint(f(\"s\")) }\n",
          "context:assignment-error"},
         // CP25-R: print([1]) compiles; the VM raises legacy's print Error.
@@ -233,12 +231,28 @@ void check_errors() {
         {"s := \"a\"\nprint(-s)\n", "type:unary"},
         {"s := \"a\"\ns += 1\n", "type:compound-assignment"},
         {"print(\"a\" + [1])\n", "type:+"},
-        {"fn(f(p)) { return p.length() }\no := {\"k\": [1, 2]}\nprint(f(o.k))\n", "path-in-call-argument"},
     };
     for (const Case& c : refused) {
         const rt_vm_tool::Run r = rt_vm_tool::run(c.source);
         CHECK(r.reason == c.output);
-        if (r.reason != c.output) std::fprintf(stderr, "  program: %s  reason [%s]\n", c.source, r.reason.c_str());
+        if (r.reason != c.output)
+            std::fprintf(stderr, "  program: %s  reason [%s]\n", c.source, r.reason.c_str());
+    }
+    // Owner decisions (2026-12-13): an uncertain loop assignment and a path
+    // argument reach the ordinary run-time checks (both engines agree on the
+    // reached error/result), not a context-dependent pre-refusal.
+    {
+        const auto widened = rt_vm_tool::run("x := 1\ni := 0\nwhile(i < 2) { x = x + 0.5; i += 1 }\n");
+        CHECK(widened.reason.empty());
+        CHECK(widened.result.reason == StopReason::Error);
+        const auto compound_widened = rt_vm_tool::run("n := 7\nh := 5.5\ni := 0\nwhile (i < 1) { i += 1\nn += h }\n");
+        CHECK(compound_widened.reason.empty());
+        CHECK(compound_widened.result.reason == StopReason::Error);
+        const auto path_value = rt_vm_tool::run(
+            "fn(f(p)) { return p.length() }\no := {\"k\": [1, 2]}\nprint(f(o.k))\n");
+        CHECK(path_value.reason.empty());
+        CHECK(path_value.result.reason == StopReason::None);
+        CHECK(path_value.output == "2\n");
     }
     // B5 (D-NEXT-refsem-b): the `aliasing` and Phase A guard refusals are deleted; these run with
     // shared references (g's push reaches b: plan section 8 Q3 row 1; legacy copies: 2 1).
@@ -682,7 +696,7 @@ void check_kind_inference() {
     const Case tails[] = {
         {"x := 0\ni := 0\nwhile (i < 1) { i += 1\nprint(-x) }\n", "context:negative-zero"},
         {"fn_v := 1\nprint(\"x\" < 1)\n", "type:<"},
-        {"x := 1\ni := 0\nwhile (i < 2) { x = x + 0.5; i++ }\nprint(x)\n", "context:assignment-type"},
+        {"x := 1\ni := 0\nwhile (i < 2) { x = \"s\"; i++ }\nprint(x)\n", "context:assignment-error"},
     };
     for (int n : {199, 201, 500}) {
         for (const Case& c : tails) {
@@ -762,6 +776,47 @@ void check_benchmark_compat() {
     CHECK(convert.reason.empty());
     CHECK(convert.result.reason == StopReason::None);
     CHECK(convert.output == "42\n7\n");
+    // G9: an unproved element store reaches SetIndex's runtime protocol.
+    const auto dynamic_store = rt_vm_tool::run(
+        "fn(set(s)) { b := s[\"buf\"]; b[1] = 9 }\n"
+        "s := {\"buf\":[1,2]}\nset(s)\nprint(s[\"buf\"][1])\n");
+    CHECK(dynamic_store.reason.empty());
+    CHECK(dynamic_store.result.reason == StopReason::None);
+    CHECK(dynamic_store.output == "9\n");
+    // A computed receiver and key evaluate once, receiver then value then key.
+    // Owner decision (2026-12-13): this is a deliberate forward extension;
+    // legacy refuses `make()[...] = ...` as assignment to an undefined binding.
+    const auto computed_store = rt_vm_tool::run(
+        "fn(make()) { print(\"R\"); return [0] }\n"
+        "fn(key()) { print(\"K\"); return 0 }\n"
+        "fn(val()) { print(\"V\"); return 7 }\n"
+        "make()[key()] = val()\nprint(\"done\")\n");
+    CHECK(computed_store.reason.empty());
+    CHECK(computed_store.result.reason == StopReason::None);
+    CHECK(computed_store.output == "R\nV\nK\ndone\n");
+    // A nested computed path mutates the reached aggregate, not a copy.
+    const auto nested_store = rt_vm_tool::run(
+        "fn(make()) { return [[0]] }\na := make()\na[0][0] = 5\nprint(a[0][0])\n");
+    CHECK(nested_store.reason.empty());
+    CHECK(nested_store.result.reason == StopReason::None);
+    CHECK(nested_store.output == "5\n");
+    // Invalid reached key: a runtime failure, never a silent success.
+    const auto invalid_store = rt_vm_tool::run(
+        "fn(set(v)) { v[\"x\"] = 1 }\n"
+        "if (1 > 0) { set([1]) } else { set({\"x\":0}) }\n");
+    CHECK(invalid_store.reason.empty());
+    CHECK(invalid_store.result.reason == StopReason::Error);
+    CHECK(invalid_store.result.message.find("assignment index") != std::string::npos);
+    // A zero-argument `.join()` on an open union in a coroutine unit is still
+    // dynamic task join; an ordinary array join with a separator keeps the
+    // array builtin even with an async declaration present.
+    const auto array_join = rt_vm_tool::run(
+        "@fn[async](af(n)) { return n }\n"
+        "fn(mk(c)) { if (c) { return [1, 2] } return {\"a\": 1} }\n"
+        "a := mk(1)\nprint(a.join(\",\"))\n");
+    CHECK(array_join.reason.empty());
+    CHECK(array_join.result.reason == StopReason::None);
+    CHECK(array_join.output == "1,2\n");
 }
 
 void check_r8_dispatch() {

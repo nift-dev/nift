@@ -58,7 +58,7 @@ replay_index_assign_type.f vm-error index out of range: 5
 replay_int_overflow.f vm-error signed 64-bit integer overflow
 typed_double_binding.f vm
 replay_large_literal_result.f vm
-replay_loop_type_change.f fallback context:assignment-type  # D-018: legacy loop check by value, canonical by text
+replay_loop_type_change.f vm-error cannot change binding type: x  # owner 2026-12-13: one run-time binding check
 replay_member_assign.f fallback static-error:member-assign
 replay_missing_member.f vm-error value has no member: b
 replay_modulo_float.f vm-error modulo requires integer-valued operands
@@ -83,7 +83,7 @@ review_d3_string_size.f fallback type:length
 review_d4_builtin_name.f vm approved=R6
 review_d5_reserved_binding.f vm approved=R6
 review_d6_alias_argument.f fallback alias-argument
-review_d6_alias_readonly.f fallback path-in-call-argument
+review_d6_alias_readonly.f vm  # owner 2026-12-13: read-only path arguments are values
 review_r1_frame_memory.f vm-error callable recursion depth exceeded
 review_n1_loop_decl_type.f vm approved=R3
 # CP11 review round 2 regressions.

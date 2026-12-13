@@ -1,4 +1,5 @@
 #include "rt/compiler_compound.h"
+#include "rt/literal.h"
 #include "rt/module_link.h"
 
 // D2 family B (owner rulings 03:27/03:29): a compound assignment on a variable
@@ -106,7 +107,9 @@ bool UnitCompiler::compound_snapshot(const Node& node, const Binding& b) {
     const bool ordinary_local = b.decl_from_expression;
     const bool imprecise = (is_imprecise(kinds(node.a) | kinds(node.b)) &&
                             !((kinds(node.a) | kinds(node.b)) & kKindUnknown));
-    if (!ordinary_local && !imprecise &&
+    const bool runtime_overlap = b.decl_kinds != 0 &&
+        (kinds(node.a) & b.decl_kinds) != 0 && (kinds(node.a) & ~b.decl_kinds) != 0;
+    if (!ordinary_local && !imprecise && !runtime_overlap &&
         (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
                        : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
         return fail(node, "context:assignment-error");
@@ -138,5 +141,73 @@ bool UnitCompiler::compound_snapshot(const Node& node, const Binding& b) {
     fb_->release_to(mark);
     return builder_ok();
 }
+
+bool UnitCompiler::compound_op(const Node& node, const Binding& b) {
+    const Node& target = ast_.at(node.a);
+    const std::uint16_t mark = fb_->top();
+    // CP12b: a global is updated in a register taken from main's slot (after
+    // the right-hand side, which may read it) and stored back.
+    std::uint16_t reg = b.reg, binding_type = b.type_reg, value = 0;
+    const bool indirect = b.cell || b.upvalue;
+    Value small;
+    const Node* rhs = node.kind == NodeKind::IncDec ? nullptr : &ast_.at(node.b);
+    const bool immediate = rhs != nullptr && node.op == Op::AddAssign && rhs->kind == NodeKind::Number &&
+                           decode_number_literal(text(*rhs), small) && small.is(Kind::Int) && small.as_int() <= 32767;
+#if !(defined(NIFT_D2_MUTANT) && NIFT_D2_MUTANT == 3)  // D2-3: the target is read after the rhs again
+    if (rhs != nullptr && !immediate && may_rebind(node.b)) return compound_snapshot(node, b);  // D2 family B
+#endif
+    if (rhs != nullptr && !immediate && !expr_any(node.b, value)) return false;
+    if (indirect) {
+        if (!read_binding(b, reg)) return false;
+    } else if (b.global && ((loop_reachable() &&
+                             (fb_->set_offset(node.begin), !global_check_defined(b.reg, text(target)))) ||
+                            !global_take(b, reg, text(target)) || !global_read(b.type_reg, binding_type))) {
+        return false;
+    }
+    fb_->set_offset(node.begin);
+    if (node.kind == NodeKind::IncDec) {
+        const bool up = node.op == Op::PreInc || node.op == Op::PostInc;
+        fb_->emit(OpCode::AddI, reg, reg, jump_operand(up ? 1 : -1));
+    } else if (immediate) {
+        fb_->emit(OpCode::AddI, reg, reg, jump_operand(static_cast<int>(small.as_int())));
+    } else {
+        switch (node.op) {
+            case Op::AddAssign: fb_->emit(OpCode::AddAssign, reg, value); break;
+            case Op::SubAssign: fb_->emit(OpCode::Sub, reg, reg, value); break;
+            case Op::MulAssign: fb_->emit(OpCode::Mul, reg, reg, value); break;
+            case Op::DivAssign: fb_->emit(OpCode::Div, reg, reg, value); break;
+            case Op::ModAssign: fb_->emit(OpCode::Mod, reg, reg, value); break;
+            default: return fail(node, "compound-operator");
+        }
+    }
+    const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
+    const bool ordinary_local = b.decl_from_expression;
+    const bool imprecise = is_imprecise(kinds(node.a) | kinds(node.b));
+    const bool runtime_overlap = b.decl_kinds != 0 &&
+        (kinds(node.a) & b.decl_kinds) != 0 && (kinds(node.a) & ~b.decl_kinds) != 0;
+    if (!ordinary_local && !imprecise && !runtime_overlap &&
+        (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
+                       : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
+        return fail(node, "context:assignment-error");
+    if (indirect) {
+        std::uint16_t untyped = 0;
+        if (!fb_->constant(Value::integer(-1), untyped)) return builder_ok();
+        const auto saved_flags = fb_->flags();
+        fb_->set_flags(static_cast<std::uint8_t>(saved_flags & ~kInstrLoopPath));  // canonical compound wording
+        if (!store_binding(b, reg, untyped)) return false;
+        fb_->set_flags(saved_flags);
+        fb_->note(fb_->here() - 1u, std::string(text(target)));
+    } else {
+        const auto saved_flags = fb_->flags();
+        fb_->set_flags(static_cast<std::uint8_t>(saved_flags & ~kInstrLoopPath));  // canonical compound wording
+        const std::size_t check = fb_->emit(OpCode::CheckType, reg, binding_type);
+        fb_->set_flags(saved_flags);
+        fb_->note(check, std::string(text(target)));
+        if (b.global) global_put(b, reg);
+    }
+    fb_->release_to(mark);
+    return builder_ok();
+}
+
 
 } // namespace nift::rt::detail

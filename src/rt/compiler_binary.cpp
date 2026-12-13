@@ -1,4 +1,5 @@
 #include "rt/compiler_binary.h"
+#include "rt/builtin_bind.h"
 #include "rt/module_link.h"
 
 namespace nift::rt::detail {
@@ -65,6 +66,18 @@ bool ordering_kinds_ok(KindSet l, KindSet r) {
 }
 
 
+bool dynamic_operand_union(KindSet l, KindSet r) {
+    // A pure Unknown operand stays refused. Unknown accompanied by concrete
+    // candidates is an unproved open union: the run-time opcode validates the
+    // reached family, exactly as for the other open unions below.
+    const KindSet concrete_l = static_cast<KindSet>(l & ~kKindUnknown);
+    const KindSet concrete_r = static_cast<KindSet>(r & ~kKindUnknown);
+    if (concrete_l == 0 || concrete_r == 0) return false;
+    if (((concrete_l | concrete_r) & (kKindNumber | kKindString)) == 0) return false;
+    return receiver_family(concrete_l) == natives::Receiver::None ||
+           receiver_family(concrete_r) == natives::Receiver::None;
+}
+
 bool UnitCompiler::binary(const Node& node, std::uint16_t dst) {
     const OpCode op = binary_opcode(node.op);
     if (op == OpCode::Nop) return fail(node, "binary-operator");
@@ -82,7 +95,12 @@ bool UnitCompiler::binary(const Node& node, std::uint16_t dst) {
     // A dynamic union with a handle/collection keeps its non-JSON possibilities
     // in the inferred result, but the operation still runs so the reached kind,
     // not the imprecision, chooses the error.
-    const bool runtime_dynamic = is_imprecise(l | r) && !((l | r) & kKindUnknown);
+    // Owner decision (2026-12-13): a broad, unproved operand union (not
+    // kKindUnknown) reaches the ordinary arithmetic/ordering opcode, whose
+    // slow path validates the actual families. A single known family keeps its
+    // established static admission.
+    const bool runtime_dynamic = (is_imprecise(l | r) && !((l | r) & kKindUnknown)) ||
+        dynamic_operand_union(l, r);
     bool numeric_guard = false, bad_kind = false, order_check = false, add_guard = false;
     switch (op) {
         case OpCode::Add: case OpCode::Sub: case OpCode::Mul: case OpCode::Div: case OpCode::Mod:

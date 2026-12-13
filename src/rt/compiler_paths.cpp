@@ -17,11 +17,10 @@ bool UnitCompiler::argument_path(const Node& node, std::string& note) {
     // ordinary value read only in imported package code; entry scripts keep
     // the conservative location refusal.
     if (path_arg_ == kNoNode) {
-        if (path_allow_nested_) return true;
-        // A nested scalar path is read as an ordinary value in an argument
-        // expression. Aggregates keep the conservative location refusal.
-        const KindSet k = kinds(node_id(node));
-        if (k == 0 || (k & ~kKindScalar) != 0) return fail(node, "path-in-call-argument");
+        // Owner decision (2026-12-13): a path nested inside a larger argument
+        // expression is an ordinary value read in every unit. The reached
+        // value's own operation validates it; only a path that is the whole
+        // argument keeps legacy's location admission below.
         note = std::string(text(node));
         path_chain_ = node.a;
         return true;
@@ -32,7 +31,9 @@ bool UnitCompiler::argument_path(const Node& node, std::string& note) {
     const KindSet k = kinds(path_arg_);
     bool scalar = k != 0 && (k & ~kKindScalar) == 0;
     MUTATE_PATH_SCALAR(scalar);
-    if (top && !scalar) return fail(node, "path-in-call-argument");
+    // Owner decision (2026-12-13): a path argument is an ordinary value read.
+    // Existing place/alias refusal still protects escaping locations; the
+    // reached value's own operations validate its aggregate/scalar nature.
     if (module_names_ != nullptr && !module_names_->empty()) {
         NodeId root = path_arg_;  // records20k: a path rooted at a module's binding is its location
         while (ast_.at(root).kind == NodeKind::Member || ast_.at(root).kind == NodeKind::Index) root = ast_.at(root).a;

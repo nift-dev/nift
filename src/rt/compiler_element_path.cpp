@@ -1,4 +1,5 @@
 #include "rt/compiler_element_path.h"
+#include "rt/compiler_binary.h"
 #include "rt/module_link.h"
 
 // Checkpoint 1 (combined-b3-b5.md section 94; owner 2026-11-10 16:35, option C).
@@ -35,9 +36,16 @@ bool key_char_ok(char ch) {
 } // namespace
 
 bool ElementPath::form(const UnitCompiler& c, const Node& target) {
-    if (c.ast_.at(target.a).kind != NodeKind::Ident) return true;
-    const KindSet receiver = c.kinds(target.a);
-    return receiver != 0 && (receiver & ~kKindObject) == 0;
+    // An index chain rooted at a plain name keeps the established path store
+    // (and its legacy wording). A computed root uses the general store.
+    NodeId root = target.a;
+    while (root != kNoNode && c.ast_.at(root).kind == NodeKind::Index) root = c.ast_.at(root).a;
+    if (root == kNoNode || c.ast_.at(root).kind != NodeKind::Ident) return false;
+    if (c.ast_.at(target.a).kind == NodeKind::Ident) {
+        const KindSet receiver = c.kinds(target.a);
+        return receiver != 0 && (receiver & ~kKindObject) == 0;
+    }
+    return true;
 }
 
 bool ElementPath::key_ok(const UnitCompiler& c, const Node& level) {
@@ -77,7 +85,14 @@ bool ElementPath::kinds_ok(UnitCompiler& c, const Node& level, const Node& targe
     const bool object = (receiver & ~kKindObject) == 0 && (key & ~kKindString) == 0;
     // Imported package code may index an unproved array/object; the run-time
     // protocol selects the array or object store and reports the reached error.
-    const bool dynamic = (c.plan_.linked && c.plan_.linked->locate(level.begin).module > 0 &&
+    const KindSet concrete_receiver = static_cast<KindSet>(receiver & ~kKindUnknown);
+    const KindSet concrete_key = static_cast<KindSet>(key & ~kKindUnknown);
+    const bool unproved = (concrete_receiver != 0 && concrete_key != 0) &&
+        ((concrete_receiver & (kKindArray | kKindObject)) == (kKindArray | kKindObject) ||
+         (receiver & kKindUnknown) != 0 || (key & kKindUnknown) != 0) &&
+        (concrete_key & (kKindNull | kKindString | kKindNumber)) != 0;
+    const bool dynamic = unproved ||
+        (c.plan_.linked && c.plan_.linked->locate(level.begin).module > 0 &&
         (receiver == 0 || (receiver & (kKindUnknown | kKindArray | kKindObject)) != 0) &&
         (key == 0 || (key & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0)) ||
         (is_imprecise(receiver | key) && !((receiver | key) & kKindUnknown));
@@ -158,7 +173,7 @@ bool ElementPath::compound(UnitCompiler& c, const Node& node) {
     const bool numbers = (l & ~kKindNumber) == 0 && (rk & ~kKindNumber) == 0;
     const bool strings = node.op == Op::AddAssign && l == kKindString && rk == kKindString;
     const bool dynamic = ((l | rk) & (kKindUnknown | kKindNull)) != 0 || l == 0 || rk == 0 ||
-        is_imprecise(l | rk);
+        is_imprecise(l | rk) || dynamic_operand_union(l, rk);
     if (!numbers && !strings && !dynamic && !c.unknown_defers(l | rk)) return c.fail(node, "type:compound-assignment");
     if (node.op != Op::AddAssign && node.op != Op::SubAssign && node.op != Op::MulAssign &&
         node.op != Op::DivAssign && node.op != Op::ModAssign)

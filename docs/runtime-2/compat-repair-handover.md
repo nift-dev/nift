@@ -219,37 +219,40 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   certification guard, commands, vm-corpus completeness and rt-lint all pass
   at `86ed791a`.
 
-## Benchmark compatibility repairs (G3–G8, `84d64958`)
+## Benchmark compatibility through G9 (working checkpoint)
 
 A separate ledger is at `docs/runtime-2/benchmark-compat-ledger.md`.
 
-- scripting-benchmark: PASS 43/43 available Nift workloads with
-  `NIFT_VM=require`, zero legacy executions and golden output/exit match.
-- shell-benchmark: PASS 26/26 Nift smoke workloads; only `native::` name
-  qualification remains (intentional G2).
-- filesystem-automation: PASS 9/9 protocol kinds against the Python adapter,
-  including restored `large-read`; only `ls` → `native::ls` remains.
-- task-runners: PASS a 20-task Nift build graph with certified actions/outputs.
-- build-systems: PASS a 50-unit light Nift native build.
-- website-generator-benchmark: PASS a 10-page build with exact route/content
-  checks and no VM/compiler execution on the ordinary rendering path.
-- concurrency: advances past G7/G8 but is blocked at G9
-  (`type:element-assignment` on an unproved queue buffer); the prototype
-  relaxation was reverted because it changed the B4 refusal inventory.
-- G1 fixed at `f5202caa`; G3/G4/G5/G7/G8 fixed at `84d64958`; G6 direct
-  `.join()` is already supported (array-held handles use `await h`).
-- Tests at `84d64958`: vm-unit 40433/0, b3 485/0, b4 13423/0,
-  safety 33512 programs, vm-parity PASS, vm chain/postfix/corpus PASS,
-  cp25r PASS.
+- scripting-benchmark: PASS 43/43 available Nift workloads (`NIFT_VM=require`,
+  zero legacy executions).
+- shell-benchmark: PASS 26/26 smoke workloads; only `native::` qualification.
+- filesystem-automation: PASS 9/9 kinds including `large-read`.
+- concurrency: PASS 64/64 supported scenario/cells fresh and persistent;
+  `waiting-memory-10000` is the suite's declared out-of-range cell.
+- task-runners: PASS 20-task graph. build-systems: PASS 50-unit build.
+- website-generator: PASS 10-page build with no compiler/VM on ordinary rendering.
+- template-engines: PASS 393/393 certification cells using a fresh embedded
+  `libnift_c.a` adapter.
+- G1 fixed at `f5202caa`; G3/G4/G5/G7/G8 at `84d64958`; G9 and the follow-on
+  dynamic method/iteration/comparison/assignment work is in the working tree
+  (uncommitted at this checkpoint).
+
+Verification at this checkpoint: vm-unit 40,448/0, b3 485/0, b4 13,426/0,
+safety 33,512, vm-parity PASS, vm-corpus/cp25r PASS, output-order and sharing
+oracle PASS. Remaining integration policy debt under `test-rt-vm`:
+`vm-adversarial` and `vm-former-replay` classify new forward diagnostics/alias
+shapes (path arguments and run-time binding checks) that the historical policy
+tables still mark as differences; this needs review before final acceptance.
+A runtime2 inventory row for `context:assignment-type` is intentionally
+`implemented-awaiting-review`.
 
 Remaining programme:
 
-- Resolve G9 (and observed method/for/comparison gaps behind it) before
-  claiming full concurrency compatibility.
-- Embedded template-engine adapter needs a clean `make embed` + adapter build.
+- Independent review of G3–G9 and reconciliation of the remaining policy
+  inventories; resolve genuine findings.
+- Commit/push the reviewed checkpoint.
 - Linode-only performance certification against v4.12.0.
-- Cross-platform release certification.
-- Release preparation, then owner authorization for publication.
+- Cross-platform certification, release preparation, owner release approval.
 
 ## Resume instructions (fresh session)
 

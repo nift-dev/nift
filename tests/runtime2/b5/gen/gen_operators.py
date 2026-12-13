@@ -145,6 +145,11 @@ def expected(op, family, context):
 def legacy_class(op, family, callee, context):
     if op in INDEXED and callee == "fn":
         return "index-compound"
+    # Owner decision (2026-12-13): a loop/lambda compound division now runs and
+    # reaches legacy's binding-type error; the only difference is legacy's
+    # incidental loop-position wording, which is not reproduced.
+    if op.startswith("c_div") and context in ("loop", "loopbind") and callee in ("fn", "lambda"):
+        return "binding-error-position"
     if family == "fld":
         return "no-field-op"
     if context in ("loop", "loopbind"):

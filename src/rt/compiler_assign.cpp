@@ -1,4 +1,5 @@
 #include "rt/compiler_assign.h"
+#include "rt/compiler_computed_store.h"
 #include "rt/compiler_element_path.h"
 #include "rt/binding_rules.h"
 #include "rt/literal.h"
@@ -152,7 +153,12 @@ bool UnitCompiler::assign_value(const Node& node, const Binding& b) {
     const bool ordinary_local = b.decl_from_expression;
     // R7/R4: an imprecise rhs is checked by the binding type at run time.
     const bool imprecise_rhs = is_imprecise(kinds(node.b)) && !(kinds(node.b) & kKindUnknown);
-    if (!ordinary_local && !imprecise_rhs) {
+    // Owner decision (2026-12-13): an uncertain rhs that still includes the
+    // binding's own kind is settled by CheckType at run time, not by a
+    // context-dependent compile-time refusal.
+    const bool runtime_overlap = b.decl_kinds != 0 &&
+        (kinds(node.b) & b.decl_kinds) != 0 && (kinds(node.b) & ~b.decl_kinds) != 0;
+    if (!ordinary_local && !imprecise_rhs && !runtime_overlap) {
         if (!package_scope && loop_reachable() && !exempt &&
             type_mismatch_possible(type, kinds(node.b), scope_index()))
             return fail(node, "context:assignment-type");
@@ -215,13 +221,25 @@ bool UnitCompiler::assign(const Node& node, const std::uint16_t* result) {
         const bool global = holder != nullptr && holder->global;
         const bool indirect = holder != nullptr && (holder->cell || holder->upvalue);
         const Binding held = (global || indirect) ? *holder : Binding();
-        if (object.kind != NodeKind::Ident ||
-                (!global && !(holder && holder->cell ? indexed_binding(*holder, reg) :
-                              local_register(object, reg))))
+        if (object.kind != NodeKind::Ident)
+            return computed_element_store(node, target, result);
+        if (!global && !(holder && holder->cell ? indexed_binding(*holder, reg) :
+                          local_register(object, reg)))
             return fail(target, "index-assign-target");
         if (!element_target_ok(target)) return false;
         const KindSet receiver_kinds = kinds(target.a), key_kinds = kinds(target.b);
-        const bool dynamic_element = (plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
+        // Owner decision (2026-12-13): an unproved receiver or index gets the
+        // ordinary SetIndex runtime validation. Known incompatible families
+        // keep the static refusal. The mutation protocol still decides the
+        // reached value's legality before any store commits.
+        const bool unproved_element =
+            (receiver_kinds == 0 || (receiver_kinds & kKindUnknown) != 0 ||
+             key_kinds == 0 || (key_kinds & kKindUnknown) != 0 ||
+             ((receiver_kinds & kKindArray) != 0 && (receiver_kinds & kKindObject) != 0)) &&
+            (receiver_kinds == 0 || (receiver_kinds & (kKindArray | kKindObject | kKindUnknown)) != 0) &&
+            (key_kinds == 0 || (key_kinds & (kKindNull | kKindString | kKindNumber | kKindUnknown)) != 0);
+        const bool dynamic_element = unproved_element ||
+            (plan_.linked && plan_.linked->locate(node.begin).module > 0 &&
             (receiver_kinds == 0 || (receiver_kinds & (kKindUnknown | kKindArray | kKindObject)) != 0) &&
             (key_kinds == 0 || (key_kinds & (kKindUnknown | kKindNull | kKindString | kKindNumber)) != 0)) ||
             (is_imprecise(receiver_kinds | key_kinds) && !((receiver_kinds | key_kinds) & kKindUnknown));
@@ -283,72 +301,6 @@ bool UnitCompiler::assign(const Node& node, const std::uint16_t* result) {
     if (kinds(node.a) & kKindAtomic) return atomic_store(node, b);
     return assign_value(node, b);
 }
-
-bool UnitCompiler::compound_op(const Node& node, const Binding& b) {
-    const Node& target = ast_.at(node.a);
-    const std::uint16_t mark = fb_->top();
-    // CP12b: a global is updated in a register taken from main's slot (after
-    // the right-hand side, which may read it) and stored back.
-    std::uint16_t reg = b.reg, binding_type = b.type_reg, value = 0;
-    const bool indirect = b.cell || b.upvalue;
-    Value small;
-    const Node* rhs = node.kind == NodeKind::IncDec ? nullptr : &ast_.at(node.b);
-    const bool immediate = rhs != nullptr && node.op == Op::AddAssign && rhs->kind == NodeKind::Number &&
-                           decode_number_literal(text(*rhs), small) && small.is(Kind::Int) && small.as_int() <= 32767;
-#if !(defined(NIFT_D2_MUTANT) && NIFT_D2_MUTANT == 3)  // D2-3: the target is read after the rhs again
-    if (rhs != nullptr && !immediate && may_rebind(node.b)) return compound_snapshot(node, b);  // D2 family B
-#endif
-    if (rhs != nullptr && !immediate && !expr_any(node.b, value)) return false;
-    if (indirect) {
-        if (!read_binding(b, reg)) return false;
-    } else if (b.global && ((loop_reachable() &&
-                             (fb_->set_offset(node.begin), !global_check_defined(b.reg, text(target)))) ||
-                            !global_take(b, reg, text(target)) || !global_read(b.type_reg, binding_type))) {
-        return false;
-    }
-    fb_->set_offset(node.begin);
-    if (node.kind == NodeKind::IncDec) {
-        const bool up = node.op == Op::PreInc || node.op == Op::PostInc;
-        fb_->emit(OpCode::AddI, reg, reg, jump_operand(up ? 1 : -1));
-    } else if (immediate) {
-        fb_->emit(OpCode::AddI, reg, reg, jump_operand(static_cast<int>(small.as_int())));
-    } else {
-        switch (node.op) {
-            case Op::AddAssign: fb_->emit(OpCode::AddAssign, reg, value); break;
-            case Op::SubAssign: fb_->emit(OpCode::Sub, reg, reg, value); break;
-            case Op::MulAssign: fb_->emit(OpCode::Mul, reg, reg, value); break;
-            case Op::DivAssign: fb_->emit(OpCode::Div, reg, reg, value); break;
-            case Op::ModAssign: fb_->emit(OpCode::Mod, reg, reg, value); break;
-            default: return fail(node, "compound-operator");
-        }
-    }
-    const bool package_scope = plan_.linked && plan_.linked->locate(node.begin).module > 0;
-    const bool ordinary_local = b.decl_from_expression;
-    const bool imprecise = is_imprecise(kinds(node.a) | kinds(node.b));
-    if (!ordinary_local && !imprecise &&
-        (package_scope ? ((loop_region() || loop_type_error_ambiguous()) && binding_error_certain(b, kinds(node.a)))
-                       : (loop_reachable() && binding_error_possible(b, kinds(node.a)))))
-        return fail(node, "context:assignment-error");
-    if (indirect) {
-        std::uint16_t untyped = 0;
-        if (!fb_->constant(Value::integer(-1), untyped)) return builder_ok();
-        const auto saved_flags = fb_->flags();
-        fb_->set_flags(static_cast<std::uint8_t>(saved_flags & ~kInstrLoopPath));  // canonical compound wording
-        if (!store_binding(b, reg, untyped)) return false;
-        fb_->set_flags(saved_flags);
-        fb_->note(fb_->here() - 1u, std::string(text(target)));
-    } else {
-        const auto saved_flags = fb_->flags();
-        fb_->set_flags(static_cast<std::uint8_t>(saved_flags & ~kInstrLoopPath));  // canonical compound wording
-        const std::size_t check = fb_->emit(OpCode::CheckType, reg, binding_type);
-        fb_->set_flags(saved_flags);
-        fb_->note(check, std::string(text(target)));
-        if (b.global) global_put(b, reg);
-    }
-    fb_->release_to(mark);
-    return builder_ok();
-}
-
 
 bool UnitCompiler::compound_assign(const Node& node) {
     const Node& target = ast_.at(node.a);

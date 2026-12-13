@@ -117,6 +117,7 @@ struct Expect {
 const Expect kExpect[] = {
     {"cycle", "import-error:cycle", "import-error:cycle"},
     {"diamond", "ok", "import-reinitialised"},
+    {"dx1_fn_forms", "ok", "ok"},
     {"dynamic_path", "import-dynamic", "import-dynamic"},
     {"export_collision", "import-scope:collision", "import-scope:collision"},  // B4 C1
     {"export_copy", "ok", "ok"},

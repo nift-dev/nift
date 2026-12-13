@@ -47,22 +47,22 @@ using detail::report;
 
 void write_stdout(std::string& output, void*) {
     std::cout.write(output.data(), static_cast<std::streamsize>(output.size()));
+#if !(defined(NIFT_OUTPUT_ORDER_MUTANT) && (NIFT_OUTPUT_ORDER_MUTANT == 4 || NIFT_OUTPUT_ORDER_MUTANT == 5))
+    std::cout.flush();  // legacy flushes each print; persistent workloads depend on it
+#endif
     output.clear();
 }
-
 // First Opaque node in pre-order, or kNoNode.
 void locate_into(Stats& stats, const std::string& source, std::uint32_t offset) {
     const Location where = locate(source, offset);
     stats.line = where.line;
     stats.column = where.column;
 }
-
 void error_line(const std::filesystem::path& path, const Stats& stats, const std::string& message) {
     std::cout.flush();
     std::cerr << "error: " << path.generic_string() << ':' << stats.line << ':' << stats.column << ": " << message
               << std::endl;
 }
-
 // The unit cannot run on the VM. Under NIFT_VM=require that is an error.
 bool not_compiled(Stats& stats, VmMode mode, const std::filesystem::path& path, int& exit_code) {
     if (mode == VmMode::Classify || mode == VmMode::ClassifyAll) {

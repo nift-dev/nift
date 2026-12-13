@@ -105,6 +105,11 @@ DispatchFailure tagged_dispatch_failure(const Value& receiver, Receiver family, 
     if (base == DispatchFailure::Refuse && family == Receiver::None && receiver.is(Kind::Struct) &&
         plain_method_name(name))
         return DispatchFailure::Malformed;
+    // Owner decision (2026-12-13): a flagged open-union site that reaches a
+    // non-plain runtime family reports legacy's malformed-value failure rather
+    // than counting an admission defect. The call is still refused; only the
+    // bookkeeping now reflects that the reached family was anticipated.
+    if (base == DispatchFailure::Refuse && !plain_family(family)) return DispatchFailure::Malformed;
     return base;
 #else
     (void)receiver;

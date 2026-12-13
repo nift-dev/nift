@@ -9,7 +9,7 @@ void Vm::drain_parallel_output(std::string& output) {
 }
 void Vm::flush_if_needed(std::string& output) {
     if (options_.parallel_output && options_.current_task) options_.parallel_output->publish(output);
-    if (output.size() > options_.flush_threshold && options_.flush) options_.flush(output, options_.flush_context);
+    if (output.size() >= options_.flush_threshold && options_.flush) options_.flush(output, options_.flush_context);
 }
 // Output-order repair (D-072 #1): cat's bytes join the program output exactly where a print would, so the flush
 // threshold, the parallel-output publication and the end-of-run write apply to them unchanged.

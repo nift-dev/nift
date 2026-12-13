@@ -211,7 +211,7 @@ SHAPES = {
 
 # The legacy probes (directory -> outcome on the VM, or the refusal reason).
 PROBES = {
-    "basic": "vm", "concat": "type:+", "constructor": "vm",
+    "basic": "vm", "concat": "vm", "constructor": "vm",
     # D-NEXT-refsem #4: element_member_assign was struct-construction, equality
     # and reference were aliasing, type was struct-value (instances are values).
     "element_member_assign": "struct-value", "equality": "vm",

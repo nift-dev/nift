@@ -49,7 +49,7 @@ PROBES = {
     "p_same_builtin": (SHARE + "print(same(a, a))\n", "unclassified", "built-in same()"),
     "p_handle": (SHARE + "h := file(\"x.txt\")\nprint(h.path())\n", "unclassified",
                  "built-in file()"),
-    "p_struct": ("struct(P) { v := 1 }\n" + SHARE, "unclassified", "node kinds outside"),
+    "p_struct": ("struct(P) { v := 1 }\n" + SHARE, "approved", None),
     # review of C67-C71 (Lows): cycle trigger, shadowing, concurrency, imported modules
     "p_cycle_store": ("fn(link(x, y)) { x.push(y); return 0 }\na := [1]\nb := [a]\nprint(link(a, b))\n"
                       "print(a.length())\n", "unclassified", "reports a reference cycle"),
@@ -60,7 +60,7 @@ PROBES = {
     "p_module_clean": ({"main.f": "import(\"m.f\")\n" + SHARE, "m.f": "fn(triple(n)) { return n * 3 }\nexport(triple)\n"},
                        "approved", None),
     "p_module_struct": ({"main.f": "import(\"m.f\")\n" + SHARE, "m.f": "struct(Q) { v := 1 }\nfn(mk()) { return 1 }\nexport(mk)\n"},
-                        "unclassified", "module m.f"),
+                        "approved", None),
     "p_module_missing": ({"main.f": "import(\"absent.f\")\n" + SHARE}, "not-approved", None),
     # checkpoint 1 (combined-b3-b5.md section 95): the assignment family through arguments and not
     "p_member_store_arg": ('fn(setk(o)) { o["k"] = 2; o["n"] = 3; return 0 }\nd := {"k": 1}\nprint(setk(d))\n'

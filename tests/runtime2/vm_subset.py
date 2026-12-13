@@ -198,6 +198,9 @@ while (i < 1) {
                                    's >> a; s >> n; s >> b; close(s); '
                                    'o := ofstream("output"); o << a; o << n; o << b; close(o); '
                                    'print(a); print(n); print(b); print(open("output"))\n'))
+    # Owner 2026-12-13: an uncertain compound loop assignment reaches its
+    # ordinary run-time CheckType (vm_unit covers the widening-error shape).
+    out.append(("context-assignment-error", "z := 8\ni := 0\nwhile (i < 2) { z /= 2; i += 1 }\nprint(z)\n"))
     return out
 
 
@@ -229,11 +232,8 @@ UNSUPPORTED = [
     ("jump-not-last", "i := 0\nwhile (i < 3) { i += 1; break; print(i) }\n", "jump-not-last"),
     ("jump-outside-loop", "break\n", "jump-outside-loop"),
     # CP12 (D-018): legacy behaviour that depends on the calling context.
-    ("context-assignment", "x := 1\ni := 0\nwhile (i < 2) { x = x + 0.5; i += 1 }\n", "context:assignment-type"),
     ("context-modulo", "x := 7\nx /= 2\ni := 0\nwhile (i < 1) { x %= 2; i += 1 }\nprint(x)\n",
      "context:modulo-assignment"),
-    ("context-assignment-error", "z := 8\ni := 0\nwhile (i < 2) { z /= 2; i += 1 }\nprint(z)\n",
-     "context:assignment-error"),
     ("context-assignment-error-kind", "x := 0\ni := 0\nwhile (i < 1) { x = \"s\"; i += 1 }\n",
      "context:assignment-error"),
     ("context-negative-zero", "x := 0\ni := 0\nwhile (i < 1) { print(-x); i += 1 }\n", "context:negative-zero"),

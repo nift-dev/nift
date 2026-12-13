@@ -5486,13 +5486,13 @@
  },
  "m_sortc_object_loop": {
   "exit": 1,
-  "stderr": "error: p.f:3:33: not compiled for the VM (type:<): an operation whose operand types the VM cannot prove (<) is not supported by the Runtime 2.0 VM yet\nnote: the program was not executed: no part of it ran\nnote: to run it on the legacy interpreter: NIFT_VM=0 nift p.f\nnote: please report unsupported programs at https://github.com/nift-dev/nift/issues\n",
-  "stdout": ""
+  "stderr": "error: p.f:3:16: value has no member: sort\n",
+  "stdout": "b\n"
  },
  "m_sortc_object_mapget": {
   "exit": 1,
-  "stderr": "error: p.f:5:18: not compiled for the VM (type:<): an operation whose operand types the VM cannot prove (<) is not supported by the Runtime 2.0 VM yet\nnote: the program was not executed: no part of it ran\nnote: to run it on the legacy interpreter: NIFT_VM=0 nift p.f\nnote: please report unsupported programs at https://github.com/nift-dev/nift/issues\n",
-  "stdout": ""
+  "stderr": "error: p.f:5:1: value has no member: sort\n",
+  "stdout": "b\n"
  },
  "m_sortc_object_param": {
   "exit": 1,

@@ -166,7 +166,8 @@ bool build_wrapper(Proto& wrapper, const std::vector<Value>& globals,
                    std::uint32_t entry, const Value& function, std::string& error) {
     const std::uint32_t global_count = static_cast<std::uint32_t>(globals.size());
     wrapper.name = "<isolate-task>";
-    wrapper.nregs = static_cast<std::uint16_t>(global_count + std::max<std::uint32_t>(args.size(), 1) + 1);
+    const std::uint32_t argc = static_cast<std::uint32_t>(args.size());
+    wrapper.nregs = static_cast<std::uint16_t>(global_count + std::max<std::uint32_t>(2u * argc + 1u, 2u));
     for (std::uint32_t g = 0; g < global_count; ++g) {
         std::uint16_t index = 0;
         if (!add_constant(wrapper, globals[g], index, error)) return false;
@@ -181,6 +182,12 @@ bool build_wrapper(Proto& wrapper, const std::vector<Value>& globals,
         if (!add_constant(wrapper, args[i], index, error)) return false;
         emit(wrapper, OpCode::LoadK, static_cast<std::uint16_t>(global_count + i), index, 0);
     }
+    // An isolate task has no textual caller: its parameter type registers start
+    // untyped (-1), so BindType follows the reached values.
+    std::uint16_t untyped = 0;
+    if (!add_constant(wrapper, Value::integer(-1), untyped, error)) return false;
+    for (std::uint32_t i = 0; i < argc; ++i)
+        emit(wrapper, OpCode::LoadK, static_cast<std::uint16_t>(global_count + argc + i), untyped, 0);
     if (function.is(Kind::Function)) {
         std::uint16_t k = 0;
         if (!add_constant(wrapper, function, k, error)) return false;

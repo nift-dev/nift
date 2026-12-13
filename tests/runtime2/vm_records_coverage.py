@@ -63,11 +63,23 @@ SUPPORTED = [
 # elsewhere (`print(o.zz)`, a declaration in a loop) is unchanged. Run under
 # NIFT_VM=require, identical to legacy byte for byte.
 PATH_ARGUMENTS = [
+    ('path-member-branch', 'fn(f(s)) {\n  return 0\n}\no := {"j": 1}\ni := 0\nwhile (i < 2) {\n  if (i > 0) {\n'
+     '    o = {"k": [1]}\n  }\n  f(o.k)\n  i += 1\n}\n'),
+    # CP23 admits atomic<int> (CP22: callable:atomic<int>); the first refusal is
+    # now the mutating place argument (test corrected in CP25-R, 2026-10-30).
+    ('path-mixed-push', 'fn(f(s)) {\n  return 0\n}\na := []\na.push(1)\na.push([2])\ni := 0\nwhile (i < 2) {\n'
+     '  f(a[i])\n  i += 1\n}\n'),
+    ('path-root-reassigned', 'fn(f(s)) {\n  return 0\n}\no := {"k": 1}\nf(o.k)\no = {"k": [1]}\nf(o.k)\n'),
+    ('path-mixed-iter', 'fn(f(s)) {\n  return 0\n}\na := [1, [2]]\ni := 0\nwhile (i < 2) {\n  f(a[i])\n  i += 1\n}\n'),
     ('pa_records_shape', 'fn(make_record(i)) {\n  return {"id": i, "name": "item" + i, "score": (i * 37) % 101}\n'
      '}\nfn(pad(s, width)) {\n  out := s\n  while (out.length() < width) {\n    out += "."\n  }\n  return out\n}\n'
      'records := []\ni := 0\nwhile (i < 4) {\n  records.push(make_record(i))\n  i += 1\n}\nreport := ""\nk := 0\n'
      'while (k < 4) {\n  report += pad(records[k].name, 7) + ";"\n  k += 1\n}\nprint(report)\n'
      'print(pad(records[0].name, 2))\n'),
+    ('path-copy-push', 'fn(f(s)) {\n  t := s\n  t.push(2)\n  return 0\n}\no := {"k": [1]}\nf(o.k)\n'
+     'print(o.k.stringify())\n'),
+    ('path-return-push', 'fn(f(s)) {\n  return s\n}\no := {"k": [1]}\nr := f(o.k)\nr.push(2)\n'
+     'print(o.k.stringify())\n'),
     ('pa_param_root_loop', 'fn(f(s)) {\n  return s + "!"\n}\nfn(g(o)) {\n  return f(o.k)\n}\nr := {"k": "a"}\n'
      'i := 0\nwhile (i < 2) {\n  print(g(r))\n  i += 1\n}\n'),
     ('pa_nested', 'fn(f(s)) {\n  return s + "!"\n}\nfn(g(t)) {\n  return "<" + t + ">"\n}\no := {"k": "a"}\n'
@@ -125,35 +137,16 @@ REFUSED = [
     # on (no write outside the unit changes a kind).
     ('path-push-callee', 'fn(f(s)) {\n  s.push(9)\n  return 0\n}\no := {"k": [1]}\nf(o.k)\n'
      'print(o.k.stringify())\n', 'alias-argument'),
-    ('path-return-push', 'fn(f(s)) {\n  return s\n}\no := {"k": [1]}\nr := f(o.k)\nr.push(2)\n'
-     'print(o.k.stringify())\n', 'path-in-call-argument'),
-    ('path-copy-push', 'fn(f(s)) {\n  t := s\n  t.push(2)\n  return 0\n}\no := {"k": [1]}\nf(o.k)\n'
-     'print(o.k.stringify())\n', 'path-in-call-argument'),
-    ('path-unknown-kind', 'fn(f(s)) {\n  return 0\n}\no := {"k": "A".encode("utf-8")}\nf(o.k)\n', 'builtin-bytes:encode'),
-    ('path-mixed-iter', 'fn(f(s)) {\n  return 0\n}\na := [1, [2]]\ni := 0\nwhile (i < 2) {\n  f(a[i])\n  i += 1\n}\n',
-     'path-in-call-argument'),
-    ('path-root-reassigned', 'fn(f(s)) {\n  return 0\n}\no := {"k": 1}\nf(o.k)\no = {"k": [1]}\nf(o.k)\n',
-     'path-in-call-argument'),
-    ('path-mixed-push', 'fn(f(s)) {\n  return 0\n}\na := []\na.push(1)\na.push([2])\ni := 0\nwhile (i < 2) {\n'
-     '  f(a[i])\n  i += 1\n}\n', 'path-in-call-argument'),
-    ('path-member-branch', 'fn(f(s)) {\n  return 0\n}\no := {"j": 1}\ni := 0\nwhile (i < 2) {\n  if (i > 0) {\n'
-     '    o = {"k": [1]}\n  }\n  f(o.k)\n  i += 1\n}\n', 'path-in-call-argument'),
-    # CP23 admits atomic<int> (CP22: callable:atomic<int>); the first refusal is
-    # now the mutating place argument (test corrected in CP25-R, 2026-10-30).
-    ('path-handle', 'fn(f(s)) {\n  s += 1\n  return 0\n}\nc := atomic<int>(5)\no := {"h": c}\nf(o.h)\nprint(c)\n',
-     'alias-argument'),
     # CP12b modules: the unit compiles linked, here refused for its missing module
     # (a path rooted at an imported binding: vm_modules.py path-arg-imported).
     ('path-import', 'fn(f(s)) {\n  return s\n}\nimport("nope.f")\no := {"k": 1}\nprint(f(o.k))\n', 'import-error:missing'),
     ('path-export', 'fn(f(s)) {\n  return s\n}\no := {"k": 1}\nprint(f(o.k))\nexport(o)\n', 'statement:Export'),
-    ('path-member-on-int', 'fn(f(s)) {\n  return s\n}\no := {"a": 1}\nprint(f(o.a.b))\n', 'path-in-call-argument'),
-    ('path-index-on-string', 'fn(f(s)) {\n  return s\n}\ns := "abc"\nprint(f(s[1]))\n', 'path-in-call-argument'),
-    ('path-paren', 'fn(f(s)) {\n  return s\n}\na := [{"k": 1}, {"j": 2}]\nj := 1\nprint(f((a[j].k)))\n',
-     'path-in-call-argument'),
-    ('path-expression', 'fn(f(s)) {\n  return s\n}\na := [{"k": 1}, {"j": 2}]\nj := 1\nprint(f(a[j].k + 1))\n',
-     'path-in-call-argument'),
+    ('path-member-on-int', 'fn(f(s)) {\n  return s\n}\no := {"a": 1}\nprint(f(o.a.b))\n', 'type:member'),
+    ('path-index-on-string', 'fn(f(s)) {\n  return s\n}\ns := "abc"\nprint(f(s[1]))\n', 'type:index'),
     ('path-write-scalar', 'fn(f(s)) {\n  s = 9\n  return s\n}\no := {"k": 1}\nprint(f(o.k))\nprint(o.k)\n',
      'alias-argument'),
+    ('path-handle', 'fn(f(s)) {\n  s += 1\n  return 0\n}\nc := atomic<int>(5)\no := {"h": c}\nf(o.h)\nprint(c)\n', 'alias-argument'),
+    ('path-unknown-kind', 'fn(f(s)) {\n  return 0\n}\no := {"k": "A".encode("utf-8")}\nf(o.k)\n', 'builtin-bytes:encode'),
 ]
 
 

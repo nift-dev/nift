@@ -416,7 +416,7 @@ PROBES = {
     "module_vs_caller_local": "import-scope", "nested_relative": "vm", "not_reexported": "import-scope",
     "package_missing": "import-error:package", "repeated": "import-reinitialised",
     "same_file_two_spellings": "import-reinitialised", "self_cycle": "import-error:cycle", "side_effect_order": "vm",
-    "struct_export": "vm", "template_import": "vm",
+    "struct_export": "vm", "template_import": "vm", "dx1_fn_forms": "vm",
 }
 
 
@@ -609,7 +609,7 @@ def main():
 # Expected outcomes of the agreeing D-041 fixtures that are not on the VM.
 FIXTURES = {"export_clash": "import-scope:collision", "circular": "import-error:cycle", "self_cycle": "import-error:cycle",
             "doc_try_import": "import-nested", "doc_math": "vm", "import_path_print": "vm",
-            "import_path_read": "path-in-call-argument", "import_path_write": "alias-argument",
+            "import_path_read": "path-in-call-argument:imported", "import_path_write": "alias-argument",
             "nested_chain": "import-scope"}
 
 if __name__ == "__main__":

@@ -142,6 +142,12 @@ TyRef method_result(const Ast& ast, const Node& n, const TyRef& recv, const std:
         if (name == "done") return kinds_ty(kKindBool);  // rt-lint: allow-string-compare compile time
         if (name == "status") return kinds_ty(kKindString);  // rt-lint: allow-string-compare compile time
     }
+    // Owner decision (2026-12-13): an open receiver that includes a string or
+    // number family still returns the numeric conversion's result type; other
+    // reached families fail at run time.
+    if (name == "to_int" && n.count == 0 && (recv->kinds & (kKindString | kKindNumber)) != 0 &&
+        (recv->kinds & kKindUnknown) == 0)
+        return kinds_ty(kKindInt);
     if (recv->kinds == kKindThread && n.count == 0) {  // CP22 FutureOp, Await (join)
         if (name == "done") return kinds_ty(kKindBool);  // rt-lint: allow-string-compare compile time
         if (name == "status") return kinds_ty(kKindString);  // rt-lint: allow-string-compare compile time

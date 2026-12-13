@@ -11,7 +11,7 @@
 // expression, exit status 1; D-018c), or with an internal failure (exit 70). Nothing is ever re-run
 // on the legacy engine: the engine was selected before the first
 // instruction. Output is streamed: the buffer is handed to `flush` whenever
-// it grows past `flush_threshold` and at the end of the run.
+// it grows past `flush_threshold` (default 0: every print, as legacy) and at the end of the run.
 // Recursion (D-001#4): the frame budget replaces legacy's 64-frame limit; it stops with the error
 // depth exceeded: <function>" (legacy fails the same program at depth 64
 // with that error family).
@@ -59,7 +59,7 @@ struct VmOptions {
     std::size_t max_frames = 100000;
     std::size_t max_registers = std::size_t(16) << 20;      // 16M values, 256 MiB
     std::size_t heap_budget = kDefaultHeapBudget;  // live rt heap + register and frame stacks (bytes)
-    std::size_t flush_threshold = std::size_t(64) << 10;
+    std::size_t flush_threshold = 0;  // legacy flushes each print; persistent workloads depend on it
     // Called past flush_threshold and at the end; null keeps everything buffered.
     void (*flush)(std::string& output, void* context) = nullptr;
     void* flush_context = nullptr;

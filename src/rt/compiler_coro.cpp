@@ -58,12 +58,18 @@ int UnitCompiler::future_method(const Node& node, std::uint16_t dst) {
     if (!plan_.coroutines && !session_) return -1;
     const Node& callee = ast_.at(node.a);
     const KindSet k = kinds(callee.a);
-    if (!(k & kKindTask)) return -1;
     const std::string_view name = text(ast_.at(callee.b));
+    const bool taskish = (k & kKindTask) != 0 ||
+        (name == "join" && node.count == 0 && k != 0 && (k & kKindUnknown) == 0 &&
+         receiver_family(k) == natives::Receiver::None);
+    if (!taskish) return -1;
     const bool done = name == "done";
     const bool status = name == "status";
-    const bool join = name == "join" && k == kKindThread;
-    if ((!done && !status && !join) || node.count != 0 || (k != kKindFuture && k != kKindThread))
+    // Owner decision (2026-12-13): a task handle extracted from an aggregate
+    // keeps its completion methods. The run-time task checks the reached
+    // future/thread and reports a mismatch; no separate thread path is used.
+    const bool join = name == "join" && taskish;
+    if ((!done && !status && !join) || node.count != 0)
         return fail(node, "coro-future-flow:method") ? 1 : 0;
     const std::uint16_t mark = fb_->top();
     std::uint16_t receiver = 0;
@@ -183,7 +189,17 @@ private:
             case NodeKind::Index: return p.a == id && (k & (kKindArray | kKindObject));
             case NodeKind::ForBinding: return p.a != id || (k & kKindArray);  // a loop name, or the iterated array
             case NodeKind::Member: return member_receiver(id, parent, p, k);
-            case NodeKind::Call: return call_argument(id, p, k);
+            case NodeKind::Call:
+                // A task-bearing member callee (`h.join()`) is the method call
+                // itself, not a call through a task value.
+                if (p.a == id && ast_.at(id).kind == NodeKind::Member) {
+                    const Node& member = ast_.at(id);
+                    const std::string_view name = member_name(member);
+                    const KindSet receiver = kinds_.of(member.a);
+                    if ((receiver & kKindFuture) && (name == "done" || name == "status")) return true;
+                    if ((receiver & kKindThread) && (name == "done" || name == "status" || name == "join")) return true;
+                }
+                return call_argument(id, p, k);
             default: return false;
         }
     }
@@ -193,8 +209,9 @@ private:
     bool member_receiver(NodeId id, NodeId member_id, const Node& member, KindSet k) const {
         if (member.a != id) return false;
         const std::string_view name = member_name(member);
-        if (k == kKindFuture) return name == "done" || name == "status";
-        if (k == kKindThread) return name == "done" || name == "status" || name == "join";
+        if (name == "join") return (k & kKindThread) != 0;
+        if (k & kKindFuture) return name == "done" || name == "status";
+        if (k & kKindThread) return name == "done" || name == "status";
         const bool callee = member_id < member_callee_.size() && member_callee_[member_id];
         if (k & kKindArray) return name == "push" || name == "size" || name == "length";
         if (k & kKindObject) return !callee;  // a field read, never a method call
