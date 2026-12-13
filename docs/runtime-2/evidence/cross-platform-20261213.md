@@ -19,13 +19,23 @@ Workflow: `.github/workflows/runtime2-cross-platform.yml`, dispatched on
   unquoted `&` echo. Fixes: ASCII config writes and delayed-expansion helper
   (`a9355236`). A repeated Windows run was not completed before this
   checkpoint.
+  **Resolved 2026-12-14:** run `49172139511` (head `58bcf6ba`) passes the step.
+  Remaining failures were a PowerShell argument-marshalling harness defect
+  (embedded quotes stripped before nift saw them) and a real missing job
+  object so force-killing Nift orphaned the task tree; see
+  `docs/runtime-2/evidence/windows-named-tasks-20261214.md`.
 - Windows VM subset reported safe-link/unary diagnostics whose VM and legacy
   paths differed only by the `vm/` vs `legacy/` directory. `r7_dynamic.py` now
   normalizes both slash spellings (`a31551e3`); unverified on a new run.
+  Additional Windows-only harness defects found in run `49156018889`: pinned
+  sources were written with CRLF (breaking LF source-hash pins), the
+  binding-type witness path regex stopped at the drive colon, and vm_postfix
+  replaced the temp directory by literal bytes. Fixed at `de909d30`; verified
+  locally with a colon-bearing temp path.
 - macOS `r5_r10_closeout` failed in `preexec_fn` setting RLIMIT; the harness now
   tolerates unsupported limits (`a31551e3`); unverified on a new run.
-- Windows subset make-target failure needs reclassification after the above
-  fixes; do not claim it passed.
+- Windows subset make-target failure was `test-rt-value` only; the kind-bits
+  line is the mutant being correctly detected. The value fix above applies.
 
 ## Not done
 
