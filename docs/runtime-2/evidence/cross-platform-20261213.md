@@ -11,6 +11,10 @@ Workflow: `.github/workflows/runtime2-cross-platform.yml`, dispatched on
   `4bb95e29^` passes, so the regression entered at `4bb95e29` (keyed-cell
   locations), which is also in the published v4.13.0 tag. This is a real,
   pre-existing value-destruction/OOM accounting defect and remains **OPEN**.
+  **Resolved 2026-12-14:** allocation-stack instrumentation shows the failure
+  is the R8 struct live-counter table (`live_counter_for`, added at `7af1ec7b`)
+  retaining one host allocation per schema version, not the keyed-cell change;
+  see `docs/runtime-2/evidence/value-destruction-20261214.md`.
 - Windows named-task certification failed on JSON BOM and on the test helper's
   unquoted `&` echo. Fixes: ASCII config writes and delayed-expansion helper
   (`a9355236`). A repeated Windows run was not completed before this

@@ -489,6 +489,54 @@ void keyed_cell_lifetime() {
     release_failing(location, base, 0, "keyed-cell");
 }
 
+// A schema version's live-instance counter is owned by the descriptors that
+// use it; releasing the last descriptor must free the counter and its table
+// entry (and must not need memory to do so). The property/ctrl cases exercise
+// this through struct-valued graphs; this focused case pinpoints it.
+void struct_type_lifetime() {
+    const Baseline base;
+    for (int i = 0; i < 64; ++i) {
+        auto type = test_struct_type("T" + std::to_string(i));
+        CHECK(type->live_instance_count() == 0);
+        Value instance = make_struct(type, 1);
+        struct_add_field(instance, atom("x"), Value::integer(i));
+        CHECK(type->live_instance_count() == 1);
+
+        g_failed = 0;
+        g_allow = 0;
+        g_fail = true;
+        instance = Value();
+        type.reset();
+        g_fail = false;
+        CHECK(g_failed.load() == 0);  // destruction needed no allocation
+        CHECK(g_live.load() == base.allocs);
+        CHECK(live_heap_bytes() == base.bytes);
+    }
+    CHECK(g_live.load() == base.allocs);
+    CHECK(live_heap_bytes() == base.bytes);
+
+    // Creating a descriptor under allocation failure must fail cleanly (no
+    // deadlock, no leak) at every allocation site, including the shared
+    // control block for the live-instance counter.
+    for (long allow = 0; allow < 8; ++allow) {
+        const Baseline before_create;
+        g_failed = 0;
+        g_allow = allow;
+        g_fail = true;
+        bool built = false;
+        try {
+            auto type = test_struct_type("oom");
+            Value instance = make_struct(type, 0);
+            built = type->live_instance_count() == 1;
+        } catch (const std::bad_alloc&) {
+        }
+        g_fail = false;
+        CHECK(!built || !g_failed.load());
+        CHECK(g_live.load() == before_create.allocs);
+        CHECK(live_heap_bytes() == before_create.bytes);
+    }
+}
+
 bool want(const char* only, const char* name) { return !only || std::strcmp(only, name) == 0; }
 
 } // namespace
@@ -498,10 +546,17 @@ int main(int argc, char** argv) {
     // Atoms are interned once and live for the process; create them before
     // any baseline is taken.
     (void)atom("a"), (void)atom("b"), (void)atom("c"), (void)atom("next"), (void)atom("leaf"), (void)atom("num"),
-        (void)atom("Node");
+        (void)atom("Node"), (void)atom("x");
+    {
+        // The struct live-counter table keeps one process-lifetime bucket
+        // array, like the atom table; allocate it before any baseline.
+        auto warm = test_struct_type("warm");
+        Value value = make_struct(warm, 0);
+    }
 
     if (want(only, "indexed-cell")) indexed_cell_lifetime();
     if (want(only, "keyed-cell")) keyed_cell_lifetime();
+    if (want(only, "struct-type")) struct_type_lifetime();
     if (want(only, "function-owner")) {
         // Releasing a session Function can release its last Program owner
         // while the Value graph worklist is already draining captured cells.

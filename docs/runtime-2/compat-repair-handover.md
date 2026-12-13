@@ -189,6 +189,25 @@ Do not weaken safety/negative controls or broadly regenerate goldens.
   propagates, recursion is detected, and `nift run` lists tasks. Portable smoke
   coverage is in `tests/commands_smoke.sh` (`test-commands`).
 
+## Value-destruction blocker (RESOLVED 2026-12-14)
+
+`test-rt-value` failed at `tests/rt/value_destroy_oom.cpp:356` (allocation count
+above baseline while tracked heap bytes returned to baseline; 99438 checks,
+4774 failures). Allocation-stack instrumentation identified the source:
+`nift::rt::live_counter_for` (`src/rt/struct_type.cpp`) retained one
+`std::unordered_map` entry per struct-schema version in a process-global table.
+That entry is a host allocation, invisible to `live_heap_bytes()`. The R8
+counter table was added at `7af1ec7b`; `4bb95e29` did not touch
+`struct_type.cpp`, so the earlier keyed-cell attribution was wrong. The
+`keyed-cell` and `indexed-cell` cases pass.
+
+Fixed by making the counter own its table entry (allocation-free erasing
+deleter) with an immortal table/mutex and lock-safe construction. Permanent
+regression: `value_destroy_oom.cpp` case `struct-type` (destruction under
+forced allocation failure plus a creation-OOM sweep). Independent review FAILed
+an earlier deadlocking draft and PASSed the corrected one. Full evidence:
+`docs/runtime-2/evidence/value-destruction-20261214.md`.
+
 ## Independent review status
 
 - R8: independent review FAILed the first implementation with concrete
