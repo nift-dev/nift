@@ -1,0 +1,79 @@
+param([Parameter(Mandatory=$true)][string]$Nift)
+$ErrorActionPreference = 'Stop'
+$Nift = (Resolve-Path $Nift).Path
+$root = Join-Path $env:RUNNER_TEMP ("nift-tasks-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $root | Out-Null
+$helperDir = Join-Path $root 'helper dir'
+New-Item -ItemType Directory -Path $helperDir | Out-Null
+$helper = Join-Path $helperDir 'helper cmd.cmd'
+@'
+@echo off
+echo [%~1][%~2][%~3]
+'@ | Set-Content -Path $helper -Encoding ascii
+
+$tasks = [ordered]@{
+  hello = 'echo hello'
+  args = '"' + $helper + '"'
+  pipe = 'echo alpha|findstr alpha'
+  conditional = 'echo yes&&echo done'
+  env = 'echo %NIFT_TASK_TEST%'
+  where = 'cd'
+  exit7 = 'cmd /D /S /C exit 7'
+  stdin_task = 'findstr .'
+  recurse_a = '"' + $Nift + '" run recurse_b'
+  recurse_b = '"' + $Nift + '" run recurse_a'
+  sleeper = 'ping -n 30 127.0.0.1 >nul'
+}
+$config = @{ tasks = $tasks } | ConvertTo-Json -Depth 5
+$niftDir = Join-Path $root '.nift'
+New-Item -ItemType Directory -Path $niftDir | Out-Null
+Set-Content -Path (Join-Path $niftDir 'config.json') -Value $config -Encoding utf8
+
+$failures = New-Object System.Collections.Generic.List[string]
+function Check($name, $condition, $detail) {
+  if ($condition) { Write-Host "ok   $name" }
+  else { $failures.Add("$name : $detail"); Write-Host "FAIL $name : $detail" }
+}
+function Invoke-Task([string[]]$taskArgs, [string]$stdin = $null) {
+  Push-Location $root
+  try {
+    if ($null -ne $stdin) {
+      $out = $stdin | & $Nift @taskArgs 2>&1 | Out-String
+    } else {
+      $out = & $Nift @taskArgs 2>&1 | Out-String
+    }
+    return @{ out = $out; code = $LASTEXITCODE }
+  } finally { Pop-Location }
+}
+function Out-Code($r) { return $r.out.Trim() }
+
+$r = Invoke-Task @('run','hello'); Check 'ordinary command' ($r.code -eq 0 -and (Out-Code $r) -eq 'hello') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','args','a b','*c*',''); Check 'forwarded args quoted' ($r.code -eq 0 -and (Out-Code $r) -eq '[a b][*c*][]') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','args','a&b'); Check 'metacharacters stay literal' ($r.code -eq 0 -and (Out-Code $r) -eq '[a&b][][]') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','args','%PATH%'); Check 'percent argument refused' ($r.code -ne 0 -and $r.out -match 'unsafe') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','args','q"x'); Check 'quote argument refused' ($r.code -ne 0 -and $r.out -match 'unsafe') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','pipe'); Check 'pipeline command' ($r.code -eq 0 -and (Out-Code $r) -eq 'alpha') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','conditional'); Check 'conditional command' ($r.code -eq 0 -and (Out-Code $r) -eq "yes`r`ndone") "code=$($r.code) out=$($r.out)"
+$env:NIFT_TASK_TEST = 'inherited'
+$r = Invoke-Task @('run','env'); Check 'environment inherited' ($r.code -eq 0 -and (Out-Code $r) -eq 'inherited') "code=$($r.code) out=$($r.out)"
+Remove-Item Env:NIFT_TASK_TEST
+$r = Invoke-Task @('run','where'); Check 'project root working directory' ($r.code -eq 0 -and (Out-Code $r).ToLower() -eq $root.ToLower()) "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','exit7'); Check 'exit code propagates' ($r.code -eq 7) "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','stdin_task') 'hello'; Check 'interactive standard input' ($r.code -eq 0 -and (Out-Code $r) -eq 'hello') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','recurse_a'); Check 'recursive task detected' ($r.code -ne 0 -and $r.out -match 'recursive task invocation') "code=$($r.code) out=$($r.out)"
+$r = Invoke-Task @('run','missing'); Check 'unknown task reported' ($r.code -ne 0 -and $r.out -match "unknown task 'missing'") "code=$($r.code) out=$($r.out)"
+
+# Cancellation: kill the parent and verify the unique child command line is gone.
+$marker = 'NIFT_CANCEL_' + [guid]::NewGuid().ToString('N')
+$cancelTasks = [ordered]@{ sleeper = "set $marker=1& ping -n 30 127.0.0.1 >nul" }
+Set-Content -Path (Join-Path $niftDir 'config.json') -Value (@{ tasks = $cancelTasks } | ConvertTo-Json -Depth 5) -Encoding utf8
+$p = Start-Process -FilePath $Nift -ArgumentList @('run','sleeper') -WorkingDirectory $root -PassThru
+Start-Sleep -Milliseconds 800
+Stop-Process -Id $p.Id -Force
+Start-Sleep -Milliseconds 500
+$left = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) })
+Check 'cancellation cleans child' ($left.Count -eq 0) "left=$($left.Count)"
+
+Remove-Item -Recurse -Force $root
+if ($failures.Count -ne 0) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
+Write-Host 'PASS Windows named task certification'

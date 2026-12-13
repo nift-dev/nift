@@ -105,6 +105,13 @@ jobs:
         run: |
           export PATH="$PATH:$(cygpath -u "$pythonLocation")"
           make test-rt-source-map-retry PYTHON=python
+      - name: Windows named task certification
+        if: ${{ !cancelled() && steps.build-windows.outcome == 'success' }}
+        shell: msys2 {0}
+        run: |
+          set -e -o pipefail
+          export PATH="$PATH:$(cygpath -u "$pythonLocation")"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/commands_windows.ps1 -Nift "$(cygpath -w "$PWD/nift.exe")"
       - name: Capture Windows invocation contract
         if: ${{ !cancelled() && steps.build-windows.outcome == 'success' }}
         shell: msys2 {0}
