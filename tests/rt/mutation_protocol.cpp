@@ -160,6 +160,13 @@ void array_matrix() {
         expect_refused("set", Failure::Cycle, r, {closure_over(r)}, [&](Value& v, V& o) { return m::set(v, 0, o[0], e); });
         expect_refused("splice", Failure::Cycle, r, {array_of({array_of({r})})}, spl);
     }
+    // The scalar fast path must not let a restricted handle reach storage.
+    {
+        const Value handle = Value::handle(HandleKind::File, 1, 0);
+        expect_refused("push-handle", Failure::Argument, a123(), {handle}, push);
+        expect_refused("set-handle", Failure::Argument, a123(), {handle},
+                       [&](Value& r, V& o) { return m::set(r, 0, o[0], e); });
+    }
     // Budget: growth beyond the capacity (B2: no copy-on-write clone to
     // reserve, so a shared receiver reserves nothing more), and splice's side
     // buffer.

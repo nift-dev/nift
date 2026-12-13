@@ -16,12 +16,15 @@ remain within their accepted criteria. Candidate `cd657e9e`; integrated
   `03e9bf2cad7bfc627a8ab51168981d8f7f0aa2f158faf0afc565ebfd479b4e89`.
 - Baseline binary SHA-256:
   `2055af752e270dd7326830eac0fc4813f65bcdb564e6efc167fc63b4977c5b50`.
-- Machines: `g6-dedicated-4`, `ap-southeast`, 4 dedicated AMD EPYC 7642 vCPU,
+- Machines: `g6-dedicated-4`, `ap-southeast`, 4 dedicated AMD EPYC vCPU,
   8 GiB RAM, Ubuntu 24.04, GCC 13.3.0, Python 3.12.3, kernel
-  6.8.0-149-generic.
-- Instances `113434849` and `113442685` were deleted and API-verified absent;
-  metadata is in `instance.json` / `instance-final.json`. Price US$0.108/hour;
-  total campaign cost remains well below the US$10 ceiling.
+  6.8.0-149-generic. `vm_compare-final.jsonl` records the EPYC 7713 host used
+  for the final scripting run; website hosts are recorded in their raw JSON.
+- Instances `113434849`, `113442685`, `113444679` were deleted and
+  API-verified absent; metadata is in `instance*.json`. A final repeat build at
+  `113444679` reproduced the same candidate hash and instruction counts; its
+  `vm_compare` file was not retained because the retrieval connection closed.
+  Price US$0.108/hour; total campaign cost remains well below the US$10 ceiling.
 
 ## Mutation optimization
 
@@ -79,6 +82,12 @@ The 100-page case is the most noise-sensitive; it remains under the criterion.
 ## Verification
 
 - `make test-rt-vm`: 51/51 suites passed on `cd657e9e`.
+- Added negative controls for the optimized paths:
+  `tests/rt/mutation_protocol.cpp` push/set restricted-file-handle refusals;
+  `tests/runtime2/r4_injection.py` const-array `SetIndex` child-callable
+  refusal plus a child-local indexed callable control;
+  `tests/runtime2/cp17/handle_propagation.py` literal and dynamic
+  `SetIndex` handle-storage refusals.
 - Website output parity and compiler/VM isolation rechecked through the
   website harness; ordinary rendering produced no VM statistics.
 - No release, tag, merge or competitive publication performed.

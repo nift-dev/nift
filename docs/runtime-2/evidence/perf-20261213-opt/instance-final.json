@@ -4,9 +4,9 @@
   "region": "ap-southeast",
   "type": "g6-dedicated-4",
   "image": "linode/ubuntu24.04",
-  "status": "running",
+  "status": "deleted",
   "created": "2026-12-13T09:38:56",
-  "updated": "2026-12-13T09:40:40",
+  "updated": "2026-12-13T09:57:27",
   "ipv4": [
     "172.105.182.119"
   ],

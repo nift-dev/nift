@@ -168,6 +168,8 @@ REFUSALS = [
     ("async_argument", 'fn[async](p(x)) { return 1 }\nf := file("p")\na := p(f)\nawait a\n',
      "host-handle-flow"),
     ("array_push_storage", 'a := []; a.push(file("p"))\n', "host-handle-flow"),
+    ("array_set_storage", 'a := [0]; a[0] = file("p")\n', "host-handle-flow"),
+    ("array_set_dynamic_storage", 'a := [0]; i := 0; a[i] = file("p")\n', "host-handle-flow"),
     ("array_insert_storage", 'a := []; a.insert(0, file("p"))\n', "host-handle-flow"),
     ("map_set_storage", 'm := map(); m.set("k", file("p"))\n', "host-handle-flow"),
     ("set_add_storage", 's := set(); s.add(file("p"))\n', "host-handle-flow"),

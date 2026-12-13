@@ -694,6 +694,11 @@ print(load("data.json"))
         proc, rows, _ = run(nift, root, 'print(inject("local.f"))\n')
         check("expression child-local callable", proc.returncode == 0 and proc.stdout == "51\n" and
               vm_only(rows), (proc.returncode, proc.stdout, proc.stderr, rows))
+        (root / "local-index.f").write_text('a := [0]\na[0] = (x) => x + 10\nf := a[0]\nf(31)\n',
+                                            encoding="utf-8")
+        proc, rows, _ = run(nift, root, 'print(inject("local-index.f"))\n')
+        check("expression child-local indexed callable", proc.returncode == 0 and proc.stdout == "41\n" and
+              vm_only(rows), (proc.returncode, proc.stdout, proc.stderr, rows))
 
     # A child-created callable cannot become reachable from caller-owned state,
     # including const aggregates, closure-captured arrays, nested containers,
@@ -705,6 +710,9 @@ print(load("data.json"))
              {"push0.f": 'arr.push((x) => x + 1)\n0\n'},
              'fn(g()) { const arr := []; f := () => inject("push0.f"); return f() }\nprint(g())\n',
              "injected callable cannot escape")
+    vm_error("expression child callable into const indexed aggregate refused",
+             {"set0.f": 'A[0] = (x) => x + 1\n0\n'},
+             'const A := [0]\nprint(inject("set0.f"))\n', "injected callable cannot escape")
     vm_error("expression child callable into nested array refused",
              {"nested.f": 'arr.push([(x) => x + 1])\n'},
              'const arr := []\nprint(inject("nested.f"))\n', "injected callable cannot escape")
