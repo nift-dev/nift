@@ -43,9 +43,11 @@ the 72 MiB ceiling (the refusal itself was correct); the re-run above passed.
 This is the known borderline FreeBSD RSS measurement, not a semantic
 regression.
 
-### Non-publishing release rehearsal — run `49269809907`
+### Non-publishing release rehearsal — run `49293141021`
 
-The release workflow succeeded on the same candidate:
+The release workflow succeeded on `2e0d3425` (documentation on top of the
+certified production candidate; the earlier rehearsal `49269809907` on
+`49dff6dd` passed the same gates):
 
 - version consistency (`executable=4.14.0`, Snap metadata `4.14.0`);
 - first-party GCC and Clang warnings as errors;
@@ -59,10 +61,10 @@ The release workflow succeeded on the same candidate:
 Exact archive hashes (also `SHA256SUMS` in the rehearsal artifact):
 
 ```text
-73be03c8b012ccee90a3a46b7eebf377aa99992152287ec70d047856123b9975  nift-4.14.0-linux-x86_64.tar.gz
-298f11625b3b248943d4a2310e935ca9cdfb481817963c11b065b383953d42c1  nift-4.14.0-macos-arm64.tar.gz
-307ae62befe5d5e45146c70c63c791717f355416de7af0ef567694fa3522e54b  nift-4.14.0-macos-x86_64.tar.gz
-12481c9ac5c652e220e10d8613e8fdff3750464b9a56f37b630d867f0395f586  nift-4.14.0-windows-x86_64.zip
+6a70c2585775c3122964f9c007e82b9a28d2edc6ea31f0a0eb2f67b500de3b3a  nift-4.14.0-linux-x86_64.tar.gz
+0c58b3c9568a497177a6219259d429f0d2dcdf96153f3bbfeab6c42fe583d547  nift-4.14.0-macos-arm64.tar.gz
+0429f0e8f69094acc7345d7cfaf3aa41ce7e694f26bbe74fa18628401f102024  nift-4.14.0-macos-x86_64.tar.gz
+5be8ba1fe01112eb3e6bde0ccc90d35bdfb1801ca544b8cebfebf51bf961a6f0  nift-4.14.0-windows-x86_64.zip
 ```
 
 ## Defects found and repaired during qualification

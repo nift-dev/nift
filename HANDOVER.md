@@ -36,7 +36,7 @@ whether it is a regression.
     reviewed at `a3731594`.
   - Four-platform certification is green at `49dff6dd` (see
     `docs/runtime-2/evidence/cross-platform-20261214.md`); the non-publishing
-    release rehearsal `49269809907` passed with the 4.14.0 archives recorded in
+    release rehearsal `49293141021` on `2e0d3425` passed with the 4.14.0 archives recorded in
     `docs/evidence/release-4.14.0/release-verification.md`.
   - The external NRS contract needs its v4.14.0 `run` update before publication.
   - No merge, tag, publication or competitive benchmark rerun is authorized yet.

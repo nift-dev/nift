@@ -22,9 +22,9 @@ package-manager state are in
 The v4.14.0 candidate is certified on Linux, macOS, Windows and FreeBSD 14.5 at
 `49dff6dd18fb39d9f681d0f4883ee00ae35699e8` (see
 `docs/runtime-2/evidence/cross-platform-20261214.md`). The exact-candidate
-non-publishing release rehearsal `49269809907` passed version consistency,
-GCC/Clang warnings, PRS 12/12, all four archive builds and the installer
-preflights; archive hashes and the recorded package sources are in
+non-publishing release rehearsal `49293141021` on `2e0d3425` passed version
+consistency, GCC/Clang warnings, PRS 12/12, all four archive builds and the
+installer preflights; archive hashes and the recorded package sources are in
 `docs/evidence/release-4.14.0/release-verification.md`. The external NRS
 contract needs its v4.14.0 `run` update before publication. Do not tag, merge
 or publish without explicit owner authorization.

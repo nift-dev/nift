@@ -228,9 +228,10 @@ All four platforms are green on the same candidate code:
   all five independent make gates PASS. An earlier run (`49269784580`) failed
   only the borderline 72 MiB `vm_host_memory/stdin-50m-refused` RSS ceiling and
   passed on re-run; the refusal itself was correct.
-- Non-publishing release rehearsal `49269809907`: version consistency,
-  GCC/Clang warnings, PRS 12/12, Linux/macOS/Windows archives, installer
-  preflights and the four-archive rehearsal all passed. Exact hashes are in
+- Non-publishing release rehearsals `49269809907` on `49dff6dd` and final
+  `49293141021` on `2e0d3425`: version consistency, GCC/Clang warnings, PRS
+  12/12, Linux/macOS/Windows archives, installer preflights and the
+  four-archive rehearsal all passed. Exact hashes are in
   `docs/evidence/release-4.14.0/release-verification.md`.
 - Value-destruction gate `test-rt-value`: 99438-check property run, 0
   failures; sanitizer and build-allocation sweeps pass (see
@@ -240,8 +241,10 @@ All four platforms are green on the same candidate code:
 
 Full identities, findings and fixes: `evidence/cross-platform-20261214.md`.
 The earlier Linux/macOS/Windows green was run `49176799657` at head
-`26429f69`; the FreeBSD repairs were landed at `1817c31f`; the final
-certification and release rehearsal are at `49dff6dd`.
+`26429f69`; the FreeBSD repairs were landed at `1817c31f`; four-platform
+certification is at `49dff6dd`, and the final release rehearsal is
+`49293141021` at `2e0d3425` (documentation on top of the production
+candidate).
 
 ### Release-workflow findings (2026-12-14)
 
@@ -358,15 +361,16 @@ Remaining programme:
    campaigns.
 4. Release preparation is complete at `49dff6dd`: version metadata, release
    notes, documentation, distribution metadata and consolidated evidence.
-5. The exact-candidate non-publishing release rehearsal `49269809907` passed.
-   The external NRS contract needs its v4.14.0 `run` update before publication.
+5. The exact-candidate non-publishing release rehearsal `49293141021` on
+   `2e0d3425` passed. The external NRS contract needs its v4.14.0 `run` update
+   before publication.
 6. Do not merge to main, tag, publish a release, move `v4.13.0`, or publish
    public benchmarks without explicit owner authorization.
 
 ## Latest verification evidence (final candidate)
 
 Four-platform candidate `49dff6dd`: Linux/macOS/Windows run `49269797167`;
-FreeBSD run `49280678562`; non-publishing release rehearsal `49269809907`;
+FreeBSD run `49280678562`; non-publishing release rehearsal `49293141021`;
 details in `docs/runtime-2/evidence/cross-platform-20261214.md` and
 `docs/evidence/release-4.14.0/release-verification.md`. Earlier accepted
 increments remain covered by the suites listed in the certification evidence:
