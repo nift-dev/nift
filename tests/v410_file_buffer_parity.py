@@ -22,6 +22,11 @@ APPROVED_STDERR={
  'closed-write-factory-count':'error: <ORACLE_ROOT>/case.f:1:73: write: file is not open\n',
  'readonly-write-factory-count':'error: <ORACLE_ROOT>/case.f:1:85: write: file is not open for writing\n',
 }
+# Correct/wording-only VM diagnostics accepted after R1/R8 execution: the legacy
+# oracle stays exact, and only the VM's message text is approved here.
+APPROVED_WORDING={
+ 'copy-invalid-argument':'error: <ORACLE_ROOT>/case.f:1:17: copy: expected string path\n',
+}
 # D-166 approves one case: the historical API spelling already errors before
 # mutation. Keep the complete legacy oracle and require the VM to refuse it
 # before execution, with the same empty output and unchanged files.
@@ -29,19 +34,19 @@ WRITE_BYTES_REFUSAL = 'mutate-write_bytes(bytes([0,255,65]))'
 with (Path(__file__).resolve().parent/'data/v410-file-buffer-d172.tsv').open(newline='') as pins:
  pin_rows = list(csv.DictReader(pins,delimiter='\t'))
 D172 = {pin['case']:pin for pin in pin_rows}
-assert len(D172) == len(pin_rows) == 31
-assert sorted(pin['kind'] for pin in pin_rows) == ['flow'] * 5 + ['nesting'] * 26
+assert len(D172) == len(pin_rows) == 3
+assert sorted(pin['kind'] for pin in pin_rows) == ['flow'] * 1 + ['nesting'] * 2
 with (Path(__file__).resolve().parent/'data/v410-file-buffer-d173.tsv').open(newline='') as pins:
  pin_rows = list(csv.DictReader(pins,delimiter='\t'))
 D173 = {pin['case']:pin for pin in pin_rows}
-assert len(D173) == len(pin_rows) == 27
-assert sorted(pin['kind'] for pin in pin_rows) == ['invalid-call'] * 4 + ['legacy-replace-depth'] * 2 + ['ownership'] * 7 + ['parser-limit'] * 8 + ['postfix'] * 6
+assert len(D173) == len(pin_rows) == 26
+assert sorted(pin['kind'] for pin in pin_rows) == ['invalid-call'] * 4 + ['legacy-replace-depth'] * 2 + ['ownership'] * 6 + ['parser-limit'] * 8 + ['postfix'] * 6
 assert not D172.keys() & D173.keys()
 assert D172.keys() | D173.keys() <= {row['name'] for row in rows}
 with (Path(__file__).resolve().parent/'data/v410-file-buffer-d174.tsv').open(newline='') as pins:
  pin_rows = list(csv.DictReader(pins,delimiter='\t'))
 D174 = {pin['case']:pin for pin in pin_rows}
-assert len(D174) == len(pin_rows) == 5
+assert len(D174) == len(pin_rows) == 4
 assert all(pin['kind'] == 'nested-replace' for pin in pin_rows)
 assert D174.keys() <= {row['name'] for row in rows}
 assert not D174.keys() & (D172.keys() | D173.keys())
@@ -61,8 +66,11 @@ def run_case(root,path,mode):
                     for f in root.rglob('*') if f.is_file() and f!=path})
 
 def check_depth_boundaries():
- for token,base,last,output in [('id(','f.exists()',29,'true'),('type(','"x"',30,'string'),
-                                ('html_escape(','"x"',30,'x'),('min(','1',30,'1')]:
+ # R9 raised the effective VM parser nesting depth to 96 (the first refusal
+ # is token-dependent at 95/96); the boundary still refuses cleanly with the
+ # opaque:nesting-limit diagnostic at the first unsupported depth.
+ for token,base,last,output in [('id(','f.exists()',94,'true'),('type(','"x"',95,'string'),
+                                ('html_escape(','"x"',95,'x'),('min(','1',95,'1')]:
   with tempfile.TemporaryDirectory(prefix='nift-file-depth-') as directory:
    root=Path(directory).resolve()
    path=root/'case.f'
@@ -95,14 +103,18 @@ def check_replace_boundaries():
   path.write_text('r:="x".replace("x","y");print("x".replace("x",r))\n')
   for engine in ('0','require'):
    assert run_case(root,path,engine) == expected
-  for depth in (1,2,20,21):
+  # R9's parser nesting limit: the VM executes through depth 47 and refuses
+  # depth 48 with opaque:nesting-limit; legacy still executes the shape.
+  for depth in (1,2,47,48):
    path.write_text('f:=file("data");fn(id(x)){return x};print('+'"x".replace("x",'*depth+'"y"'+')'*(depth+1)+'\n')
    assert run_case(root,path,'0') == expected
    result=run_case(root,path,'require')
-   if depth <= 20:
+   if depth <= 47:
     assert result == expected, result
    else:
-    check_refusal(result,expected,D174['stack-method-argument-40']['diagnostic'])
+    diagnostic=('error: <ORACLE_ROOT>/case.f:1:37: not compiled for the VM (opaque:nesting-limit): '
+                'source the VM parser does not structure (nesting-limit) is not supported by the Runtime 2.0 VM yet')
+    check_refusal(result,expected,diagnostic)
   print('PASS nested replace boundaries and precomputed replacement',flush=True)
 
 def check_row(row):
@@ -144,6 +156,9 @@ def check_row(row):
   if os.environ.get('NIFT_VM')!='0' and row['name'] in APPROVED_STDERR:
    assert row['stderr'].endswith(': script failed\n'),(row['name'],'the approval is for legacy\'s dropped message only')
    expected['stderr']=APPROVED_STDERR[row['name']]
+  if os.environ.get('NIFT_VM')!='0' and row['name'] in APPROVED_WORDING:
+   assert row['stderr']=='error: <ORACLE_ROOT>/case.f:1:17: copy: expected string argument\n',(row['name'],row['stderr'])
+   expected['stderr']=APPROVED_WORDING[row['name']]
   if mode != '0' and row['name'] == 'duplicate-replace-once-error':
    cleanup = 'managed file left open: <ORACLE_ROOT>/data (unsaved changes discarded)\n'
    assert expected == dict(exit=1,stdout='',stderr='error: '+cleanup,files=INITIAL_FILES), expected
