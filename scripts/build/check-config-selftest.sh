@@ -71,9 +71,10 @@ ln -s cc shim/g++
 resolved_a=$(readlink -f shim/gcc 2>/dev/null || true)
 resolved_b=$(readlink -f shim/g++ 2>/dev/null || true)
 if [ -n "$resolved_a" ] && [ "$resolved_a" = "$resolved_b" ]; then
-  shim_hashes=$("$BASH" -c '. "$1/config-id.sh"; config_text "$2/gcc" -O1 | sed -n "s/^version-sha256 //p"; config_text "$2/g++" -O1 | sed -n "s/^version-sha256 //p"' _ "$build" "$tmp/shim")
-  shim_a=$(printf '%s\n' "$shim_hashes" | sed -n 1p)
-  shim_b=$(printf '%s\n' "$shim_hashes" | sed -n 2p)
+  shim_a=$("$BASH" -c '. "$1/config-id.sh"; config_text "$2/gcc" -O1' _ "$build" "$tmp/shim")
+  shim_b=$("$BASH" -c '. "$1/config-id.sh"; config_text "$2/g++" -O1' _ "$build" "$tmp/shim")
+  shim_a=${shim_a#*version-sha256 }; shim_a=${shim_a%%$'\n'*}
+  shim_b=${shim_b#*version-sha256 }; shim_b=${shim_b%%$'\n'*}
   if [ -z "$shim_a" ] || [ -z "$shim_b" ] || [ "$shim_a" = "$shim_b" ]; then
     echo 'FAIL shim compiler version cache (same hash for distinct compiler names)' >&2
     exit 1
