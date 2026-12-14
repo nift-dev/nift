@@ -1,19 +1,23 @@
 # Runtime 2.0 compatibility repair handover
 
-Paused checkpoint for Operation Eleven Bananas (preservation before travel).
-This file is the fresh-session entry point; the detailed campaign history and
-per-repair evidence live in `docs/runtime-2/compat-repair-ledger.md`.
+Final campaign status. This file is the fresh-session entry point; the detailed
+campaign history and per-repair evidence live in
+`docs/runtime-2/compat-repair-ledger.md`.
 
 ## Checkpoint
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip: `84d64958` (G3–G8 benchmark repairs; records through `86ed791a`, base code `f5202caa`)
+- Branch tip: `dc35c433` (final certification candidate; repairs `1817c31f`,
+  known-heavy adversarial timeout `dc35c433`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
-- The working tree is clean after the G3–G8 commit; only ignored build
-  artifacts and normal build outputs are present.
+- The working tree is clean; only ignored build artifacts and normal build
+  outputs are present.
+- Linux, macOS, Windows and FreeBSD are certified green on the same candidate
+  `dc35c433` (see `evidence/cross-platform-20261214.md`). The campaign is
+  complete through certification; release preparation is next.
 
 ## Closed repairs (11/11)
 
@@ -208,20 +212,27 @@ forced allocation failure plus a creation-OOM sweep). Independent review FAILed
 an earlier deadlocking draft and PASSed the corrected one. Full evidence:
 `docs/runtime-2/evidence/value-destruction-20261214.md`.
 
-## Certification status (2026-12-14)
+## Certification status (2026-12-14, final)
 
-Linux, macOS and Windows certification is green on the same candidate code:
+All four platforms are green on the same candidate code:
 
-- Cross-platform workflow `49176799657`, head `26429f69`: all three jobs
-  success (Linux 43m, macOS 54m, Windows 1h). Windows passed native named
-  tasks, the VM subset and the subset make targets.
+- Candidate `dc35c433` (tree `2969da96`).
+- Linux, macOS and Windows: cross-platform run `49234483923`, all three jobs
+  success. Subsets: Linux 96/0 failed, macOS 93/0 (3 documented exclusions),
+  Windows 77/0 (19 documented exclusions). Windows also passed native named
+  tasks, the invocation contract and the subset make targets.
+- FreeBSD 14.5-RELEASE amd64: run `49234472685`, guest status `0 0`, build PASS
+  (279 s), inherited regression PASS 37/FAIL 0, Runtime 2.0 subset
+  PASS 93/FAIL 0/EXCLUDED 3, and all five independent make gates PASS.
 - Value-destruction gate `test-rt-value`: 99438-check property run, 0
   failures; sanitizer and build-allocation sweeps pass (see
   `evidence/value-destruction-20261214.md`).
 - Windows named tasks: native step pass (see
   `evidence/windows-named-tasks-20261214.md`).
 
-FreeBSD 14 (D-152) qualification remains before release artifacts.
+Full identities, findings and fixes: `evidence/cross-platform-20261214.md`.
+The earlier Linux/macOS/Windows green was run `49176799657` at head
+`26429f69`; the FreeBSD repairs were landed at `1817c31f`.
 
 ## Independent review status
 
@@ -282,35 +293,40 @@ and evaluation-order approvals; no wording heuristic remains.
 
 Remaining programme:
 
-- Independent review of G3–G9 and reconciliation of the remaining policy
-  inventories; resolve genuine findings.
-- Commit/push the reviewed checkpoint.
-- Linode-only performance certification against v4.12.0.
-- Cross-platform certification, release preparation, owner release approval.
+- Release preparation for v4.14.0: version metadata, release notes,
+  documentation, distribution metadata, candidate artifacts and consolidated
+  certification evidence.
+- Repeat exact-candidate release readiness (non-publishing) after version
+  preparation, then stop for owner authorization before merge, tag or publish.
+- Official post-release benchmarks and competitive publication remain deferred
+  until the release actually exists.
 
 ## Resume instructions (fresh session)
 
 1. Work only in `/home/nick/Repositories/nift/runtime2-diff-cert` on branch
    `runtime-2-diff-cert`. Verify `git status` is clean and HEAD matches the
    remote branch.
-2. Read `docs/runtime-2/compat-repair-ledger.md` for the detailed repair history,
-   then this handover.
-3. R8 and R9 are closed. Build a fresh integrated failure inventory against the
-   current candidate, grouping by cause; repair genuine defects and reconcile
-   obsolete expectations without weakening assertions.
-4. Review the 3,220 R3 pins, the R4 containment/ownership barriers, the R7
-   dynamic fast-path distinction, and the R2 process exception.
-5. Run the complete integrated regression suite (in bounded batches if needed)
-   and obtain independent campaign-level review before declaring completion.
-6. Do not merge to main, publish a release, move `v4.13.0`, or publish public
-   benchmarks in this campaign.
+2. Read `docs/runtime-2/compat-repair-ledger.md` for the detailed repair
+   history, then this handover and `evidence/cross-platform-20261214.md`.
+3. The compatibility repair and cross-platform certification campaign is
+   complete at `dc35c433`; do not restart accepted repair or performance
+   campaigns.
+4. Prepare the v4.14.0 release candidate: version metadata, release notes,
+   documentation, distribution metadata and consolidated evidence.
+5. After version preparation, repeat exact-candidate non-publishing release
+   readiness and obtain independent final review.
+6. Do not merge to main, tag, publish a release, move `v4.13.0`, or publish
+   public benchmarks without explicit owner authorization.
 
-## Latest verification evidence (at pause)
+## Latest verification evidence (final candidate)
 
-Representative PASS suites from the accepted increments: R1 native args; R2
-package/process/args-cmd; R3 declarations, prepared parser, vm-unit and
-vm_parity; R4 injection normal+ASan; R5/R10 host-deps, ownership, read limits;
-R6 shadowing/native qualification; R7 dynamic/postfix; R8 CP19 session,
-session-async, resources and handle propagation; R11 cp22/cp23, cancellation,
-mutants and allocation; plus cp25r/inventory, rt-lint, sanitizer and website/
-template smokes. The pre-existing failures listed above remain outstanding.
+Four-platform candidate `dc35c433`: Linux/macOS/Windows run `49234483923`;
+FreeBSD run `49234472685`; details in
+`docs/runtime-2/evidence/cross-platform-20261214.md`. Earlier accepted
+increments remain covered by the suites listed in the certification evidence:
+R1 native args; R2 package/process/args-cmd; R3 declarations, prepared parser,
+vm-unit and vm_parity; R4 injection normal+ASan; R5/R10 host-deps, ownership,
+read limits; R6 shadowing/native qualification; R7 dynamic/postfix; R8 CP19
+session, session-async, resources and handle propagation; R11 cp22/cp23,
+cancellation, mutants and allocation; plus cp25r/inventory, rt-lint, sanitizer
+and website/template smokes.
