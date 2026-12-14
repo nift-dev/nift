@@ -56,10 +56,15 @@ same := a == [1,2]
 if(same != (a == [1,2])) { print("mismatch") } else { print("match") }' "match"
 ok "precomputed condition then direct nested" 'same := [1,2] == [1,2]
 if(same && [1,2] == [1,2]) { print("parity") }' "parity"
-ok "same value binding preserves builtin invocation" 'a := [1]
-same := a == [2]
-print(same)
-print(same(a, a))' $'false\ntrue'
+# R6: a non-callable binding named like a builtin shadows it (the historical
+# legacy behaviour fell back to the builtin). The VM prints the binding value
+# and reports undefined callable at the call.
+printf '%s\n' 'a := [1]' 'same := a == [2]' 'print(same)' 'print(same(a, a))' > "$t/p.f"
+if vm_out=$("$B" "$t/p.f" 2>&1); then vm_rc=0; else vm_rc=$?; fi
+if [ "$vm_rc" = 0 ] || ! grep -qx 'false' <<<"$vm_out" || ! grep -q 'undefined callable: same' <<<"$vm_out"; then
+  echo "FAIL non-callable same binding shadows builtin (R6): exit $vm_rc, ${vm_out:0:200}" >&2
+  failed=1
+fi
 ok "JSON condition selects else without evaluating then" 'if({"k":[1]} == {"k":[2]}) {
   print("wrong")
 } else { print("else") }' "else"
