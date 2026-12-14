@@ -3926,8 +3926,8 @@
  },
  "k_map_get_object_param": {
   "exit": 1,
-  "stderr": "error: p.f:1:12: not compiled for the VM (builtin-receiver:get): `get()` on this kind of receiver is not supported by the Runtime 2.0 VM yet\nnote: the program was not executed: no part of it ran\nnote: to run it on the legacy interpreter: NIFT_VM=0 nift p.f\nnote: please report unsupported programs at https://github.com/nift-dev/nift/issues\n",
-  "stdout": ""
+  "stderr": "error: p.f:1:12: get: key not found\n",
+  "stdout": "b\n"
  },
  "k_map_get_set_loop": {
   "exit": 1,
