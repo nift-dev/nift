@@ -69,8 +69,9 @@ computed receivers in loops, bytes indexing, unknown-typed index paths,
 loop-context number-to-int and dynamic element assignment). G2 remains the
 intentional `native::` qualification contract; G6 remains a documented
 aggregate-held thread-handle limitation, with direct `thread(...).join()`
-supported. The eight original benchmark suites are functionally verified on the
-certified candidate.
+supported. The eight original benchmark suites were functionally verified during the
+G3–G9 compatibility campaign. This release makes no new numerical performance
+claims and does not publish competitive results.
 
 ## Reliability
 
@@ -90,7 +91,7 @@ certified candidate.
 
 ## Platform certification
 
-The exact candidate `dc35c43310566ea2c854ebe69ceef020996947db` is certified on
+The exact candidate `49dff6dd18fb39d9f681d0f4883ee00ae35699e8` is certified on
 Linux, macOS, Windows and FreeBSD 14.5 amd64:
 
 - Linux: 96/96 subset entries, subset make targets and the certification guard.
@@ -115,6 +116,10 @@ C ABI 1.4 is unchanged and additive. The compatibility contract and known
 limitations remain in `docs/runtime-2/compatibility.md` and
 `docs/runtime-2/known-limitations.md`.
 
+`nift run` is the named-task command in v4.14.0; scripts are run by path
+(`nift script.f`), and `nift sh` remains unknown. The external Nift regression
+contract is updated for this command before publication.
+
 No new numerical performance claims are made in this release. The previously
 accepted performance results, including the 389-instruction array-set reference,
 remain unchanged; competitive benchmarks will be rerun only after the release
@@ -124,6 +129,6 @@ exists.
 
 The release is validated on the exact candidate with the Runtime 2.0 subset
 table, the integrated regression suites, value-destruction and sanitizer gates,
-native process and task tests, embedding/FFI builds, the external regression
-contracts, and the non-publishing release-artifact rehearsal. See
+native process and task tests, embedding/FFI builds, the package regression
+contract (PRS 12/12), and the non-publishing release-artifact rehearsal. See
 `docs/evidence/release-4.14.0/release-verification.md`.

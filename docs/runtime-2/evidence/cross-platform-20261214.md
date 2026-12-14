@@ -1,14 +1,14 @@
 # Cross-platform certification — 2026-12-14 (final)
 
-Candidate: `dc35c43310566ea2c854ebe69ceef020996947db`
-Tree: `2969da964eb3ed9df544516e2bcd8b0d21f0cdc6`
+Candidate: `49dff6dd18fb39d9f681d0f4883ee00ae35699e8`
+Tree: `678d4b594df90c4fee84f9f9da701f2917f35d9d`
 Branch: `runtime-2-diff-cert`
 
 No merge, tag, release or public benchmark change was made.
 
 ## Hosted results
 
-### Runtime 2.0 cross-platform VM subset — run `49234483923`
+### Runtime 2.0 cross-platform VM subset — run `49269797167`
 
 All three jobs succeeded on the exact candidate:
 
@@ -24,10 +24,9 @@ All three jobs succeeded on the exact candidate:
 The exclusions are the documented platform boundaries in
 `docs/runtime-2/platform-subsets.md`; none is counted as a pass.
 
-### FreeBSD 14.5-RELEASE amd64 — run `49234472685`
+### FreeBSD 14.5-RELEASE amd64 — run `49280678562`
 
 - Guest status `0 0`.
-- Build: PASS (279 s).
 - Inherited regression (`NIFT_VM=0`): PASS 37, FAIL 0, NOT-VERIFIED 0. The one
   documented NOT RUN entry is `tests/v46_b5_cp14_final_certification.sh`, whose
   package dogfoods need native libraries and database services the job does not
@@ -37,7 +36,34 @@ The exclusions are the documented platform boundaries in
 - Independent make gates: `test-v45-embed-contracts`, `test-rt-value`,
   `test-runtime2-kind-bits`, `test-rt-source-map` and
   `test-runtime2-certification-guard` all PASS.
-- Total guest time: 353 s.
+
+An immediately preceding FreeBSD run of the same candidate (`49269784580`)
+failed only `vm_host_memory/stdin-50m-refused` at a measured 74,320 KiB against
+the 72 MiB ceiling (the refusal itself was correct); the re-run above passed.
+This is the known borderline FreeBSD RSS measurement, not a semantic
+regression.
+
+### Non-publishing release rehearsal — run `49269809907`
+
+The release workflow succeeded on the same candidate:
+
+- version consistency (`executable=4.14.0`, Snap metadata `4.14.0`);
+- first-party GCC and Clang warnings as errors;
+- package ecosystem contract (PRS `1da43659`, 12/12 modules, clean package
+  sources recorded in `package-sources.json`);
+- Linux, macOS arm64 and macOS x86-64 archive builds and extracted-archive
+  smokes; Windows archive build;
+- installer and public-installer preflights;
+- non-publishing rehearsal of the four release archives.
+
+Exact archive hashes (also `SHA256SUMS` in the rehearsal artifact):
+
+```text
+73be03c8b012ccee90a3a46b7eebf377aa99992152287ec70d047856123b9975  nift-4.14.0-linux-x86_64.tar.gz
+298f11625b3b248943d4a2310e935ca9cdfb481817963c11b065b383953d42c1  nift-4.14.0-macos-arm64.tar.gz
+307ae62befe5d5e45146c70c63c791717f355416de7af0ef567694fa3522e54b  nift-4.14.0-macos-x86_64.tar.gz
+12481c9ac5c652e220e10d8613e8fdff3750464b9a56f37b630d867f0395f586  nift-4.14.0-windows-x86_64.zip
+```
 
 ## Defects found and repaired during qualification
 
@@ -65,6 +91,24 @@ only on Windows `vm_adversarial/deeptree-parens`: legacy's 100,000-parenthesis
 parse exceeded the 20 s retry on the loaded runner. At `dc35c433` the case is
 classified with the other known-heavy programs (30 s base, 120 s retry); the
 differential still requires both engines to complete with identical output.
+
+The first release rehearsal (`49247299933`, head `b1fee5ff`) added release
+findings, fixed before the final candidate:
+
+- first-party GCC/Clang warnings (unused locals/parameters/functions,
+  misleading indentation, forward-declaration tag mismatch);
+- the current curl facade's mixed object/map `headers.get(...)` receiver
+  (admission now dispatches the run-time family's own `get`; this is the only
+  cross-group redirect);
+- the B5 `u6` session goldens and the safety `k_map_get_object_param`
+  transcript, reconciled to the current shared-reference/session semantics
+  after confirming the behaviour predates the release edits.
+
+External contracts: PRS `1da43659` passes 12/12. NRS `6da99128` shares the
+published v4.13.0's environmental failures on this host; its historical v4.6
+assertion that `run` and `sh` are removed needs the v4.14.0 update (keep `sh`
+and script-wrapper `run` removed, allow `nift run` as the named-task command)
+before publication.
 
 ## Prior accepted certification
 

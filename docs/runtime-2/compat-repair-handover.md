@@ -8,16 +8,18 @@ campaign history and per-repair evidence live in
 
 - Repository: `/home/nick/Repositories/nift/runtime2-diff-cert`
 - Branch: `runtime-2-diff-cert`
-- Branch tip: `dc35c433` (final certification candidate; repairs `1817c31f`,
-  known-heavy adversarial timeout `dc35c433`)
+- Branch tip: `49dff6dd` (final certification candidate; repairs `1817c31f`,
+  known-heavy adversarial timeout `dc35c433`, release-rehearsal fixes and
+  reconciled certification transcripts through `49dff6dd`)
 - Remote: `https://github.com/nift-dev/nift.git`
 - Published release `v4.13.0` is untouched. No release, tag, merge to main or
   public benchmark change was made.
 - The working tree is clean; only ignored build artifacts and normal build
   outputs are present.
 - Linux, macOS, Windows and FreeBSD are certified green on the same candidate
-  `dc35c433` (see `evidence/cross-platform-20261214.md`). The campaign is
-  complete through certification; release preparation is next.
+  `49dff6dd` (see `evidence/cross-platform-20261214.md`). The campaign is
+  complete through certification and the non-publishing release rehearsal;
+  release preparation is next.
 
 ## Closed repairs (11/11)
 
@@ -216,14 +218,20 @@ an earlier deadlocking draft and PASSed the corrected one. Full evidence:
 
 All four platforms are green on the same candidate code:
 
-- Candidate `dc35c433` (tree `2969da96`).
-- Linux, macOS and Windows: cross-platform run `49234483923`, all three jobs
+- Candidate `49dff6dd` (tree `678d4b59`).
+- Linux, macOS and Windows: cross-platform run `49269797167`, all three jobs
   success. Subsets: Linux 96/0 failed, macOS 93/0 (3 documented exclusions),
   Windows 77/0 (19 documented exclusions). Windows also passed native named
   tasks, the invocation contract and the subset make targets.
-- FreeBSD 14.5-RELEASE amd64: run `49234472685`, guest status `0 0`, build PASS
-  (279 s), inherited regression PASS 37/FAIL 0, Runtime 2.0 subset
-  PASS 93/FAIL 0/EXCLUDED 3, and all five independent make gates PASS.
+- FreeBSD 14.5-RELEASE amd64: run `49280678562`, guest status `0 0`, inherited
+  regression PASS 37/FAIL 0, Runtime 2.0 subset PASS 93/FAIL 0/EXCLUDED 3, and
+  all five independent make gates PASS. An earlier run (`49269784580`) failed
+  only the borderline 72 MiB `vm_host_memory/stdin-50m-refused` RSS ceiling and
+  passed on re-run; the refusal itself was correct.
+- Non-publishing release rehearsal `49269809907`: version consistency,
+  GCC/Clang warnings, PRS 12/12, Linux/macOS/Windows archives, installer
+  preflights and the four-archive rehearsal all passed. Exact hashes are in
+  `docs/evidence/release-4.14.0/release-verification.md`.
 - Value-destruction gate `test-rt-value`: 99438-check property run, 0
   failures; sanitizer and build-allocation sweeps pass (see
   `evidence/value-destruction-20261214.md`).
@@ -232,7 +240,8 @@ All four platforms are green on the same candidate code:
 
 Full identities, findings and fixes: `evidence/cross-platform-20261214.md`.
 The earlier Linux/macOS/Windows green was run `49176799657` at head
-`26429f69`; the FreeBSD repairs were landed at `1817c31f`.
+`26429f69`; the FreeBSD repairs were landed at `1817c31f`; the final
+certification and release rehearsal are at `49dff6dd`.
 
 ### Release-workflow findings (2026-12-14)
 
@@ -261,12 +270,14 @@ release-prep edits, so these were pre-existing stale expectations, not new
 regressions. The exact rendered outputs replace the obsolete
 `session:*`/`type:*` refusals without weakening the comparison.
 
-External contracts: PRS `1da43659` passes 12/12 locally. NRS `6da99128` is
-otherwise at the same environmental-failure baseline as the published v4.13.0
-on this host, but its historical v4.6 assertions that `run` and `sh` are
-removed now conflict with the v4.14.0 named-task runner. The NRS contract needs
-the v4.14.0 update (allow `nift run` as the task command; keep `sh` and
-script-wrapper `run` removed) before publication.
+External contracts: PRS `1da43659` passes 12/12 locally. On the legacy channel
+(`NIFT_VM=0`), NRS `6da99128` is at the published v4.13.0 environmental-failure
+baseline plus the two `run` contract assertions; its historical v4.6 assertions
+that `run` and `sh` are removed conflict with the v4.14.0 named-task runner.
+The NRS contract needs the v4.14.0 update in both v45 and v46 (allow `nift run`
+as the task command; keep `sh` and script-wrapper `run` removed) before
+publication. With the default Runtime 2.0 VM, the unmodified NRS has many
+VM-unsupported-program failures; that contract is legacy-only for this release.
 
 ## Independent review status
 
@@ -343,20 +354,21 @@ Remaining programme:
 2. Read `docs/runtime-2/compat-repair-ledger.md` for the detailed repair
    history, then this handover and `evidence/cross-platform-20261214.md`.
 3. The compatibility repair and cross-platform certification campaign is
-   complete at `dc35c433`; do not restart accepted repair or performance
+   complete at `49dff6dd`; do not restart accepted repair or performance
    campaigns.
-4. Prepare the v4.14.0 release candidate: version metadata, release notes,
-   documentation, distribution metadata and consolidated evidence.
-5. After version preparation, repeat exact-candidate non-publishing release
-   readiness and obtain independent final review.
+4. Release preparation is complete at `49dff6dd`: version metadata, release
+   notes, documentation, distribution metadata and consolidated evidence.
+5. The exact-candidate non-publishing release rehearsal `49269809907` passed.
+   The external NRS contract needs its v4.14.0 `run` update before publication.
 6. Do not merge to main, tag, publish a release, move `v4.13.0`, or publish
    public benchmarks without explicit owner authorization.
 
 ## Latest verification evidence (final candidate)
 
-Four-platform candidate `dc35c433`: Linux/macOS/Windows run `49234483923`;
-FreeBSD run `49234472685`; details in
-`docs/runtime-2/evidence/cross-platform-20261214.md`. Earlier accepted
+Four-platform candidate `49dff6dd`: Linux/macOS/Windows run `49269797167`;
+FreeBSD run `49280678562`; non-publishing release rehearsal `49269809907`;
+details in `docs/runtime-2/evidence/cross-platform-20261214.md` and
+`docs/evidence/release-4.14.0/release-verification.md`. Earlier accepted
 increments remain covered by the suites listed in the certification evidence:
 R1 native args; R2 package/process/args-cmd; R3 declarations, prepared parser,
 vm-unit and vm_parity; R4 injection normal+ASan; R5/R10 host-deps, ownership,
