@@ -273,14 +273,13 @@ release-prep edits, so these were pre-existing stale expectations, not new
 regressions. The exact rendered outputs replace the obsolete
 `session:*`/`type:*` refusals without weakening the comparison.
 
-External contracts: PRS `1da43659` passes 12/12 locally. On the legacy channel
-(`NIFT_VM=0`), NRS `6da99128` is at the published v4.13.0 environmental-failure
-baseline plus the two `run` contract assertions; its historical v4.6 assertions
-that `run` and `sh` are removed conflict with the v4.14.0 named-task runner.
-The NRS contract needs the v4.14.0 update in both v45 and v46 (allow `nift run`
-as the task command; keep `sh` and script-wrapper `run` removed) before
-publication. With the default Runtime 2.0 VM, the unmodified NRS has many
-VM-unsupported-program failures; that contract is legacy-only for this release.
+External contracts: PRS `1da43659` passes 12/12 locally. The updated NRS
+`6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) passes **94/94** modules
+against the release candidate on the legacy channel (`NIFT_VM=0`) with the
+staged embedding prefix. Its v45/v46 modules now accept `nift run` as the
+named-task command while keeping `sh` and script-wrapper `run` removed. The
+historical NRS modules remain a legacy-channel contract; the default Runtime
+2.0 VM is not the NRS runner for this release.
 
 ## Independent review status
 

@@ -25,8 +25,9 @@ The v4.14.0 candidate is certified on Linux, macOS, Windows and FreeBSD 14.5 at
 non-publishing release rehearsal `49293141021` on `2e0d3425` passed version
 consistency, GCC/Clang warnings, PRS 12/12, all four archive builds and the
 installer preflights; archive hashes and the recorded package sources are in
-`docs/evidence/release-4.14.0/release-verification.md`. The external NRS
-contract needs its v4.14.0 `run` update before publication. Do not tag, merge
+`docs/evidence/release-4.14.0/release-verification.md`. The updated external NRS
+`6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) passes 94/94 on the
+legacy channel with the staged embedding prefix. Do not tag, merge
 or publish without explicit owner authorization.
 
 The v4.12.0, v4.11.0 and earlier entries below remain historical records:

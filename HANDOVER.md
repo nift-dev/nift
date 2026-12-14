@@ -38,7 +38,8 @@ whether it is a regression.
     `docs/runtime-2/evidence/cross-platform-20261214.md`); the non-publishing
     release rehearsal `49293141021` on `2e0d3425` passed with the 4.14.0 archives recorded in
     `docs/evidence/release-4.14.0/release-verification.md`.
-  - The external NRS contract needs its v4.14.0 `run` update before publication.
+  - The updated NRS `6ca52c6` (runtime-2) passes 94/94 on the legacy channel
+    with the staged embedding prefix.
   - No merge, tag, publication or competitive benchmark rerun is authorized yet.
 
 Historical release provenance follows.

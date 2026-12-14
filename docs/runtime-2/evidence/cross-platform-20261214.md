@@ -106,11 +106,11 @@ findings, fixed before the final candidate:
   transcript, reconciled to the current shared-reference/session semantics
   after confirming the behaviour predates the release edits.
 
-External contracts: PRS `1da43659` passes 12/12. NRS `6da99128` shares the
-published v4.13.0's environmental failures on this host; its historical v4.6
-assertion that `run` and `sh` are removed needs the v4.14.0 update (keep `sh`
-and script-wrapper `run` removed, allow `nift run` as the named-task command)
-before publication.
+External contracts: PRS `1da43659` passes 12/12. The updated NRS
+`6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) passes 94/94 modules on
+the legacy channel (`NIFT_VM=0`) with the staged embedding prefix; its v45/v46
+modules accept `nift run` as the named-task command while keeping `sh` and
+script-wrapper `run` removed.
 
 ## Prior accepted certification
 

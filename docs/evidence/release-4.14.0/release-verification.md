@@ -55,15 +55,12 @@ On the candidate tree, run as the ordinary user with a clean worktree:
 - `make test-rt-op-admission-unit` — 5227 checks, 0 failures.
 - PRS `1da43659`: 12/12 package regression modules passed locally, including
   the curl facade and sqlite combined path.
-- NRS `6da99128` on the legacy channel (`NIFT_VM=0`): on this host it has the
-  same environmental baseline as the published v4.13.0 (traversal/template
-  fixtures that also fail on v4.13.0), plus the historical v4.6 `run`/`sh`
-  assertions. Those assertions conflict with the v4.14.0 named-task runner. The
-  NRS contract must be updated in both v45 and v46 (allow `nift run` as the
-  task command; keep `sh` and script-wrapper `run` removed) before publication.
-  With the default Runtime 2.0 VM the unmodified NRS has many
-  VM-unsupported-program failures; it is a legacy-channel contract for this
-  release. This is an external-suite release action, not a Nift runtime defect.
+- NRS `6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) on the legacy
+  channel (`NIFT_VM=0`) with the staged embedding prefix: **94/94 modules
+  pass**. The v45/v46 contracts were updated for v4.14.0: `nift run` is the
+  named-task command, script paths are not wrappers, and `sh` remains removed.
+  The historical NRS modules are a legacy-channel contract; the default
+  Runtime 2.0 VM is not the NRS runner for this release.
 
 ## Non-publishing release rehearsal — run `49293141021`
 
