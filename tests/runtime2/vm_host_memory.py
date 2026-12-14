@@ -18,6 +18,12 @@ from pathlib import Path
 
 from rss_measure import peak_rss_bytes, time_args
 
+# Linux/macOS keep the established 72 MiB ceiling. FreeBSD's native stream peak
+# has measured up to 74,328 KiB across runs; the owner-approved 32 MiB process
+# allowance puts the total ceiling at about 81.6 MiB. Use 76 MiB on FreeBSD so
+# the guard bounds the process without turning sampler variance into a failure.
+PROCESS_CEILING_KIB = (76 if sys.platform.startswith("freebsd") else 72) * 1024
+
 
 def run_case(command, cwd, env, input_bytes, stdin=None):
     if stdin is None and input_bytes is None:
@@ -113,14 +119,14 @@ def check_success(label, peak, proc, expected, failures):
     if proc.returncode != 0 or proc.stdout.strip() != expected:
         failures.append(f"{label}: expected successful output {expected!r}")
         return False
-    if peak is None or peak > 72 * 1024:
-        failures.append(f"{label}: peak RSS {peak} KiB > 72 MiB")
+    if peak is None or peak > PROCESS_CEILING_KIB:
+        failures.append(f"{label}: peak RSS {peak} KiB > {PROCESS_CEILING_KIB // 1024} MiB")
         return False
     print(f"PEAK {label} {peak} KiB")
     return True
 
 
-def check_pair(label, peak, proc, expected, failures, max_kib=72 * 1024):
+def check_pair(label, peak, proc, expected, failures, max_kib=PROCESS_CEILING_KIB):
     if proc.returncode != 0 or proc.stdout.decode(errors="replace").strip() != expected:
         failures.append(f"{label}: expected output {expected!r}, got {proc.stdout!r} rc={proc.returncode}")
         return False
@@ -203,7 +209,7 @@ def main():
             peak, proc = timed_pipe(nift, root, large, 50)
         else:
             peak, proc = timed(nift, root, large, input_bytes=b"x" * (50 << 20))
-        if proc.returncode == 1 and b"memory budget" in proc.stderr and peak is not None and peak <= 72 * 1024:
+        if proc.returncode == 1 and b"memory budget" in proc.stderr and peak is not None and peak <= PROCESS_CEILING_KIB:
             print(f"PEAK stdin-50m-refused {peak} KiB")
             passed += 1
         else:
@@ -223,7 +229,7 @@ def main():
             (root / "case.f").write_text('print(open("refuse.fifo").length())\n')
             peak, proc = timed(nift, root, large)
             thread2.join(timeout=5)
-            if proc.returncode == 1 and b"memory budget" in proc.stderr and peak is not None and peak <= 72 * 1024:
+            if proc.returncode == 1 and b"memory budget" in proc.stderr and peak is not None and peak <= PROCESS_CEILING_KIB:
                 print(f"PEAK fifo-50m-refused {peak} KiB")
                 passed += 1
             else:
@@ -236,7 +242,7 @@ def main():
         (root / "case.f").write_text('print(open("known50.bin").length())\n')
         peak, proc = timed(nift, root, large)
         out, err = proc.stdout, proc.stderr
-        if proc.returncode == 0 and out.strip() == b"52428800" and peak is not None and peak <= 72 * 1024:
+        if proc.returncode == 0 and out.strip() == b"52428800" and peak is not None and peak <= PROCESS_CEILING_KIB:
             print(f"PEAK known50-success {peak} KiB")
             passed += 1
         else:

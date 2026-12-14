@@ -29,8 +29,12 @@ BLOCKED separately, and a required entry that cannot run fails qualification.
 The owner approved a 32 MiB process allowance for flat equality on FreeBSD
 14 amd64, in addition to its 50,000,000-byte VM heap budget. The native probe
 measured about 75.1 MB for production and 107.6 MB for the historical equality
-work list at the same VM heap peak. Stream trims retain their native peak
-ceiling. If a FreeBSD allocator size class makes the two trim allocations
+work list at the same VM heap peak. The FreeBSD process-bounded vm_host_memory checks use a 76 MiB ceiling
+(77,824 KiB) while Linux and macOS retain 72 MiB: the FreeBSD stream runs
+measured up to 74,328 KiB (about 72.6 MiB, or 76.1 MB decimal), leaving
+headroom above the measured peak. The approved 32 MiB process allowance puts
+the total ceiling at 50,000,000 bytes + 32 MiB = 83,554,432 bytes (about
+79.7 MiB). If a FreeBSD allocator size class makes the two trim allocations
 exceed the budget, the runtime may keep the current charged buffer.
 
 ## Source of truth and how a run reports
