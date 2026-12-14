@@ -363,7 +363,9 @@ with tempfile.TemporaryDirectory() as directory:
  if (refusal.returncode != 1 or refusal.stdout or '(alias-argument)' not in refusal.stderr or
      'the program was not executed' not in refusal.stderr):
   raise SystemExit(f'FAIL replaceable keyed projection must refuse before execution: {refusal}')
- # A computed key cannot rebind the receiver before checked location creation.
+ # A computed key that rebinds the receiver: legacy selects the receiver before
+ # evaluating the key. The VM now executes the same reached behaviour; its
+ # diagnostic points at the key expression (4:9) instead of legacy's 4:8.
  path.write_text('a := {"x":[1],"y":[2]}\nfn(id(x)) { return x }\n'
                  'f := () => { a = {"x":[9],"z":[8]}; print("key"); return "z" }\n'
                  'b := id(a[f()]); print(b.stringify())\n', encoding='utf-8')
@@ -372,11 +374,11 @@ with tempfile.TemporaryDirectory() as directory:
  expected = (1, 'key\n', "error: <ORACLE_ROOT>/p.f:4:8: JSON object has no key 'z'\n")
  if (legacy.returncode, legacy.stdout, normalize_fixture_paths(legacy.stderr, aliases)) != expected:
   raise SystemExit(f'FAIL historical receiver selection before evaluating key: {legacy}')
- refusal = subprocess.run([binary, str(path)], capture_output=True, text=True, encoding='utf-8',
-                          env=dict(os.environ, NIFT_VM='require'))
- if (refusal.returncode != 1 or refusal.stdout or '(path-in-call-argument)' not in refusal.stderr or
-     'the program was not executed' not in refusal.stderr):
-  raise SystemExit(f'FAIL receiver-changing computed key must refuse before execution: {refusal}')
+ executed = subprocess.run([binary, str(path)], capture_output=True, text=True, encoding='utf-8',
+                           env=dict(os.environ, NIFT_VM='require'))
+ vm_expected = (1, 'key\n', "error: <ORACLE_ROOT>/p.f:4:9: JSON object has no key 'z'\n")
+ if (executed.returncode, executed.stdout, normalize_fixture_paths(executed.stderr, aliases)) != vm_expected:
+  raise SystemExit(f'FAIL receiver-changing computed key execution: {executed}')
  # Insertion can move the parent slot, so a retained child is still refused.
  path.write_text('a := [{"k":[1]}]\nfn(id(x)) { return x }\n'
                  'print("marker"); o := id(a[0]); v := o["k"]; '
@@ -394,7 +396,11 @@ with tempfile.TemporaryDirectory() as directory:
  if (refusal.returncode != 1 or refusal.stdout or '(type:index)' not in refusal.stderr or
      'the program was not executed' not in refusal.stderr):
   raise SystemExit(f'FAIL effectful null index must refuse before execution: {refusal}')
- for source, reason, legacy_expected in (
+ # These shapes cover the opacity guard and the R7/R9 dynamic operations.
+ # Opaque legacy-runtime-error source is still refused before execution;
+ # bytes indexing and dynamic element assignment now execute with legacy's
+ # reached behaviour (same exit, stdout, files and normalized diagnostic).
+ for source, reason, expected in (
   ('print("before")\no := {"a":"x\\q"}\nprint(o.stringify())\n',
    'opaque:legacy-runtime-error', (0, 'before\n{"a":"xq"}\n', '')),
   ('print("before")\nfn(side()){print("side");return 7}\no := {"a":"s\\ntext","b":side()}\n'
@@ -412,13 +418,17 @@ with tempfile.TemporaryDirectory() as directory:
   path.write_text(source, encoding='utf-8')
   legacy = subprocess.run([binary, str(path)], capture_output=True, text=True, encoding='utf-8',
                           env=dict(os.environ, NIFT_VM='0'))
-  if (legacy.returncode, legacy.stdout, normalize_fixture_paths(legacy.stderr, aliases)) != legacy_expected:
+  if (legacy.returncode, legacy.stdout, normalize_fixture_paths(legacy.stderr, aliases)) != expected:
    raise SystemExit(f'FAIL legacy JSON or bytes control: {legacy}')
-  refusal = subprocess.run([binary, str(path)], capture_output=True, text=True, encoding='utf-8',
-                           env=dict(os.environ, NIFT_VM='require'))
-  if (refusal.returncode != 1 or refusal.stdout or f'({reason})' not in refusal.stderr or
-      'the program was not executed' not in refusal.stderr):
-   raise SystemExit(f'FAIL JSON or bytes admission guard: {refusal}')
+  executed = subprocess.run([binary, str(path)], capture_output=True, text=True, encoding='utf-8',
+                            env=dict(os.environ, NIFT_VM='require'))
+  if reason == 'type:index':
+   # G5: bytes indexing is admitted and reaches legacy's invalid-index error.
+   if (executed.returncode, executed.stdout, normalize_fixture_paths(executed.stderr, aliases)) != expected:
+    raise SystemExit(f'FAIL JSON or bytes execution parity: {executed}')
+  elif (executed.returncode != 1 or executed.stdout or f'({reason})' not in executed.stderr or
+        'the program was not executed' not in executed.stderr):
+   raise SystemExit(f'FAIL JSON or bytes admission guard: {executed}')
  print(f'PASS {len(location_cases)} exact indexed location witnesses, '
        f'{len(keyed_location_cases)} keyed witnesses, {len(lambda_location_cases)} lambda witnesses, {len(forward_location_cases)} forwarding witnesses, '
        f'{len(call_forward_location_cases)} call forwarding witnesses, {len(entry_and_object_cases)} callback and '
