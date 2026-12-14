@@ -98,6 +98,10 @@ HEAVY = {
     "recursion-1-99998": 30, "recursion-1-100005": 30,  # VM ~690 MB
     "recursion-2-99998": 30, "recursion-2-100005": 30,  # VM ~870 MB
     "deeptree-eq": 30,  # ~5 s of CPU on both engines
+    # 100,000 enclosing parentheses are stripped iteratively by R9, so the VM
+    # and legacy both execute them; legacy's parse is ~10 s here and slower on
+    # a loaded Windows runner, so the 5 s default (20 s retry) is too tight.
+    "deeptree-parens": 30,
 }
 VOLUME_TIMEOUTS = HEAVY  # name kept for readers of earlier records
 RETRY_FACTOR = 4
