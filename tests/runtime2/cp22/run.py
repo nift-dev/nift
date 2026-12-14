@@ -532,6 +532,11 @@ def main():
                     print(f"FAIL refuse {name}: CP23 classification records CP22 reason {row[1]!r}, REFUSE.tsv {reason!r}")
                     continue
                 result, st = run(args.nift, REFUSE, name, "1")
+                bad = harness_problem(result, st, executed=False)
+                if bad:
+                    failures += 1
+                    print(f"FAIL refuse {name}: {bad} (exit {result[2]})")
+                    continue
                 if st.get("outcome") == "fallback":
                     problems = check_refuse(args.nift, name, reason)
                 elif st.get("outcome") in ("vm", "vm-error") and st.get("legacy_executions") == 0:

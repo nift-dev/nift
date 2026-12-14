@@ -28,6 +28,17 @@ def main():
         launcher = json.dumps(executable.name)
         base = {k: v for k, v in os.environ.items() if not k.startswith("NIFT_")}
         base["PATH"] = str(executable.parent) + os.pathsep + base["PATH"]
+        if os.name != "nt":
+            # The command-not-found case below asserts 127. An inherited PATH
+            # entry that the current user cannot search (for example root's
+            # ~/bin when the suite runs under an unprivileged CI user) makes
+            # execve report permission denied (126) instead, so keep only
+            # searchable directories: the probe is a missing command, not an
+            # unreadable PATH entry. A genuine file-level EACCES stays a
+            # separate 126 control below.
+            base["PATH"] = os.pathsep.join(
+                entry for entry in base["PATH"].split(os.pathsep)
+                if entry and os.path.isdir(entry) and os.access(entry, os.X_OK))
 
         def run(source, imported=True, **settings):
             if imported:
@@ -296,6 +307,21 @@ def main():
                     assert (row.get("vm_executions"), row.get("legacy_executions")) == (1, 0), row
                 assert (allowed / "shell-fallback").read_text() == "accidental\n"
                 (allowed / "shell-fallback").unlink()
+
+            # A file that exists but is not executable is permission denied
+            # (126, launched false), never command-not-found: filtering
+            # unsearchable PATH directories must not turn this into 127.
+            no_exec = allowed / "no-exec"
+            no_exec.write_text("echo unexpected > no-exec-ran\n", encoding="utf-8")
+            no_exec.chmod(0o600)
+            for mode in ({}, {"NIFT_VM": "0"}):
+                proc, row = run('r := run("no-exec")\nprint(r.exit_code)\nprint(r.launched)\n',
+                                imported=False, **mode)
+                assert (proc.returncode, proc.stdout, proc.stderr) == (0, "126\nfalse\n", ""), (mode, proc)
+                if not mode:
+                    assert row.get("vm_executions") == 1, row
+            assert not (allowed / "no-exec-ran").exists()
+            no_exec.unlink()
         assert not (allowed / "shell-fallback").exists()
         assert not (allowed / "launches").exists()
 

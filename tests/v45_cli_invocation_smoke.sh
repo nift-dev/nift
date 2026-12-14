@@ -31,9 +31,12 @@ F
 # zero args is the REPL; piped input lets the contract exercise it without a PTY
 out=$(printf 'x := 4\nx\nexit\n' | "$BIN")
 grep -qx '4' <<<"$out"
-# v4.5 intentionally removes both wrapper subcommands.
-if "$BIN" run "$t/hello.f" >"$t/run.out" 2>&1; then echo 'nift run unexpectedly accepted' >&2; exit 1; fi
-grep -q "unknown command 'run' and path does not exist" "$t/run.out"
+# v4.5 removed the wrapper subcommands. v4.8 reintroduced `run` as the project
+# task runner, so it is a known command again and must not execute the argument
+# as a script; `sh` remains an unknown command.
+if (cd "$t" && "$BIN" run "$t/hello.f" >"$t/run.out" 2>&1); then echo 'nift run unexpectedly accepted' >&2; exit 1; fi
+grep -q 'not a Nift project' "$t/run.out"
+! grep -qx 'direct' "$t/run.out"
 if "$BIN" sh >"$t/sh.out" 2>&1; then echo 'nift sh unexpectedly accepted' >&2; exit 1; fi
 grep -q "unknown command 'sh' and path does not exist" "$t/sh.out"
 # A known command wins over a same-named cwd file; explicit spelling selects the file.
