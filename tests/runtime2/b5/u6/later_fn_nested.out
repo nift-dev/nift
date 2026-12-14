@@ -1,2 +1,2 @@
 -- exit 1
-error: <stdin>:4:4: NIFT_VM session refused: alias-argument: passing an aliased array or object as an argument is not supported by the Runtime 2.0 VM yet
+error: <stdin>: in earlier input, at line 1, column 13 of the unit that defined it: NIFT_VM session refused: type:push: an operation whose operand types the VM cannot prove (push) is not supported by the Runtime 2.0 VM yet

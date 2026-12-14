@@ -1,3 +1,5 @@
--- exit 1
+x
+end
+-- exit 0
 error: cannot change struct field type: items
-error: <stdin>:5:1: NIFT_VM session refused: index-assign-target: this index assignment target is not supported by the Runtime 2.0 VM yet
+error: assignment index does not address an array or object: 0

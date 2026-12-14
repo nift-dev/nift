@@ -1,4 +1,4 @@
 6
 true
 -- exit 1
-error: <stdin>:8:7: NIFT_VM session refused: session:legacy-method-precedence: this statement in an interactive session (legacy-method-precedence) is not supported by the Runtime 2.0 VM yet
+error: <stdin>:8:7: NIFT_VM session refused: type:index: an operation whose operand types the VM cannot prove (index) is not supported by the Runtime 2.0 VM yet

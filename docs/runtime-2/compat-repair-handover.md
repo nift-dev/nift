@@ -234,6 +234,40 @@ Full identities, findings and fixes: `evidence/cross-platform-20261214.md`.
 The earlier Linux/macOS/Windows green was run `49176799657` at head
 `26429f69`; the FreeBSD repairs were landed at `1817c31f`.
 
+### Release-workflow findings (2026-12-14)
+
+The first non-publishing release rehearsal (`49247299933`, head `b1fee5ff`)
+failed on three release-blocking gates; all are repaired on the release
+candidate:
+
+- **First-party warnings.** Unused locals/parameters and unused internal
+  functions in `Process.cpp`, `ParserScript.cpp`, `compiler_paths.cpp`,
+  `compiler_session_order.cpp`, `compiler_struct_dispatch.cpp`, `vm.cpp` and
+  `vm_struct.cpp`, plus `class Program`/`struct Program` tag mismatch and
+  misleading indentation, now pass `make test-warnings` under GCC and Clang.
+- **Package ecosystem contract (PRS).** The current curl facade uses
+  `response.headers.get(...)`, where the headers value is an object on the
+  failure path and a map on the success path. A mixed plain/tagged `get` union
+  now dispatches to the run-time family's own `get` (the only cross-group
+  redirect), and entry scripts may use object methods on a path receiver whose
+  type is not narrowed. The local PRS run passes 12/12; the curl facade passes
+  with and without the sqlite portion.
+- **Windows build.** The misleading-indentation warning above was the sole
+  Windows compiler failure.
+
+B5 `u6` session goldens (14) were reconciled to the current shared-reference
+and session-dispatch behaviour; the same behaviour is present before the
+release-prep edits, so these were pre-existing stale expectations, not new
+regressions. The exact rendered outputs replace the obsolete
+`session:*`/`type:*` refusals without weakening the comparison.
+
+External contracts: PRS `1da43659` passes 12/12 locally. NRS `6da99128` is
+otherwise at the same environmental-failure baseline as the published v4.13.0
+on this host, but its historical v4.6 assertions that `run` and `sh` are
+removed now conflict with the v4.14.0 named-task runner. The NRS contract needs
+the v4.14.0 update (allow `nift run` as the task command; keep `sh` and
+script-wrapper `run` removed) before publication.
+
 ## Independent review status
 
 - R8: independent review FAILed the first implementation with concrete
