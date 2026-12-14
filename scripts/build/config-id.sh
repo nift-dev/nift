@@ -20,6 +20,7 @@
 set -o pipefail
 # Indexed arrays keep the compiler cache compatible with Bash 3.2.
 NIFT_VERSION_PATHS=()
+NIFT_VERSION_CCS=()
 NIFT_VERSION_HASHES=()
 NIFT_VERSION_COUNT=0
 config_text() {
@@ -28,7 +29,10 @@ config_text() {
   path=$(readlink -f "$path" 2>/dev/null || echo "$path")
   local i vsha=
   for ((i = 0; i < NIFT_VERSION_COUNT; i++)); do
-    if [ "${NIFT_VERSION_PATHS[i]}" = "$path" ]; then
+    # Key by both the invocation name and the resolved path: a multi-call
+    # compiler shim (for example Homebrew's cc) resolves several names to one
+    # path but reports a different --version per name.
+    if [ "${NIFT_VERSION_PATHS[i]}" = "$path" ] && [ "${NIFT_VERSION_CCS[i]}" = "$cc" ]; then
       vsha=${NIFT_VERSION_HASHES[i]}
       break
     fi
@@ -36,6 +40,7 @@ config_text() {
   if [ -z "$vsha" ]; then
     vsha=$("$cc" --version 2>&1 | sha256sum | cut -d' ' -f1)
     NIFT_VERSION_PATHS[NIFT_VERSION_COUNT]=$path
+    NIFT_VERSION_CCS[NIFT_VERSION_COUNT]=$cc
     NIFT_VERSION_HASHES[NIFT_VERSION_COUNT]=$vsha
     NIFT_VERSION_COUNT=$((NIFT_VERSION_COUNT + 1))
   fi

@@ -2344,7 +2344,10 @@ bindings: go-binding csharp-binding node-binding python-binding
 # reduced CLI (no src/embed/* objects, no libnift_c, no bindings). Fails if a
 # future source glob pulls embedding implementation into the CLI. The gate runs
 # in a temporary clean source tree and never writes to the caller's checkout.
-test-build-boundary:
+.PHONY: test-build-config-selftest
+test-build-config-selftest:
+	bash scripts/build/check-config-selftest.sh
+test-build-boundary: test-build-config-selftest
 	bash tests/build_boundary.sh
 
 # External proof that the boundary gate performs no writes in the caller's

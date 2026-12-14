@@ -53,3 +53,32 @@ printf 'invalid signature\n' >"$NIFT_INTREE_SIGNATURE"
 expect 1 'malformed signature' "${check[@]}" --sets build one.o
 : >"$NIFT_INTREE_SIGNATURE"
 expect 1 'empty signature' "${check[@]}" --sets build one.o two.o
+
+# A multi-call compiler shim resolves several invocation names to one path but
+# reports a different --version per name (Homebrew's cc shim is the real case).
+# The version cache must not reuse gcc's hash for g++ when both resolve alike.
+mkdir -p shim
+cat >shim/cc <<'SH'
+#!/bin/sh
+case "${1:-}" in
+  --version) printf 'shim %s 1.0\n' "$(basename "$0")"; exit 0 ;;
+esac
+exec /usr/bin/cc "$@"
+SH
+chmod +x shim/cc
+ln -s cc shim/gcc
+ln -s cc shim/g++
+resolved_a=$(readlink -f shim/gcc 2>/dev/null || true)
+resolved_b=$(readlink -f shim/g++ 2>/dev/null || true)
+if [ -n "$resolved_a" ] && [ "$resolved_a" = "$resolved_b" ]; then
+  shim_hashes=$("$BASH" -c '. "$1/config-id.sh"; config_text "$2/gcc" -O1 | sed -n "s/^version-sha256 //p"; config_text "$2/g++" -O1 | sed -n "s/^version-sha256 //p"' _ "$build" "$tmp/shim")
+  shim_a=$(printf '%s\n' "$shim_hashes" | sed -n 1p)
+  shim_b=$(printf '%s\n' "$shim_hashes" | sed -n 2p)
+  if [ -z "$shim_a" ] || [ -z "$shim_b" ] || [ "$shim_a" = "$shim_b" ]; then
+    echo 'FAIL shim compiler version cache (same hash for distinct compiler names)' >&2
+    exit 1
+  fi
+  echo 'PASS shim compiler version cache'
+else
+  echo 'SKIP shim compiler version cache (readlink -f does not unify the symlinks here)'
+fi

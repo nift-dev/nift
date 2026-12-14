@@ -6,6 +6,25 @@ class Nift < Formula
   license "MIT"
 
   def install
+    # Nift v4.14.0 cached compiler --version hashes by resolved path only.
+    # Homebrew's Linux cc shim resolves gcc and g++ to the same path, so the
+    # C object sidecars did not match the C signature block. The upstream fix
+    # keys the cache by compiler name too; apply it to affected release source
+    # tarballs without bypassing the build-integrity guard.
+    config_id = "scripts/build/config-id.sh"
+    if File.exist?(config_id) &&
+       File.read(config_id).include?("NIFT_VERSION_PATHS=()") &&
+       !File.read(config_id).include?("NIFT_VERSION_CCS")
+      inreplace config_id,
+        "NIFT_VERSION_PATHS=()\nNIFT_VERSION_HASHES=()\nNIFT_VERSION_COUNT=0",
+        "NIFT_VERSION_PATHS=()\nNIFT_VERSION_CCS=()\nNIFT_VERSION_HASHES=()\nNIFT_VERSION_COUNT=0"
+      inreplace config_id,
+        'if [ "${NIFT_VERSION_PATHS[i]}" = "$path" ]; then',
+        'if [ "${NIFT_VERSION_PATHS[i]}" = "$path" ] && [ "${NIFT_VERSION_CCS[i]}" = "$cc" ]; then'
+      inreplace config_id,
+        "NIFT_VERSION_PATHS[NIFT_VERSION_COUNT]=$path\n    NIFT_VERSION_HASHES[NIFT_VERSION_COUNT]=$vsha",
+        "NIFT_VERSION_PATHS[NIFT_VERSION_COUNT]=$path\n    NIFT_VERSION_CCS[NIFT_VERSION_COUNT]=$cc\n    NIFT_VERSION_HASHES[NIFT_VERSION_COUNT]=$vsha"
+    end
     system "make"
     system "make", "install", "PREFIX=#{prefix}"
   end
