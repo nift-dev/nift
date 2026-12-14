@@ -15,6 +15,23 @@ The certified production candidate is `49dff6dd`. The exact-candidate
 release rehearsal was run on `2e0d3425`; later commits are
 documentation/evidence only and do not change the executable or archives.
 
+## Pre-tag gates
+
+Release artifacts rehearsal 4.14.0: PASS — run 49293141021 — candidate SHA 2e0d3425bda749bc65692470a793c5d5d6fe4e87
+
+- Deep guards run `49308292930` on `c71bc2c4`: all eight jobs PASS — parser
+  fuzz (sanitized), sanitized core lifecycle, watch endurance, incremental
+  equivalence, checkpoint-6 shared-data integration, package ecosystem
+  contract, first-party warnings and the independent NRS contract.
+- Independent NRS `6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2):
+  **94/94** modules PASS on the legacy channel (`NIFT_VM=0`) with the staged
+  embedding prefix; the v45/v46 named-task contract update is included.
+- Package ecosystem contract: PRS `1da43659`, **12/12** modules PASS.
+- First-party warnings: GCC and Clang, zero warnings.
+- Website: generated `public/main` commit `d8d0009`, source `stage` commit
+  `e2c0564`; the live site reports v4.14.0, the new commands/runtime docs and a
+  byte-identical public installer (`a98bdf72...`).
+
 ## Certification
 
 All four platforms are green on the exact candidate:

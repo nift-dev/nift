@@ -39,7 +39,8 @@ whether it is a regression.
     release rehearsal `49293141021` on `2e0d3425` passed with the 4.14.0 archives recorded in
     `docs/evidence/release-4.14.0/release-verification.md`.
   - The updated NRS `6ca52c6` (runtime-2) passes 94/94 on the legacy channel
-    with the staged embedding prefix.
+    with the staged embedding prefix; Deep guards `49308292930` passed all
+    eight jobs and the website is published at `d8d0009`/`e2c0564`.
   - No merge, tag, publication or competitive benchmark rerun is authorized yet.
 
 Historical release provenance follows.

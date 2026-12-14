@@ -27,7 +27,9 @@ consistency, GCC/Clang warnings, PRS 12/12, all four archive builds and the
 installer preflights; archive hashes and the recorded package sources are in
 `docs/evidence/release-4.14.0/release-verification.md`. The updated external NRS
 `6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) passes 94/94 on the
-legacy channel with the staged embedding prefix. Do not tag, merge
+legacy channel with the staged embedding prefix. Deep guards `49308292930`
+passed all eight jobs. The website source/generated commits are
+`e2c0564`/`d8d0009`; the live site reports v4.14.0. Do not tag, merge
 or publish without explicit owner authorization.
 
 The v4.12.0, v4.11.0 and earlier entries below remain historical records:

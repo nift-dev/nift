@@ -231,7 +231,8 @@ All four platforms are green on the same candidate code:
 - Non-publishing release rehearsals `49269809907` on `49dff6dd` and final
   `49293141021` on `2e0d3425`: version consistency, GCC/Clang warnings, PRS
   12/12, Linux/macOS/Windows archives, installer preflights and the
-  four-archive rehearsal all passed. Exact hashes are in
+  four-archive rehearsal all passed. Deep guards `49308292930` passed all
+  eight jobs, including the updated NRS 94/94. Exact hashes are in
   `docs/evidence/release-4.14.0/release-verification.md`.
 - Value-destruction gate `test-rt-value`: 99438-check property run, 0
   failures; sanitizer and build-allocation sweeps pass (see
@@ -340,11 +341,11 @@ and evaluation-order approvals; no wording heuristic remains.
 
 Remaining programme:
 
-- Release preparation for v4.14.0: version metadata, release notes,
-  documentation, distribution metadata, candidate artifacts and consolidated
-  certification evidence.
-- Repeat exact-candidate release readiness (non-publishing) after version
-  preparation, then stop for owner authorization before merge, tag or publish.
+- Release publication: integrate the candidate into `main`, create the
+  immutable `v4.14.0` tag, run the tag-triggered publication workflow, verify
+  the actual public archives and installers, and record the published hashes.
+- Update the persistent release record and distribution-channel status from
+  actual post-publication evidence.
 - Official post-release benchmarks and competitive publication remain deferred
   until the release actually exists.
 
