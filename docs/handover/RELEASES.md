@@ -7,15 +7,27 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The executable and Snap recipe declare `4.13.0`. The v4.13.0 GitHub release is
-published at <https://github.com/nift-dev/nift/releases/tag/v4.13.0> from
+The executable and Snap recipe declare `4.14.0`. Nift v4.14.0 is a **release
+candidate prepared on `runtime-2-diff-cert`**, not yet merged, tagged or
+published. The published release remains v4.13.0 at
+<https://github.com/nift-dev/nift/releases/tag/v4.13.0> from
 `a703876c1b56434b8295413997321bb055c225d5`; annotated tag object
 `882c464a899e534aadab44c527b924cca39d238e` peels to that commit. Release
-workflow run #77 (`46331968575`) passed publication and all three public-installer
-smoke lanes; the non-publishing rehearsal (#76, `46329581985`) and Deep guards
-(`46329578763`) passed before tagging. Exact archive hashes and package-manager
-state are in `docs/evidence/release-4.13.0/release-verification.md`. The v4.12.0,
-v4.11.0 and earlier entries below remain historical records:
+workflow run #77 (`46331968575`) passed publication and all three
+public-installer smoke lanes; the non-publishing rehearsal (#76, `46329581985`)
+and Deep guards (`46329578763`) passed before tagging. Exact archive hashes and
+package-manager state are in
+`docs/evidence/release-4.13.0/release-verification.md`.
+
+The v4.14.0 candidate is certified on Linux, macOS, Windows and FreeBSD 14.5 at
+`dc35c43310566ea2c854ebe69ceef020996947db` (see
+`docs/runtime-2/evidence/cross-platform-20261214.md`). Release preparation adds
+the version metadata, release notes, documentation and distribution metadata;
+its exact-candidate non-publishing rehearsal and artifact identities belong in
+`docs/evidence/release-4.14.0/release-verification.md`. Do not tag, merge or
+publish without explicit owner authorization.
+
+The v4.12.0, v4.11.0 and earlier entries below remain historical records:
 
 The authorized GitHub v4.11.0
 release is published and verified at immutable annotated tag target

@@ -20,12 +20,28 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.13.0` (published release).
+- Current executable identity: `Nift v4.14.0` (release candidate; v4.13.0 is
+  the published release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main`.
-- Current project phase: **v4.13.0 released and verified; stop for next direction**.
-  Immutable v4.13.0 targets `a703876c1b56434b8295413997321bb055c225d5`; annotated
+- Current branch: `runtime-2-diff-cert` (v4.14.0 release candidate).
+- Current project phase: **v4.14.0 release candidate certified on Linux, macOS,
+  Windows and FreeBSD; stop before merge, tag or publish.**
+  - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
+    G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
+    handles) remain intentional/documented boundaries.
+  - DX1 conventional script function declarations (`fn name(args) { ... }`) and
+    DX2 named project tasks (`nift run`) are implemented and certified.
+  - The value-destruction struct live-counter defect is fixed and independently
+    reviewed at `a3731594`.
+  - Four-platform certification is green at `dc35c433` (see
+    `docs/runtime-2/evidence/cross-platform-20261214.md`); release preparation
+    adds version metadata only.
+  - No merge, tag, publication or competitive benchmark rerun is authorized yet.
+
+Historical release provenance follows.
+
+- v4.13.0 targets `a703876c1b56434b8295413997321bb055c225d5`; annotated
   tag object `882c464a899e534aadab44c527b924cca39d238e`. Release workflow #77
   passed, including all three public-installer smoke lanes. See
   `docs/evidence/release-4.13.0/release-verification.md`.

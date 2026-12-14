@@ -1,5 +1,12 @@
 # Nift release notes
 
+## v4.14.0 — Compatibility repairs and developer experience
+
+Nift v4.14.0 completes the Runtime 2.0 compatibility repair programme, adds
+conventional script function declarations and general-purpose named project
+tasks, and is certified on Linux, macOS, Windows and FreeBSD 14.5. See the
+[v4.14.0 release notes](docs/evidence/release-4.14.0/release-notes-4.14.0.md).
+
 ## v4.13.0 — Runtime 2.0
 
 Runtime 2.0 is the headline feature of Nift v4.13.0. See the

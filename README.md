@@ -8,11 +8,13 @@ For documentation, examples and downloads, visit **[nift.dev](https://nift.dev)*
 
 ## Project status
 
-Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns. The release candidate is Nift v4.13.0. Runtime 2.0 is the generation of its scripting engine. See the [v4.13.0 release notes](docs/evidence/release-4.13.0/release-notes-4.13.0.md) for compatibility details. The v4.10 performance and v4.12 prepared-filesystem-pipeline campaigns are historical and closed; no new feature or performance implementation is authorized by this version transition. Existing regression, sanitizer, filesystem, parser, incremental, cross-platform, performance and packaging gates remain maintained; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
+Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility and cross-platform certification campaign. The release candidate is Nift v4.14.0. Runtime 2.0 is the generation of its scripting engine. See the [v4.14.0 release notes](docs/evidence/release-4.14.0/release-notes-4.14.0.md) for compatibility details. The v4.10 performance and v4.12 prepared-filesystem-pipeline campaigns are historical and closed; no new feature or performance implementation is authorized by this version transition. Existing regression, sanitizer, filesystem, parser, incremental, cross-platform, performance and packaging gates remain maintained; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
 
 ## Features
 
 - Fast, multithreaded builds and incremental rebuilds
+- Conventional script function declarations (`fn name(args) { ... }`) alongside `fn(name(args)) { ... }`, including async and variadic forms
+- General-purpose named project tasks in `.nift/config.json`, listed and run with `nift run`
 - Simple templating with exactly-one rendered `@content`, `@input(...)`, `@path(...)`, `@dep(...)`, `@getenv(...)`, `@ent(...)`, structured inline or file JSON via `@json(...)`, Markdown/AsciiDoc/reStructuredText conversion via `@markup(...)`, project contracts via `$[...]`, bounded `@for` / `@if` control flow, short-circuit logical conditions, lazy ternary rendering, `@join`, UTF-8-safe `@substr`, and opt-in multi-output pagination
 - Modified-time, hash and hybrid incremental build modes
 - File and directory dependency tracking
