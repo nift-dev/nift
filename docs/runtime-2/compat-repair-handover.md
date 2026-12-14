@@ -208,6 +208,21 @@ forced allocation failure plus a creation-OOM sweep). Independent review FAILed
 an earlier deadlocking draft and PASSed the corrected one. Full evidence:
 `docs/runtime-2/evidence/value-destruction-20261214.md`.
 
+## Certification status (2026-12-14)
+
+Linux, macOS and Windows certification is green on the same candidate code:
+
+- Cross-platform workflow `49176799657`, head `26429f69`: all three jobs
+  success (Linux 43m, macOS 54m, Windows 1h). Windows passed native named
+  tasks, the VM subset and the subset make targets.
+- Value-destruction gate `test-rt-value`: 99438-check property run, 0
+  failures; sanitizer and build-allocation sweeps pass (see
+  `evidence/value-destruction-20261214.md`).
+- Windows named tasks: native step pass (see
+  `evidence/windows-named-tasks-20261214.md`).
+
+FreeBSD 14 (D-152) qualification remains before release artifacts.
+
 ## Independent review status
 
 - R8: independent review FAILed the first implementation with concrete

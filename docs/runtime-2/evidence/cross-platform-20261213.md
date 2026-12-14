@@ -37,9 +37,25 @@ Workflow: `.github/workflows/runtime2-cross-platform.yml`, dispatched on
 - Windows subset make-target failure was `test-rt-value` only; the kind-bits
   line is the mutant being correctly detected. The value fix above applies.
 
+## Final three-platform result (2026-12-14)
+
+Run `49176799657` at head `26429f69` completed **success on all three jobs**:
+
+| Job | Result | Time |
+|---|---|---|
+| Linux Runtime 2.0 VM subset | success | 43m04s |
+| macOS Runtime 2.0 VM subset | success | 54m03s |
+| Windows Runtime 2.0 VM subset | success | 1h00m06s |
+
+The Windows job passed every gate, including `Windows named task certification`,
+`VM subset on Windows` and `Subset make targets on Windows` (embedding, value
+layer, kind bits, source map). Linux and macOS passed `VM subset`,
+`Subset make targets` (including `test-rt-value`) and the certification guard.
+Artifacts: `runtime2-platform-subset-{linux,macos,windows}` and
+`runtime2-windows-invocation`.
+
 ## Not done
 
-- Windows-native named-task acceptance is not yet closed.
-- Remaining supported-platform matrix (FreeBSD etc. per policy), sanitizer,
-  packaging and release artifacts are not completed.
+- FreeBSD 14 qualification (D-152) has not yet been run for this candidate.
+- Packaging and release artifacts are not prepared.
 - No release, tag, merge or competitive publication was performed.
