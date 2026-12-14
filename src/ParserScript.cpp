@@ -66,7 +66,8 @@ bool Parser::translate_function_program(const std::string& source, std::string& 
                     if(!(std::isalnum((unsigned char)in[p])||in[p]=='_')){error="fn requires '(name(args))'";return translation_failure();}
                     name_begin=p++; while(p<in.size()&&(std::isalnum((unsigned char)in[p])||in[p]=='_'))++p;
                     name_end=p;
-                    while(p<in.size()&&std::isspace((unsigned char)in[p]))++p; conventional=true;
+                    while(p<in.size()&&std::isspace((unsigned char)in[p]))++p;
+                    conventional=true;
                 }
                 std::size_t pc=0;
                 if(p>=in.size()||in[p]!='('||!find_balanced(in,p,'(',')',pc)){error="fn requires '(name(args))'";return translation_failure();}

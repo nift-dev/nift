@@ -20,7 +20,6 @@ bool UnitCompiler::session_order_call_types(const Node& node, NodeId callee, std
             if (targets != kinds_.callable_targets.end()) for (const auto target : targets->second) {
                 const auto found = std::find(plan_.functions.begin(), plan_.functions.end(), target);
                 if (found == plan_.functions.end()) continue;
-                const auto f = static_cast<std::size_t>(found - plan_.functions.begin());
                 // B5 (owner 2026-12-13): computed aggregate arguments share
                 // identity; the callee never receives the caller's location.
             }

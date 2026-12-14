@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace nift::rt { class Program; }
+namespace nift::rt { struct Program; }
 
 namespace nift::rt::natives {
 

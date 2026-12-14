@@ -51,7 +51,7 @@ bool UnitCompiler::struct_member_dynamic(const Node& node, std::uint16_t dst) {
     return builder_ok();
 }
 
-bool UnitCompiler::struct_method_dynamic(const Node& node, int s, std::uint16_t dst) {
+bool UnitCompiler::struct_method_dynamic(const Node& node, [[maybe_unused]] int s, std::uint16_t dst) {
     const Node& callee = ast_.at(node.a);
     const std::string_view name = text(ast_.at(callee.b));
     if (!plain_postfix(node) || !plain_postfix(callee) || !no_trailing_comma(node)) return false;

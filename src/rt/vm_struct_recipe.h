@@ -10,7 +10,7 @@
 
 namespace nift::rt {
 
-class Program;
+struct Program;
 struct Proto;
 
 struct StructMethodRecipe {

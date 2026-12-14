@@ -91,7 +91,7 @@ std::vector<std::uint64_t> Vm::registered_struct_versions() const {
 }
 
 bool Vm::struct_method_op(const Instr& in, const Note* note, Value* R, const Value* K, Fault& fault,
-                           const Proto* proto) {
+                           [[maybe_unused]] const Proto* proto) {
     R[in.a] = Value::null();
     const Value& receiver = rk(R, K, in.b);
     if (!receiver.is(Kind::Struct)) return true;

@@ -189,7 +189,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     // so terminal-aware programs and Ctrl-C behave like Bash. Only simple
     // single-command foreground invocations from the shell use this path.
     const bool foreground = specs.size()==1 && specs[0].foreground_terminal;
-    struct sigaction ig{}, otto{}, otin{}, oint{}, oquit{};
+    struct sigaction ig{}, otto{}, otin{};
     struct sigaction forwarder{}, old_term{}, old_hup{}, old_tstp{}, old_cont{}, old_int{}, old_quit{};
     if(foreground){ forwarder.sa_handler=forward_foreground_signal;
         sigaction(SIGTERM,&forwarder,&old_term); sigaction(SIGHUP,&forwarder,&old_hup);

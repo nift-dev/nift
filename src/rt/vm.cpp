@@ -37,12 +37,6 @@ namespace {
 
 inline bool both_int(const Value& a, const Value& b) { return a.is(Kind::Int) && b.is(Kind::Int); }
 inline bool truth(const Value& v) { return v.is(Kind::Bool) ? v.as_bool() : truthy(v); }
-VmResult register_budget_exceeded() {
-    VmResult result;
-    result.reason = StopReason::Internal;
-    result.message = "register stack budget exceeded";
-    return result;
-}
 } // namespace
 Vm::Vm(const Program& program, VmOptions options)
     : program_(program), options_(options),
