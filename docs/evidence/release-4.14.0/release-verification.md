@@ -8,12 +8,56 @@ Branch: `runtime-2-diff-cert`
 Version: `4.14.0` (executable and Snap metadata)
 C ABI: `1.4` (unchanged)
 
-This candidate is a release candidate. No merge, tag, publication or public
-benchmark update was performed.
+Published release: **v4.14.0**, annotated tag object
+`49485e8dfde234ed5fdd6a1e56b5eb4910553f50`, peels to release commit
+`b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`.
+Release URL: <https://github.com/nift-dev/nift/releases/tag/v4.14.0>.
 
 The certified production candidate is `49dff6dd`. The exact-candidate
 release rehearsal was run on `2e0d3425`; later commits are
 documentation/evidence only and do not change the executable or archives.
+
+## Published release
+
+- Release workflow run `49311889546` on `b748a5d6`: **success** after re-running
+  an infrastructure-cancelled macOS arm64 job. `publish` succeeded and all
+  three `installer-public-smoke` jobs passed.
+- Published assets (exactly five): `nift-4.14.0-linux-x86_64.tar.gz`,
+  `nift-4.14.0-macos-arm64.tar.gz`, `nift-4.14.0-macos-x86_64.tar.gz`,
+  `nift-4.14.0-windows-x86_64.zip` and `SHA256SUMS`; `sha256sum -c` passes.
+- Actual published SHA-256 (not the rehearsal hashes):
+
+```text
+2b40bf7a8b70a7a9bd1dddfbacceeea72a91cc4369881663f50f4be82c07232b  nift-4.14.0-linux-x86_64.tar.gz
+2102a0d308e18089573a2cccf7332241a3a423769f117cedae18f61522e01f8e  nift-4.14.0-macos-arm64.tar.gz
+28643de95657778521d296e667403db57757a0cc1b0e7749f29d23eabad3da67  nift-4.14.0-macos-x86_64.tar.gz
+ded4269affb7766efb9e1127b6566d9cabb1676c01201b6d2e242038d8f8ef6e  nift-4.14.0-windows-x86_64.zip
+```
+
+- The published Linux archive was extracted fresh: `nift version` reports
+  `Nift v4.14.0`; `about` and `commands` are correct; conventional
+  `fn name(args)` declarations, `nift run` listing/execution/failure/script
+  non-execution, a Runtime 2 script, and a fresh website build all pass.
+- Published-binary external contracts: updated NRS
+  `6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` **94/94** on the legacy channel
+  with the staged embedding prefix; PRS `1da43659` **12/12**.
+- Live public installer `https://nift.dev/install` is byte-identical to
+  `packaging/install.sh` (`a98bdf72...`) and installed `Nift v4.14.0` into a
+  clean temporary directory.
+- Website: generated `public/main` `d8d0009`, source `stage` `e2c0564`; live
+  pages report v4.14.0 and include the new commands, runtime and processing
+  documentation.
+- Distribution verification `49335783444` on the published release: all four
+  GitHub-release platform checks passed (macOS arm64 re-ran after an
+  infrastructure cancellation); Snap, Homebrew and Chocolatey checks were
+  intentionally skipped in that run.
+- Distribution channels: Chocolatey workflow `49328374596` published the
+  package submission (pending external moderation; not public availability).
+  Snap workflow `49328389845` passed the non-publishing amd64/arm64 builds and
+  toolchain preflight; Store promotion remains manual/pending. Homebrew
+  workflow `49328358200` passed the macOS formula; the Linux x86-64 Tier 3
+  build failed on the `check-config` mixed-configuration object guard
+  (distribution follow-up, not a GitHub release gate).
 
 ## Pre-tag gates
 
@@ -108,16 +152,22 @@ package repositories to the commits used by the rehearsal; the curl facade is
 5be8ba1fe01112eb3e6bde0ccc90d35bdfb1801ca544b8cebfebf51bf961a6f0  nift-4.14.0-windows-x86_64.zip
 ```
 
-## Release blockers and limitations
+## Release status and limitations
 
-- No merge to `main`, tag, GitHub release, Snap promotion, Chocolatey
-  submission, Homebrew check or public benchmark publication is authorized by
-  this report. Stop for owner authorization.
-- The NRS external contract needs the v4.14.0 `run` update described above.
+- The GitHub release is published. The immutable tag must not be moved or
+  force-pushed. No further production change was made after certification.
+- The updated NRS contract is pinned and passing (94/94). PRS is 12/12.
+- Distribution propagation is external to the GitHub release: Chocolatey is
+  submitted and pending moderation; Snap Store promotion is manual/pending
+  (the non-publishing builds passed); Homebrew's macOS formula passed and its
+  Linux x86-64 Tier 3 build has a documented mixed-configuration follow-up.
+  None of these is represented as already publicly available merely because a
+  submission or build succeeded.
 - The FreeBSD `vm_host_memory` stdin case is a measured 72 MiB RSS boundary
   with a documented re-run; no runtime memory change is claimed.
 - No new numerical performance claims. The established performance acceptance,
-  including the 389-instruction array-set reference, is unchanged.
+  including the 389-instruction array-set reference, is unchanged. Competitive
+  benchmarks are the next campaign and are not published here.
 - Windows named-task argument restrictions remain as documented (embedded
   double quotes, `%`, `!` and line breaks are refused); no unrestricted
   forwarding is claimed.

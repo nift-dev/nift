@@ -12,14 +12,14 @@ campaign history and per-repair evidence live in
   known-heavy adversarial timeout `dc35c433`, release-rehearsal fixes and
   reconciled certification transcripts through `49dff6dd`)
 - Remote: `https://github.com/nift-dev/nift.git`
-- Published release `v4.13.0` is untouched. No release, tag, merge to main or
-  public benchmark change was made.
+- v4.14.0 is published at <https://github.com/nift-dev/nift/releases/tag/v4.14.0>
+  (annotated tag object `49485e8dfde234ed5fdd6a1e56b5eb4910553f50`, release
+  commit `b748a5d6` on `main`). The immutable tag must not be moved.
 - The working tree is clean; only ignored build artifacts and normal build
   outputs are present.
 - Linux, macOS, Windows and FreeBSD are certified green on the same candidate
   `49dff6dd` (see `evidence/cross-platform-20261214.md`). The campaign is
-  complete through certification and the non-publishing release rehearsal;
-  release preparation is next.
+  complete through certification, release rehearsal and publication.
 
 ## Closed repairs (11/11)
 
@@ -341,13 +341,15 @@ and evaluation-order approvals; no wording heuristic remains.
 
 Remaining programme:
 
-- Release publication: integrate the candidate into `main`, create the
-  immutable `v4.14.0` tag, run the tag-triggered publication workflow, verify
-  the actual public archives and installers, and record the published hashes.
-- Update the persistent release record and distribution-channel status from
-  actual post-publication evidence.
-- Official post-release benchmarks and competitive publication remain deferred
-  until the release actually exists.
+- Post-release distribution follow-ups: Chocolatey moderation, Snap manual
+  promotion, and the Homebrew Linux Tier 3 mixed-configuration build. Report
+  each channel from actual public evidence.
+- The next campaign is the official eight-suite competitive benchmark against
+  the published v4.14.0 binary using the established Linode methodology. Do not
+  provision new paid infrastructure or publish competitive results under this
+  release closeout.
+- Do not move the immutable `v4.14.0` tag or reopen accepted compatibility and
+  performance campaigns without a concrete regression.
 
 ## Resume instructions (fresh session)
 

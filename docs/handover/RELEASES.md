@@ -7,30 +7,23 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The executable and Snap recipe declare `4.14.0`. Nift v4.14.0 is a **release
-candidate prepared on `runtime-2-diff-cert`**, not yet merged, tagged or
-published. The published release remains v4.13.0 at
-<https://github.com/nift-dev/nift/releases/tag/v4.13.0> from
-`a703876c1b56434b8295413997321bb055c225d5`; annotated tag object
-`882c464a899e534aadab44c527b924cca39d238e` peels to that commit. Release
-workflow run #77 (`46331968575`) passed publication and all three
-public-installer smoke lanes; the non-publishing rehearsal (#76, `46329581985`)
-and Deep guards (`46329578763`) passed before tagging. Exact archive hashes and
-package-manager state are in
-`docs/evidence/release-4.13.0/release-verification.md`.
+The executable and Snap recipe declare `4.14.0`. **Nift v4.14.0 is published**
+at <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
+`49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
+`b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`. Release workflow run
+`49311889546` published the five expected assets after an infrastructure
+cancellation was re-run; all three `installer-public-smoke` jobs passed. The
+certified production candidate is `49dff6dd`; four-platform certification and
+Deep guards `49308292930` passed.
 
-The v4.14.0 candidate is certified on Linux, macOS, Windows and FreeBSD 14.5 at
-`49dff6dd18fb39d9f681d0f4883ee00ae35699e8` (see
-`docs/runtime-2/evidence/cross-platform-20261214.md`). The exact-candidate
-non-publishing release rehearsal `49293141021` on `2e0d3425` passed version
-consistency, GCC/Clang warnings, PRS 12/12, all four archive builds and the
-installer preflights; archive hashes and the recorded package sources are in
-`docs/evidence/release-4.14.0/release-verification.md`. The updated external NRS
-`6ca52c6e71c22c05e2bcb8f97813d17c6fda6501` (runtime-2) passes 94/94 on the
-legacy channel with the staged embedding prefix. Deep guards `49308292930`
-passed all eight jobs. The website source/generated commits are
-`e2c0564`/`d8d0009`; the live site reports v4.14.0. Do not tag, merge
-or publish without explicit owner authorization.
+Published archive hashes, the public installer check, the published-binary
+NRS/PRS results and the distribution-channel status are recorded in
+`docs/evidence/release-4.14.0/release-verification.md`. The website source and
+generated commits are `e2c0564`/`d8d0009`; the live site reports v4.14.0.
+Chocolatey is submitted and pending moderation; Snap promotion is
+manual/pending; Homebrew's macOS formula passed and its Linux Tier 3
+mixed-configuration build is a documented follow-up. Do not move the immutable
+tag.
 
 The v4.12.0, v4.11.0 and earlier entries below remain historical records:
 

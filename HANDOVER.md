@@ -20,13 +20,12 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.14.0` (release candidate; v4.13.0 is
-  the published release).
+- Current executable identity: `Nift v4.14.0` (published release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `runtime-2-diff-cert` (v4.14.0 release candidate).
-- Current project phase: **v4.14.0 release candidate certified on Linux, macOS,
-  Windows and FreeBSD; stop before merge, tag or publish.**
+- Current branch: `main` (v4.14.0 release published; development branch merged).
+- Current project phase: **v4.14.0 published and verified; stop for the next
+  direction (competitive benchmark campaign).**
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.
@@ -36,12 +35,20 @@ whether it is a regression.
     reviewed at `a3731594`.
   - Four-platform certification is green at `49dff6dd` (see
     `docs/runtime-2/evidence/cross-platform-20261214.md`); the non-publishing
-    release rehearsal `49293141021` on `2e0d3425` passed with the 4.14.0 archives recorded in
-    `docs/evidence/release-4.14.0/release-verification.md`.
-  - The updated NRS `6ca52c6` (runtime-2) passes 94/94 on the legacy channel
-    with the staged embedding prefix; Deep guards `49308292930` passed all
-    eight jobs and the website is published at `d8d0009`/`e2c0564`.
-  - No merge, tag, publication or competitive benchmark rerun is authorized yet.
+    rehearsal `49293141021` passed and Deep guards `49308292930` passed all eight
+    jobs.
+  - v4.14.0 is published at
+    <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
+    `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
+    `b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`.
+  - Published-binary external contracts: NRS `6ca52c6` (runtime-2) 94/94 on the
+    legacy channel with the staged embedding prefix; PRS `1da43659` 12/12.
+  - Website source/generated `e2c0564`/`d8d0009`; the live site reports v4.14.0.
+  - Distribution: Chocolatey submitted (pending moderation); Snap builds passed
+    but Store promotion is manual/pending; Homebrew macOS formula passed and the
+    Linux Tier 3 mixed-configuration build is a documented follow-up.
+  - Competitive benchmark publication is the next campaign and is not authorized
+    by this release closeout. Do not move the immutable tag.
 
 Historical release provenance follows.
 
