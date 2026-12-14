@@ -264,13 +264,14 @@ print(await q)'
 NIFT_VM=0 ok hammer-legacy "$hammer_source" $'80200\n6\n8'
 if [[ ${NIFT_VM:-} != 0 ]]; then
     NIFT_VM=require ok hammer-vm "$hammer_source" $'80200\n6\n8'
-    # An actual type-changing write still requires the loop-context refusal.
+    # A type-changing write is rejected by the VM's runtime binding check at
+    # the assignment position (the loop-context pre-execution refusal was
+    # superseded by the general dynamic assignment check).
     printf '%s\n' 'a := [x => 1.5]' 'sum := 0' 'for(f : a) { sum += f(1) }' >"$t/p.f"
     status=0
     NIFT_VM=require "$B" "$t/p.f" >"$t/o" 2>"$t/e" || status=$?
     if [[ $status != 1 || -s "$t/o" ]] ||
-       ! grep -Fq 'p.f:3:14: not compiled for the VM (context:assignment-error)' "$t/e" ||
-       ! grep -Fqx 'note: the program was not executed: no part of it ran' "$t/e"; then
+       ! grep -Fq "p.f:3:14: cannot assign double to int binding 'sum'" "$t/e"; then
         echo "FAIL closure loop type change: $(cat "$t/e")" >&2
         exit 1
     fi
