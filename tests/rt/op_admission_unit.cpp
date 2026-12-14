@@ -116,9 +116,14 @@ void siblings() {
         for (const Sample& s : all) {
             const Receiver r = natives::receiver_of(s.value);
             const BuiltinSpec* chosen = natives::dispatch_sibling(spec, r);
-            // No entry crosses the plain and collection groups.
+            // The one cross-group entry: get between object and map (the
+            // curl response-headers union), admitted by op_admission only when
+            // every family has an arity-compatible native.
             const bool r_collection = r == Receiver::Map || r == Receiver::Set || r == Receiver::Stack;
-            if (chosen) CHECK(r_collection == collection);
+            const bool get_cross = spec.name == "get" &&
+                ((spec.receiver == Receiver::Object && r == Receiver::Map) ||
+                 (spec.receiver == Receiver::Map && r == Receiver::Object));
+            if (chosen) CHECK(r_collection == collection || get_cross);
             if (chosen == nullptr) {
                 // No native of that name for this family: a defined failure
                 // class (None would mean the table lost a native).
@@ -207,6 +212,25 @@ void admission() {
     }
     CHECK(admit_dynamic_method(K({kKindString, kKindStruct, kKindUnknown}), "trim", 0).admission == Admission::Refuse);
     CHECK(admit_dynamic_method(kKindStruct, "trim", 0).admission == Admission::Refuse);
+    // A plain+tagged union where every present family has the method dispatches
+    // by the run-time family (curl response headers are an object or a map;
+    // both have get()). An arity only one family accepts keeps the B5 refusal.
+    {
+        const auto t = admit_dynamic_method(K({kKindObject, kKindMap}), "get", 1);
+        CHECK(t.admission == Admission::Dynamic);
+        bool object = false, map = false;
+        for (const auto& b : t.branches) {
+            if (b.kinds == kKindObject) object = b.spec && b.spec->receiver == Receiver::Object;
+            if (b.kinds == kKindMap) map = b.spec && b.spec->receiver == Receiver::Map;
+        }
+        CHECK(object && map);
+    }
+    CHECK(admit_dynamic_method(K({kKindObject, kKindMap}), "get", 2).admission == Admission::Refuse);
+    CHECK(admit_dynamic_method(K({kKindString, kKindMap}), "get", 1).admission == Admission::Refuse);
+    CHECK(natives::dispatch_sibling(*natives::find_builtin(Receiver::Object, "get"), Receiver::Map)->receiver ==
+          Receiver::Map);
+    CHECK(natives::dispatch_sibling(*natives::find_builtin(Receiver::Map, "get"), Receiver::Object)->receiver ==
+          Receiver::Object);
     CHECK(admit_dynamic_method(K({kKindString, kKindMutex}), "trim", 0).admission == Admission::Refuse);
     CHECK(admit_dynamic_method(K({kKindString, kKindFunction}), "trim", 0).admission == Admission::Refuse);
     CHECK(admit_dynamic_method(K({kKindString, kKindInt}), "to_double", 0).admission == Admission::Refuse);

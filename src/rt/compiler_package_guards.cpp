@@ -111,7 +111,8 @@ bool UnitCompiler::package_method_call(const Node& node, NodeId receiver, std::s
         const bool object_unproved = k == 0 || (k & kKindUnknown) != 0;
         const bool object_scope = imported_module_data(plan_, node)
                                       ? (object_unproved || (k & kKindObject) != 0)
-                                      : object_unproved;
+                                      : (object_unproved ||
+                                         (path_receiver && (k & kKindObject) != 0 && k != kKindObject));
         if (!session_ && !plan_.coroutines && (path_receiver || imported_module_data(plan_, node)) && object_scope) {
             const bool object_method = name == "omit" || name == "pick" || name == "keys" ||
                                        name == "values" || name == "entries" || name == "has" ||

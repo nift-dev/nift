@@ -187,6 +187,46 @@ MethodAdmission admit_dynamic_method(KindSet kinds, std::string_view name, std::
     };
     bool ok = true;
     if (plain) {
+        // A union of a plain family and a tagged collection may share a method
+        // that each family implements (a curl response's headers are an object
+        // on one path and a map on another; both have get()). B5 refuses a
+        // tagged family with its own native because a plain name on a tagged
+        // value is usually legacy's malformed expression, but when every
+        // present family has an arity-compatible native the run-time family
+        // dispatch is exactly legacy's choice. Struct instances keep the B5
+        // failure because a user method may shadow the built-in.
+        if (tagged && !(tagged & kKindStruct) && name == "get") {
+            bool all = true;
+            std::size_t present = 0;
+            for (const Family& f : kPlainFamilies) {
+                if (!(kinds & f.kinds)) continue;
+                ++present;
+                const BuiltinSpec* spec = natives::find_builtin(f.receiver, name);
+                if (!spec || bytes_builtin(*spec) || !arity_fits(*spec, argc)) { all = false; break; }
+            }
+            for (const Family& f : kCollectionFamilies) {
+                if (!(tagged & f.kinds)) continue;
+                ++present;
+                const BuiltinSpec* spec = natives::find_builtin(f.receiver, name);
+                if (!spec || bytes_builtin(*spec) || !arity_fits(*spec, argc)) { all = false; break; }
+            }
+            if (all && present >= 2) {
+                for (const Family& f : kPlainFamilies) {
+                    if (!(kinds & f.kinds)) continue;
+                    const BuiltinSpec* spec = natives::find_builtin(f.receiver, name);
+                    out.branches.push_back({static_cast<KindSet>(kinds & f.kinds), spec, DispatchFailure::None});
+                    if (!out.spec) out.spec = spec;
+                }
+                for (const Family& f : kCollectionFamilies) {
+                    if (!(tagged & f.kinds)) continue;
+                    const BuiltinSpec* spec = natives::find_builtin(f.receiver, name);
+                    out.branches.push_back({static_cast<KindSet>(tagged & f.kinds), spec, DispatchFailure::None});
+                    if (!out.spec) out.spec = spec;
+                }
+                out.admission = Admission::Dynamic;
+                return out;
+            }
+        }
         for (const Family& f : kPlainFamilies) ok = ok && consider(f);
         for (const Family& f : kCollectionFamilies) {
             if (!ok || !(tagged & f.kinds)) continue;

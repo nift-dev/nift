@@ -55,7 +55,9 @@ Runtime 2.0 contract:
 - JSON and live caller-environment injection with child-callable containment;
 - filesystem APIs, host deps and read limits;
 - function shadowing and native qualification;
-- dynamic runtime-checked values, safe links and mutation;
+- dynamic runtime-checked values, safe links and mutation, including a
+  mixed object/map `get` dispatch used by package facades such as the curl
+  response headers;
 - interactive sessions, closures, schema order and descriptor-version dispatch;
 - expression depth, parser nesting and adversarial-refusal budgets;
 - streams and host APIs, handle propagation and ownership;
@@ -105,7 +107,10 @@ Full identities and evidence:
 ## Compatibility and migration
 
 Runtime 2.0 remains the default scripting engine. `NIFT_VM=0` selects the legacy
-interpreter. Website rendering continues to use the established renderer.
+interpreter. `nift run` is the named-task runner in v4.14.0; a script is run by
+passing its path directly (`nift script.f`), not through `nift run`. The
+historical v4.5 assertion that both wrapper subcommands were removed is
+superseded for `run`; `sh` remains an unknown command. Website rendering continues to use the established renderer.
 C ABI 1.4 is unchanged and additive. The compatibility contract and known
 limitations remain in `docs/runtime-2/compatibility.md` and
 `docs/runtime-2/known-limitations.md`.

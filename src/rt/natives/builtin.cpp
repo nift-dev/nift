@@ -138,7 +138,16 @@ int redirect_group(Receiver r) {
 }
 bool redirectable(const BuiltinSpec& from, Receiver to) {
     const int group = redirect_group(from.receiver);
-    if (group == 0 || group != redirect_group(to)) return false;
+    if (group == 0 || group != redirect_group(to)) {
+        // One deliberate cross-group entry: a dynamic union may mix a plain
+        // object with a tagged map, and both implement get(key). Admission
+        // admits such a union only when every present family has an
+        // arity-compatible native, so the run-time family still selects its
+        // own get and no other plain/collection name crosses.
+        return from.name == "get" &&
+               ((from.receiver == Receiver::Object && to == Receiver::Map) ||
+                (from.receiver == Receiver::Map && to == Receiver::Object));
+    }
     return group == 1 || from.name == "size" || from.name == "empty";
 }
 

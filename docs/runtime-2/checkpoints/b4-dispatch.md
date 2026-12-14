@@ -87,11 +87,15 @@ within one group, and the reviewer can check each:
 | `to_int` | string, number | legacy's `to_int` of each family |
 | `to_string` | string, number, bool, null | legacy's scalar `to_string` of each family (number, bool and null share one native) |
 | `empty`, `size` | map, set, stack | legacy's collection `empty`/`size` (only these two: admission admits no other mixed-collection method) |
+| `get` | object, map | legacy's `get` of each family (object member with optional default / map element); admission admits the mixed union only with one argument, so the family's own native is selected |
 
-No entry crosses the plain and collection groups (a string's `contains` is not a map's; legacy's
-loop-element `map.contains` is a tag-string test), and handle and bytes families have none.
-`op_admission_unit` checks every built-in × every run-time kind: the selected native is of exactly
-that family and name, no entry crosses groups, and the precondition mask agrees with `receiver_of`.
+The only entry that crosses the plain and collection groups is `get` between object and map (the
+curl response-headers union); admission admits it only when every family in the dynamic union has an
+arity-compatible native, so the run-time family still selects its own `get`. No other name crosses
+(a string's `contains` is not a map's; legacy's loop-element `map.contains` is a tag-string test),
+and handle and bytes families have none. `op_admission_unit` checks every built-in × every run-time
+kind: the selected native is of exactly that family and name, cross-group selection is limited to
+that one `get` pair, and the precondition mask agrees with `receiver_of`.
 
 **B0's root cause, structurally** (`compiler_interp.cpp`). `scalar_only`, which kept the scalar bits
 of a mixed kind set and bound `to_string` from them, is deleted (`part_kinds` keeps the whole set).
