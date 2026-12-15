@@ -27,6 +27,22 @@ source head `44659245` (all 11 push workflows, exact-head Stage-1B and Deep
 guards after a sanitizer-timeout rerun); v4.15.0 is not required and published
 assets are unchanged. Do not move the immutable tag.
 
+### Permanent pre-release CI requirement
+
+Owner decision (2026-12-15, post-v4.14.0 stabilization): every future release
+must have every applicable maintained CI workflow passing on the exact release
+candidate before a tag is pushed or a release is published. For the current
+maintained set this includes the push workflows Test integrity guards, FreeBSD,
+Checkpoint 10, v4.4/v4.5 cross-platform, packaging matrix, Hosted certification
+diagnostic, Init targets, Process hardening contracts, Performance regression
+guards, Gate 6B and Gate 6A-R, plus the required exact-candidate manual gates
+Homebrew, Stage-1B identity native certification and Deep guards. Inspection
+must distinguish infrastructure cancellation/timeout from code failure; a
+cancelled or timed-out job may be re-run only after that inspection, and a code
+failure must be fixed and the candidate re-verified. Passing these gates does
+not replace release publication checks or the separate distribution-verification
+workflow after publication.
+
 The v4.12.0, v4.11.0 and earlier entries below remain historical records:
 
 The authorized GitHub v4.11.0
