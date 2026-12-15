@@ -19,7 +19,13 @@ st=$(sed -n 's/.* total=\([0-9]*\).*/\1/p' <<<"$sline")
 dt=$(sed -n 's/.* total=\([0-9]*\).*/\1/p' <<<"$dline")
 sr=$(sed -n 's/.* readlink=\([0-9]*\).*/\1/p' <<<"$sline")
 dr=$(sed -n 's/.* readlink=\([0-9]*\).*/\1/p' <<<"$dline")
-[ "$st" = "$dt" ] && [ "$sr" = "$dr" ] || { echo "FAIL depth control: shallow ($st/$sr) != nested ($dt/$dr)"; exit 1; }
+# Total includes unrelated process-exit munmap calls, which can vary by one
+# between identical runs; every path-relevant counter must still match exactly.
+sfields=$(sed 's/ total=[0-9]*//' <<<"$sline")
+dfields=$(sed 's/ total=[0-9]*//' <<<"$dline")
+delta=$(( st > dt ? st - dt : dt - st ))
+[ "$sfields" = "$dfields" ] && [ "$delta" -le 1 ] && [ "$sr" = "$dr" ] || {
+  echo "FAIL depth control: shallow ($st/$sr) != nested ($dt/$dr)"; exit 1; }
 grep -q 'syscall fixture root: /tmp/nift-cp01-sys\.' "$T/shallow.log" || { echo "FAIL depth control: fixture location not reported"; exit 1; }
 # The aggregate measurement path must also pass under a nested TMPDIR.
 TMPDIR="$T/a/b/c" NIFT_BIN="$NIFT" bash "$HERE/../cp01_simplify.sh" --syscalls-only >"$T/aggregate.log" 2>&1

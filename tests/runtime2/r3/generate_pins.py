@@ -5,6 +5,7 @@
 
 The default certification run (`vm_adversarial --seed 1 --count 600`), the
 seed-2 normally/sanitized run (`--seed 2 --count 60 --per-family 250`), the
+mutation gate's seed-3 run (`--seed 3 --count 40 --per-family 120`), the
 cp11 forward corpus and the R3 suite's forward cases are executed. Every
 difference whose source is not a pre-existing `names-*` case is recorded with:
 source sha256, actual filename, complete legacy result and complete VM result
@@ -86,7 +87,8 @@ def main():
     try:
         for seed, count, per_family, label in (
                 (1, 600, None, "certification"),
-                (2, 60, 250, "seed2")):
+                (2, 60, 250, "seed2"),
+                (3, 40, 120, "mutation")):
             for item in items(seed, count, per_family):
                 family, name, key, verdict, source, legacy, vm, retry = va.check(
                     nift, item, work, 20)

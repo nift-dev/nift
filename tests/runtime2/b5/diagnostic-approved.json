@@ -2488,5 +2488,20 @@
    "exit": 1,
    "error": "cannot change binding type: q"
   }
+ },
+ {
+  "source_sha256": "7e80ef4add9e71a3f3cee71238a057bc7b3f06d89f4b7582da112416ff6f80a8",
+  "name": "vm-parity-gen-seed3-23",
+  "rule": "D-018c/B5 forward result: reviewed generated diagnostic or reference-semantics difference",
+  "legacy": {
+   "stdout": "0true\n2true\n0true\n2true\n0true\n2true\n0true\n2true\n0true\n2true\n",
+   "exit": 1,
+   "error": "@if ordering comparisons require two numbers or two strings of the same type"
+  },
+  "vm": {
+   "stdout": "0true\n2true\n0true\n2true\n0true\n2true\n0true\n2true\n0true\n2true\n",
+   "exit": 1,
+   "error": "ordering comparisons require two numbers or two strings"
+  }
  }
 ]
