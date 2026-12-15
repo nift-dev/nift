@@ -351,6 +351,39 @@ Remaining programme:
 - Do not move the immutable `v4.14.0` tag or reopen accepted compatibility and
   performance campaigns without a concrete regression.
 
+## Post-publication CI stabilization (2026-12-15)
+
+The published v4.14.0 release is unchanged. Source `main` head
+`446592453beb4f5f9ecdca3275e834682043f6a9` is CI-green: all 11 push workflows
+passed on `44659245` (Test integrity `49470477720`, FreeBSD `49470477699`,
+Checkpoint 10 `49470477668`, v4.4/v4.5 `49470477617`, Gate 6B `49470477750`,
+Gate 6A-R `49470477754`, Init targets `49470477746`, packaging matrix
+`49470477634`, Process hardening `49470477675`, Performance `49470477858`,
+Hosted diagnostic `49470477606`). Exact-head manual dispatches also passed:
+Homebrew v4.14.0 `49492483067` (macOS arm64 + Linux x86_64), Stage-1B
+`49492488699` (Linux/macOS/Windows), and Deep guards `49492555309` (all eight
+jobs after re-running a parser-fuzz job that first hit a 10 s sanitizer
+timeout on `interpolation-1m`). Distribution verification `49335783444`
+remains the latest run against the unchanged published release.
+
+The stabilization commits reconcile stale test expectations with certified
+R6/R8/R9 behaviour (version consistency, file-buffer R8/R9, v4.9 selector,
+v4.8 comparison/callback, v4.10 object-member, file-mode copy/move equality,
+cp12c R6 probe), repair config-id/Homebrew/selftest/skip-inventory/CP01 depth
+control procedures, calibrate the FreeBSD host-memory test ceiling to 76 MiB
+within the approved 32 MiB allowance, pin reviewed exact-source R3 and
+generated-diagnostic witnesses (including the mutation gate's seed-3 run),
+and retire dead VM mutant M10 (its scalar path-kind condition was removed by
+the 2026-12-13 owner decision, so it was behaviorally identical to
+production). The live mutation gate passes unmutated and rejects 10/10 live
+mutants. No production runtime behavior changed; **v4.15.0 is not required**.
+Independent review found no correctness regression; non-blocking follow-ups
+are recorded in `docs/evidence/release-4.14.0/release-verification.md`.
+
+The competitive benchmark campaign in
+`docs/evidence/benchmark-v4.14.0/PLAN.md` remains deferred; no paid
+infrastructure was provisioned and no competitive results were published.
+
 ## Resume instructions (fresh session)
 
 1. Work only in `/home/nick/Repositories/nift/runtime2-diff-cert` on branch
@@ -364,10 +397,12 @@ Remaining programme:
 4. Release preparation is complete at `49dff6dd`: version metadata, release
    notes, documentation, distribution metadata and consolidated evidence.
 5. The exact-candidate non-publishing release rehearsal `49293141021` on
-   `2e0d3425` passed. The external NRS contract needs its v4.14.0 `run` update
-   before publication.
-6. Do not merge to main, tag, publish a release, move `v4.13.0`, or publish
-   public benchmarks without explicit owner authorization.
+   `2e0d3425` passed. The external NRS contract is updated (`6ca52c6e`, 94/94)
+   and PRS `1da43659` is 12/12.
+6. v4.14.0 is published and immutable: do not move the tag, alter published
+   assets, publish a new release, or publish public benchmarks without explicit
+   owner authorization. Post-publication test/build cleanup is on `main`
+   through `44659245`; no v4.15.0 is required.
 
 ## Latest verification evidence (final candidate)
 

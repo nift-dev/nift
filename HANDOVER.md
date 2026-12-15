@@ -37,6 +37,11 @@ whether it is a regression.
     `docs/runtime-2/evidence/cross-platform-20261214.md`); the non-publishing
     rehearsal `49293141021` passed and Deep guards `49308292930` passed all eight
     jobs.
+  - Post-publication CI stabilization is complete at source head `44659245`
+    (`446592453beb4f5f9ecdca3275e834682043f6a9`): all 11 push workflows and
+    exact-head Homebrew `49492483067`, Stage-1B `49492488699` and Deep guards
+    `49492555309` are green. No runtime behavior changed; v4.15.0 is not
+    required. Benchmarks remain deferred.
   - v4.14.0 is published at
     <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
     `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
@@ -45,8 +50,9 @@ whether it is a regression.
     legacy channel with the staged embedding prefix; PRS `1da43659` 12/12.
   - Website source/generated `e2c0564`/`d8d0009`; the live site reports v4.14.0.
   - Distribution: Chocolatey submitted (pending moderation); Snap builds passed
-    but Store promotion is manual/pending; Homebrew macOS formula passed and the
-    Linux Tier 3 mixed-configuration build is a documented follow-up.
+    but Store promotion is manual/pending; Homebrew formula passed on macOS
+    arm64 and Linux x86_64 in exact-head run `49492483067` (the mixed-
+    configuration follow-up is fixed).
   - Competitive benchmark publication is the next campaign and is not authorized
     by this release closeout. Do not move the immutable tag.
 

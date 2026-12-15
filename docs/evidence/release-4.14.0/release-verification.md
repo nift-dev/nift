@@ -14,8 +14,10 @@ Published release: **v4.14.0**, annotated tag object
 Release URL: <https://github.com/nift-dev/nift/releases/tag/v4.14.0>.
 
 The certified production candidate is `49dff6dd`. The exact-candidate
-release rehearsal was run on `2e0d3425`; later commits are
-documentation/evidence only and do not change the executable or archives.
+release rehearsal was run on `2e0d3425`. Post-publication CI stabilization
+commits through source head `44659245` are test, build and dead-mutant-hook
+cleanup only; no executable runtime behavior changed and the published tag,
+release commit and archives are unchanged.
 
 ## Published release
 
@@ -55,9 +57,77 @@ ded4269affb7766efb9e1127b6566d9cabb1676c01201b6d2e242038d8f8ef6e  nift-4.14.0-wi
   package submission (pending external moderation; not public availability).
   Snap workflow `49328389845` passed the non-publishing amd64/arm64 builds and
   toolchain preflight; Store promotion remains manual/pending. Homebrew
-  workflow `49328358200` passed the macOS formula; the Linux x86-64 Tier 3
-  build failed on the `check-config` mixed-configuration object guard
-  (distribution follow-up, not a GitHub release gate).
+  workflow `49492483067` on final source head `44659245` passed the macOS
+  arm64 and Linux x86_64 formula builds (the earlier Linux mixed-configuration
+  failure is fixed; an intermediate run `49358372899` also passed both).
+
+## Post-publication CI stabilization (2026-12-15)
+
+Source `main` head for the completed stabilization is
+`446592453beb4f5f9ecdca3275e834682043f6a9`; the final commit after the listed
+source/workflow runs is documentation/evidence only. The immutable `v4.14.0`
+tag object `49485e8dfde234ed5fdd6a1e56b5eb4910553f50`, release commit
+`b748a5d639cd7f22bea00c3efe914c0fe823934b` and five published assets were not
+changed. No production runtime behavior changed after certification;
+**v4.15.0 is not required**.
+
+The stabilization commits reconcile stale test expectations with the certified
+R6/R8/R9 behaviour, repair build/packaging/CI procedures, calibrate the
+FreeBSD host-memory test ceiling (76 MiB process ceiling within the approved
+32 MiB allowance; Linux/macOS remain 72 MiB; no runtime memory change), pin
+reviewed exact-source diagnostics, and remove dead VM mutation hook M10 after
+the 2026-12-13 owner decision retired its scalar-only path-kind condition.
+
+Push-triggered workflows on `44659245` — all **success**:
+
+- Test integrity guards `49470477720` (including the clean parallel
+  `make -j2 test-all`, exclusive load-sensitive measurements and the
+  non-destructive build-boundary proof)
+- FreeBSD `49470477699`
+- Checkpoint 10 cross-platform equivalence `49470477668`
+- v4.4/v4.5 cross-platform `49470477617`
+- Gate 6B bytes value semantics `49470477750`
+- Gate 6A-R vendored libffi `49470477754`
+- Init targets `49470477746`
+- packaging matrix `49470477634`
+- Process hardening contracts `49470477675`
+- Performance regression guards `49470477858`
+- Hosted certification diagnostic `49470477606`
+
+The failing tests reconciled for the aggregate were v4.8 comparison parity,
+file-mode copy/move equality, the cp12c R6 probe, the CP01 syscall depth
+control and the certification-guard skip-phrase inventory. CP01 now tolerates
+the observed one-syscall `munmap` variance in the raw total while requiring
+every path-relevant counter exactly; R3 and generated-diagnostic approvals are
+exact source-hash pins, and the R3 generator now includes the mutation gate's
+seed-3 run. The live VM mutation gate passes unmutated and rejects all ten live
+mutants (M10 retired; its hook was behaviorally identical to production).
+
+Exact-head manual verification on `44659245` after the push runs:
+
+- Homebrew v4.14.0 `49492483067`: **success** — version consistency, macOS
+  arm64 and Linux x86_64 formula build/test. The earlier Linux
+  mixed-configuration failure is fixed.
+- Stage-1B identity native certification `49492488699`: **success** — Linux,
+  macOS and Windows.
+- Deep guards `49492555309`: **success** after re-running the parser-fuzz job,
+  whose first attempt hit a 10 s sanitizer timeout on `interpolation-1m`; all
+  eight jobs then passed (sanitized parser fuzz and core lifecycle, watch
+  endurance, incremental equivalence, checkpoint 6 integration, package
+  ecosystem contract, warnings-as-errors, independent NRS 94/94).
+
+Distribution verification `49335783444` remains the latest run against the
+unchanged published release. Independent review of the post-publication diff
+found no correctness regression and confirmed v4.15.0 is not required.
+Non-blocking follow-ups recorded by that review: the `vm_mutation_gate.py`
+docstring still lists retired M10/M12; the R6 probe pin lacks a missing-probe
+check; `syscall_depth_control.sh` does not check `counts()` exit status and
+`run_optional77` does not set `fail` on a `mktemp` failure; the v4.8
+non-callable R6 test uses substring checks rather than exact output.
+
+The competitive benchmark campaign in
+`docs/evidence/benchmark-v4.14.0/PLAN.md` remains deferred; no paid
+infrastructure was provisioned and no competitive results were published.
 
 ## Pre-tag gates
 
@@ -155,16 +225,20 @@ package repositories to the commits used by the rehearsal; the curl facade is
 ## Release status and limitations
 
 - The GitHub release is published. The immutable tag must not be moved or
-  force-pushed. No further production change was made after certification.
+  force-pushed. No production behavior change was made after certification;
+  post-publication changes through `44659245` are test/build/dead-mutant-hook
+  cleanup only, and the published assets are unchanged.
 - The updated NRS contract is pinned and passing (94/94). PRS is 12/12.
 - Distribution propagation is external to the GitHub release: Chocolatey is
   submitted and pending moderation; Snap Store promotion is manual/pending
-  (the non-publishing builds passed); Homebrew's macOS formula passed and its
-  Linux x86-64 Tier 3 build has a documented mixed-configuration follow-up.
-  None of these is represented as already publicly available merely because a
+  (the non-publishing builds passed); the Homebrew formula passed on macOS
+  arm64 and Linux x86_64 in run `49492483067` on the final source head. None
+  of these is represented as already publicly available merely because a
   submission or build succeeded.
 - The FreeBSD `vm_host_memory` stdin case is a measured 72 MiB RSS boundary
-  with a documented re-run; no runtime memory change is claimed.
+  with a documented re-run; its process test ceiling is 76 MiB on FreeBSD
+  within the approved 32 MiB allowance (Linux/macOS remain 72 MiB); no runtime
+  memory change is claimed.
 - No new numerical performance claims. The established performance acceptance,
   including the 389-instruction array-set reference, is unchanged. Competitive
   benchmarks are the next campaign and are not published here.

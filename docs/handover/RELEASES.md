@@ -21,9 +21,11 @@ NRS/PRS results and the distribution-channel status are recorded in
 `docs/evidence/release-4.14.0/release-verification.md`. The website source and
 generated commits are `e2c0564`/`d8d0009`; the live site reports v4.14.0.
 Chocolatey is submitted and pending moderation; Snap promotion is
-manual/pending; Homebrew's macOS formula passed and its Linux Tier 3
-mixed-configuration build is a documented follow-up. Do not move the immutable
-tag.
+manual/pending; the Homebrew formula passed on macOS arm64 and Linux x86_64 in
+exact-head run `49492483067`. Post-publication CI stabilization is green at
+source head `44659245` (all 11 push workflows, exact-head Stage-1B and Deep
+guards after a sanitizer-timeout rerun); v4.15.0 is not required and published
+assets are unchanged. Do not move the immutable tag.
 
 The v4.12.0, v4.11.0 and earlier entries below remain historical records:
 
