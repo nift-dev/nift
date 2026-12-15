@@ -84,7 +84,7 @@ tests/runtime2/certification_guard.sh	detected	-	echo "SKIP certification guard 
 tests/runtime2/cp01/syscall_harness_negative.sh	detected	-	if ! command -v strace >/dev/null 2>&1; then echo "SKIP syscall harness: strace unavailable"; exit 77; fi
 tests/runtime2/cp01/syscall_harness_negative.sh	detected	-	elif [ "$want" = 77 ]; then [ $rc -eq 77 ] && { echo "PASS syscall harness: $desc (skip)"; ok=$((ok+1)); } || { echo "FAIL syscall harness: $desc rc=$rc expected 77"; fail=1; }
 tests/runtime2/cp01/syscalls.sh	detected	-	echo "SKIP syscalls: tracer '$TRACE' is unavailable"
-tests/runtime2/cp01_simplify.sh	detected	-	run_optional77() { "$@" >/dev/null 2>&1; local rc=$?; if [ "$rc" -eq 77 ]; then echo "SKIP $*"; elif [ "$rc" -ne 0 ]; then "$@"; fail=1; fi; }
+tests/runtime2/cp01_simplify.sh	detected	-	if [ "$rc" -eq 77 ]; then echo "SKIP $*"
 tests/runtime2/cp01_simplify.sh	detected	-	echo "SKIP CP01 syscall measurements: tracer unavailable; performance unmeasured"
 tests/runtime2/cp03_simplify.sh	detected	-	echo "SKIP CP03 syscall measurements: tracer unavailable; performance unmeasured"
 tests/runtime2/cp13b/mutant_build.py	justified	a FAIL line: the gate fails	print(f"FAIL: cannot run make: {error}")
