@@ -33,9 +33,9 @@ fi
 
 unmeasured=0
 bash "$HERE/cp01/syscalls.sh" 1000 0 ours="$NIFT" >"$T/sys1000.log" 2>&1; rc=$?
-if [ "$rc" -eq 77 ]; then unmeasured=1; else [ "$rc" -eq 0 ] || fail=1; fi
+if [ "$rc" -eq 77 ]; then unmeasured=1; elif [ "$rc" -ne 0 ]; then echo "FAIL syscalls 1000 (rc=$rc): $(cat "$T/sys1000.log")"; fail=1; fi
 bash "$HERE/cp01/syscalls.sh" 200 10 ours="$NIFT" >"$T/sys200.log" 2>&1; rc=$?
-if [ "$rc" -eq 77 ]; then unmeasured=1; else [ "$rc" -eq 0 ] || fail=1; fi
+if [ "$rc" -eq 77 ]; then unmeasured=1; elif [ "$rc" -ne 0 ]; then echo "FAIL syscalls 200 (rc=$rc): $(cat "$T/sys200.log")"; fail=1; fi
 if [ "$unmeasured" -eq 1 ]; then
   if [ "$fail" -ne 0 ]; then exit 1; fi
   echo "SKIP CP01 syscall measurements: tracer unavailable; performance unmeasured"

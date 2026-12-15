@@ -68,6 +68,13 @@ B5_APPROVED = {
     't29_nested_taken_read': ('s\n1\ns\n2\ns\n3\ndone\n', 'snapshot', 'D5 nothing vanishes'),
     'write_before_live_capture': ('1\n2\n', 'snapshot', 'D5 live reads'),
 }
+# R6 owner ruling (Phase III): registered built-ins are shadowable in the VM, while legacy
+# still resolves the built-in. f05_fn_local_upvalue uses fn(run()), so pin the exact R6
+# divergence (VM executes the user function; legacy calls builtin run and errors).
+R6_APPROVED = {
+    'f05_fn_local_upvalue': ('1\n2\n3\n0\n',
+                             ('', 'error: $R/p.f:8:7: run: expected executable and optional arguments\n', 1)),
+}
 nift, src, out = sys.argv[1], sys.argv[2], sys.argv[3]
 extra = dict(a.split("=", 1) for a in sys.argv[4:])
 os.makedirs(out, exist_ok=True)
@@ -135,6 +142,14 @@ for name, r in rows:
                 print(f"FAIL probe {name}: {label} is not the pinned B5 result ({rule}: {sub})"); bad += 1
         if r["legacy"][:3] == r["vm1"][:3]:
             print(f"FAIL probe {name}: pinned as a B5 difference ({rule}) but now legacy-equal: stale pin"); bad += 1
+    elif name in R6_APPROVED:
+        pinned += 1
+        stdout, legacy = R6_APPROVED[name]
+        for label in ("vm1", "req"):
+            if r[label][:3] != (stdout, "", 0):
+                print(f"FAIL probe {name}: {label} is not the pinned R6 result"); bad += 1
+        if r["legacy"][:3] != legacy:
+            print(f"FAIL probe {name}: legacy is not the pinned R6 built-in result"); bad += 1
     elif r["legacy"][:3] != r["vm1"][:3]:
         print(f"FAIL probe {name}: legacy and VM differ"); bad += 1
     if "internal-error" in r["vm1"][3] or "no-stats" in r["vm1"][3]:
@@ -144,4 +159,4 @@ if os.path.basename(os.path.normpath(src)) == "src" and missing:
     print(f"FAIL pinned probes missing from {src}: {missing}"); bad += 1
 if bad:
     sys.exit(1)
-print(f"PASS CP12C probes: {len(rows)} cases ({pinned} pinned B5 differences, the rest legacy/VM equivalent), no internal failures")
+print(f"PASS CP12C probes: {len(rows)} cases ({pinned} pinned approved differences, the rest legacy/VM equivalent), no internal failures")
