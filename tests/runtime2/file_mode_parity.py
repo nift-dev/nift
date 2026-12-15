@@ -57,10 +57,9 @@ D039 = "D-039 (owner 2026-10-20): after close(), later operations raise runtime.
 # Owner 2026-11-10 (decisions.md D-039 amendment): D-039 does not apply to file() values; a
 # closed file() behaves as legacy's in every cell, so no cell is approved.
 APPROVED = {}
-REFUSED = "not compiled for the VM (host-handle-flow)"
-# copy() and move() return a file value: the VM refuses the program before it runs (a B27
-# refusal: nothing runs, no file changes), never a different result.
-REFUSAL = {(st, c) for st in STATES for c in ("copy", "move")}
+# copy() and move() return a file value. Runtime 2.0's handle-flow analysis allows that
+# value to be discarded; the VM executes the call and must match legacy exactly like every
+# other cell (a spurious refusal is caught by the equality check).
 
 
 def cleanup(state, call):
@@ -126,10 +125,7 @@ def main():
                 for variant, source in programs(state, call).items():
                     vm = run(nift, "require", source, work)
                     legacy = run(nift, "0", source, work)
-                    if (state, call) in REFUSAL:
-                        ok = (vm[0] == 1 and vm[1] == "" and REFUSED in vm[2] and vm[3] == {"data": b"ABCDEFGH\n"})
-                        label, mark = "refused before running (host-handle-flow, B27)", "refused"
-                    elif (state, call) in APPROVED and vm != legacy:
+                    if (state, call) in APPROVED and vm != legacy:
                         # D-039: the VM raises handle_closed at the call (caught in the try variant);
                         # nothing else differs: no file bytes change.
                         if call == "close":  # idempotent close; uses after it: handle_closed, caught

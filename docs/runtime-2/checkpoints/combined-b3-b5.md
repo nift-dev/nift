@@ -3089,6 +3089,7 @@ it stands for every other handle kind. The amendment is in `decisions.md` under 
   - no approved D-039 cells remain;
   - two reopen states (`reopened-r`: written, saved, closed, reopened r; `reopened-rw`) and the free `close(f)` are added;
   - result: 8 states x 29 calls = 232 cells x 2 programs, every one equal to legacy except copy/move, which stay refused (B27).
+  - **Update (2026-12-14, R8/CP17):** the handle-flow analysis now allows a discarded `file()` return value, so the VM executes copy/move and equals legacy in every cell. The test no longer special-cases those 32 programs; all 232 cells are direct equality checks. A spurious refusal still fails the table.
 - **Mutant 5** (`NIFT_FILE_MODE_MUTANT=5`, D-039 for `file()` restored) is rejected by 164 checks. All 5 file-mode mutants are rejected, and the control is byte-identical to `nift`.
 - **test-v410-file-buffer-parity:** the 5 rows `open-rw`, `open-w`, `open-a`, `new-empty-write` and `reopen-external-edit` now match the oracle exactly.
 - **cp17 tests that pinned D-039 on `file()`** are moved to stream handles, for which D-039 still stands. The `file()` variants are kept as legacy-equal checks.
