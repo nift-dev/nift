@@ -2,7 +2,6 @@
 
 #include "rt/module_link.h"
 #include "rt/source_scan.h"
-#include "rt/vm_mutants.h"
 
 #include <algorithm>
 #include <string>
@@ -28,9 +27,6 @@ bool UnitCompiler::argument_path(const Node& node, std::string& note) {
     const bool top = path_arg_ != kNoNode && &node == &ast_.at(path_arg_);
     if (!top && (path_chain_ == kNoNode || &node != &ast_.at(path_chain_)))
         return fail(node, "path-in-call-argument");
-    const KindSet k = kinds(path_arg_);
-    [[maybe_unused]] bool scalar = k != 0 && (k & ~kKindScalar) == 0;
-    MUTATE_PATH_SCALAR(scalar);
     // Owner decision (2026-12-13): a path argument is an ordinary value read.
     // Existing place/alias refusal still protects escaping locations; the
     // reached value's own operations validate its aggregate/scalar nature.
