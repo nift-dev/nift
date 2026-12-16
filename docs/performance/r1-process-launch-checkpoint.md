@@ -75,3 +75,27 @@ expected reason.
   process cells, and tiny build actions.
 - Continue R2 template, R3 concurrency memory/scheduling, R4 filesystem/aggregates, R5
   build attribution and R6 certification before any v4.15.0 release preparation.
+
+
+## Final v4.15.0 recovery confirmation (same host)
+
+On the final `g6-standard-4` EPYC 7713 host (candidate `6d03272b`, binary
+SHA-256 `05fe436f...`):
+
+- shell startup `external-100`: v4.12 129.60 ms, v4.14 350.09 ms, candidate
+  129.28 ms (20 samples); command-capture 4.58 / 7.47 / 5.05 ms; file-roundtrip
+  6.38 / 11.47 / 7.03 ms.
+- shell selected cohort: processes-1000 v4.12 1339 ms, v4.14 5647 ms,
+  candidate 1389 ms; processes-100 v4.12 133.8 ms, v4.14 339.3 ms, candidate
+  124.7 ms.
+- concurrency process-100/fresh 194.1 -> 130.3 ms; process-1000/persistent
+  1946.7 -> 1506.7 ms; process-many-failures/fresh 177.8 -> 103.0 ms;
+  process-mixed/fresh 202.8 -> 118.9 ms.
+- build tiny full actions: 100 222.5 -> 143.0 ms (0.64x), 1000 1929.7 ->
+  1348.8 ms (0.70x), 10000 23178 -> 17578 ms (0.76x); batch10 91.8 -> 81.1 ms.
+  Noop showed a single-run variance outlier (60.5 -> 69.4 ms; earlier runs
+  parity) and is not a confirmed regression.
+
+Raw evidence is in `/home/nick/Repositories/nift/recovery-v4.15.0/final/`.
+R1 is recovered across shell, concurrency, and tiny-build measurements; full
+R6 cross-platform/CI certification remains outstanding.
