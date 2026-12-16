@@ -13,6 +13,8 @@
 #include "rt/isolate_task.h"
 #include "rt/isolate_snapshot.h"
 #include "rt/parallel_task.h"
+#include "rt/shared_state.h"
+#include "rt/shared_gc.h"
 #include "../../rt/storage_access.h"  // tooling 2: the construction shims (tests only)
 #include "rt_test.h"
 #include "rt_vm_tool.h"
@@ -194,6 +196,24 @@ void deep_chain() {
     compile_and_check("deep-chain", source);
 }
 
+void reject_shared_constant() {
+    CompileLimits limits; limits.parallel_tasks = true;
+    auto code = rt_vm_tool::compile("print(1)", limits);
+    CHECK(code.program != nullptr); if (!code.program) return;
+    ProgramTransferMap map(*code.program);
+    SharedOpError op_error;
+    const Value mutex = shared_make_mutex(nullptr, &map, op_error);
+    CHECK(mutex.is(Kind::Handle) && op_error.ok());
+    code.program->protos[0]->constants.push_back(mutex);
+    IsolateTaskInput input;
+    std::shared_ptr<const Program> metadata;
+    std::string error;
+    CHECK(!snapshot_isolate_program(*code.program, map, input, metadata, error));
+    CHECK(error == "program snapshot contains shared state");
+    CHECK(!input.has_program_snapshot && !input.snapshot && !metadata);
+    shared_collect();
+}
+
 }  // namespace
 
 int main() {
@@ -207,5 +227,6 @@ int main() {
         "fn[async](f(n)){if(n==0){return 0};return (await f(n-1))+1};print(await f(100))");
     compile_and_check("no-constants", "x:=[]");
     deep_chain();
+    reject_shared_constant();
     return rt_test::finish("cp23-snapshot-constants-unit");
 }

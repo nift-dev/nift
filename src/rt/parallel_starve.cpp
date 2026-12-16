@@ -73,11 +73,13 @@ void ParallelRuntime::starve(std::uint32_t offset) noexcept {
     }
     if (owner) {
         for (const auto& record : spare_) {  // never ran, never will: failed with the limit, waiters woken
+            ParallelTaskRecord::ReleasedInputGraphs released;
             {
                 std::lock_guard<std::mutex> lock(record->mutex);
                 record->failure_reason = StopReason::Error; record->failure_catchable = false;
                 record->failure_code = kStarveCancels ? "runtime.cancelled" : "limit.exceeded";
                 record->failure_resources_exhausted = !kStarveCancels; record->failure_offset = record->spawn_offset;
+                released = record->release_input_graphs();
                 record->state = kStarveCancels ? ParallelTaskState::Cancelled : ParallelTaskState::Failed;
             }
             notify_parallel_wait_states(record); record->cv.notify_all();

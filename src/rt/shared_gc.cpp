@@ -33,7 +33,8 @@ void clear_edges(SharedGcNode& n) {
         e.value.clear(); e.buffer.clear();
     } else {
         auto& t = *static_cast<ParallelTaskRecord*>(n.object);
-        t.input.seed_graph.clear(); t.input.snapshot.reset();
+        t.input.seed_graph.clear(); t.input.has_seed_graph = false;
+        t.input.snapshot.reset(); t.input.has_program_snapshot = false;
         t.result.clear(); t.error_value.clear();
     }
 }

@@ -124,8 +124,10 @@ struct ParallelTaskRecord {
         // Dropping shared/task wire backings triggers shared collection. Keep
         // those inputs on the record rather than running a collection scan at
         // every task completion; ordinary data/functions release immediately.
-        if (input.seed_graph.shared_backings().empty() && input.seed_graph.task_backings().empty())
+        if (input.seed_graph.shared_backings().empty() && input.seed_graph.task_backings().empty()) {
             std::swap(released.seed_graph, input.seed_graph);
+            input.has_seed_graph = false;
+        }
         released.snapshot = std::move(input.snapshot);
         input.has_program_snapshot = false;
         std::swap(released.global_ready, input.global_ready);

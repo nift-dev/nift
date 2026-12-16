@@ -254,13 +254,14 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 11
         if (display_relative) spelling = render_full(absolute);
 #else
-        if (display_relative && resolve_leaf) {
-            const auto inserted = leaf_paths.insert(spelling);
-            if (inserted.second && enforce_budget &&
-                !reserve_result(context, size_add(accounted, string_storage(spelling) + sizeof(std::string) + 64))) {
+        if (display_relative && resolve_leaf && leaf_paths.find(spelling) == leaf_paths.end()) {
+            const std::size_t marker = size_add(string_storage(spelling), sizeof(std::string) + 128);
+            if (enforce_budget && !reserve_result(context, size_add(accounted, marker))) {
                 error = std::string(name) + ": result exceeds the memory budget";
                 return false;
             }
+            accounted = size_add(accounted, marker);
+            leaf_paths.emplace(spelling);
         }
 #endif
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 9
@@ -295,7 +296,6 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
     if (display_relative) {
         struct ParentCanonical { fs::path path; bool failed = false; };
         std::unordered_map<std::string, ParentCanonical> parent_cache;
-        parent_cache.reserve(64);
         for (std::string& full_string : matches) {
             const fs::path full(full_string);
             const fs::path parent = full.parent_path();
@@ -306,14 +306,13 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
                 const std::string parent_key = parent.generic_string();
                 auto found = parent_cache.find(parent_key);
                 if (found == parent_cache.end()) {
-                    if (enforce_budget &&
-                        !reserve_result(context, size_add(accounted, parent_key.size() + sizeof(ParentCanonical) +
-                                                                        sizeof(fs::path) + 96))) {
+                    const std::size_t cache_cost =
+                        parent_key.size() + sizeof(ParentCanonical) + sizeof(fs::path) + 192;
+                    if (enforce_budget && !reserve_result(context, size_add(accounted, cache_cost))) {
                         error = std::string(name) + ": result exceeds the memory budget";
                         return Status::Limit;
                     }
-                    accounted = size_add(accounted, parent_key.size() + sizeof(ParentCanonical) +
-                                                          sizeof(fs::path) + 96);
+                    accounted = size_add(accounted, cache_cost);
                     std::error_code ec;
                     const fs::path canonical_parent = fs::weakly_canonical(parent, ec);
                     found = parent_cache.emplace(parent_key, ParentCanonical{ec ? fs::path() : canonical_parent,

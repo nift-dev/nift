@@ -1,6 +1,7 @@
 #include "rt/isolate_snapshot.h"
 #include "rt/aggregate.h"
 #include "rt/atom.h"
+#include "rt/heap.h"
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,6 +18,40 @@ const std::uint16_t* atom_operand(const Instr& in) {
 }
 }
 namespace {
+bool contains_shared_state(const Value& root) {
+    std::vector<const Value*> pending{&root};
+    std::unordered_set<const void*> seen;
+    while (!pending.empty()) {
+        const Value& value = *pending.back(); pending.pop_back();
+        if (value.is(Kind::Handle) || value.is(Kind::Future)) return true;
+        if (!value.is_heap() || !seen.insert(value.heap()).second) continue;
+        switch (value.kind()) {
+            case Kind::Array:
+                for (const Value& item : array_items(value)) pending.push_back(&item);
+                break;
+            case Kind::Object:
+                for (const auto& entry : value.heap_as<ObjectObject>()->entries) pending.push_back(&entry.second);
+                break;
+            case Kind::Function:
+                for (const Value& item : value.heap_as<FunctionObject>()->upvalues) pending.push_back(&item);
+                break;
+            case Kind::Error:
+                pending.push_back(&value.heap_as<ErrorObject>()->cause);
+                break;
+            case Kind::Cell:
+                pending.push_back(&value.heap_as<CellObject>()->value);
+                break;
+            case Kind::Struct:
+                for (const auto& field : value.heap_as<StructObject>()->fields) pending.push_back(&field.second);
+                break;
+            case Kind::Collection:
+                for (const Value& item : value.heap_as<CollectionObject>()->items) pending.push_back(&item);
+                break;
+            default: break;
+        }
+    }
+    return false;
+}
 bool build_snapshot(const Program& source, const TransferProtoMap& map,
                     std::shared_ptr<ParallelProgramSnapshot>& snapshot,
                     std::string& error, std::size_t first) {
@@ -85,6 +120,7 @@ bool build_snapshot(const Program& source, const TransferProtoMap& map,
     // array or object marks it too).
     if (!holds_identity) constant_builder.holds_no_reference();
     const Value constants = std::move(constant_builder).publish();
+    if (contains_shared_state(constants)) { error = "program snapshot contains shared state"; return false; }
     if (next->constants_graph.encode(constants, map, error) != TransferStatus::Ok) return false;
     if (!next->constants_graph.shared_backings().empty() || !next->constants_graph.task_backings().empty()) {
         error = "program snapshot contains shared state"; return false;
