@@ -63,11 +63,10 @@ NIFT_PARSER_HELPER_HIDDEN std::vector<std::filesystem::path> glob_expand(const s
 using GlobVisitor = std::function<bool(const std::filesystem::path&)>;
 NIFT_PARSER_HELPER_HIDDEN bool glob_visit(const std::filesystem::path& resolved_pattern,
                                           const GlobVisitor& visitor);
-// Streaming visitor with the match's shared directory prefix and leaf
-// resolution flag, so a caller can render relative display paths without
-// canonicalizing every individual match.
-using GlobMatchVisitor = std::function<bool(GlobMatch&&)>;
-NIFT_PARSER_HELPER_HIDDEN bool glob_visit_matches(const std::filesystem::path& resolved_pattern,
-                                                  const GlobMatchVisitor& visitor);
+// Streaming visitor with the lexical match path and whether the leaf itself
+// needs weak-canonical resolution (symlink or non-normal tail).
+using GlobFlagVisitor = std::function<bool(const std::filesystem::path&, bool)>;
+NIFT_PARSER_HELPER_HIDDEN bool glob_visit_flags(const std::filesystem::path& resolved_pattern,
+                                                const GlobFlagVisitor& visitor);
 
 }  // namespace nift::detail

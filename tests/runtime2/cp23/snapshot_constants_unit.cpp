@@ -119,6 +119,13 @@ void check_snapshot(const std::string& label, const Program& program) {
         }
     }
     CHECK(input.snapshot != nullptr);
+    {
+        auto record = std::make_shared<ParallelTaskRecord>();
+        record->input = input;
+        const auto released = record->release_input_graphs();
+        CHECK(!record->input.has_program_snapshot && !record->input.snapshot);
+        CHECK(released.snapshot == input.snapshot);
+    }
     CHECK(input.snapshot->constant_counts.size() == program.protos.size());
     CHECK(input.snapshot->proto_wires.size() == program.protos.size());
     for (std::size_t i = 0; i < program.protos.size() && i < input.snapshot->constant_counts.size(); ++i) {

@@ -229,11 +229,8 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
 #else
     constexpr bool enforce_budget = true;
 #endif
-    struct Entry {
-        std::string key;
-        bool resolve_leaf = false;
-    };
-    std::vector<Entry> matches;
+    std::vector<std::string> matches;
+    std::unordered_set<std::string> leaf_paths;
     std::size_t accounted = 0;
     bool policy_failure = false;
     const bool check_policy = context.host.paths && context.host.paths->allow;
@@ -242,8 +239,8 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
         const fs::path canonical = fs::weakly_canonical(full, ec);
         return (ec ? full : canonical.lexically_relative(canonical_base)).generic_string();
     };
-    const bool completed = nift::detail::glob_visit_matches(path, [&](nift::detail::GlobMatch&& match) {
-        std::string spelling = match.absolute.generic_string();
+    const bool completed = nift::detail::glob_visit_flags(path, [&](const fs::path& absolute, bool resolve_leaf) {
+        std::string spelling = absolute.generic_string();
         if (check_policy) {
             host::Resolved checked;
             host::HostError policy_error;
@@ -254,11 +251,17 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
                 return false;
             }
         }
-        bool resolve_leaf = match.resolve_leaf;
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 11
-        if (display_relative) spelling = render_full(match.absolute);
+        if (display_relative) spelling = render_full(absolute);
 #else
-        if (display_relative && match.resolve_leaf) resolve_leaf = true;
+        if (display_relative && resolve_leaf) {
+            const auto inserted = leaf_paths.insert(spelling);
+            if (inserted.second && enforce_budget &&
+                !reserve_result(context, size_add(accounted, string_storage(spelling) + sizeof(std::string) + 64))) {
+                error = std::string(name) + ": result exceeds the memory budget";
+                return false;
+            }
+        }
 #endif
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 9
         accounted = size_add(accounted, spelling.size() + sizeof(fs::path) + 128);
@@ -282,41 +285,39 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
             error = std::string(name) + ": result exceeds the memory budget";
             return false;
         }
-        matches.push_back(Entry{std::move(spelling), resolve_leaf});
+        matches.push_back(std::move(spelling));
         return true;
     });
     if (!completed) return policy_failure ? Status::Error : Status::Limit;
-    std::sort(matches.begin(), matches.end(), [](const Entry& left, const Entry& right) {
-        return left.key < right.key;
-    });
-    matches.erase(std::unique(matches.begin(), matches.end(), [](const Entry& left, const Entry& right) {
-        return left.key == right.key;
-    }), matches.end());
-    std::vector<std::string> rendered;
-    rendered.reserve(matches.size());
-#if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 11
-    for (Entry& entry : matches) rendered.push_back(std::move(entry.key));
-#else
+    std::sort(matches.begin(), matches.end());
+    matches.erase(std::unique(matches.begin(), matches.end()), matches.end());
+#if !defined(NIFT_HOST_MUTANT) || NIFT_HOST_MUTANT != 11
     if (display_relative) {
-        // Canonicalize each matched parent directory once; only symlinked
-        // leaves need their own weak-canonical resolution. This preserves the
-        // old per-path display spelling and ordering without a syscall per file.
         struct ParentCanonical { fs::path path; bool failed = false; };
         std::unordered_map<std::string, ParentCanonical> parent_cache;
         parent_cache.reserve(64);
-        for (const Entry& entry : matches) {
-            std::string shown;
-            const fs::path full(entry.key);
+        for (std::string& full_string : matches) {
+            const fs::path full(full_string);
             const fs::path parent = full.parent_path();
-            if (entry.resolve_leaf || parent.empty()) {
+            std::string shown;
+            if (leaf_paths.find(full_string) != leaf_paths.end() || parent.empty()) {
                 shown = render_full(full);
             } else {
                 const std::string parent_key = parent.generic_string();
                 auto found = parent_cache.find(parent_key);
                 if (found == parent_cache.end()) {
+                    if (enforce_budget &&
+                        !reserve_result(context, size_add(accounted, parent_key.size() + sizeof(ParentCanonical) +
+                                                                        sizeof(fs::path) + 96))) {
+                        error = std::string(name) + ": result exceeds the memory budget";
+                        return Status::Limit;
+                    }
+                    accounted = size_add(accounted, parent_key.size() + sizeof(ParentCanonical) +
+                                                          sizeof(fs::path) + 96);
                     std::error_code ec;
                     const fs::path canonical_parent = fs::weakly_canonical(parent, ec);
-                    found = parent_cache.emplace(parent_key, ParentCanonical{ec ? fs::path() : canonical_parent, static_cast<bool>(ec)}).first;
+                    found = parent_cache.emplace(parent_key, ParentCanonical{ec ? fs::path() : canonical_parent,
+                                                                             static_cast<bool>(ec)}).first;
                 }
                 if (found->second.failed) {
                     shown = render_full(full);
@@ -330,13 +331,11 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
                 error = std::string(name) + ": result exceeds the memory budget";
                 return Status::Limit;
             }
-            rendered.push_back(std::move(shown));
+            full_string = std::move(shown);
         }
-    } else {
-        for (Entry& entry : matches) rendered.push_back(std::move(entry.key));
     }
 #endif
-    out = std::move(rendered);
+    out = std::move(matches);
     return Status::Ok;
 }
 

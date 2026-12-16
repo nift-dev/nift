@@ -86,6 +86,9 @@ bool build_snapshot(const Program& source, const TransferProtoMap& map,
     if (!holds_identity) constant_builder.holds_no_reference();
     const Value constants = std::move(constant_builder).publish();
     if (next->constants_graph.encode(constants, map, error) != TransferStatus::Ok) return false;
+    if (!next->constants_graph.shared_backings().empty() || !next->constants_graph.task_backings().empty()) {
+        error = "program snapshot contains shared state"; return false;
+    }
     auto& table = AtomTable::current();
     for (auto id : used_atoms) {
         if (id >= table.size()) { error = "invalid source atom operand"; return false; }

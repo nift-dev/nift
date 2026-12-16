@@ -23,7 +23,6 @@ template<class Visit> void edges(SharedGcNode& n, Visit visit) {
         if (n.pending_task) return;
         auto& t = *static_cast<ParallelTaskRecord*>(n.object);
         graph_edges(t.input.seed_graph, visit);
-        if (t.input.snapshot) graph_edges(t.input.snapshot->constants_graph, visit);
         graph_edges(t.result, visit);
         graph_edges(t.error_value, visit);
     }

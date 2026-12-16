@@ -136,6 +136,7 @@ void ParallelRuntime::worker_loop() {
     running_pool = nullptr;
 }
 void ParallelRuntime::execute_record(std::shared_ptr<ParallelTaskRecord> record, bool owns_cpu) {
+    ParallelTaskRecord::ReleasedInputGraphs released;
     try { run_parallel_task(record); }
     catch (...) {
         record->options.current_task.reset();
@@ -149,6 +150,7 @@ void ParallelRuntime::execute_record(std::shared_ptr<ParallelTaskRecord> record,
                 record->failure_reason = StopReason::Internal;
                 record->state = ParallelTaskState::Failed;
             }
+            released = record->release_input_graphs();
         }
         notify_parallel_wait_states(record); record->cv.notify_all();
     }

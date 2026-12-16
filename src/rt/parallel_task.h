@@ -127,6 +127,7 @@ struct ParallelTaskRecord {
         if (input.seed_graph.shared_backings().empty() && input.seed_graph.task_backings().empty())
             std::swap(released.seed_graph, input.seed_graph);
         released.snapshot = std::move(input.snapshot);
+        input.has_program_snapshot = false;
         std::swap(released.global_ready, input.global_ready);
         return released;
     }
