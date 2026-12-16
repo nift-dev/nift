@@ -337,13 +337,19 @@ VmResult Vm::run_loop(std::string& output) {
     OP(Throw) { if (!op_throw(*pc, R, proto, pc, fault)) FAIL(); NEXT(); }
     OP(ErrorNew) { if (!op_error_new(*pc, R, fault)) FAIL(); NEXT(); }
     OP(ErrorJson) { if (!op_error_json(*pc, R, fault)) FAIL(); NEXT(); }
-    OP(Nop) OP(Div) OP(Not) OP(Truth) OP(Neg) OP(Pos) OP(CallNative) OP(NewArray) OP(NewObject) OP(MakeImmutable)
+    OP(CallNative) {
+        if (__builtin_expect(coro_ && !options_.current_task && options_.cooperative_tasks, 0)) {
+            const int step = coro_pre_native(*pc, proto, R, K, base, pc, fault);
+            if (step >= 0) { if (step == 0) FAIL(); else if (step == 2) goto done; else DISPATCH(); }
+        }
+        if (!cold(*pc, proto, note_at(proto, pc), R, K, output, fault) || !memory_ok(fault))
+            FAIL();
+        NOTE_LARGE NEXT();
+    }
+    OP(Nop) OP(Div) OP(Not) OP(Truth) OP(Neg) OP(Pos) OP(NewArray) OP(NewObject) OP(MakeImmutable)
     OP(LoadKFresh) OP(ObjectSet) OP(TypeMeet) OP(GetIndex) OP(SetIndex) OP(GetMember) OP(Push) OP(Length)
     OP(StructRegister) OP(StructRegistered) OP(StructArity) OP(StructFactory) NIFT_R8_DYNAMIC_OPS
     OP(NewStruct) OP(StructAdd) OP(FieldGet) OP(FieldSet) OP(CheckField) OP(StructIs) OP(CheckVariadicArity) {
-        if (int step = __builtin_expect(pc->op == OpCode::CallNative, 0)  // R11 cooperative mutex wait
-                          ? coro_pre_native(*pc, proto, R, K, base, pc, fault) : -1; step >= 0) {
-            if (step == 0) FAIL(); else if (step == 2) goto done; else DISPATCH(); }
         if (!cold(*pc, proto, note_at(proto, pc), R, K, output, fault) || !memory_ok(fault))
             FAIL();
         NOTE_LARGE NEXT();
