@@ -26,6 +26,7 @@ struct ParallelWait;
 struct ParallelWaitRegistration;
 class ParallelRuntime;
 class ProgramTransferMap;
+struct ParallelProgramSnapshot;
 
 // Test-only deliberate defects (`-DNIFT_CORO_MUTANT=n`, tests/runtime2/cp22):
 // each must be caught by its named fixture. Normal builds contain none.
@@ -102,6 +103,7 @@ struct Vm::Coro {
     std::shared_ptr<ParallelRuntime> parallel;
     std::shared_ptr<const Program> program_owner;
     std::shared_ptr<const TransferProtoMap> parallel_map;
+    std::shared_ptr<ParallelProgramSnapshot> parallel_snapshot;
     std::shared_ptr<ParallelWait> parallel_wait;
     std::vector<std::shared_ptr<ParallelTaskRecord>> parallel_live;
     std::vector<ForeignWait> foreign_waits;

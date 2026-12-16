@@ -11,6 +11,7 @@
 #include "rt/heap.h"
 #include "rt/heap_account.h"
 #include "rt/isolate_task.h"
+#include "rt/isolate_snapshot.h"
 #include "rt/parallel_task.h"
 #include "../../rt/storage_access.h"  // tooling 2: the construction shims (tests only)
 #include "rt_test.h"
@@ -68,6 +69,21 @@ void check_snapshot(const std::string& label, const Program& program) {
     CHECK(live_heap_bytes() == heap_before);  // the local constants array is gone
     CHECK(input.has_program_snapshot);
     CHECK(metadata && metadata->protos.size() == program.protos.size());
+    {   // Cached immutable snapshot must reproduce every field, and a distinct map domain must miss.
+        std::shared_ptr<ParallelProgramSnapshot> cache;
+        IsolateTaskInput first_input, second_input;
+        std::shared_ptr<const Program> first_meta, second_meta;
+        CHECK(snapshot_isolate_program_cached(program, map, first_input, first_meta, error, 0, cache));
+        CHECK(cache && cache->source == &program && cache->map == &map && cache->map_domain == map.domain());
+        CHECK(snapshot_isolate_program_cached(program, map, second_input, second_meta, error, 0, cache));
+        CHECK(first_meta == second_meta);
+        CHECK(second_input.has_program_snapshot && second_input.constant_counts == first_input.constant_counts &&
+              second_input.proto_wires == first_input.proto_wires && second_input.atom_names == first_input.atom_names);
+        ProgramTransferMap other_map(program);
+        IsolateTaskInput third_input; std::shared_ptr<const Program> third_meta;
+        CHECK(snapshot_isolate_program_cached(program, other_map, third_input, third_meta, error, 0, cache));
+        CHECK(cache->map == &other_map && cache->map_domain == other_map.domain());
+    }
     CHECK(input.constant_counts.size() == program.protos.size());
     CHECK(input.proto_wires.size() == program.protos.size());
     for (std::size_t i = 0; i < program.protos.size() && i < input.constant_counts.size(); ++i) {

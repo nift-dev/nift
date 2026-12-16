@@ -94,6 +94,35 @@ bool snapshot_isolate_program(const Program& source, const TransferProtoMap& map
     return true;
 }
 
+bool snapshot_isolate_program_cached(const Program& source, const TransferProtoMap& map,
+                                     IsolateTaskInput& input, std::shared_ptr<const Program>& metadata,
+                                     std::string& error, std::size_t first,
+                                     std::shared_ptr<ParallelProgramSnapshot>& cache) {
+    if (cache && cache->source == &source && cache->map == &map && cache->map_domain == map.domain() &&
+        cache->first == first) {
+        input.constants_graph = cache->constants_graph;
+        input.constant_counts = cache->constant_counts;
+        input.proto_wires = cache->proto_wires;
+        input.atom_names = cache->atom_names;
+        input.has_program_snapshot = true;
+        metadata = cache->program;
+        return true;
+    }
+    if (!snapshot_isolate_program(source, map, input, metadata, error, first)) return false;
+    auto next = std::make_shared<ParallelProgramSnapshot>();
+    next->source = &source;
+    next->map = &map;
+    next->map_domain = map.domain();
+    next->first = first;
+    next->program = metadata;
+    next->constants_graph = input.constants_graph;
+    next->constant_counts = input.constant_counts;
+    next->proto_wires = input.proto_wires;
+    next->atom_names = input.atom_names;
+    cache = std::move(next);
+    return true;
+}
+
 bool remap_isolate_atoms(Program& clone, const IsolateTaskInput& input, std::string& error) {
     if (input.has_program_snapshot) {
         std::unordered_map<std::uint16_t, std::uint16_t> atoms;

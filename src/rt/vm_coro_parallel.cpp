@@ -4,6 +4,7 @@
 #include "rt/aggregate.h"
 #include "rt/heap_account.h"
 #include "rt/parallel_task.h"
+#include "rt/isolate_snapshot.h"
 #include "rt/shared_state_internal.h"
 
 #include <algorithm>
@@ -110,7 +111,7 @@ bool Vm::Coro::create_parallel(Vm& vm, const Instr& in, const Proto* callee,
         R[in.a] = future_value;
         return vm.memory_ok(fault);
     }
-    if (!snapshot_isolate_program(vm.program_, *coro.parallel_map, record->input, record->program, error, skip)) {
+    if (!snapshot_isolate_program_cached(vm.program_, *coro.parallel_map, record->input, record->program, error, skip, coro.parallel_snapshot)) {
         mark_failed(record, error); R[in.a] = future_value;
         return vm.memory_ok(fault);
     }
