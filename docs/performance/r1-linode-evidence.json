@@ -1,0 +1,75 @@
+{
+  "type": {
+    "id": "g6-standard-4",
+    "label": "Linode 8GB",
+    "price": {
+      "hourly": 0.072,
+      "monthly": 48.0
+    },
+    "region_prices": [
+      {
+        "id": "id-cgk",
+        "hourly": 0.086,
+        "monthly": 57.6
+      },
+      {
+        "id": "br-gru",
+        "hourly": 0.101,
+        "monthly": 67.2
+      }
+    ],
+    "addons": {
+      "backups": {
+        "price": {
+          "hourly": 0.015,
+          "monthly": 10.0
+        },
+        "region_prices": [
+          {
+            "id": "id-cgk",
+            "hourly": 0.018,
+            "monthly": 12.0
+          },
+          {
+            "id": "br-gru",
+            "hourly": 0.021,
+            "monthly": 14.0
+          }
+        ]
+      }
+    },
+    "memory": 8192,
+    "disk": 163840,
+    "transfer": 5000,
+    "vcpus": 4,
+    "gpus": 0,
+    "network_out": 5000,
+    "class": "standard",
+    "successor": null,
+    "capabilities": [],
+    "accelerated_devices": 0
+  },
+  "runs": {
+    "/root/nift-4.12": [
+      0.9801312670000186,
+      0.9192929310000011,
+      0.986999921000006,
+      0.9365382380000256,
+      0.955740972000001
+    ],
+    "/root/nift-4.14": [
+      3.0269402929999956,
+      2.5422827399999903,
+      3.0269236089999936,
+      2.514109351000002,
+      2.339688827999993
+    ],
+    "/root/nift-candidate": [
+      0.9239424489999806,
+      0.9502138120000154,
+      0.9207440760000054,
+      0.907708308999986,
+      0.9065248079999719
+    ]
+  }
+}

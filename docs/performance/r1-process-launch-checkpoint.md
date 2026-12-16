@@ -32,6 +32,22 @@ This local check confirms the direction and magnitude of the identified cause; i
 a substitute for the required controlled Linode A/B across all shell, concurrency and
 build workloads.
 
+## Official Linode same-host check
+
+One fresh `g6-standard-4` Linode in `us-east` (instance `113785631`, verified price
+`$0.072/hour` / `$48/month` before provisioning) ran 15 alternating observations (5 per
+binary) of the same 1000-child `run()` script on CPU 0:
+
+- v4.12.0: median **0.956 s** (range 0.919–0.987 s)
+- v4.14.0: median **2.542 s** (range 2.340–3.027 s)
+- candidate: median **0.921 s** (range 0.907–0.950 s)
+
+The candidate removes the 2.66× slowdown and is ~0.96× of the v4.12.0 baseline on this
+single controlled workload. Raw output is retained in `r1-linode-evidence.json`. The
+instance was deleted and confirmed absent via API; instance duration was 0.095 h
+(projected cost ~$0.01). This is a focused R1 process validation, not the full
+R0/R6 suite certification.
+
 ## Correctness checks run
 
 `make -j4 test-rt-host test-runtime2-process-capture test-cp20-shell-spawn test-cp20-fd-leak test-process-hardening`:
