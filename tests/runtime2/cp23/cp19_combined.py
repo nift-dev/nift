@@ -22,16 +22,17 @@ Script cases (managed file "keep.txt" holds unsaved changes in each):
                     so "original" becomes "dirtynal").
 Shell cases (interactive session on stdin, NIFT_VM=1 and require):
   job-blocked-script  a background job runs a script whose parallel task is
-                    blocked forever; at EOF the job table terminates the job:
-                    the script process is gone, the session's own managed file
-                    is reported once.
+                    blocked forever and whose main coroutine sleeps long
+                    enough never to finish during the test; at EOF the job
+                    table terminates the job: the script process is gone, the
+                    session's own managed file is reported once.
   job-exit-status   the same, ending with `exit 7`: the session finishes as
                     cancelled (accepted CP19 semantics), the file is discarded
                     silently, and the job is still terminated.
-  job-refusal-stop  the same, then a coroutine command the session refuses
-                    (session:coroutine): owner ruling Option A, a piped session
-                    stops there with exit 1 (no later statement runs: no
-                    "after"); it finishes like end of input, so the unsaved
+  job-refusal-stop  the same, then a command the VM session refuses
+                    (`timer()`, callable:timer): owner ruling Option A, a piped
+                    session stops there with exit 1 (no later statement runs:
+                    no "after"); it finishes like end of input, so the unsaved
                     file is reported once (owner ruling: never discarded
                     silently) and the job is terminated.
   job-refusal-tty   the same input typed on a real terminal: the REPL refuses
@@ -125,7 +126,7 @@ def alive(pid):
 def run_shell(binary, mode, case, td):
     root = Path(td)
     (root / "keep.txt").write_text("original")
-    (root / "blocked.f").write_text(DIRTY.replace("keep.txt", "child.txt") + BLOCKED + 'p:=blocked();sleep(10);print("child")')
+    (root / "blocked.f").write_text(DIRTY.replace("keep.txt", "child.txt") + BLOCKED + 'p:=blocked();sleep(60000);print("child")')
     (root / "child.txt").write_text("child-original")
     (root / "wrap.sh").write_text(f'echo $$ > "{root}/child.pid"\n'
                                   f'exec env NIFT_VM=require NIFT_VM_PARALLEL_WORKERS=2 "{binary}" "{root}/blocked.f"\n')
@@ -134,7 +135,7 @@ def run_shell(binary, mode, case, td):
              f'sh -c "while [ ! -s {root / "child.pid"} ]; do sleep 0.05; done; sleep 0.3"',
              'print("before")']
     if case in ("job-refusal-stop", "job-refusal-tty"):
-        lines += ['fn[async](g()){return 6}', 'print("after")']
+        lines += ['r := timer()', 'print("after")']
     if case == "job-exit-status":
         lines.append("exit 7")
     env = {k: v for k, v in os.environ.items() if not k.startswith("NIFT_")}
@@ -163,9 +164,9 @@ def check_shell(case, r):
     if r["child_pid"] is None: problems.append("job never started")
     if r["child_survived"]: problems.append("script job survived the session")
     if r["child_file"] != "child-original": problems.append("the job's unsaved changes were written")
-    refusals = err.count("NIFT_VM session refused: session:coroutine")
+    refusals = err.count("NIFT_VM session refused: callable:timer")
     if refusals != (1 if case in ("job-refusal-stop", "job-refusal-tty") else 0):
-        problems.append(f"{refusals} session:coroutine refusals")
+        problems.append(f"{refusals} callable:timer refusals")
     if "before" not in r["stdout"]: problems.append("earlier statement did not run")
     if case == "job-refusal-tty":
         if "after" not in r["stdout"]: problems.append("the tty REPL did not continue after the refusal")
