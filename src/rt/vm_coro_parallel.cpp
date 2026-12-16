@@ -19,9 +19,13 @@ namespace nift::rt {
 namespace {
 
 void mark_failed(const std::shared_ptr<ParallelTaskRecord>& record, std::string message) {
-    std::lock_guard<std::mutex> lock(record->mutex);
-    record->failure_message = std::move(message);
-    record->state = ParallelTaskState::Failed;
+    ParallelTaskRecord::ReleasedInputGraphs released;
+    {
+        std::lock_guard<std::mutex> lock(record->mutex);
+        record->failure_message = std::move(message);
+        released = record->release_input_graphs();
+        record->state = ParallelTaskState::Failed;
+    }
 }
 
 TransferStatus decode_parallel_graph(const TransferGraph& graph, const TransferProtoMap& map,

@@ -9,10 +9,13 @@
 #include "rt/vm.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace nift::rt {
+
+struct ParallelProgramSnapshot;
 
 enum class IsolateTaskStatus : std::uint8_t {
     Ok,
@@ -44,11 +47,11 @@ struct IsolateTaskInput {
     bool has_function = false;
     TransferGraph seed_graph;
     // Captured on the spawning thread. Metadata contains no heap-backed Value.
+    // The immutable snapshot object is shared between compatible parallel
+    // tasks (per-Coro cache); the flag is published last and is true exactly
+    // while `snapshot` is present.
     bool has_program_snapshot = false;
-    TransferGraph constants_graph;
-    std::vector<std::size_t> constant_counts;
-    std::vector<std::uint32_t> proto_wires;
-    std::vector<std::pair<std::uint16_t, std::string>> atom_names;
+    std::shared_ptr<const ParallelProgramSnapshot> snapshot;
     std::vector<std::uint64_t> registered_struct_versions;  // R8: spawn-time schemas
 };
 

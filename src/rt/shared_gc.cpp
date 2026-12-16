@@ -1,6 +1,7 @@
 #include "rt/shared_gc.h"
 #include "rt/shared_state_internal.h"
 #include "rt/parallel_task.h"
+#include "rt/isolate_snapshot.h"
 #include <atomic>
 
 namespace nift::rt {
@@ -22,7 +23,7 @@ template<class Visit> void edges(SharedGcNode& n, Visit visit) {
         if (n.pending_task) return;
         auto& t = *static_cast<ParallelTaskRecord*>(n.object);
         graph_edges(t.input.seed_graph, visit);
-        graph_edges(t.input.constants_graph, visit);
+        if (t.input.snapshot) graph_edges(t.input.snapshot->constants_graph, visit);
         graph_edges(t.result, visit);
         graph_edges(t.error_value, visit);
     }
@@ -33,7 +34,7 @@ void clear_edges(SharedGcNode& n) {
         e.value.clear(); e.buffer.clear();
     } else {
         auto& t = *static_cast<ParallelTaskRecord*>(n.object);
-        t.input.seed_graph.clear(); t.input.constants_graph.clear();
+        t.input.seed_graph.clear(); t.input.snapshot.reset();
         t.result.clear(); t.error_value.clear();
     }
 }

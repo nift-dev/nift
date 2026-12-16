@@ -16,12 +16,14 @@ const std::uint16_t* atom_operand(const Instr& in) {
     }
 }
 }
-bool snapshot_isolate_program(const Program& source, const TransferProtoMap& map,
-                              IsolateTaskInput& input, std::shared_ptr<const Program>& metadata,
-                              std::string& error, std::size_t first) {
+namespace {
+bool build_snapshot(const Program& source, const TransferProtoMap& map,
+                    std::shared_ptr<ParallelProgramSnapshot>& snapshot,
+                    std::string& error, std::size_t first) {
     std::unordered_set<std::uint16_t> used_atoms;
     if (first > source.protos.size()) { error = "invalid snapshot range"; return false; }
     const std::size_t count = source.protos.size() - first;
+    auto next = std::make_shared<ParallelProgramSnapshot>();
     auto copy = std::make_shared<Program>();
     copy->has_collection_boundaries = source.has_collection_boundaries;
     copy->has_coroutines = source.has_coroutines;
@@ -70,27 +72,39 @@ bool snapshot_isolate_program(const Program& source, const TransferProtoMap& map
         // the task interns them in its own table (isolate_task.cpp clone_proto).
         for (const auto& type : src.struct_types) dst.struct_types.push_back(std::make_shared<StructType>(*type));
         if (src.collection_entry) dst.collection_entry = copy->protos.at(indices.at(src.collection_entry)).get();
-        input.constant_counts.push_back(src.constants.size());
+        next->constant_counts.push_back(src.constants.size());
         for (const auto& v : src.constants) {
             holds_identity = holds_identity || v.is(Kind::Array) || v.is(Kind::Object) || may_contain_identity(v);
             constant_builder.append(v);
         }
         std::uint32_t wire = std::numeric_limits<std::uint32_t>::max();
-        (void)map.index_of(&src, wire); input.proto_wires.push_back(wire);
+        (void)map.index_of(&src, wire); next->proto_wires.push_back(wire);
     }
     // the bulk builder marks raw storage conservatively; keep the exact summary
     // that per-element stores would have left (aggregate.h; B2: a nested
     // array or object marks it too).
     if (!holds_identity) constant_builder.holds_no_reference();
     const Value constants = std::move(constant_builder).publish();
-    if (input.constants_graph.encode(constants, map, error) != TransferStatus::Ok) return false;
+    if (next->constants_graph.encode(constants, map, error) != TransferStatus::Ok) return false;
     auto& table = AtomTable::current();
     for (auto id : used_atoms) {
         if (id >= table.size()) { error = "invalid source atom operand"; return false; }
-        input.atom_names.emplace_back(id, table.text(Atom{id}));
+        next->atom_names.emplace_back(id, table.text(Atom{id}));
     }
+    next->program = std::move(copy);
+    snapshot = std::move(next);
+    return true;
+}
+} // namespace
+
+bool snapshot_isolate_program(const Program& source, const TransferProtoMap& map,
+                              IsolateTaskInput& input, std::shared_ptr<const Program>& metadata,
+                              std::string& error, std::size_t first) {
+    std::shared_ptr<ParallelProgramSnapshot> snapshot;
+    if (!build_snapshot(source, map, snapshot, error, first)) return false;
+    input.snapshot = snapshot;
+    metadata = snapshot->program;
     input.has_program_snapshot = true;
-    metadata = std::move(copy);
     return true;
 }
 
@@ -100,33 +114,29 @@ bool snapshot_isolate_program_cached(const Program& source, const TransferProtoM
                                      std::shared_ptr<ParallelProgramSnapshot>& cache) {
     if (cache && cache->source == &source && cache->map == &map && cache->map_domain == map.domain() &&
         cache->first == first) {
-        input.constants_graph = cache->constants_graph;
-        input.constant_counts = cache->constant_counts;
-        input.proto_wires = cache->proto_wires;
-        input.atom_names = cache->atom_names;
-        input.has_program_snapshot = true;
+        input.snapshot = cache;
         metadata = cache->program;
+        input.has_program_snapshot = true;
         return true;
     }
-    if (!snapshot_isolate_program(source, map, input, metadata, error, first)) return false;
-    auto next = std::make_shared<ParallelProgramSnapshot>();
+    std::shared_ptr<ParallelProgramSnapshot> next;
+    if (!build_snapshot(source, map, next, error, first)) return false;
     next->source = &source;
     next->map = &map;
     next->map_domain = map.domain();
     next->first = first;
-    next->program = metadata;
-    next->constants_graph = input.constants_graph;
-    next->constant_counts = input.constant_counts;
-    next->proto_wires = input.proto_wires;
-    next->atom_names = input.atom_names;
+    input.snapshot = next;
+    metadata = next->program;
+    input.has_program_snapshot = true;
     cache = std::move(next);
     return true;
 }
 
 bool remap_isolate_atoms(Program& clone, const IsolateTaskInput& input, std::string& error) {
     if (input.has_program_snapshot) {
+        if (!input.snapshot) { error = "missing program snapshot"; return false; }
         std::unordered_map<std::uint16_t, std::uint16_t> atoms;
-        for (const auto& name : input.atom_names) {
+        for (const auto& name : input.snapshot->atom_names) {
             const auto id = atom(name.second).id;
             if (id > std::numeric_limits<std::uint16_t>::max())
                 { error = "isolate atom operand limit exceeded"; return false; }

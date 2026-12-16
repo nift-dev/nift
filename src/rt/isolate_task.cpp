@@ -35,7 +35,8 @@ public:
             std::uint32_t wire = 0;
             const Proto* original = program.protos[i].get();
             if (input.has_program_snapshot) {
-                wire = input.proto_wires.at(i);
+                if (!input.snapshot) { wire = std::numeric_limits<std::uint32_t>::max(); }
+                else wire = input.snapshot->proto_wires.at(i);
                 if (wire == std::numeric_limits<std::uint32_t>::max()) continue;
             } else if (original == nullptr || !source.index_of(original, wire)) continue;
             const Proto* clone = clones[i + 1].get();
@@ -223,8 +224,9 @@ bool constants_from(const Program& source, const IsolateTaskInput& input, const 
                     const CloneTransferMap& map,
                     std::vector<Value>& decoded, std::string& error, IsolateTaskStatus& status) {
     if (input.has_program_snapshot) {
+        if (!input.snapshot) { error = "missing program snapshot"; status = IsolateTaskStatus::InvalidInput; return false; }
         Value all;
-        const auto result = input.constants_graph.decode(map, all, error);
+        const auto result = input.snapshot->constants_graph.decode(map, all, error);
         if (result != TransferStatus::Ok || !all.is(Kind::Array)) {
             status = IsolateTaskStatus::UnsupportedConstant;
             return false;
@@ -359,8 +361,9 @@ IsolateTaskOutcome execute_isolate_task(const Program& source, const IsolateTask
         return failure(status, std::move(error));
     std::size_t next = 0;
     for (std::size_t i = 0; i < source.protos.size(); ++i) {
-        const auto count = input.has_program_snapshot ? input.constant_counts.at(i)
-                                                     : source.protos[i]->constants.size();
+        const auto count = input.has_program_snapshot
+            ? (input.snapshot ? input.snapshot->constant_counts.at(i) : 0)
+            : source.protos[i]->constants.size();
         for (std::size_t k = 0; k < count; ++k) clone->protos[i + 1]->constants.push_back(constants[next++]);
     }
     if (!build_wrapper(*clone->protos[0], globals, input.global_ready, args, input.entry_proto, function, error))

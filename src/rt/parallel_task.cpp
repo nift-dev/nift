@@ -219,10 +219,12 @@ bool ParallelRuntime::cancel_queued(const std::shared_ptr<ParallelTaskRecord>& r
         release_locked(record->reserved_bytes);
 #endif
     }
+    ParallelTaskRecord::ReleasedInputGraphs released;
     {
         std::lock_guard<std::mutex> lock(record->mutex);
         record->cancelled = true;
         record->failure_message = std::move(message); record->failure_catchable = false;
+        released = record->release_input_graphs();
         record->state = ParallelTaskState::Cancelled;
     }
     notify_parallel_wait_states(record); record->cv.notify_all(); cv_.notify_all();
@@ -354,6 +356,7 @@ void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
             }
         }
     }
+    ParallelTaskRecord::ReleasedInputGraphs released;
     {
         std::lock_guard<std::mutex> lock(record->mutex);
         const bool succeeded = outcome.status == IsolateTaskStatus::Ok &&
@@ -388,6 +391,10 @@ void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
             record->has_error_value = outcome.has_error_value;
         }
         record->output = std::move(outcome.output);
+        // The worker is done with its inputs; drop the per-task seed and shared
+        // snapshot references before publishing the terminal state so retained
+        // completed records and handles do not pin input graphs.
+        released = record->release_input_graphs();
         // Publish only after the complete wire payload is available. Swapped
         // out graphs are destroyed with outcome, outside the task mutex.
         record->state = terminal;

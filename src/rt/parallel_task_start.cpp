@@ -1,5 +1,6 @@
 #include "rt/parallel_task_start.h"
 #include "rt/parallel_task.h"
+#include "rt/isolate_snapshot.h"
 #include "rt/aggregate.h"
 #include <algorithm>
 #include <exception>
@@ -144,15 +145,21 @@ bool start_parallel_task(std::shared_ptr<ParallelTaskRecord> record, std::string
         if (bytes > available) return false;
         available -= bytes; return true;
     };
+    const auto& snapshot = record->input.snapshot;
+    const std::size_t constants_bytes = record->input.has_program_snapshot
+        ? (snapshot ? snapshot->constants_graph.storage_bytes() : 0) : 0;
     if (record->timer_help_safe) {
         record->timer_help_safe = record->input.argc == record->program->protos[record->input.entry_proto]->nparams &&
             record->program->main().nregs <= 1024 &&
-            charge(record->input.seed_graph.storage_bytes()) && charge(record->input.constants_graph.storage_bytes());
-        for (const auto& atom : record->input.atom_names)
-            if (!charge(atom.second.size()) || !charge(256)) record->timer_help_safe = false;
+            charge(record->input.seed_graph.storage_bytes()) && charge(constants_bytes);
+        if (record->input.has_program_snapshot) {
+            if (!snapshot) record->timer_help_safe = false;
+            else for (const auto& atom : snapshot->atom_names)
+                if (!charge(atom.second.size()) || !charge(256)) record->timer_help_safe = false;
+        }
     }
     record->reserved_bytes = ParallelRuntime::kIsolateOverhead + record->input.seed_graph.storage_bytes() +
-        record->input.constants_graph.storage_bytes() + image_bytes(*record->program);
+        constants_bytes + image_bytes(*record->program);
     try { return runtime->submit(record, error); }
     catch (const std::bad_alloc&) { throw; }
     catch (const std::system_error&) {  // C140 (a): no worker thread: a resource limit, not an internal failure

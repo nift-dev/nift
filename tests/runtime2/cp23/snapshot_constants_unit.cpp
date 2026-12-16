@@ -68,29 +68,64 @@ void check_snapshot(const std::string& label, const Program& program) {
     if (!ok) { std::fprintf(stderr, "%s: snapshot failed: %s\n", label.c_str(), error.c_str()); return; }
     CHECK(live_heap_bytes() == heap_before);  // the local constants array is gone
     CHECK(input.has_program_snapshot);
+    CHECK(input.snapshot != nullptr);
     CHECK(metadata && metadata->protos.size() == program.protos.size());
-    {   // Cached immutable snapshot must reproduce every field, and a distinct map domain must miss.
+    {   // Cache hit shares one immutable snapshot; map/domain, first-range and
+        // cache replacement must miss/invalidate without invalidating earlier
+        // task inputs that still own the previous snapshot.
         std::shared_ptr<ParallelProgramSnapshot> cache;
         IsolateTaskInput first_input, second_input;
         std::shared_ptr<const Program> first_meta, second_meta;
         CHECK(snapshot_isolate_program_cached(program, map, first_input, first_meta, error, 0, cache));
         CHECK(cache && cache->source == &program && cache->map == &map && cache->map_domain == map.domain());
+        const std::shared_ptr<const ParallelProgramSnapshot> first_snapshot = first_input.snapshot;
+        CHECK(first_snapshot && first_snapshot.get() == cache.get());
         CHECK(snapshot_isolate_program_cached(program, map, second_input, second_meta, error, 0, cache));
         CHECK(first_meta == second_meta);
-        CHECK(second_input.has_program_snapshot && second_input.constant_counts == first_input.constant_counts &&
-              second_input.proto_wires == first_input.proto_wires && second_input.atom_names == first_input.atom_names);
+        CHECK(second_input.has_program_snapshot && second_input.snapshot == first_snapshot);
+        CHECK(second_meta == first_meta);
+        CHECK(second_input.snapshot->constant_counts == first_input.snapshot->constant_counts &&
+              second_input.snapshot->proto_wires == first_input.snapshot->proto_wires &&
+              second_input.snapshot->atom_names == first_input.snapshot->atom_names);
         ProgramTransferMap other_map(program);
         IsolateTaskInput third_input; std::shared_ptr<const Program> third_meta;
         CHECK(snapshot_isolate_program_cached(program, other_map, third_input, third_meta, error, 0, cache));
         CHECK(cache->map == &other_map && cache->map_domain == other_map.domain());
+        CHECK(cache.get() != first_snapshot.get());
+        // The superseded snapshot and its metadata remain valid and decodable
+        // through the original task input's shared ownership.
+        CHECK(first_input.snapshot == first_snapshot && first_meta && first_meta->protos.size() == program.protos.size());
+        Value still_good;
+        CHECK(first_snapshot->constants_graph.decode(map, still_good, error) == TransferStatus::Ok);
+        if (program.protos.size() > 1) {
+            const std::shared_ptr<ParallelProgramSnapshot> before = cache;
+            IsolateTaskInput shifted_input; std::shared_ptr<const Program> shifted_meta;
+            CHECK(snapshot_isolate_program_cached(program, map, shifted_input, shifted_meta, error, 1, cache));
+            CHECK(shifted_input.has_program_snapshot && shifted_input.snapshot == cache);
+            const std::shared_ptr<const ParallelProgramSnapshot> shifted_snapshot = shifted_input.snapshot;
+            CHECK(cache != before && cache->source == &program && cache->map == &map &&
+                  cache->map_domain == map.domain() && cache->first == 1);
+            CHECK(shifted_meta == cache->program);
+            CHECK(cache->program && cache->program->protos.size() == program.protos.size() - 1);
+            CHECK(cache->constant_counts.size() == program.protos.size() - 1 &&
+                  cache->constant_counts[0] == program.protos[1]->constants.size());
+            IsolateTaskInput back_input; std::shared_ptr<const Program> back_meta;
+            CHECK(snapshot_isolate_program_cached(program, map, back_input, back_meta, error, 0, cache));
+            CHECK(back_input.has_program_snapshot && back_input.snapshot == cache && cache != shifted_input.snapshot);
+            CHECK(cache->first == 0 && back_meta == cache->program &&
+                  back_meta && back_meta->protos.size() == program.protos.size());
+            CHECK(back_input.snapshot->constant_counts == first_snapshot->constant_counts);
+            CHECK(shifted_input.snapshot == shifted_snapshot && shifted_snapshot->first == 1);
+        }
     }
-    CHECK(input.constant_counts.size() == program.protos.size());
-    CHECK(input.proto_wires.size() == program.protos.size());
-    for (std::size_t i = 0; i < program.protos.size() && i < input.constant_counts.size(); ++i) {
-        CHECK(input.constant_counts[i] == program.protos[i]->constants.size());
+    CHECK(input.snapshot != nullptr);
+    CHECK(input.snapshot->constant_counts.size() == program.protos.size());
+    CHECK(input.snapshot->proto_wires.size() == program.protos.size());
+    for (std::size_t i = 0; i < program.protos.size() && i < input.snapshot->constant_counts.size(); ++i) {
+        CHECK(input.snapshot->constant_counts[i] == program.protos[i]->constants.size());
         std::uint32_t wire = ~std::uint32_t(0);
         (void)map.index_of(program.protos[i].get(), wire);
-        CHECK(input.proto_wires[i] == wire);
+        CHECK(input.snapshot->proto_wires[i] == wire);
         CHECK(metadata->protos[i]->constants.empty());  // metadata carries no heap-backed Value
     }
 
@@ -99,11 +134,11 @@ void check_snapshot(const std::string& label, const Program& program) {
         Value reference = reference_constants(program);
         CHECK(oracle.encode(reference, map, error) == TransferStatus::Ok);
     }
-    CHECK(input.constants_graph.node_count() == oracle.node_count());
-    CHECK(input.constants_graph.storage_bytes() == oracle.storage_bytes());
+    CHECK(input.snapshot->constants_graph.node_count() == oracle.node_count());
+    CHECK(input.snapshot->constants_graph.storage_bytes() == oracle.storage_bytes());
 
     Value got, want;
-    CHECK(input.constants_graph.decode(map, got, error) == TransferStatus::Ok);
+    CHECK(input.snapshot->constants_graph.decode(map, got, error) == TransferStatus::Ok);
     CHECK(oracle.decode(map, want, error) == TransferStatus::Ok);
     CHECK(got.is(Kind::Array) && want.is(Kind::Array));
     if (!got.is(Kind::Array) || !want.is(Kind::Array)) return;
@@ -128,7 +163,7 @@ void check_snapshot(const std::string& label, const Program& program) {
     for (const auto& v : g) { functions += v.is(Kind::Function); strings += v.is(Kind::String); }
     std::printf("snapshot-constants %s: protos=%zu constants=%zu (functions=%zu strings=%zu) nodes=%zu\n",
                 label.c_str(), program.protos.size(), g.size(), functions, strings,
-                input.constants_graph.node_count());
+                input.snapshot->constants_graph.node_count());
 }
 
 void compile_and_check(const std::string& label, const std::string& source) {

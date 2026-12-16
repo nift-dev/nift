@@ -23,6 +23,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <utility>
 
 namespace nift::rt {
 
@@ -107,6 +108,24 @@ struct ParallelTaskRecord {
     std::vector<std::shared_ptr<ParallelWait>> wait_states; // owner/explicit persistent notification targets
     std::vector<ParallelTaskObserver> wait_observers; // individually owned foreign awaits
 
+    struct ReleasedInputGraphs {
+        TransferGraph seed_graph;
+        std::shared_ptr<const ParallelProgramSnapshot> snapshot;
+        std::vector<std::uint8_t> global_ready;
+    };
+    // Moves input transfer graphs out once a record can no longer execute.
+    // The caller destroys the returned graphs after releasing `mutex`:
+    // dropping transfer graphs may run shared collection, which takes the
+    // registry lock and record mutexes in the opposite order.
+    // registered_struct_versions stays for the version-pin release in the
+    // destructor. Caller holds mutex.
+    ReleasedInputGraphs release_input_graphs() noexcept {
+        ReleasedInputGraphs released;
+        std::swap(released.seed_graph, input.seed_graph);
+        released.snapshot = std::move(input.snapshot);
+        std::swap(released.global_ready, input.global_ready);
+        return released;
+    }
     ParallelTaskState snapshot_state() const {
         std::lock_guard<std::mutex> lock(mutex);
         return state;
