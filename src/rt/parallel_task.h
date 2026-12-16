@@ -121,7 +121,11 @@ struct ParallelTaskRecord {
     // destructor. Caller holds mutex.
     ReleasedInputGraphs release_input_graphs() noexcept {
         ReleasedInputGraphs released;
-        std::swap(released.seed_graph, input.seed_graph);
+        // Dropping shared/task wire backings triggers shared collection. Keep
+        // those inputs on the record rather than running a collection scan at
+        // every task completion; ordinary data/functions release immediately.
+        if (input.seed_graph.shared_backings().empty() && input.seed_graph.task_backings().empty())
+            std::swap(released.seed_graph, input.seed_graph);
         released.snapshot = std::move(input.snapshot);
         std::swap(released.global_ready, input.global_ready);
         return released;
@@ -191,6 +195,8 @@ public:
     std::size_t worker_count() const;
     void wait_idle();
     bool cancel_queued(const std::shared_ptr<ParallelTaskRecord>& record);
+    // Move an awaited queued record to the front of the queue (no allocation).
+    void prioritize_queued(const std::shared_ptr<ParallelTaskRecord>& record) noexcept;
     // `exhausted` (C141, cleanup waits): when no compensating worker can be started, keep the block, set it, no throw.
     bool block_worker(ParallelWaitKind kind = ParallelWaitKind::Blocking, bool* exhausted = nullptr);
     void resume_worker(ParallelWaitKind kind = ParallelWaitKind::Blocking);

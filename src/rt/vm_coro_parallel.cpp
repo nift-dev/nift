@@ -263,6 +263,7 @@ int Vm::Coro::await_parallel(Vm& vm, const Instr& in, Value*& R, const Value*& K
         if (foreign) coro.foreign_waits.push_back({record, coro.current,
                                                  coro.tasks[coro.current].parallel_await.get()});
         coro.tasks[coro.current].state = State::Waiting;
+        if (auto runtime = record->runtime.lock()) runtime->prioritize_queued(record);
         save(vm, proto, base, pc);
         return next(vm, R, K, proto, base, pc, fault);
     }

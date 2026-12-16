@@ -207,6 +207,16 @@ std::size_t ParallelRuntime::active() const { std::lock_guard<std::mutex> lock(m
 std::size_t ParallelRuntime::executing() const { std::lock_guard<std::mutex> lock(mutex_); return computing_; }
 std::size_t ParallelRuntime::blocked() const { std::lock_guard<std::mutex> lock(mutex_); return blocked_; }
 std::size_t ParallelRuntime::worker_count() const { std::lock_guard<std::mutex> lock(mutex_); return workers_.size(); }
+void ParallelRuntime::prioritize_queued(const std::shared_ptr<ParallelTaskRecord>& record) noexcept {
+    if (!record) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.empty() || queue_.front() == record) return;
+    const auto at = std::find(queue_.begin(), queue_.end(), record);
+    if (at == queue_.end()) return;
+    std::rotate(queue_.begin(), at, at + 1);
+    cv_.notify_all();
+    resume_cv_.notify_one();
+}
 bool ParallelRuntime::cancel_queued(const std::shared_ptr<ParallelTaskRecord>& record) {
     std::string message;
     {
