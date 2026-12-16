@@ -43,7 +43,7 @@ Status host_ls(const Context& context, const Value* args, std::uint32_t argc, Va
         }
         const fs::path canonical_base = absolute ? fs::path() : fs::weakly_canonical(base, base_error);
         const Status budget = collect_glob_paths(context, call.target().path, "ls", matches, error,
-                                                 !absolute, canonical_base);
+                                                 !absolute, canonical_base, static_cast<bool>(base_error));
         if (budget != Status::Ok) {
             if (budget == Status::Limit)
                 return fail_host(call, host::HostStatus::Limit,

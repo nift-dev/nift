@@ -212,6 +212,27 @@ struct SharedGlobOutput {
 struct GlobVisitorOutput {
     const GlobVisitor& visitor;
 };
+struct GlobMatchVisitorOutput {
+    explicit GlobMatchVisitorOutput(const GlobMatchVisitor& callback) : visitor(callback) {}
+    const GlobMatchVisitor& visitor;
+    std::unordered_map<fs::path, std::shared_ptr<GlobPrefix>> prefixes;
+    std::shared_ptr<GlobPrefix> prefix(const fs::path& directory) {
+        auto normalized=fs::absolute(directory).lexically_normal();
+        const bool changed=normalized!=directory;
+        auto found = prefixes.find(normalized);
+        if (found == prefixes.end()) {
+            record_glob_prefix_event(GlobPrefixEvent::PrefixNode);
+            auto prefix = std::make_shared<GlobPrefix>();
+            prefix->original = normalized;
+            found = prefixes.emplace(std::move(normalized), std::move(prefix)).first;
+        }
+        if (changed) found->second->requires_leaf_resolution=true;
+        return found->second;
+    }
+};
+std::shared_ptr<GlobPrefix> prepare_glob_prefix(GlobMatchVisitorOutput& out, const fs::path& directory) {
+    return out.prefix(directory);
+}
 std::shared_ptr<GlobPrefix> prepare_glob_prefix(GlobVisitorOutput&, const fs::path&) { return {}; }
 std::shared_ptr<GlobPrefix> prepare_glob_prefix(std::vector<fs::path>&, const fs::path&) { return {}; }
 std::shared_ptr<GlobPrefix> prepare_glob_prefix(SharedGlobOutput& out, const fs::path& directory) {
@@ -233,6 +254,16 @@ bool emit_glob_match(GlobVisitorOutput& out, fs::path absolute,
                      const fs::directory_entry*, const std::shared_ptr<GlobPrefix>&) {
     record_glob_prefix_event(GlobPrefixEvent::TerminalPath);
     return out.visitor(std::move(absolute));
+}
+bool emit_glob_match(GlobMatchVisitorOutput& out, fs::path absolute,
+                     const fs::directory_entry* entry, const std::shared_ptr<GlobPrefix>& parent) {
+    record_glob_prefix_event(GlobPrefixEvent::TerminalPath);
+    std::error_code ec;
+    const bool resolve_leaf = (entry ? entry->is_symlink(ec) : fs::is_symlink(absolute, ec)) || ec ||
+                              !absolute.has_filename();
+    auto shared = parent ? parent : out.prefix(absolute.parent_path());
+    GlobMatch match{std::move(absolute), std::move(shared), resolve_leaf};
+    return out.visitor(std::move(match));
 }
 
 template<class Output>
@@ -373,6 +404,19 @@ bool glob_visit(const fs::path& resolved_pattern, const GlobVisitor& visitor) {
     std::string part;
     while (std::getline(components, part, '/')) if (!part.empty()) parts.push_back(part);
     GlobVisitorOutput output{visitor};
+    return glob_walk(root.empty() ? fs::path(".") : root, parts, 0, output);
+}
+
+bool glob_visit_matches(const fs::path& resolved_pattern, const GlobMatchVisitor& visitor) {
+    const auto generic = resolved_pattern.generic_string();
+    const auto root = resolved_pattern.root_path();
+    std::string relative = root.empty() ? generic : generic.substr(root.generic_string().size());
+    while (!relative.empty() && relative.front() == '/') relative.erase(relative.begin());
+    std::vector<std::string> parts;
+    std::stringstream components(relative);
+    std::string part;
+    while (std::getline(components, part, '/')) if (!part.empty()) parts.push_back(part);
+    GlobMatchVisitorOutput output{visitor};
     return glob_walk(root.empty() ? fs::path(".") : root, parts, 0, output);
 }
 

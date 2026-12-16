@@ -222,24 +222,28 @@ inline std::size_t strings_retained(const std::vector<std::string>& values) {
 
 inline Status collect_glob_paths(const Context& context, const fs::path& path, std::string_view name,
                                  std::vector<std::string>& out, std::string& error, bool display_relative = false,
-                                 const fs::path& canonical_base = {}) {
+                                 const fs::path& canonical_base = {}, bool canonical_base_error = false) {
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 7
     constexpr bool enforce_budget = false;
 #else
     constexpr bool enforce_budget = true;
 #endif
-    std::vector<std::string> matches;
+    struct Entry {
+        std::string key;
+        bool resolve_leaf = false;
+    };
+    std::vector<Entry> matches;
     std::size_t accounted = 0;
     bool policy_failure = false;
-    const auto render = [&](const fs::path& match) {
-        if (!display_relative) return match.generic_string();
+    const bool check_policy = context.host.paths && context.host.paths->allow;
+    const auto render_full = [&](const fs::path& full) {
         std::error_code ec;
-        const fs::path canonical = fs::weakly_canonical(match, ec);
-        return (ec ? match : canonical.lexically_relative(canonical_base)).generic_string();
+        const fs::path canonical = fs::weakly_canonical(full, ec);
+        return (ec ? full : canonical.lexically_relative(canonical_base)).generic_string();
     };
-    const bool completed = nift::detail::glob_visit(path, [&](const fs::path& match) {
-        std::string spelling = match.generic_string();
-        if (context.host.paths) {
+    const bool completed = nift::detail::glob_visit_matches(path, [&](nift::detail::GlobMatch&& match) {
+        std::string spelling = match.absolute.generic_string();
+        if (check_policy) {
             host::Resolved checked;
             host::HostError policy_error;
             if (host::resolve_path(*context.host.paths, spelling, name, checked, policy_error) !=
@@ -249,9 +253,11 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
                 return false;
             }
         }
-        const fs::path full = match;
+        bool resolve_leaf = match.resolve_leaf;
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 11
-        if (display_relative) spelling = render(full);
+        if (display_relative) spelling = render_full(match.absolute);
+#else
+        if (display_relative && match.resolve_leaf) resolve_leaf = true;
 #endif
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 9
         accounted = size_add(accounted, spelling.size() + sizeof(fs::path) + 128);
@@ -275,26 +281,55 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
             error = std::string(name) + ": result exceeds the memory budget";
             return false;
         }
-        matches.push_back(std::move(spelling));
+        matches.push_back(Entry{std::move(spelling), resolve_leaf});
         return true;
     });
     if (!completed) return policy_failure ? Status::Error : Status::Limit;
-    std::sort(matches.begin(), matches.end());
-    matches.erase(std::unique(matches.begin(), matches.end()), matches.end());
-#if !defined(NIFT_HOST_MUTANT) || NIFT_HOST_MUTANT != 11
+    std::sort(matches.begin(), matches.end(), [](const Entry& left, const Entry& right) {
+        return left.key < right.key;
+    });
+    matches.erase(std::unique(matches.begin(), matches.end(), [](const Entry& left, const Entry& right) {
+        return left.key == right.key;
+    }), matches.end());
+    std::vector<std::string> rendered;
+    rendered.reserve(matches.size());
+#if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 11
+    for (Entry& entry : matches) rendered.push_back(std::move(entry.key));
+#else
     if (display_relative) {
-        for (std::string& full : matches) {
-            std::string shown = render(fs::path(full));
+        // Canonicalize each matched parent directory once; only symlinked
+        // leaves need their own weak-canonical resolution. This preserves the
+        // old per-path display spelling and ordering without a syscall per file.
+        std::unordered_map<std::string, fs::path> parent_cache;
+        parent_cache.reserve(64);
+        for (const Entry& entry : matches) {
+            std::string shown;
+            if (entry.resolve_leaf) {
+                shown = render_full(fs::path(entry.key));
+            } else {
+                const fs::path full(entry.key);
+                const fs::path parent = full.parent_path();
+                const std::string parent_key = parent.generic_string();
+                auto found = parent_cache.find(parent_key);
+                if (found == parent_cache.end()) {
+                    std::error_code ec;
+                    const fs::path canonical_parent = fs::weakly_canonical(parent, ec);
+                    found = parent_cache.emplace(parent_key, ec ? parent : canonical_parent).first;
+                }
+                shown = (found->second / full.filename()).lexically_relative(canonical_base).generic_string();
+            }
             accounted = size_add(accounted, string_storage(shown));
             if (enforce_budget && !reserve_result(context, accounted)) {
                 error = std::string(name) + ": result exceeds the memory budget";
                 return Status::Limit;
             }
-            full = std::move(shown);
+            rendered.push_back(std::move(shown));
         }
+    } else {
+        for (Entry& entry : matches) rendered.push_back(std::move(entry.key));
     }
 #endif
-    out = std::move(matches);
+    out = std::move(rendered);
     return Status::Ok;
 }
 
