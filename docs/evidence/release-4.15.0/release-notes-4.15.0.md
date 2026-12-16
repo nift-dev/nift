@@ -90,10 +90,38 @@ remains within low-single-digit noise of the v4.13 reference.
 
 ## Qualification
 
-Performance evidence: `docs/performance/v4.15.0-recovery-report.md` and
-`/home/nick/Repositories/nift/recovery-v4.15.0/`. Correctness gates include
-the release-cert aggregate (26/26), CP23 sanitizer/TSan units, host memory
-budget tests, glob parity/order tests, and the maintained GitHub Actions
-matrix. R6 full-suite build orchestration and some long suite runs remain
-explicitly listed in the recovery report where they were not completed within
-this pass; they are not claimed green.
+Performance evidence: `docs/performance/v4.15.0-recovery-report.md`,
+`docs/performance/v4.15.0-recovery-certification.md`, the reconciled 399-row
+inventory and `/home/nick/Repositories/nift/recovery-v4.15.0/`.
+
+Completed candidate inventories and controlled repeats:
+
+- Scripting 30-cell cohort, template engines all 43 Nift cells, concurrency
+  608 supported cells / 10,290 observations, task runners 93 cells / 1,527
+  observations, filesystem all 118 primary + 18 filter Nift cells with passing
+  independent audits, shell startup (repeated and cold) plus all 27 Nift
+  workloads with oracle validation, build systems 291 cells / 9,348
+  observations with action/hash/order audit, and website 100/1,000/10,000 +
+  targeted clean builds.
+- Controlled same-host website repeat resolved the flagged
+  `1000/application-cold` result: 124.38 ms vs v4.12.0 123.80 ms (+0.47%,
+  inside the established 3% gate), +2.19% vs v4.13.0 and -0.50% vs v4.14.0.
+- Controlled task-runner repeats reproduced no increase on the flagged
+  small mixed-20 cells (candidate 0.896x–0.988x vs v4.14.0).
+- Owner-accepted bounded residuals: map-set safety guard (~5.9% vs v4.13,
+  ~-0.9% vs v4.14), shell immediate-exit (+0.31 ms historical), frequency
+  count timing noise, and non-reproduced queue/mutex/build-no-op/file-copy
+  outliers. Safety guarantees were not weakened.
+
+Correctness and CI: release-cert aggregate 26/26, CP23 real-mutation suite
+10/10 with 120 negative controls, rt-lint clean, and maintained GitHub
+Actions certification (Linux, Windows, Linux-arm64, macOS x86_64/arm64,
+FreeBSD, cross-platform and Runtime 2.0 suites, Deep guards, sanitizer
+mutation/integrity, external NRS/PRS, packaging matrix, Snap, release
+rehearsal) completed green on the release code candidate. Public Homebrew
+formula installation remains a post-publication check; non-publishing source
+packaging and clean-consumer installation rehearsals completed beforehand.
+Historical pinned/diagnostic workflows (Template P0, Compact Number sorting,
+default-VM Lambda metadata, retained v4.0.12 Chocolatey artifact) are
+explicitly classified in the certification addendum rather than represented
+as maintained release gates.

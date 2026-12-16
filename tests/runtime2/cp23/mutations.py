@@ -15,7 +15,7 @@ base=ROOT/'.build/rt/cp23-ownership-unit'
 p=run([str(base)]);(args.evidence/'normal.log').write_text(p.stdout+p.stderr)
 if p.returncode or '0 failures' not in p.stderr+p.stdout:raise SystemExit('positive control failed')
 mutants=[
- ('output-publication','src/rt/parallel_task.cpp','if (text.empty()) return;','return;','output=[after\nbefore\n]'),
+ ('output-publication','src/rt/parallel_task_start.cpp','if (text.empty()) return;','return;','output=[after\nbefore\n]'),
  ('reclamation','src/rt/shared_gc.cpp','void shared_collect() noexcept {','void shared_collect() noexcept { return;','CHECK failed: shared_registry_live_for_test()==0'),
  ('future-identity','src/rt/compare.cpp','return f->parallel ? static_cast<const void*>(f->parallel.get()) : static_cast<const void*>(f);','return static_cast<const void*>(f);','CHECK failed: equal(f,decoded)'),
  ('callable-domain','src/rt/isolate_transfer_decode.cpp','if (n.proto_domain != protos_.domain())','if (false)','CHECK failed: graph.decode(second,out,why)==TransferStatus::ProtoUnavailable'),
