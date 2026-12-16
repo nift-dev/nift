@@ -72,13 +72,17 @@ ProcessGroup::~ProcessGroup() {
     absent = s.pgid > 1 && ::kill(-s.pgid, 0) == -1 && errno == ESRCH;
 #endif
     bool any_member = false;
-    if (!absent) {
+    // Ungrouped launches (run()/cmd() and simple shell commands) keep pgid=-1.
+    // They are never managed process groups, so do not scan /proc just to look
+    // for a group that cannot exist; this is on the completion path of every
+    // child process.
+    if (s.pgid > 1 && !absent) {
         for (const auto& process : runtime::proc_scan()) {
             if (process.pgrp == s.pgid) { any_member = true; break; }
         }
     }
 #if !defined(NIFT_HOST_MUTANT) || NIFT_HOST_MUTANT != 10
-    if (!any_member && (absent || !group_has_members(s))) runtime::forget_managed_pgid(s.pgid);
+    if (s.pgid > 1 && !any_member && (absent || !group_has_members(s))) runtime::forget_managed_pgid(s.pgid);
 #endif
 }
 
