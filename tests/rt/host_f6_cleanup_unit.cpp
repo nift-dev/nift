@@ -30,7 +30,7 @@ template<class F> bool until(F fn) {
     }
     return fn();
 }
-auto launch(const char* command) {
+auto launch(const char* command, bool own_group = true) {
     SpawnRequest r;
     SpawnStage stage;
     stage.program = "/bin/sh";
@@ -40,6 +40,7 @@ auto launch(const char* command) {
     r.mode = OutputMode::Inherit;
     r.stdin_mode = StdinMode::Null;
     r.terminal = TerminalPolicy::Never;
+    r.own_group = own_group;
     HostStatus status; HostError error;
     auto g = ProcessGroup::start_for_wait(std::move(r), status, error);
     require(g && status == HostStatus::Ok, "launch failed");
@@ -56,6 +57,16 @@ void completed() {
     observing = false;
     require(proc_opens == 0, "completed cleanup enumerated proc");
     require(runtime::managed_pgid_count() == before, "completed group attribution leaked");
+}
+void ungrouped() {
+    const auto before = runtime::managed_pgid_count();
+    auto g = launch("exit 0", false);
+    require(g->pgid() == -1, "ungrouped launch unexpectedly created a managed group");
+    observed_pgid = -1; forced_errno = 0; proc_opens = 0; observing = true;
+    g.reset();
+    observing = false;
+    require(proc_opens == 0, "ungrouped cleanup enumerated proc");
+    require(runtime::managed_pgid_count() == before, "ungrouped attribution leaked");
 }
 void descendant(bool zombie, int error) {
     require(runtime::enable_subreaper(), "subreaper unavailable");
@@ -99,6 +110,7 @@ int main(int argc, char** argv) {
     try {
         require(argc == 2, "one case required");
         if (!std::strcmp(argv[1], "completed")) completed();
+        else if (!std::strcmp(argv[1], "ungrouped")) ungrouped();
         else if (!std::strcmp(argv[1], "zombie")) descendant(true,0);
         else if (!std::strcmp(argv[1], "leaderless")) descendant(false,0);
         else if (!std::strcmp(argv[1], "eperm")) descendant(false,EPERM);

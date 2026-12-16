@@ -55,6 +55,19 @@ PASS. Host process unit reported 1469 checks / 0 failures and managed-pgid clean
 checks / 0 failures; CP20 shell spawn and fd-leak, process capture, and process hardening
 suites passed.
 
+## Independent review and permanent regression control
+
+Focused independent review approved the production change as sound for managed group
+cleanup, ungrouped ownership, cancellation, descendant handling, launch error cleanup,
+job control and non-Linux behavior. It identified that the F6 mutant gate still matched
+the old scan condition and that the ungrouped scan needed a deterministic control.
+
+Added `ungrouped` to `tests/rt/host_f6_cleanup_unit.cpp` (asserts `pgid() == -1`, zero
+wrapped `/proc` enumeration and unchanged managed-pgid attribution on destruction) and
+retargeted the always-scan mutant in `tests/runtime2/f6_cleanup_controls.py` to the
+ungrouped case. Normal cases and all five source mutants pass; the mutant fails for the
+expected reason.
+
 ## Remaining work
 
 - Run R0/R1 official same-host Linode comparisons (v4.12.0, v4.14.0, candidate; Runtime

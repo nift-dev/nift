@@ -27,9 +27,9 @@ if a.mutants:
       'eperm-absent':text.replace('errno == ESRCH;', '(errno == ESRCH || errno == EPERM);'),
       'zombie-filter':text.replace('process.pgrp == s.pgid)', "process.pgrp == s.pgid && process.state != 'Z')"),
       'retain-absent':text.replace('runtime::forget_managed_pgid(s.pgid);','(void)s.pgid;'),
-      'always-scan':text.replace('if (!absent) {','if (true) {'),
+      'always-scan':text.replace('if (s.pgid > 1 && !absent) {','if (!absent) {'),
     })
-cases=['completed','zombie','leaderless','eperm','eintr','einval'];rows=[]
+cases=['completed','ungrouped','zombie','leaderless','eperm','eintr','einval'];rows=[]
 env=dict(os.environ,ASAN_OPTIONS='detect_leaks=1:halt_on_error=1',UBSAN_OPTIONS='halt_on_error=1')
 for name,source in versions.items():
     if name!='normal':assert source!=text,'mutant replacement did not apply'
@@ -38,7 +38,7 @@ for name,source in versions.items():
     cmd=compiler+flags+[str(obj(s)) for s in others]+[str(o),'-Wl,--wrap=kill','-Wl,--wrap=opendir','-o',str(binary)]
     r=subprocess.run(cmd,capture_output=True,text=True,timeout=240);(out/(name+'-link.log')).write_text(shlex.join(cmd)+'\n'+r.stdout+r.stderr)
     if r.returncode:raise RuntimeError('link failure: '+name)
-    wanted={'skip-all':('zombie','existing/uncertain group bypassed'), 'eperm-absent':('eperm','existing/uncertain group bypassed'), 'zombie-filter':('zombie','required descendant attribution forgotten'), 'retain-absent':('completed','completed group attribution leaked'), 'always-scan':('completed','completed cleanup enumerated proc')}
+    wanted={'skip-all':('zombie','existing/uncertain group bypassed'), 'eperm-absent':('eperm','existing/uncertain group bypassed'), 'zombie-filter':('zombie','required descendant attribution forgotten'), 'retain-absent':('completed','completed group attribution leaked'), 'always-scan':('ungrouped','ungrouped cleanup enumerated proc')}
     for case in cases if name=='normal' else [wanted[name][0]]:
         cmd=['tests/runtime2/cp16/run_contained.sh']+(['--sanitized'] if a.sanitize else [])+[str(binary),case]
         r=subprocess.run(cmd,capture_output=True,text=True,timeout=50,env=env)
