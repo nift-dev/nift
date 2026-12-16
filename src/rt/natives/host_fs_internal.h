@@ -223,6 +223,7 @@ inline std::size_t strings_retained(const std::vector<std::string>& values) {
 inline Status collect_glob_paths(const Context& context, const fs::path& path, std::string_view name,
                                  std::vector<std::string>& out, std::string& error, bool display_relative = false,
                                  const fs::path& canonical_base = {}, bool canonical_base_error = false) {
+    (void)canonical_base_error;  // preserved VM spelling uses canonical_base as before
 #if defined(NIFT_HOST_MUTANT) && NIFT_HOST_MUTANT == 7
     constexpr bool enforce_budget = false;
 #else
@@ -300,23 +301,29 @@ inline Status collect_glob_paths(const Context& context, const fs::path& path, s
         // Canonicalize each matched parent directory once; only symlinked
         // leaves need their own weak-canonical resolution. This preserves the
         // old per-path display spelling and ordering without a syscall per file.
-        std::unordered_map<std::string, fs::path> parent_cache;
+        struct ParentCanonical { fs::path path; bool failed = false; };
+        std::unordered_map<std::string, ParentCanonical> parent_cache;
         parent_cache.reserve(64);
         for (const Entry& entry : matches) {
             std::string shown;
-            if (entry.resolve_leaf) {
-                shown = render_full(fs::path(entry.key));
+            const fs::path full(entry.key);
+            const fs::path parent = full.parent_path();
+            if (entry.resolve_leaf || parent.empty()) {
+                shown = render_full(full);
             } else {
-                const fs::path full(entry.key);
-                const fs::path parent = full.parent_path();
                 const std::string parent_key = parent.generic_string();
                 auto found = parent_cache.find(parent_key);
                 if (found == parent_cache.end()) {
                     std::error_code ec;
                     const fs::path canonical_parent = fs::weakly_canonical(parent, ec);
-                    found = parent_cache.emplace(parent_key, ec ? parent : canonical_parent).first;
+                    found = parent_cache.emplace(parent_key, ParentCanonical{ec ? fs::path() : canonical_parent, static_cast<bool>(ec)}).first;
                 }
-                shown = (found->second / full.filename()).lexically_relative(canonical_base).generic_string();
+                if (found->second.failed) {
+                    shown = render_full(full);
+                } else {
+                    shown = (found->second.path / full.filename())
+                                .lexically_relative(canonical_base).generic_string();
+                }
             }
             accounted = size_add(accounted, string_storage(shown));
             if (enforce_budget && !reserve_result(context, accounted)) {
