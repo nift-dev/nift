@@ -1,4 +1,5 @@
 #pragma once
+// Immutable shared program-snapshot graph and per-Coro cache contract.
 #include "rt/isolate_task.h"
 #include "rt/isolate_transfer.h"
 #include "rt/proto.h"

@@ -220,8 +220,8 @@ VmResult Vm::run(std::string& output) {
     OP(StructMethodPresentation) OP(StructMethodArity) OP(FieldGetPublic)
 VmResult Vm::run_loop(std::string& output) {
     VmResult result; Fault fault; coro_output_ = &output;
-    const Proto* proto = nullptr; std::size_t base = 0; Value* R = nullptr;
-    const Value* K = nullptr; const Instr* pc = nullptr;
+    const Proto* proto = nullptr; std::size_t base = 0; Value* R = nullptr; const Value* K = nullptr;
+    const Instr* pc = nullptr;
     if (!run_start(R, K, proto, base, pc, fault, result)) { finish_run(result, output); return result; }
 #if NIFT_RT_COMPUTED_GOTO
 #define NIFT_RT_LABEL(name) &&L_##name,  // rt-lint: paste-ok dispatch labels
@@ -254,8 +254,7 @@ VmResult Vm::run_loop(std::string& output) {
     CHECKED(Mod)
     if (!arith_slow(*pc, OpCode::Mod, RK(pc->b), RK(pc->c), R[pc->a], fault)) FAIL();
     NOTE_LARGE NEXT();
-    OP(AddI) {
-        const Value& x = R[pc->b];
+    OP(AddI) { const Value& x = R[pc->b];
         if (UNCHECKED && x.is(Kind::Int) && safe_integer(x.as_int()) && safe_integer(x.as_int() + jump_offset(pc->c))) {
             MUTATE_ADDI(x, jump_offset(pc->c))
             R[pc->a] = Value::integer(x.as_int() + jump_offset(pc->c)); NEXT();
@@ -266,9 +265,7 @@ VmResult Vm::run_loop(std::string& output) {
     OP(AddAssign) {
         Value& x = R[pc->a]; const Value& y = RK(pc->b); std::int64_t v;
         if (UNCHECKED && both_int(x, y) && !__builtin_add_overflow(x.as_int(), y.as_int(), &v) && safe_integer(v)) {
-            x = Value::integer(v); NEXT();
-        }
-    }
+            x = Value::integer(v); NEXT(); } }
     CHECKED(AddAssign)
     if (!add_assign_slow(*pc, R[pc->a], RK(pc->b), fault) || !memory_ok(fault)) FAIL();
     NOTE_LARGE NEXT();
@@ -285,8 +282,7 @@ VmResult Vm::run_loop(std::string& output) {
     COMPARE(JmpNotGe, Ge, x >= y, pc->a, pc->b, JUMP_UNLESS)
     COMPARE(JmpNotEq, Eq, x == y, pc->a, pc->b, JUMP_UNLESS)
     COMPARE(JmpNotNe, Ne, x != y, pc->a, pc->b, JUMP_UNLESS)
-    OP(JmpIncLt) {
-        Value& x = R[pc->a];
+    OP(JmpIncLt) { Value& x = R[pc->a];
         if (x.is(Kind::Int) && safe_integer(x.as_int() + 1)) x = Value::integer(x.as_int() + 1);
         else x = Value::integer(0);
         if (x.as_int() < R[pc->b].as_int()) { pc += 1 + jump_offset(pc->c); DISPATCH(); }
@@ -364,15 +360,13 @@ VmResult Vm::run_loop(std::string& output) {
 #endif
 bail: if (handle_bail(fault, result, R, K, proto, base, pc)) DISPATCH();
     if (fault.reason == StopReason::Error && fault.catchable && fault.error.is(Kind::Error)) {
-        uncaught_error_ = fault.error;
-        has_uncaught_error_ = true;
+        uncaught_error_ = fault.error; has_uncaught_error_ = true;
     }
     goto done;
 #if !NIFT_RT_COMPUTED_GOTO
     }
 #endif
-done:
-    finish_run(result, output); return result;
+done: finish_run(result, output); return result;
 }
 bool Vm::op_get_global_checked(const Instr& in, Value* R, Fault& fault, const Proto* proto) {
     if (in.b >= global_ready_.size() || !global_ready_[in.b]) {

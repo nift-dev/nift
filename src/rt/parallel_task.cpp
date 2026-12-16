@@ -19,19 +19,6 @@
 
 namespace nift::rt {
 
-void ParallelOutput::publish(std::string& text) {
-    if (text.empty()) return;
-    std::lock_guard<std::mutex> lock(mutex);
-    pending += text;
-    text.clear();
-}
-void ParallelOutput::drain(std::string& output) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (output.empty()) output.swap(pending);
-    else output += pending;
-    pending.clear();
-}
-
 std::shared_ptr<ParallelRuntime> ParallelRuntime::from_environment(std::size_t root_heap_budget) {
     std::size_t limit = std::thread::hardware_concurrency();
     limit = std::max<std::size_t>(1, std::min<std::size_t>(8, limit));
@@ -249,17 +236,6 @@ void ParallelRuntime::wait_idle() {
 
 namespace {
 
-std::atomic<std::uint64_t>& next_parallel_identity = global_task_identity_counter();
-
-void notify_wait_state(const std::shared_ptr<ParallelWait>& state) {
-    if (!state) return;
-    {
-        std::lock_guard<std::mutex> lock(state->mutex);
-        ++state->generation;
-    }
-    state->cv.notify_all();
-}
-
 } // namespace
 ParallelTaskRecord::~ParallelTaskRecord() {
     if (versions_pinned) if (auto rt = runtime.lock()) rt->unpin_versions(input.registered_struct_versions);
@@ -268,36 +244,6 @@ ParallelTaskRecord::~ParallelTaskRecord() {
     std::lock_guard<std::recursive_mutex> lock(r.mutex);
     if (shared_id) r.tasks.erase(shared_id);
 }
-std::uint64_t parallel_task_identity(const std::shared_ptr<ParallelTaskRecord>& record) {
-    if (!record) return 0;
-    auto& r = shared_detail::registry(); // may allocate; do not publish an id first
-    std::uint64_t id;
-    {
-        std::lock_guard<std::mutex> lock(record->mutex);
-        if (record->shared_id == 0) record->shared_id = next_parallel_identity.fetch_add(1);
-        id = record->shared_id;
-    }
-    std::lock_guard<std::recursive_mutex> lock(r.mutex);
-    r.tasks[id] = record;
-    return id;
-}
-
-void add_parallel_wait_state(const std::shared_ptr<ParallelTaskRecord>& record,
-                             const std::shared_ptr<ParallelWait>& state) {
-    if (!record || !state) return;
-    std::lock_guard<std::mutex> lock(record->mutex);
-    for (const auto& existing : record->wait_states)
-        if (existing.get() == state.get()) return;
-    record->wait_states.push_back(state);
-}
-
-void notify_parallel_wait_states(const std::shared_ptr<ParallelTaskRecord>& record) {
-    if (!record) return;
-    std::lock_guard<std::mutex> lock(record->mutex);
-    for (const auto& state : record->wait_states) notify_wait_state(state);
-    for (const auto& observer : record->wait_observers) notify_wait_state(observer.state);
-}
-
 void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
     AtomTableScope symbols;
     nift::trace::ContextGuard guard(record->label);

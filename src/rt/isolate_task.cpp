@@ -1,19 +1,15 @@
 #include "rt/isolate_task.h"
 #include "rt/isolate_snapshot.h"
-
 #include "rt/aggregate.h"
 #include "rt/atom.h"
 #include "rt/transfer_heap.h"
 #include <limits>
-
 #include <algorithm>
 #include <unordered_map>
 #include <utility>
 
 namespace nift::rt {
-
 namespace {
-
 struct ProgramIndex {
     std::unordered_map<const Proto*, std::uint32_t> by_pointer;
     std::size_t count = 0;
@@ -22,7 +18,6 @@ struct ProgramIndex {
             by_pointer.emplace(program.protos[i].get(), static_cast<std::uint32_t>(i));
     }
 };
-
 // Wire indices follow the caller's map for source protos. Decoding turns them
 // into the clone at index + 1 (the wrapper occupies index 0); encoding a
 // result goes the other way, so the caller can decode with its own map.
@@ -61,7 +56,6 @@ private:
     std::unordered_map<const Proto*, std::uint32_t> clone_to_wire_;
     std::unordered_map<std::uint32_t, const Proto*> wire_to_clone_;
 };
-
 IsolateTaskOutcome failure(IsolateTaskStatus status, std::string error) {
     IsolateTaskOutcome outcome;
     outcome.status = status;
@@ -224,7 +218,9 @@ bool constants_from(const Program& source, const IsolateTaskInput& input, const 
                     const CloneTransferMap& map,
                     std::vector<Value>& decoded, std::string& error, IsolateTaskStatus& status) {
     if (input.has_program_snapshot) {
-        if (!input.snapshot) { error = "missing program snapshot"; status = IsolateTaskStatus::InvalidInput; return false; }
+        if (!input.snapshot) {
+            error = "missing program snapshot"; status = IsolateTaskStatus::InvalidInput; return false;
+        }
         Value all;
         const auto result = input.snapshot->constants_graph.decode(map, all, error);
         if (result != TransferStatus::Ok || !all.is(Kind::Array)) {

@@ -11,11 +11,8 @@
 #include <chrono>
 #include <new>
 #include <utility>
-
 // rt-lint: cold-file CP23 parallel task bridge, once per spawn/await/reap
-
 namespace nift::rt {
-
 namespace {
 
 void mark_failed(const std::shared_ptr<ParallelTaskRecord>& record, std::string message) {
@@ -38,7 +35,6 @@ TransferStatus decode_parallel_graph(const TransferGraph& graph, const TransferP
 }
 
 } // namespace
-
 bool Vm::Coro::spawn_parallel(Vm& vm, const Instr& in, const Proto* callee, const Value& function, Value* R,
                               Fault& fault, bool thread) {
     try { return create_parallel(vm, in, callee, function, R, fault, thread); }
@@ -115,7 +111,8 @@ bool Vm::Coro::create_parallel(Vm& vm, const Instr& in, const Proto* callee,
         R[in.a] = future_value;
         return vm.memory_ok(fault);
     }
-    if (!snapshot_isolate_program_cached(vm.program_, *coro.parallel_map, record->input, record->program, error, skip, coro.parallel_snapshot)) {
+    if (!snapshot_isolate_program_cached(vm.program_, *coro.parallel_map, record->input, record->program,
+                                         error, skip, coro.parallel_snapshot)) {
         mark_failed(record, error); R[in.a] = future_value;
         return vm.memory_ok(fault);
     }

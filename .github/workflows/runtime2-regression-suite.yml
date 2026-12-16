@@ -80,6 +80,14 @@ jobs:
           echo "Expected Nift version: ${NIFT_EXPECT_VERSION:-<unset, well-formed only>}"
           echo "NIFT_EXPECT_VERSION=$NIFT_EXPECT_VERSION" >> "$GITHUB_ENV"
       - name: Run independent contract suite
+        env:
+          # The external runtime-2 contract suite is the legacy black-box oracle;
+          # several modules intentionally exercise legacy-only features (FFI,
+          # exact-number diagnostics, legacy native spellings).  The v4.14+
+          # default Runtime 2.0 refuses unsupported programs by design, so run
+          # this external contract against the legacy channel while the native
+          # Runtime 2.0 suites certify the default path.
+          NIFT_VM: '0'
         run: |
           set +e
           bash regression-suite/run-contract.sh "$PWD/nift/nift" > contract.log 2>&1

@@ -1,5 +1,12 @@
 # Nift release notes
 
+## v4.15.0 — Performance recovery
+
+Nift v4.15.0 recovers the principal performance and memory regressions
+identified after v4.14.0 while preserving the Runtime 2.0 compatibility and
+cross-platform contracts. See the
+[v4.15.0 release notes](docs/evidence/release-4.15.0/release-notes-4.15.0.md).
+
 ## v4.14.0 — Compatibility repairs and developer experience
 
 Nift v4.14.0 completes the Runtime 2.0 compatibility repair programme, adds
