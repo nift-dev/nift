@@ -1,5 +1,4 @@
 #include "rt/parallel_task.h"
-
 #include "HostTrace.h"
 #include "rt/error.h"
 #include "rt/future.h"
@@ -9,7 +8,6 @@
 #include "rt/shared_state_internal.h"
 #include <chrono>
 #include "rt/shared_state.h"
-
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -17,14 +15,6 @@
 #include <system_error>
 #include <thread>
 namespace nift::rt {
-void ParallelOutput::publish(std::string& text) {
-    if (text.empty()) return;
-    std::lock_guard<std::mutex> lock(mutex); pending += text; text.clear();
-}
-void ParallelOutput::drain(std::string& output) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (output.empty()) output.swap(pending); else output += pending; pending.clear();
-}
 std::shared_ptr<ParallelRuntime> ParallelRuntime::from_environment(std::size_t root_heap_budget) {
     std::size_t limit = std::thread::hardware_concurrency();
     limit = std::max<std::size_t>(1, std::min<std::size_t>(8, limit));
@@ -237,8 +227,11 @@ void ParallelRuntime::wait_idle() {
     std::unique_lock<std::mutex> lock(mutex_);
     cv_.wait(lock, [&] { return active_ == 0; });
 }
+
 namespace {
+
 std::atomic<std::uint64_t>& next_parallel_identity = global_task_identity_counter();
+
 void notify_wait_state(const std::shared_ptr<ParallelWait>& state) {
     if (!state) return;
     {
@@ -247,6 +240,7 @@ void notify_wait_state(const std::shared_ptr<ParallelWait>& state) {
     }
     state->cv.notify_all();
 }
+
 } // namespace
 ParallelTaskRecord::~ParallelTaskRecord() {
     if (versions_pinned) if (auto rt = runtime.lock()) rt->unpin_versions(input.registered_struct_versions);
@@ -268,19 +262,23 @@ std::uint64_t parallel_task_identity(const std::shared_ptr<ParallelTaskRecord>& 
     r.tasks[id] = record;
     return id;
 }
+
 void add_parallel_wait_state(const std::shared_ptr<ParallelTaskRecord>& record,
                              const std::shared_ptr<ParallelWait>& state) {
-    if (!record || !state) return; std::lock_guard<std::mutex> lock(record->mutex);
+    if (!record || !state) return;
+    std::lock_guard<std::mutex> lock(record->mutex);
     for (const auto& existing : record->wait_states)
         if (existing.get() == state.get()) return;
     record->wait_states.push_back(state);
 }
+
 void notify_parallel_wait_states(const std::shared_ptr<ParallelTaskRecord>& record) {
     if (!record) return;
     std::lock_guard<std::mutex> lock(record->mutex);
     for (const auto& state : record->wait_states) notify_wait_state(state);
     for (const auto& observer : record->wait_observers) notify_wait_state(observer.state);
 }
+
 void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
     AtomTableScope symbols;
     nift::trace::ContextGuard guard(record->label);
@@ -396,5 +394,7 @@ void run_parallel_task(std::shared_ptr<ParallelTaskRecord> record) {
     }
     record->cv.notify_all();
     notify_parallel_wait_states(record);
+
 }
+
 } // namespace nift::rt

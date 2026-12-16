@@ -173,4 +173,18 @@ bool start_parallel_task(std::shared_ptr<ParallelTaskRecord> record, std::string
     }
 }
 
+void ParallelOutput::publish(std::string& text) {
+    if (text.empty()) return;
+    std::lock_guard<std::mutex> lock(mutex);
+    pending += text;
+    text.clear();
+}
+void ParallelOutput::drain(std::string& output) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (output.empty()) output.swap(pending);
+    else output += pending;
+    pending.clear();
+}
+
 } // namespace nift::rt
+
