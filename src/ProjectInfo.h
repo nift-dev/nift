@@ -2,6 +2,7 @@
 #include "ProjectOwnership.h"
 #include "Types.h"
 #include "HierarchyIndex.h"
+#include <array>
 #include <atomic>
 #include <filesystem>
 #include <mutex>
@@ -52,7 +53,7 @@ public:
     void refresh_project_fingerprint() const;
     std::shared_ptr<const content_model::Model> content_model_value() const;
     std::shared_ptr<const HierarchyIndex> hierarchy_index() const;
-    void refresh_hierarchy_fingerprint() const;
+    std::string refresh_hierarchy_fingerprint() const;
 
     TrackedInfo* find(const std::string& name);
     const TrackedInfo* find(const std::string& name) const;
@@ -63,13 +64,31 @@ public:
     std::filesystem::path output_path(const TrackedInfo& info) const;
     std::filesystem::path pagination_output_path(const TrackedInfo& info, std::size_t page) const;
     std::filesystem::path info_path(const TrackedInfo& info) const;
+#ifndef _WIN32
+    // POSIX fast paths avoid constructing/splitting std::filesystem::path for
+    // the millions of per-page metadata/dependency checks in large builds.
+    // They return an empty string when config paths are non-trivial so the
+    // existing lexical-normalisation path remains the fallback.
+    std::string content_relative_fast(const TrackedInfo& info) const;
+    std::string output_relative_fast(const TrackedInfo& info) const;
+    std::string content_path_fast(const TrackedInfo& info) const;
+    std::string output_path_fast(const TrackedInfo& info) const;
+    std::string info_path_fast(const TrackedInfo& info) const;
+#endif
     std::string relative(const std::filesystem::path& path) const;
     const std::string* read_shared_source(const std::filesystem::path& path) const;
     std::uint64_t observed_source_hash(const std::string* bytes) const;
     std::shared_ptr<const json::Document> read_shared_json(const std::filesystem::path& path, std::string& error) const;
     std::shared_ptr<const nift::RuntimeValue> read_shared_runtime_json(const std::filesystem::path& path, std::string& error) const;
 
-    std::vector<std::string> build_reasons(const TrackedInfo& info) const;
+    // Per-invocation dependency metadata cache. Each change-detection worker
+    // owns one cache: shared templates/assets are checked once per worker and
+    // unique content paths never contend on a global lock.
+    struct DependencyStatusCache {
+        std::unordered_map<std::string, filesystem::DependencyStatus> statuses;
+    };
+    std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr) const;
+    std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const;
     bool needs_build(const TrackedInfo& info, std::string* reason = nullptr) const;
     bool build_one(TrackedInfo& info, std::optional<BuildError>* out_error = nullptr, std::vector<std::string>* identities = nullptr);
     int build_all(bool force, bool explain = false, bool repair = false);
@@ -145,6 +164,9 @@ private:
     mutable std::shared_ptr<const content_model::Model> content_model_value_;
     mutable std::mutex hierarchy_mutex_;
     mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
+    mutable std::string hierarchy_fingerprint_cache_;
+    mutable std::atomic<bool> hierarchy_fingerprint_ready_{false};
+    filesystem::DependencyStatus cached_dependency_status(const std::string& relative_path, DependencyStatusCache* cache) const;
     std::atomic<bool> mutation_started_{false};
     std::atomic<bool> unresolved_mutation_{false};
     // True once build_many processed every job (each one succeeded, failed
@@ -236,7 +258,7 @@ public:
     void print_outstanding_warning_summary(const std::set<std::string>& rebuilt) const;
 private:
     void append_read_observations(std::string& output, const ReadObservations& observed) const;
-    void read_observation_reasons(const json::Document& document, std::vector<std::string>& reasons) const;
+    void read_observation_reasons(const json::Document& document, std::vector<std::string>& reasons, DependencyStatusCache* cache = nullptr) const;
     mutable std::mutex listing_cache_mutex_;
     mutable std::unordered_map<std::string, std::string> listing_cache_;
     void print_build_error(const BuildError& error) const;

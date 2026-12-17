@@ -76,6 +76,8 @@ struct DependencyStatus {
     std::error_code error;
 };
 DependencyStatus dependency_status_native(const std::filesystem::path::value_type* path);
+bool path_exists_native(const std::filesystem::path::value_type* path);
+std::optional<std::string> read_file_checked_native(const std::filesystem::path::value_type* path);
 enum class NativeLeafState { Plain, Missing, Symlink, Reparse, Error };
 NativeLeafState dependency_leaf_native(const std::filesystem::path::value_type* path);
 DependencyStatus dependency_status(const std::filesystem::path& path);

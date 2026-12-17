@@ -15,7 +15,9 @@
 #include <minify/Minify.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <thread>
 #include <cctype>
 #include <limits>
 #include <set>
@@ -39,6 +41,44 @@ std::string mapped_name(const TrackedInfo& info) {
     if (name == "/") name = "index";
     else if (!name.empty() && name.back() == '/') name += "index";
     return name;
+}
+
+namespace {
+// POSIX fast relative path helpers for tracked.json validation. They return an
+// empty string for non-trivial spellings so the filesystem lexical-normalising
+// path remains the fallback. Avoids ~3 std::filesystem::path constructions per
+// tracked entry on project open (166k entries = ~500k path splits).
+bool simple_dir_string(const std::string& directory, std::string& normalized) {
+    if (directory.empty() || directory.front() == '/' || directory.find('\\') != std::string::npos) return false;
+    normalized.clear();
+    normalized.reserve(directory.size() + 1);
+    std::size_t start = 0;
+    while (start < directory.size()) {
+        const std::size_t slash = directory.find('/', start);
+        const std::size_t end = slash == std::string::npos ? directory.size() : slash;
+        const std::string_view segment(directory.data() + start, end - start);
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        normalized += segment;
+        normalized.push_back('/');
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return !normalized.empty();
+}
+
+bool simple_relative_string(const std::string& path) {
+    if (path.empty() || path.front() == '/' || path.find('\\') != std::string::npos) return false;
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string::npos ? path.size() : slash;
+        const std::string_view segment(path.data() + start, end - start);
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return true;
+}
 }
 
 fs::path content_path_of(const fs::path& root, const Config& config, const TrackedInfo& info) {
@@ -319,6 +359,14 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     // Most tracked records are around 100-200 bytes on disk. Reserving from the
     // source size avoids repeated vector growth without requiring a first parse.
     tracked.reserve(std::max<std::size_t>(8, source.size() / 160));
+#ifndef _WIN32
+    std::string fast_content_dir, fast_output_dir;
+    const bool fast_dirs = simple_dir_string(config.content_dir, fast_content_dir) &&
+                           simple_dir_string(config.output_dir, fast_output_dir);
+#else
+    const bool fast_dirs = false;
+    std::string fast_content_dir, fast_output_dir;
+#endif
 
     bool entries_valid = true;
     std::string entry_error;
@@ -425,10 +473,23 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                 return false;
             }
 
-            const fs::path derived_content = content_path_of(root, config, info).lexically_normal();
-            const fs::path derived_output = output_path_of(root, config, info).lexically_normal();
-            const fs::path template_path = (root / info.template_path).lexically_normal();
-            if (!info.template_path.empty() && (derived_content == template_path || derived_output == template_path)) {
+            bool template_conflict = false;
+#ifndef _WIN32
+            if (fast_dirs && simple_relative_string(info.template_path)) {
+                const std::string name = mapped_name(info);
+                const std::string content_rel = fast_content_dir + name + (info.content_ext.empty() ? config.content_ext : info.content_ext);
+                const std::string output_rel = fast_output_dir + name + (info.output_ext.empty() ? config.output_ext : info.output_ext);
+                template_conflict = content_rel == info.template_path || output_rel == info.template_path;
+            } else
+#endif
+            {
+                const fs::path derived_content = content_path_of(root, config, info).lexically_normal();
+                const fs::path derived_output = output_path_of(root, config, info).lexically_normal();
+                const fs::path template_path = (root / info.template_path).lexically_normal();
+                template_conflict = !info.template_path.empty() &&
+                    (derived_content == template_path || derived_output == template_path);
+            }
+            if (template_conflict) {
                 entries_valid = false;
                 entry_error = "tracked template path cannot be the same as its content or output path";
                 return false;
@@ -471,6 +532,14 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     {
         std::vector<std::string> paths;
         paths.reserve(tracked.size());
+#ifndef _WIN32
+        if (fast_dirs) {
+            for (const auto& info : tracked) {
+                const std::string name = mapped_name(info);
+                paths.push_back(fast_content_dir + name + (info.content_ext.empty() ? config.content_ext : info.content_ext));
+            }
+        } else
+#endif
         for (const auto& info : tracked)
             paths.push_back(content_path_of(root, config, info).lexically_normal().generic_string());
         std::sort(paths.begin(), paths.end());
@@ -482,33 +551,76 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 
         std::unordered_set<std::string_view> parents;
         for(const auto& path:paths){const auto slash=path.find_last_of('/');parents.insert(slash==std::string::npos?std::string_view("."):std::string_view(path).substr(0,slash));}
-        for(const auto parent:parents) {
-            auto collect=[&](std::string_view filename) {
-                if(filename.size()<2||filename.substr(filename.size()-2)!=".f")return;
-                bool match=false;
-                for(const auto suffix:{".build.f",".pre-build.f",".post-build.f","-pre-build.f","-post-build.f"}) {
+        // Sidecar discovery scans one directory per tracked parent. On large
+        // projects with hundreds of thousands of content directories this is
+        // the dominant project-open syscall cost; scan parents in parallel
+        // (read-only) with per-thread maps and merge. Small projects keep the
+        // simple sequential path.
+        std::vector<std::string> parent_list;
+        parent_list.reserve(parents.size());
+        for (const auto parent : parents) parent_list.emplace_back(parent);
+        parents.clear();
+        auto scan_parent = [&](const std::string& parent, std::unordered_map<std::string, std::unordered_set<std::string>>& out) {
+            auto collect = [&](std::string_view filename) {
+                if (filename.size() < 2 || filename.substr(filename.size() - 2) != ".f") return;
+                bool match = false;
+                for (const auto suffix : {".build.f", ".pre-build.f", ".post-build.f", "-pre-build.f", "-post-build.f"}) {
                     const std::string_view ending(suffix);
-                    if(filename.size()>=ending.size()&&filename.substr(filename.size()-ending.size())==ending){match=true;break;}
+                    if (filename.size() >= ending.size() && filename.substr(filename.size() - ending.size()) == ending) { match = true; break; }
                 }
-                if(match)sidecars[std::string(parent)].emplace(filename);
+                if (match) out[parent].emplace(filename);
             };
 #ifdef _WIN32
-            const auto pattern=(fs::path(std::string(parent))/"*.f").native();
+            const auto pattern = (fs::path(parent) / "*.f").native();
             WIN32_FIND_DATAW data;
-            const HANDLE handle=FindFirstFileW(pattern.c_str(),&data);
-            if(handle!=INVALID_HANDLE_VALUE) {
-                struct CloseFind {HANDLE value;~CloseFind(){FindClose(value);}} close{handle};
-                do {collect(fs::path(data.cFileName).generic_u8string());}while(FindNextFileW(handle,&data));
+            const HANDLE handle = FindFirstFileW(pattern.c_str(), &data);
+            if (handle != INVALID_HANDLE_VALUE) {
+                struct CloseFind { HANDLE value; ~CloseFind() { FindClose(value); } } close{handle};
+                do { collect(fs::path(data.cFileName).generic_u8string()); } while (FindNextFileW(handle, &data));
             }
 #else
             // Names only: ordinary content must not allocate fs::path per entry.
-            using Directory=std::unique_ptr<DIR,int(*)(DIR*)>;
-            Directory directory(opendir(std::string(parent).c_str()),closedir);
-            if(directory)while(const auto* entry=readdir(directory.get()))collect(entry->d_name);
+            using Directory = std::unique_ptr<DIR, int(*)(DIR*)>;
+            Directory directory(opendir(parent.c_str()), closedir);
+            if (directory) while (const auto* entry = readdir(directory.get())) collect(entry->d_name);
 #endif
+        };
+        const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+        const std::size_t thread_count = parent_list.size() < 64 ? 1 : std::min<std::size_t>(hardware, parent_list.size());
+        if (thread_count == 1) {
+            for (const auto& parent : parent_list) scan_parent(parent, sidecars);
+        } else {
+            std::vector<std::unordered_map<std::string, std::unordered_set<std::string>>> partial(thread_count);
+            std::atomic<std::size_t> next_parent{0};
+            std::vector<std::thread> workers;
+            workers.reserve(thread_count);
+            for (std::size_t t = 0; t < thread_count; ++t) {
+                workers.emplace_back([&, t] {
+                    auto& out = partial[t];
+                    while (true) {
+                        const std::size_t index = next_parent.fetch_add(1, std::memory_order_relaxed);
+                        if (index >= parent_list.size()) break;
+                        scan_parent(parent_list[index], out);
+                    }
+                });
+            }
+            for (auto& worker : workers) worker.join();
+            for (auto& part : partial)
+                for (auto& [parent, names] : part) {
+                    auto& destination = sidecars[parent];
+                    destination.insert(names.begin(), names.end());
+                }
         }
-        parents.clear();
+        parent_list.clear();
         paths.clear();
+#ifndef _WIN32
+        if (fast_dirs) {
+            for (const auto& info : tracked) {
+                const std::string name = mapped_name(info);
+                paths.push_back(fast_output_dir + name + (info.output_ext.empty() ? config.output_ext : info.output_ext));
+            }
+        } else
+#endif
         for (const auto& info : tracked)
             paths.push_back(output_path_of(root, config, info).lexically_normal().generic_string());
         std::sort(paths.begin(), paths.end());
@@ -520,19 +632,44 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     }
 
     if(!sidecars.empty()) for (auto& info : tracked) {
-        const auto content = content_path_of(root, config, info).lexically_normal();
-        const auto parent = content.parent_path();
-        const auto it=sidecars.find(parent.empty()?std::string("."):parent.generic_string());
+        std::string parent_key;
+        std::string stem;
+        std::string parent_prefix;
+        bool fast_parent = false;
+#ifndef _WIN32
+        if (fast_dirs) {
+            const std::string name = mapped_name(info);
+            const std::string extension = info.content_ext.empty() ? config.content_ext : info.content_ext;
+            const std::string relative = fast_content_dir + name + extension;
+            const std::size_t slash = relative.find_last_of('/');
+            parent_key = slash == std::string::npos ? "." : relative.substr(0, slash);
+            const std::size_t filename_start = slash == std::string::npos ? 0 : slash + 1;
+            std::string filename = relative.substr(filename_start);
+            if (filename.size() >= extension.size() && filename.compare(filename.size() - extension.size(), extension.size(), extension) == 0)
+                filename.resize(filename.size() - extension.size());
+            stem = filename;
+            parent_prefix = parent_key == "." ? std::string{} : parent_key + "/";
+            fast_parent = true;
+        }
+#endif
+        fs::path parent;
+        if (!fast_parent) {
+            const auto content = content_path_of(root, config, info).lexically_normal();
+            parent = content.parent_path();
+            parent_key = parent.empty() ? std::string(".") : parent.generic_string();
+            stem = content.stem().generic_string();
+        }
+        const auto it=sidecars.find(parent_key);
         if(it==sidecars.end())continue;
         for (const auto& phase : {"pre-build", "build", "post-build"}) {
             // Existing explicit space-separated generic hooks take precedence too.
             const std::string legacy_key = std::string(phase)=="pre-build" ? "pre build" : "post build";
             if (info.build_hooks.count(phase) || (std::string(phase)!="build" && info.build_hooks.count(legacy_key))) continue;
-            const std::string canonical=content.stem().generic_string()+"."+phase+".f";
-            const std::string legacy=content.stem().generic_string()+"-"+phase+".f";
+            const std::string canonical=stem+"."+phase+".f";
+            const std::string legacy=stem+"-"+phase+".f";
             if (it->second.count(canonical) && it->second.count(legacy) && std::string(phase)!="build") {error="tracked '"+info.name+"': both dotted and deprecated sidecars exist; remove or explicitly select one";return false;}
-            if (it->second.count(canonical)) info.mutable_pipeline().discovered_hooks[phase]=(parent/canonical).lexically_relative(root).generic_string();
-            else if (std::string(phase)!="build" && it->second.count(legacy)) info.mutable_pipeline().discovered_hooks[phase]=(parent/legacy).lexically_relative(root).generic_string();
+            if (it->second.count(canonical)) info.mutable_pipeline().discovered_hooks[phase]=fast_parent ? parent_prefix+canonical : (parent/canonical).lexically_relative(root).generic_string();
+            else if (std::string(phase)!="build" && it->second.count(legacy)) info.mutable_pipeline().discovered_hooks[phase]=fast_parent ? parent_prefix+legacy : (parent/legacy).lexically_relative(root).generic_string();
         }
     }
     // Validation is linear and iterative: long chains cannot exhaust the C++ stack.

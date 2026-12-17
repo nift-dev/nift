@@ -94,9 +94,10 @@ NiftOperationResult automation_untrack(ProjectInfo& project, const std::vector<s
 
 std::vector<std::string> automation_status(ProjectInfo& project) {
     std::vector<std::string> out;
+    ProjectInfo::DependencyStatusCache cache;
     for (auto& info : project.tracked) {
-        std::string reason;
-        if (project.needs_build(info, &reason)) out.push_back(info.name);
+        const auto reasons = project.build_reasons(info, &cache);
+        if (!reasons.empty()) out.push_back(info.name);
     }
     return out;
 }

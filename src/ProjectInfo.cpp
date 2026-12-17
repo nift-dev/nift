@@ -19,6 +19,10 @@
 #include "WatchList.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -267,24 +271,26 @@ std::shared_ptr<const HierarchyIndex> ProjectInfo::hierarchy_index() const {
     std::lock_guard<std::mutex> lock(hierarchy_mutex_);
     if (!hierarchy_) {
         hierarchy_ = std::make_shared<const HierarchyIndex>(HierarchyIndex::build(tracked));
-        // Publish the compact structural fingerprint when the index is built so
-        // hierarchy consumers that render during this build record the value.
+        // Publish the compact structural fingerprint once when the index is
+        // built. The immutable fingerprint is cached in the index; per-page
+        // incremental checks must not rehash the whole hierarchy or re-read
+        // the fingerprint file for every consumer.
         const fs::path path = root / ".nift/hierarchy.fingerprint";
-        const std::string fingerprint = hierarchy_->fingerprint();
-        if (!filesystem::read_file_checked(path) || *filesystem::read_file_checked(path) != fingerprint)
+        const std::string& fingerprint = hierarchy_->fingerprint();
+        if (auto existing = filesystem::read_file_checked(path); !existing || *existing != fingerprint)
             filesystem::write_file(path, fingerprint);
+        hierarchy_fingerprint_cache_ = fingerprint;
+        hierarchy_fingerprint_ready_.store(true, std::memory_order_release);
     }
     return hierarchy_;
 }
 
-void ProjectInfo::refresh_hierarchy_fingerprint() const {
+std::string ProjectInfo::refresh_hierarchy_fingerprint() const {
+    if (hierarchy_fingerprint_ready_.load(std::memory_order_acquire))
+        return hierarchy_fingerprint_cache_;
     const auto hi = hierarchy_index();
-    if (!hi) return;
-    const std::string fingerprint = hi->fingerprint();
-    const fs::path path = root / ".nift/hierarchy.fingerprint";
-    if (auto existing = filesystem::read_file_checked(path); existing && *existing == fingerprint)
-        return;
-    filesystem::write_file(path, fingerprint);
+    if (!hi) return {};
+    return hi->fingerprint();
 }
 
 std::shared_ptr<const nift::RuntimeValue> ProjectInfo::runtime_project_value() const {
@@ -339,9 +345,11 @@ void ProjectInfo::invalidate_content_model() const {
 }
 
 void ProjectInfo::invalidate_hierarchy() const {
+    hierarchy_fingerprint_ready_.store(false, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(hierarchy_mutex_);
         hierarchy_.reset();
+        hierarchy_fingerprint_cache_.clear();
     }
     invalidate_project_value();
 }
@@ -370,6 +378,87 @@ void ProjectInfo::invalidate_tracked_index() {
     invalidate_hierarchy();
 }
 
+
+#ifndef _WIN32
+namespace {
+std::string simple_relative_directory(const std::string& directory) {
+    if (directory.empty() || directory.front() == '/' || directory.find('\\') != std::string::npos)
+        return {};
+    std::string result;
+    result.reserve(directory.size() + 1);
+    std::size_t start = 0;
+    while (start < directory.size()) {
+        const std::size_t slash = directory.find('/', start);
+        const std::size_t end = slash == std::string::npos ? directory.size() : slash;
+        const std::string_view segment(directory.data() + start, end - start);
+        if (segment.empty() || segment == "." || segment == "..") return {};
+        result += segment;
+        result.push_back('/');
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return result;
+}
+
+std::string simple_relative_path(const std::string& path) {
+    if (path.empty() || path.front() == '/' || path.find('\\') != std::string::npos)
+        return {};
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string::npos ? path.size() : slash;
+        const std::string_view segment(path.data() + start, end - start);
+        if (segment.empty() || segment == "." || segment == "..") return {};
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return path;
+}
+
+std::string join_root_native(const fs::path& root, const std::string& relative) {
+    std::string result = root.native();
+    if (result.empty() || result.back() != '/') result.push_back('/');
+    result += relative;
+    return result;
+}
+}
+
+std::string ProjectInfo::content_relative_fast(const TrackedInfo& info) const {
+    const std::string directory = simple_relative_directory(config.content_dir);
+    if (directory.empty()) return {};
+    const std::string name = project_read::mapped_name(info);
+    if (name.empty() || simple_relative_path(name).empty()) return {};
+    return directory + name + (info.content_ext.empty() ? config.content_ext : info.content_ext);
+}
+
+std::string ProjectInfo::output_relative_fast(const TrackedInfo& info) const {
+    const std::string directory = simple_relative_directory(config.output_dir);
+    if (directory.empty()) return {};
+    const std::string name = project_read::mapped_name(info);
+    if (name.empty() || simple_relative_path(name).empty()) return {};
+    return directory + name + (info.output_ext.empty() ? config.output_ext : info.output_ext);
+}
+
+std::string ProjectInfo::content_path_fast(const TrackedInfo& info) const {
+    const std::string relative = content_relative_fast(info);
+    return relative.empty() ? std::string{} : join_root_native(root, relative);
+}
+
+std::string ProjectInfo::output_path_fast(const TrackedInfo& info) const {
+    const std::string relative = output_relative_fast(info);
+    return relative.empty() ? std::string{} : join_root_native(root, relative);
+}
+
+std::string ProjectInfo::info_path_fast(const TrackedInfo& info) const {
+    const std::string relative = output_relative_fast(info);
+    if (relative.empty()) return {};
+    std::string stem = relative;
+    const std::string extension = info.output_ext.empty() ? config.output_ext : info.output_ext;
+    if (stem.size() >= extension.size() && stem.compare(stem.size() - extension.size(), extension.size(), extension) == 0)
+        stem.resize(stem.size() - extension.size());
+    return join_root_native(root, ".nift/" + stem + ".info.json");
+}
+#endif
 
 fs::path ProjectInfo::content_path(const TrackedInfo& info) const {
     return project_read::content_path_of(root, config, info);
@@ -548,6 +637,17 @@ bool ProjectInfo::cached_user_dependencies_match(const TrackedInfo& info, const 
 
 bool ProjectInfo::load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* build_error, SidecarObservation* observation) const {
     if(observation)*observation=SidecarObservation{};
+#ifndef _WIN32
+    const std::string fast_content = content_path_fast(info);
+    if (!fast_content.empty()) {
+        std::string deps_path = fast_content;
+        const std::size_t slash = deps_path.find_last_of('/');
+        const std::size_t dot = deps_path.find_last_of('.');
+        if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) deps_path.resize(dot);
+        deps_path += ".deps.json";
+        if (!filesystem::path_exists_native(deps_path.c_str())) return true;
+    }
+#endif
     fs::path path = content_path(info);
     path.replace_extension(".deps.json");
     if (!filesystem::path_exists(path)) return true;
@@ -664,6 +764,30 @@ void ProjectInfo::reset_build_caches() {
     invalidate_content_model();
 }
 
+filesystem::DependencyStatus ProjectInfo::cached_dependency_status(const std::string& relative_path, DependencyStatusCache* cache) const {
+    if (cache) {
+        const auto found = cache->statuses.find(relative_path);
+        if (found != cache->statuses.end()) return found->second;
+    }
+    filesystem::DependencyStatus status;
+#ifndef _WIN32
+    const std::string simple = simple_relative_path(relative_path);
+    if (!simple.empty()) {
+        const std::string full = join_root_native(root, simple);
+        status = filesystem::dependency_status_native(full.c_str());
+    } else if (!relative_path.empty() && relative_path.front() == '/' &&
+               relative_path.find("//") == std::string::npos) {
+        status = filesystem::dependency_status_native(relative_path.c_str());
+    } else
+#endif
+    {
+        const fs::path path = (root / relative_path).lexically_normal();
+        status = filesystem::dependency_status(path);
+    }
+    if (cache) cache->statuses.emplace(relative_path, status);
+    return status;
+}
+
 void ProjectInfo::refresh_hash_once(const fs::path& dependency) {
     const fs::path normalized = dependency.lexically_normal();
     const fs::path content_root = (root / config.content_dir).lexically_normal();
@@ -712,23 +836,518 @@ bool ProjectInfo::dependency_changed(const fs::path& dependency, const filesyste
     return value != std::to_string(current_hash_cached(dependency));
 }
 
-std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) const {
+
+namespace {
+struct FastPageInfo {
+    std::string name, title, template_path, content_rel, output_rel;
+    std::string pagination_template, pagination_separator;
+    std::string old_hooks, project_fingerprint, hierarchy_fingerprint;
+    bool minify = false;
+    double minify_version = 0;
+    bool pagination = false;
+    double pagination_items = 0;
+    double pagination_pages = 0;
+    bool has_unknown_values = false;
+    double unknown_values = 0;
+    std::vector<std::string> site_warnings;
+    std::vector<std::string> dependencies, reqs, absent;
+    std::map<std::string, std::string> kinds, unreadable, listings;
+    std::map<std::string, std::optional<std::string>> environment;
+    std::optional<std::string> platform, environment_snapshot;
+    bool has_sidecar_state = false;
+};
+
+class FastJson {
+public:
+    explicit FastJson(std::string_view input) : s_(input) {}
+    bool parse_page(FastPageInfo& out) {
+        skip_ws();
+        if (!consume('{')) return false;
+        skip_ws();
+        if (consume('}')) { skip_ws(); return p_ == s_.size(); }
+        bool seen_name = false, seen_title = false, seen_template = false, seen_content = false, seen_output = false;
+        bool seen_minify = false, seen_minify_version = false, seen_pagination = false;
+        bool seen_items = false, seen_pagination_template = false, seen_pagination_separator = false, seen_pagination_pages = false;
+        bool seen_dependencies = false, seen_reqs = false;
+        while (true) {
+            skip_ws();
+            std::string key;
+            if (!parse_string(key) || !consume(':')) return false;
+            skip_ws();
+            if (key == "name") { if (!parse_string(out.name)) return false; seen_name = true; }
+            else if (key == "title") { if (!parse_string(out.title)) return false; seen_title = true; }
+            else if (key == "template") { if (!parse_string(out.template_path)) return false; seen_template = true; }
+            else if (key == "content") { if (!parse_string(out.content_rel)) return false; seen_content = true; }
+            else if (key == "output") { if (!parse_string(out.output_rel)) return false; seen_output = true; }
+            else if (key == "minify") { if (!parse_bool(out.minify)) return false; seen_minify = true; }
+            else if (key == "minify-version") { if (!parse_number(out.minify_version)) return false; seen_minify_version = true; }
+            else if (key == "pagination") { if (!parse_bool(out.pagination)) return false; seen_pagination = true; }
+            else if (key == "pagination-items-per-page") { if (!parse_number(out.pagination_items)) return false; seen_items = true; }
+            else if (key == "pagination-template") { if (!parse_string(out.pagination_template)) return false; seen_pagination_template = true; }
+            else if (key == "pagination-separator") { if (!parse_string(out.pagination_separator)) return false; seen_pagination_separator = true; }
+            else if (key == "pagination-pages") { if (!parse_number(out.pagination_pages)) return false; seen_pagination_pages = true; }
+            else if (key == "build-hooks") { if (!parse_string(out.old_hooks)) return false; }
+            else if (key == "project-fingerprint") { if (!parse_string(out.project_fingerprint)) return false; }
+            else if (key == "hierarchy-fingerprint") { if (!parse_string(out.hierarchy_fingerprint)) return false; }
+            else if (key == "dependencies") { if (!parse_string_array(out.dependencies)) return false; seen_dependencies = true; }
+            else if (key == "reqs") { if (!parse_string_array(out.reqs)) return false; seen_reqs = true; }
+            else if (key == "site-unknown-values") { if (!parse_number(out.unknown_values)) return false; out.has_unknown_values = true; }
+            else if (key == "site-warnings") { if (!parse_string_array(out.site_warnings)) return false; }
+            else if (key == "absent") { if (!parse_string_array(out.absent)) return false; }
+            else if (key == "kinds") { if (!parse_string_map(out.kinds)) return false; }
+            else if (key == "unreadable") { if (!parse_string_map(out.unreadable)) return false; }
+            else if (key == "listings") { if (!parse_string_map(out.listings)) return false; }
+            else if (key == "environment") { if (!parse_env_map(out.environment)) return false; }
+            else if (key == "platform") { std::string v; if (!parse_string(v)) return false; out.platform = std::move(v); }
+            else if (key == "environment-snapshot") { std::string v; if (!parse_string(v)) return false; out.environment_snapshot = std::move(v); }
+            else if (key == "sidecar-state") { out.has_sidecar_state = true; if (!skip_value(0)) return false; }
+            else { if (!skip_value(0)) return false; }
+            skip_ws();
+            if (consume('}')) break;
+            if (!consume(',')) return false;
+        }
+        skip_ws();
+        if (p_ != s_.size()) return false;
+        return seen_name && seen_title && seen_template && seen_content && seen_output &&
+               seen_minify && seen_minify_version && seen_pagination && seen_items &&
+               seen_pagination_template && seen_pagination_separator && seen_pagination_pages &&
+               seen_dependencies && seen_reqs;
+    }
+private:
+    std::string_view s_;
+    std::size_t p_ = 0;
+
+    void skip_ws() {
+        while (p_ < s_.size() && (s_[p_] == ' ' || s_[p_] == '\n' || s_[p_] == '\r' || s_[p_] == '\t')) ++p_;
+    }
+    bool consume(char c) {
+        if (p_ < s_.size() && s_[p_] == c) { ++p_; return true; }
+        return false;
+    }
+    bool literal(std::string_view text) {
+        if (s_.substr(p_, text.size()) != text) return false;
+        p_ += text.size();
+        return true;
+    }
+    bool parse_bool(bool& out) {
+        if (literal("true")) { out = true; return true; }
+        if (literal("false")) { out = false; return true; }
+        return false;
+    }
+    bool parse_number(double& out) {
+        const std::size_t start = p_;
+        if (p_ < s_.size() && s_[p_] == '-') ++p_;
+        if (p_ >= s_.size()) return false;
+        if (s_[p_] == '0') ++p_;
+        else if (s_[p_] >= '1' && s_[p_] <= '9') { while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_; }
+        else return false;
+        if (p_ < s_.size() && s_[p_] == '.') {
+            ++p_;
+            const std::size_t digits = p_;
+            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_;
+            if (p_ == digits) return false;
+        }
+        if (p_ < s_.size() && (s_[p_] == 'e' || s_[p_] == 'E')) {
+            ++p_;
+            if (p_ < s_.size() && (s_[p_] == '+' || s_[p_] == '-')) ++p_;
+            const std::size_t digits = p_;
+            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_;
+            if (p_ == digits) return false;
+        }
+        const std::string number(s_.substr(start, p_ - start));
+        char* end = nullptr;
+        out = std::strtod(number.c_str(), &end);
+        return end == number.c_str() + number.size() && std::isfinite(out);
+    }
+    static int hex_digit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+    bool parse_hex4(unsigned& value) {
+        if (p_ + 4 > s_.size()) return false;
+        value = 0;
+        for (int i = 0; i < 4; ++i) {
+            const int d = hex_digit(s_[p_++]);
+            if (d < 0) return false;
+            value = (value << 4) | static_cast<unsigned>(d);
+        }
+        return true;
+    }
+    static void append_utf8(std::string& out, unsigned cp) {
+        if (cp <= 0x7F) out.push_back(static_cast<char>(cp));
+        else if (cp <= 0x7FF) {
+            out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else if (cp <= 0xFFFF) {
+            out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else {
+            out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+    }
+    bool parse_string(std::string& out) {
+        skip_ws();
+        if (!consume('"')) return false;
+        out.clear();
+        while (p_ < s_.size()) {
+            const unsigned char c = static_cast<unsigned char>(s_[p_++]);
+            if (c == '"') return true;
+            if (c == '\\') {
+                if (p_ >= s_.size()) return false;
+                const char esc = s_[p_++];
+                switch (esc) {
+                    case '"': out.push_back('"'); break;
+                    case '\\': out.push_back('\\'); break;
+                    case '/': out.push_back('/'); break;
+                    case 'b': out.push_back('\b'); break;
+                    case 'f': out.push_back('\f'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    case 'u': {
+                        unsigned cp = 0;
+                        if (!parse_hex4(cp)) return false;
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            if (p_ + 2 > s_.size() || s_[p_] != '\\' || s_[p_ + 1] != 'u') return false;
+                            p_ += 2;
+                            unsigned low = 0;
+                            if (!parse_hex4(low) || low < 0xDC00 || low > 0xDFFF) return false;
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                        } else if (cp >= 0xDC00 && cp <= 0xDFFF) return false;
+                        append_utf8(out, cp);
+                        break;
+                    }
+                    default: return false;
+                }
+            } else if (c < 0x20) return false;
+            else out.push_back(static_cast<char>(c));
+        }
+        return false;
+    }
+    bool parse_string_array(std::vector<std::string>& out) {
+        skip_ws();
+        if (!consume('[')) return false;
+        skip_ws();
+        out.clear();
+        if (consume(']')) return true;
+        while (true) {
+            std::string value;
+            if (!parse_string(value)) return false;
+            out.push_back(std::move(value));
+            skip_ws();
+            if (consume(']')) return true;
+            if (!consume(',')) return false;
+            skip_ws();
+        }
+    }
+    bool parse_string_map(std::map<std::string, std::string>& out) {
+        skip_ws();
+        if (!consume('{')) return false;
+        skip_ws();
+        out.clear();
+        if (consume('}')) return true;
+        while (true) {
+            skip_ws();
+            std::string key, value;
+            if (!parse_string(key) || !consume(':') || !parse_string(value)) return false;
+            out[std::move(key)] = std::move(value);
+            skip_ws();
+            if (consume('}')) return true;
+            if (!consume(',')) return false;
+            skip_ws();
+        }
+    }
+    bool parse_env_map(std::map<std::string, std::optional<std::string>>& out) {
+        skip_ws();
+        if (!consume('{')) return false;
+        skip_ws();
+        out.clear();
+        if (consume('}')) return true;
+        while (true) {
+            skip_ws();
+            std::string key;
+            if (!parse_string(key) || !consume(':')) return false;
+            skip_ws();
+            if (literal("null")) out[std::move(key)] = std::nullopt;
+            else { std::string value; if (!parse_string(value)) return false; out[std::move(key)] = std::move(value); }
+            skip_ws();
+            if (consume('}')) return true;
+            if (!consume(',')) return false;
+            skip_ws();
+        }
+    }
+    bool skip_value(int depth) {
+        if (depth > 64) return false;
+        skip_ws();
+        if (p_ >= s_.size()) return false;
+        const char c = s_[p_];
+        if (c == '"') { std::string ignored; return parse_string(ignored); }
+        if (c == '{') {
+            ++p_; skip_ws(); if (consume('}')) return true;
+            while (true) {
+                skip_ws(); std::string key;
+                if (!parse_string(key) || !consume(':')) return false;
+                if (!skip_value(depth + 1)) return false;
+                skip_ws(); if (consume('}')) return true;
+                if (!consume(',')) return false;
+            }
+        }
+        if (c == '[') {
+            ++p_; skip_ws(); if (consume(']')) return true;
+            while (true) {
+                if (!skip_value(depth + 1)) return false;
+                skip_ws(); if (consume(']')) return true;
+                if (!consume(',')) return false;
+            }
+        }
+        if (c == 't') return literal("true");
+        if (c == 'f') return literal("false");
+        if (c == 'n') return literal("null");
+        double ignored = 0;
+        return parse_number(ignored);
+    }
+};
+
+bool parse_page_info_fast(const std::string& bytes, FastPageInfo& out) {
+    FastJson parser(bytes);
+    return parser.parse_page(out);
+}
+}
+
+std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, DependencyStatusCache* cache) const {
+#ifndef _WIN32
+    if (config.incremental_mode == "modified" && !identity_catalogue_) {
+        const std::string fast_output = output_path_fast(info);
+        const std::string fast_page_info = info_path_fast(info);
+        const std::string fast_content_rel = content_relative_fast(info);
+        const std::string fast_output_rel = output_relative_fast(info);
+        if (!fast_output.empty() && !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty()) {
+            std::vector<std::string> reasons;
+            if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+            if (!filesystem::path_exists_native(fast_output.c_str())) reasons.push_back("generated output is missing");
+            const auto page_info_status = filesystem::dependency_status_native(fast_page_info.c_str());
+            if (!page_info_status.exists) {
+                reasons.push_back("page build metadata is missing");
+                return reasons;
+            }
+            if (!page_info_status.error) {
+                auto bytes = filesystem::read_file_checked_native(fast_page_info.c_str());
+                FastPageInfo data;
+                if (bytes && parse_page_info_fast(*bytes, data)) {
+                    if (config.strict_values) {
+                        const bool valid = data.has_unknown_values &&
+                            std::isfinite(data.unknown_values) && data.unknown_values >= 0 &&
+                            std::floor(data.unknown_values) == data.unknown_values;
+                        if (!valid) reasons.push_back("strict-values is on and the page's build metadata has no unknown-value record (needs verification)");
+                        else if (data.unknown_values > 0) reasons.push_back("strict-values is on and the page published unknown $[...] values");
+                    }
+                    if (!data.site_warnings.empty()) {
+                        std::lock_guard<std::mutex> lock(outstanding_warning_mutex_);
+                        outstanding_warnings_[info.name] = data.site_warnings;
+                    }
+                    for (const auto& path : data.absent) {
+                        if (cached_dependency_status(path, cache).exists)
+                            reasons.push_back("path that was absent now exists: " + path);
+                    }
+                    for (const auto& [path, kind] : data.kinds) {
+                        const fs::path resolved = nift::observe::resolve(root, path);
+                        std::error_code error;
+                        const auto status = fs::status(resolved, error);
+                        const std::string current = error || !fs::exists(status) ? std::string{} :
+                            fs::is_regular_file(status) ? "file" : fs::is_directory(status) ? "directory" : "other";
+                        if (!current.empty() && kind != current) reasons.push_back("path changed type: " + path);
+                    }
+                    for (const auto& [path, token] : data.unreadable) {
+                        const std::string current = filesystem::read_access_error(nift::observe::resolve(root, path));
+                        if (token != current) reasons.push_back("path readability changed: " + path);
+                    }
+                    for (const auto& [key, fingerprint] : data.listings) {
+                        if (listing_fingerprint_cached(key) != fingerprint)
+                            reasons.push_back("directory listing changed: " + key.substr(key.find(':') + 1));
+                    }
+                    for (const auto& [name, recorded] : data.environment) {
+                        const auto current = nift::observe::environment_value(name);
+                        const bool same = !recorded.has_value() ? !current : (current && *current == *recorded);
+                        if (!same) reasons.push_back("environment variable changed: " + name);
+                    }
+                    if (data.platform.has_value() && *data.platform != target_)
+                        reasons.push_back("platform changed");
+                    if (data.environment_snapshot.has_value() &&
+                        *data.environment_snapshot != nift::observe::environment_fingerprint())
+                        reasons.push_back("environment changed");
+
+                    if (data.old_hooks != build_script_signature(info)) reasons.push_back("build scripts changed");
+                    if (data.name != info.name) reasons.push_back("tracked name changed");
+                    if (data.title != info.title) reasons.push_back("tracked title changed");
+                    if (data.template_path != info.template_path) reasons.push_back("tracked template changed");
+                    if (data.content_rel != fast_content_rel) reasons.push_back("tracked content path changed");
+                    if (data.output_rel != fast_output_rel) reasons.push_back("tracked output path changed");
+
+                    const bool current_paginate = info.paginate.has_value();
+                    if (data.pagination != current_paginate) reasons.push_back("pagination setting changed");
+                    const bool stored_pages_valid = std::isfinite(data.pagination_pages) &&
+                        std::floor(data.pagination_pages) == data.pagination_pages && data.pagination_pages >= 0;
+                    const std::size_t stored_pages = stored_pages_valid ? static_cast<std::size_t>(data.pagination_pages) : 0;
+                    if (!stored_pages_valid) reasons.push_back("page build metadata has invalid pagination page count");
+                    if (current_paginate) {
+                        const fs::path current_content = content_path(info);
+                        const fs::path effective_template = info.paginate->template_path.has_value()
+                            ? (root / *info.paginate->template_path).lexically_normal()
+                            : current_content.parent_path() / (current_content.stem().generic_string() + ".paginate.html");
+                        std::string effective_separator;
+                        if (info.paginate->separator_path.has_value())
+                            effective_separator = relative((root / *info.paginate->separator_path).lexically_normal());
+                        else {
+                            const fs::path candidate = current_content.parent_path() / (current_content.stem().generic_string() + ".separator.html");
+                            if (filesystem::path_exists(candidate)) effective_separator = relative(candidate);
+                        }
+                        if (!std::isfinite(data.pagination_items) ||
+                            std::floor(data.pagination_items) != data.pagination_items ||
+                            data.pagination_items != static_cast<double>(info.paginate->items_per_page))
+                            reasons.push_back("pagination items-per-page changed");
+                        if (data.pagination_template != relative(effective_template)) reasons.push_back("pagination template changed");
+                        if (data.pagination_separator != effective_separator) reasons.push_back("pagination separator changed");
+                        for (std::size_t page = 2; page <= stored_pages; ++page)
+                            if (!filesystem::path_exists(pagination_output_path(info, page)))
+                                reasons.push_back("generated pagination output is missing: " + relative(pagination_output_path(info, page)));
+                    } else if (data.pagination_items != 0 || !data.pagination_template.empty() ||
+                               !data.pagination_separator.empty() || stored_pages != 0) {
+                        reasons.push_back("pagination setting changed");
+                    }
+
+                    std::string current_output_extension = info.output_ext.empty() ? config.output_ext : info.output_ext;
+                    std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    const bool current_minify = info.minify.has_value()
+                        ? *info.minify
+                        : config.minify_exts.count(current_output_extension) != 0;
+                    if (data.minify != current_minify) reasons.push_back("minification setting changed");
+                    const int expected_minify_version = current_minify ? minify::format_version : 0;
+                    if (!std::isfinite(data.minify_version) ||
+                        std::floor(data.minify_version) != data.minify_version ||
+                        data.minify_version != expected_minify_version)
+                        reasons.push_back("minifier version changed");
+
+                    bool saved_edges_clean = true;
+                    for (const auto& value : data.dependencies) {
+                        if (value == ".nift/project.fingerprint") {
+                            saved_edges_clean = false;
+                            refresh_project_fingerprint();
+                            const std::string current = filesystem::read_file_checked(root / ".nift/project.fingerprint").value_or(std::string{});
+                            if (current != data.project_fingerprint) reasons.push_back("project model changed");
+                            continue;
+                        }
+                        if (value == ".nift/hierarchy.fingerprint") {
+                            saved_edges_clean = false;
+                            const std::string current = refresh_hierarchy_fingerprint();
+                            if (current != data.hierarchy_fingerprint) reasons.push_back("hierarchy structure changed");
+                            continue;
+                        }
+                        const auto status = cached_dependency_status(value, cache);
+                        if (!status.exists || status.error) {
+                            saved_edges_clean = false;
+                            reasons.push_back("dependency removed: " + value);
+                        } else if (status.mtime >= page_info_status.mtime) {
+                            saved_edges_clean = false;
+                            reasons.push_back("dependency changed: " + value);
+                        }
+                    }
+                    const fs::path normalized_root = root.lexically_normal();
+                    for (const auto& value : data.reqs) {
+                        const auto requirement_status = cached_dependency_status(value, cache);
+                        if (!requirement_status.exists || requirement_status.error) {
+                            const fs::path requirement = (root / value).lexically_normal();
+                            if (!metadata_path_is_safe(requirement, normalized_root)) {
+                                reasons.push_back("page build metadata has an invalid requirement");
+                                continue;
+                            }
+                            if (!is_tracked_output(requirement)) {
+                                reasons.push_back("required path missing: " + value);
+                                continue;
+                            }
+                        }
+                        if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root) {
+                            const fs::path requirement = (root / value).lexically_normal();
+                            if (!filesystem::path_within(fs::path(configured_root), requirement))
+                                reasons.push_back("required path escapes configured filesystem root: " + value);
+                        }
+                    }
+                    std::set<std::string> user_dependencies;
+                    if (!load_user_dependencies(info, user_dependencies, nullptr)) {
+                        reasons.push_back("user dependency metadata is invalid");
+                    } else {
+                        for (const auto& dependency_name : user_dependencies) {
+                            const std::string reason = "dependency changed: " + dependency_name;
+                            const std::string removed = "dependency removed: " + dependency_name;
+                            if (std::find(reasons.begin(), reasons.end(), reason) != reasons.end() ||
+                                std::find(reasons.begin(), reasons.end(), removed) != reasons.end()) continue;
+                            const auto status = cached_dependency_status(dependency_name, cache);
+                            if (!status.exists || status.error) reasons.push_back(removed);
+                            else if (status.mtime >= page_info_status.mtime) reasons.push_back(reason);
+                        }
+                    }
+                    (void)saved_edges_clean;
+                    return reasons;
+                }
+            }
+        }
+    }
+#endif
+    return build_reasons_json(info, cache);
+}
+
+std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const {
     std::vector<std::string> reasons;
-    const fs::path output = output_path(info);
-    const fs::path page_info = info_path(info);
+#ifndef _WIN32
+    const std::string fast_output = output_path_fast(info);
+    const std::string fast_page_info = info_path_fast(info);
+    const std::string fast_content_rel = content_relative_fast(info);
+    const std::string fast_output_rel = output_relative_fast(info);
+#endif
+    fs::path output;
+    fs::path page_info;
+    filesystem::DependencyStatus page_info_status;
     // D-020: a page whose last build failed keeps its last-good output and
     // page-info, and is rebuilt whatever else is (un)changed.
     if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
 
-    if (!filesystem::path_exists(output)) reasons.push_back("generated output is missing");
-    if (!filesystem::path_exists(page_info)) {
-        reasons.push_back("page build metadata is missing");
-        return reasons;
+#ifndef _WIN32
+    if (!fast_output.empty() && !fast_page_info.empty()) {
+        if (!filesystem::path_exists_native(fast_output.c_str())) reasons.push_back("generated output is missing");
+        page_info_status = filesystem::dependency_status_native(fast_page_info.c_str());
+        if (!page_info_status.exists) {
+            reasons.push_back("page build metadata is missing");
+            return reasons;
+        }
+    } else
+#endif
+    {
+        output = output_path(info);
+        page_info = info_path(info);
+        if (!filesystem::path_exists(output)) reasons.push_back("generated output is missing");
+        page_info_status = filesystem::dependency_status(page_info);
+        if (!page_info_status.exists) {
+            reasons.push_back("page build metadata is missing");
+            return reasons;
+        }
     }
 
     json::Document document;
     std::string error;
-    if (!load_json_file(page_info, document, error) || !document.is_object() ||
+#ifndef _WIN32
+    const bool metadata_loaded = !fast_page_info.empty()
+        ? load_json_file_native(fast_page_info.c_str(), document, error)
+        : load_json_file(page_info, document, error);
+#else
+    const bool metadata_loaded = load_json_file(page_info, document, error);
+#endif
+    if (!metadata_loaded || !document.is_object() ||
         !document.has("dependencies") || !document["dependencies"].is_array() ||
         !document.has("reqs") || !document["reqs"].is_array() ||
         !document.has("name") || !document["name"].is_string() ||
@@ -768,15 +1387,23 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
         if (!recorded.empty()) { std::lock_guard<std::mutex> lock(outstanding_warning_mutex_); outstanding_warnings_[info.name] = std::move(recorded); }
     }
 
-    read_observation_reasons(document, reasons);
+    read_observation_reasons(document, reasons, cache);
     const std::string current_hooks = build_script_signature(info);
     const std::string old_hooks=document.has("build-hooks")&&document["build-hooks"].is_string()?document["build-hooks"].string:std::string{};
     if(old_hooks!=current_hooks) reasons.push_back("build scripts changed");
     if (document["name"].string != info.name) reasons.push_back("tracked name changed");
     if (document["title"].string != info.title) reasons.push_back("tracked title changed");
     if (document["template"].string != info.template_path) reasons.push_back("tracked template changed");
-    if (document["content"].string != relative(content_path(info))) reasons.push_back("tracked content path changed");
-    if (document["output"].string != relative(output_path(info))) reasons.push_back("tracked output path changed");
+#ifndef _WIN32
+    if (!fast_content_rel.empty() && !fast_output_rel.empty()) {
+        if (document["content"].string != fast_content_rel) reasons.push_back("tracked content path changed");
+        if (document["output"].string != fast_output_rel) reasons.push_back("tracked output path changed");
+    } else
+#endif
+    {
+        if (document["content"].string != relative(content_path(info))) reasons.push_back("tracked content path changed");
+        if (document["output"].string != relative(output_path(info))) reasons.push_back("tracked output path changed");
+    }
 
     const bool current_paginate = info.paginate.has_value();
     if (document["pagination"].boolean != current_paginate) reasons.push_back("pagination setting changed");
@@ -818,7 +1445,6 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
         ? *info.minify
         : config.minify_exts.count(current_output_extension) != 0;
     if (document["minify"].boolean != current_minify) reasons.push_back("minification setting changed");
-    const auto page_info_status = filesystem::dependency_status(page_info);
     if (!page_info_status.exists || page_info_status.error) {
         reasons.push_back("page build metadata status is unavailable");
         return reasons;
@@ -848,11 +1474,16 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
                 continue;
             }
         }
-        const fs::path dependency = (root / value.string).lexically_normal();
-        if (!metadata_path_is_safe(dependency, normalized_root)) {
-            saved_edges_clean=false;
-            reasons.push_back("page build metadata has an invalid dependency");
-            continue;
+        // Modified mode only needs the dependency's mtime. Hash/hybrid modes
+        // still need the normalized path for snapshot comparison.
+        fs::path dependency;
+        if (config.incremental_mode != "modified") {
+            dependency = (root / value.string).lexically_normal();
+            if (!metadata_path_is_safe(dependency, normalized_root)) {
+                saved_edges_clean=false;
+                reasons.push_back("page build metadata has an invalid dependency");
+                continue;
+            }
         }
         if (value.string == ".nift/project.fingerprint") {
             saved_edges_clean=false;
@@ -874,14 +1505,14 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
         }
         if (value.string == ".nift/hierarchy.fingerprint") {
             saved_edges_clean=false;
-            // Compact structural hierarchy dependency: one fingerprint value
+            // Compact structural hierarchy dependency: one cached fingerprint
             // covering the page name/parentage structure, so add/remove/rename/
             // reparent invalidates hierarchy consumers without a per-page x
-            // project-size dependency list.
-            refresh_hierarchy_fingerprint();
+            // project-size dependency list. The fingerprint is computed once
+            // and shared; do not recompute or re-read it per page.
+            const std::string current = refresh_hierarchy_fingerprint();
             if (config.incremental_mode != "modified" && dependency_changed(dependency,filesystem::dependency_status(dependency),page_info_status,document["dependency-hashes"],value.string))
                 reasons.push_back("dependency snapshot changed or invalid: " + value.string);
-            const std::string current = filesystem::read_file_checked(root / ".nift/hierarchy.fingerprint").value_or(std::string{});
             std::string stored;
             if (document.has("hierarchy-fingerprint") && document["hierarchy-fingerprint"].is_string())
                 stored = document["hierarchy-fingerprint"].string;
@@ -889,7 +1520,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
                 reasons.push_back("hierarchy structure changed");
             continue;
         }
-        const auto status = filesystem::dependency_status(dependency);
+        const auto status = cached_dependency_status(value.string, cache);
         if (!status.exists || status.error) {
             saved_edges_clean=false;reasons.push_back("dependency removed: " + value.string);
         } else if (dependency_changed(dependency, status, page_info_status, document["dependency-hashes"], value.string)) {
@@ -914,7 +1545,8 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info) con
         // the overall invocation fails without making otherwise-valid referrers
         // stale. Concrete/untracked requirements still rebuild the referrer when
         // their path disappears.
-        if (!filesystem::path_exists(requirement) && !is_tracked_output(requirement)) {
+        const auto requirement_status = cached_dependency_status(value.string, cache);
+        if ((!requirement_status.exists || requirement_status.error) && !is_tracked_output(requirement)) {
             reasons.push_back("required path missing: " + value.string);
             continue;
         }
@@ -1121,11 +1753,14 @@ void ProjectInfo::append_read_observations(std::string& output, const ReadObserv
         output += ",\n  \"environment-snapshot\": \"" + nift::observe::environment_fingerprint() + "\"";
 }
 
-void ProjectInfo::read_observation_reasons(const json::Document& document, std::vector<std::string>& reasons) const {
+void ProjectInfo::read_observation_reasons(const json::Document& document, std::vector<std::string>& reasons, DependencyStatusCache* cache) const {
     if (document.has("absent") && document["absent"].is_array()) {
         for (const auto& value : document["absent"].array) {
             if (!value.is_string()) { reasons.push_back("page build metadata has an invalid absent path"); continue; }
-            if (filesystem::path_exists(nift::observe::resolve(root, value.string)))
+            // Absent paths are commonly shared template-probe paths repeated by
+            // every page; use the build-scoped stat cache instead of checking
+            // the same path once per page.
+            if (cached_dependency_status(value.string, cache).exists)
                 reasons.push_back("path that was absent now exists: " + value.string);
         }
     }
@@ -1237,8 +1872,7 @@ bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::s
             filesystem::read_file_checked(root / ".nift/project.fingerprint").value_or(std::string{}));
     output += "\",\n  \"hierarchy-fingerprint\": \"";
     if (dependencies.count(".nift/hierarchy.fingerprint") != 0)
-        json::Document::append_escaped_string(output,
-            filesystem::read_file_checked(root / ".nift/hierarchy.fingerprint").value_or(std::string{}));
+        json::Document::append_escaped_string(output, refresh_hierarchy_fingerprint());
     output += "\",\n  \"dependencies\": [";
 
     if (!dependencies.empty()) output.push_back('\n');
@@ -1757,9 +2391,10 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         if(!info.template_path.empty())identities->push_back(relative(root/info.template_path));
         identities->push_back(relative(sidecar_path));
     } catch (...) { identities->clear(); /* Optional discovery cannot fail a consumer. */ }
-    if (has_build_dependencies)
+    if (has_build_dependencies) {
         for (std::size_t page = 1; page <= std::max({std::size_t(1),previous_pagination_pages,new_pagination_pages}); ++page)
             invalidate_output_caches(pagination_output_path(info,page));
+    }
     return true;
 }
 
@@ -1772,11 +2407,12 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         std::unordered_set<std::string> included;included.reserve(jobs.size());
         for(const auto& job:jobs)included.insert(job.info->name);
         if(!targeted)for(auto& info:tracked)if(included.insert(info.name).second)jobs.push_back({&info,{},true});
+        DependencyStatusCache prerequisite_cache;
         // Iterate closure; up-to-date prerequisites require no execution.
         for(std::size_t i=0;i<jobs.size();++i) for(const auto& name:jobs[i].info->pipeline().depends) {
             auto* prerequisite=find(name);
             if(!prerequisite){console::error("unknown build prerequisite '"+name+"'");return 1;}
-            if(included.insert(name).second){auto reasons=build_reasons(*prerequisite);const bool clean=reasons.empty();jobs.push_back({prerequisite,std::move(reasons),clean});}
+            if(included.insert(name).second){auto reasons=build_reasons(*prerequisite,&prerequisite_cache);const bool clean=reasons.empty();jobs.push_back({prerequisite,std::move(reasons),clean});}
         }
     }
     const auto& jobs=has_build_dependencies?expanded_jobs:initial_jobs;
@@ -1856,6 +2492,7 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         scheduler_cv.notify_all();
     };
     auto worker = [&] {
+        DependencyStatusCache worker_cache;
         while (true) {
             std::size_t index;
             if(has_build_dependencies){const auto lock_started=scheduler_stats?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};std::unique_lock<std::mutex> lock(scheduler_mutex);if(scheduler_stats){lock_wait_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-lock_started).count();}while(ready_cursor==ready.size()&&remaining!=0){scheduler_cv.wait(lock);if(scheduler_stats)++wakeups;}if(!remaining)break;index=ready[ready_cursor++];if(scheduler_stats){++active;peak_active=std::max(peak_active,active);}}
@@ -1863,7 +2500,7 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
             if(has_build_dependencies&&blocked[index]){complete_job(index);continue;}
             if(jobs[index].validation_only) {
                 if(prerequisite_executed[index]) {
-                    auto reasons=build_reasons(*jobs[index].info);
+                    auto reasons=build_reasons(*jobs[index].info, &worker_cache);
                     if(!reasons.empty()){executed[index]=1;expanded_jobs[index].reasons=std::move(reasons);}
                 }
                 if(!executed[index]){succeeded[index]=1;complete_job(index);continue;}
@@ -1873,6 +2510,7 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
             // are emitted only after progress has stopped, so no diagnostic
             // can ever be written into an active progress line.
             succeeded[index] = build_one(*jobs[index].info, &errors[index],discovered.empty()?nullptr:&discovered[index]) ? 1 : 0;
+            if (has_build_dependencies) worker_cache.statuses.clear();
             complete_job(index);
         }
     };
@@ -2131,10 +2769,11 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
         workers.reserve(thread_count);
         for (std::size_t t = 0; t < thread_count; ++t) {
             workers.emplace_back([&] {
+                DependencyStatusCache cache;
                 while (true) {
                     const std::size_t index = next.fetch_add(1, std::memory_order_relaxed);
                     if (index >= tracked.size()) break;
-                    reasons[index] = build_reasons(tracked[index]);
+                    reasons[index] = build_reasons(tracked[index], &cache);
                 }
             });
         }
