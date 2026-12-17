@@ -2,6 +2,7 @@
 #include "IdentityPublication.h"
 #include <condition_variable>
 #include "ProjectInfo.h"
+#include "rt/thread_owned.h"
 #include "ReadObservation.h"
 #include "RuntimeJson.h"
 #include "ProjectInfoHost.h"
@@ -855,12 +856,24 @@ struct FastPageInfo {
     std::map<std::string, std::optional<std::string>> environment;
     std::optional<std::string> platform, environment_snapshot;
     bool has_sidecar_state = false;
+
+    void reset_scalars() {
+        name.clear(); title.clear(); template_path.clear(); content_rel.clear(); output_rel.clear();
+        pagination_template.clear(); pagination_separator.clear();
+        old_hooks.clear(); project_fingerprint.clear(); hierarchy_fingerprint.clear();
+        minify = false; minify_version = 0; pagination = false; pagination_items = 0; pagination_pages = 0;
+        has_unknown_values = false; unknown_values = 0;
+        kinds.clear(); unreadable.clear(); listings.clear(); environment.clear();
+        platform.reset(); environment_snapshot.reset();
+        has_sidecar_state = false;
+    }
 };
 
 class FastJson {
 public:
     explicit FastJson(std::string_view input) : s_(input) {}
     bool parse_page(FastPageInfo& out) {
+        out.reset_scalars();
         skip_ws();
         if (!consume('{')) return false;
         skip_ws();
@@ -868,7 +881,7 @@ public:
         bool seen_name = false, seen_title = false, seen_template = false, seen_content = false, seen_output = false;
         bool seen_minify = false, seen_minify_version = false, seen_pagination = false;
         bool seen_items = false, seen_pagination_template = false, seen_pagination_separator = false, seen_pagination_pages = false;
-        bool seen_dependencies = false, seen_reqs = false;
+        bool seen_dependencies = false, seen_reqs = false, seen_warnings = false, seen_absent = false;
         while (true) {
             skip_ws();
             std::string key;
@@ -892,8 +905,8 @@ public:
             else if (key == "dependencies") { if (!parse_string_array(out.dependencies)) return false; seen_dependencies = true; }
             else if (key == "reqs") { if (!parse_string_array(out.reqs)) return false; seen_reqs = true; }
             else if (key == "site-unknown-values") { if (!parse_number(out.unknown_values)) return false; out.has_unknown_values = true; }
-            else if (key == "site-warnings") { if (!parse_string_array(out.site_warnings)) return false; }
-            else if (key == "absent") { if (!parse_string_array(out.absent)) return false; }
+            else if (key == "site-warnings") { if (!parse_string_array(out.site_warnings)) return false; seen_warnings = true; }
+            else if (key == "absent") { if (!parse_string_array(out.absent)) return false; seen_absent = true; }
             else if (key == "kinds") { if (!parse_string_map(out.kinds)) return false; }
             else if (key == "unreadable") { if (!parse_string_map(out.unreadable)) return false; }
             else if (key == "listings") { if (!parse_string_map(out.listings)) return false; }
@@ -907,6 +920,10 @@ public:
             if (!consume(',')) return false;
         }
         skip_ws();
+        if (!seen_warnings) out.site_warnings.clear();
+        if (!seen_absent) out.absent.clear();
+        if (!seen_dependencies) out.dependencies.clear();
+        if (!seen_reqs) out.reqs.clear();
         if (p_ != s_.size()) return false;
         return seen_name && seen_title && seen_template && seen_content && seen_output &&
                seen_minify && seen_minify_version && seen_pagination && seen_items &&
@@ -1034,14 +1051,14 @@ private:
         skip_ws();
         if (!consume('[')) return false;
         skip_ws();
-        out.clear();
-        if (consume(']')) return true;
+        std::size_t index = 0;
+        if (consume(']')) { out.resize(0); return true; }
         while (true) {
-            std::string value;
-            if (!parse_string(value)) return false;
-            out.push_back(std::move(value));
+            if (index < out.size()) { if (!parse_string(out[index])) return false; }
+            else { out.emplace_back(); if (!parse_string(out.back())) return false; }
+            ++index;
             skip_ws();
-            if (consume(']')) return true;
+            if (consume(']')) { out.resize(index); return true; }
             if (!consume(',')) return false;
             skip_ws();
         }
@@ -1138,7 +1155,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
             }
             if (!page_info_status.error) {
                 auto bytes = filesystem::read_file_checked_native(fast_page_info.c_str());
-                FastPageInfo data;
+                auto& data = nift::tls::owned<FastPageInfo>();
                 if (bytes && parse_page_info_fast(*bytes, data)) {
                     if (config.strict_values) {
                         const bool valid = data.has_unknown_values &&

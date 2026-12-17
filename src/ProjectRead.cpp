@@ -343,6 +343,136 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     return true;
 }
 
+
+namespace {
+// Fast path for the overwhelmingly common simple tracked.json shape:
+// {"tracked":[{"name":"...","title":"...","template":"..."}, ...]}.
+// Any other field, nesting, malformed syntax or non-simple spelling returns
+// false and the complete generic JSON path below handles it unchanged.
+class SimpleTrackedParser {
+public:
+    explicit SimpleTrackedParser(std::string_view input) : s_(input) {}
+    bool parse(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
+               std::string& fast_content_dir, std::string& fast_output_dir, bool fast_dirs) {
+        skip();
+        if (!take('{')) return false;
+        skip();
+        std::string key;
+        if (!string(key) || !take(':') || key != "tracked") return false;
+        skip();
+        if (!take('[')) return false;
+        skip();
+        if (take(']')) { skip(); return take('}') && at_end(); }
+        while (true) {
+            skip();
+            if (!take('{')) return false;
+            std::string name, title, template_path;
+            bool have_name = false, have_title = false, have_template = false;
+            skip();
+            if (take('}')) return false;
+            while (true) {
+                skip();
+                std::string field;
+                if (!string(field) || !take(':')) return false;
+                skip();
+                if (field == "name") { if (!string(name)) return false; have_name = true; }
+                else if (field == "title") { if (!string(title)) return false; have_title = true; }
+                else if (field == "template") { if (!string(template_path)) return false; have_template = true; }
+                else return false;
+                skip();
+                if (take('}')) break;
+                if (!take(',')) return false;
+            }
+            if (!have_name || !have_title || !have_template) return false;
+            if (!valid_tracked_name(name)) return false;
+            TrackedInfo info{std::move(name), std::move(title), std::move(template_path), "", "", std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}};
+            if (!info.template_path.empty()) {
+                bool conflict = false;
+                if (fast_dirs && simple_relative_string(info.template_path)) {
+                    const std::string mapped = mapped_name(info);
+                    conflict = fast_content_dir + mapped + config.content_ext == info.template_path ||
+                               fast_output_dir + mapped + config.output_ext == info.template_path;
+                } else {
+                    const fs::path content = content_path_of(root, config, info).lexically_normal();
+                    const fs::path output = output_path_of(root, config, info).lexically_normal();
+                    const fs::path templ = (root / info.template_path).lexically_normal();
+                    conflict = content == templ || output == templ;
+                }
+                if (conflict) return false;
+            }
+            tracked.emplace_back(std::move(info));
+            skip();
+            if (take(']')) break;
+            if (!take(',')) return false;
+        }
+        skip();
+        if (!take('}')) return false;
+        skip();
+        return at_end();
+    }
+private:
+    std::string_view s_;
+    std::size_t p_ = 0;
+    bool at_end() const { return p_ == s_.size(); }
+    void skip() { while (p_ < s_.size() && (s_[p_] == ' ' || s_[p_] == '\n' || s_[p_] == '\r' || s_[p_] == '\t')) ++p_; }
+    bool take(char c) { if (p_ < s_.size() && s_[p_] == c) { ++p_; return true; } return false; }
+    static int hex(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+    static void utf8(std::string& out, unsigned cp) {
+        if (cp <= 0x7F) out.push_back(static_cast<char>(cp));
+        else if (cp <= 0x7FF) { out.push_back(static_cast<char>(0xC0 | (cp >> 6))); out.push_back(static_cast<char>(0x80 | (cp & 0x3F))); }
+        else if (cp <= 0xFFFF) { out.push_back(static_cast<char>(0xE0 | (cp >> 12))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F))); out.push_back(static_cast<char>(0x80 | (cp & 0x3F))); }
+        else { out.push_back(static_cast<char>(0xF0 | (cp >> 18))); out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F))); out.push_back(static_cast<char>(0x80 | (cp & 0x3F))); }
+    }
+    bool hex4(unsigned& cp) {
+        if (p_ + 4 > s_.size()) return false;
+        cp = 0;
+        for (int i = 0; i < 4; ++i) { int d = hex(s_[p_++]); if (d < 0) return false; cp = (cp << 4) | static_cast<unsigned>(d); }
+        return true;
+    }
+    bool string(std::string& out) {
+        if (!take('"')) return false;
+        out.clear();
+        while (p_ < s_.size()) {
+            unsigned char c = static_cast<unsigned char>(s_[p_++]);
+            if (c == '"') return true;
+            if (c == '\\') {
+                if (p_ >= s_.size()) return false;
+                char e = s_[p_++];
+                switch (e) {
+                    case '"': out.push_back('"'); break;
+                    case '\\': out.push_back('\\'); break;
+                    case '/': out.push_back('/'); break;
+                    case 'b': out.push_back('\b'); break;
+                    case 'f': out.push_back('\f'); break;
+                    case 'n': out.push_back('\n'); break;
+                    case 'r': out.push_back('\r'); break;
+                    case 't': out.push_back('\t'); break;
+                    case 'u': {
+                        unsigned cp = 0;
+                        if (!hex4(cp)) return false;
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            if (p_ + 2 > s_.size() || s_[p_] != '\\' || s_[p_ + 1] != 'u') return false;
+                            p_ += 2; unsigned low = 0;
+                            if (!hex4(low) || low < 0xDC00 || low > 0xDFFF) return false;
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                        } else if (cp >= 0xDC00 && cp <= 0xDFFF) return false;
+                        utf8(out, cp); break;
+                    }
+                    default: return false;
+                }
+            } else if (c < 0x20) return false;
+            else out.push_back(static_cast<char>(c));
+        }
+        return false;
+    }
+};
+}
+
 bool load_tracking(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked, std::string& error) {
     static const std::vector<std::string> hook_keys = {"pre build","post build","pre build -all","post build -all","pre build --auto","post build --auto","pre build --repair","post build --repair"};
     const fs::path path = root / ".nift/tracked.json";
@@ -371,7 +501,19 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     bool entries_valid = true;
     std::string entry_error;
     std::string parse_error;
-    const bool parsed = json::Document::for_each_array_item(
+    bool parsed = false;
+#ifndef _WIN32
+    if (fast_dirs) {
+        std::vector<TrackedInfo> fast_tracked;
+        fast_tracked.reserve(tracked.size());
+        SimpleTrackedParser fast(source);
+        if (fast.parse(root, config, fast_tracked, fast_content_dir, fast_output_dir, true)) {
+            tracked = std::move(fast_tracked);
+            parsed = true;
+        }
+    }
+#endif
+    if (!parsed) parsed = json::Document::for_each_array_item(
         source, "tracked",
         [&](json::Document&& entry) {
             if (!entry.is_object() || !entry.has("name") || !entry["name"].is_string() ||
