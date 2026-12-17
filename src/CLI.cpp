@@ -42,6 +42,7 @@
 #include "shell/SessionJobs.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
