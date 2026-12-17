@@ -170,9 +170,11 @@ class Fixture:
                 p.write_text(text[:marker])
                 os.utime(p, ns=(int(old * 1e9), int(old * 1e9)))
 
-def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, out_dir=None):
+def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, out_dir=None, before=None):
     samples = []
     for i in range(sample):
+        if before is not None:
+            before(i)
         r = run_measured(cmd, cwd, timeout=timeout)
         r["sample"] = i + 1
         samples.append(r)
@@ -253,9 +255,11 @@ def main():
                 if label not in ops: continue
                 idxs = [((i + 1) * n // (count + 2)) % n for i in range(count)]
                 idxs = sorted(set(idxs))
-                fx.mutate_content(idxs, label)
+                def prepare_content(sample_index, label=label, idxs=idxs):
+                    fx.restore_content(idxs)
+                    fx.mutate_content(idxs, f"{label}-{sample_index}")
                 site[label] = run_op(label, [nift, "build"], root, timeout, sample=args.samples,
-                                     equivalence=eq, fixture=fx)
+                                     equivalence=eq, fixture=fx, before=prepare_content)
                 if eq and not site[label]["equivalence"]["equal"]:
                     site[label]["equivalence"]["failure"] = "incremental output differs from forced full"
                 fx.restore_content(idxs)
@@ -263,24 +267,28 @@ def main():
             if "shared_template" in ops:
                 tpl = root / "templates/family-0.html"
                 orig = tpl.read_text()
-                tpl.write_text(orig + "<!-- shared-template-update -->\n")
-                force_newer(tpl)
+                def prepare_template(sample_index, tpl=tpl, orig=orig):
+                    tpl.write_text(orig + f"<!-- shared-template-update-{sample_index} -->\n")
+                    force_newer(tpl)
                 site["shared_template"] = run_op("shared_template", [nift, "build"], root, timeout,
-                                                 sample=args.samples, equivalence=eq, fixture=fx)
+                                                 sample=args.samples, equivalence=eq, fixture=fx, before=prepare_template)
                 tpl.write_text(orig); force_newer(tpl)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "shared_nested" in ops and args.pattern == "realistic":
                 tpl = root / "templates/partials/nested.html"
                 orig = tpl.read_text()
-                tpl.write_text(orig + "<!-- nested-update -->\n"); force_newer(tpl)
+                def prepare_nested(sample_index, tpl=tpl, orig=orig):
+                    tpl.write_text(orig + f"<!-- nested-update-{sample_index} -->\n"); force_newer(tpl)
                 site["shared_nested"] = run_op("shared_nested", [nift, "build"], root, timeout,
-                                               sample=args.samples, equivalence=eq, fixture=fx)
+                                               sample=args.samples, equivalence=eq, fixture=fx, before=prepare_nested)
                 tpl.write_text(orig); force_newer(tpl)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "asset_update" in ops and args.pattern == "realistic":
                 asset = root / "public/assets/shared.css"
-                orig = asset.read_text(); asset.write_text(orig + "/* asset update */\n"); force_newer(asset)
-                site["asset_update"] = run_op("asset_update", [nift, "build"], root, timeout, sample=args.samples)
+                orig = asset.read_text()
+                def prepare_asset(sample_index, asset=asset, orig=orig):
+                    asset.write_text(orig + f"/* asset update {sample_index} */\n"); force_newer(asset)
+                site["asset_update"] = run_op("asset_update", [nift, "build"], root, timeout, sample=args.samples, before=prepare_asset)
                 asset.write_text(orig); force_newer(asset)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "add_page" in ops:
@@ -292,7 +300,7 @@ def main():
                 fx.pages.append({"index": idx, "name": name, "template": "templates/family-0.html" if args.pattern=="realistic" else "templates/family-0.html",
                                  "content": content_rel, "output": out_rel})
                 fx.write_tracking()
-                site["add_page"] = run_op("add_page", [nift, "build"], root, timeout, sample=args.samples)
+                site["add_page"] = run_op("add_page", [nift, "build"], root, timeout, sample=1)
                 if not (root/out_rel).is_file():
                     site["add_page"]["failure"] = "added page output missing"
                 # cleanup added page
@@ -306,7 +314,7 @@ def main():
                 victim = fx.pages[-1]
                 r = run_measured([nift, "rm", victim["name"]], root, timeout=timeout)
                 site["remove_page"] = {"operation": "remove_page", "rm": r,
-                    "post_build": run_op("remove_page_build", [nift, "build"], root, timeout, sample=args.samples),
+                    "post_build": run_op("remove_page_build", [nift, "build"], root, timeout, sample=1),
                     "output_removed": not (root/victim["output"]).exists()}
                 # restore page for later operations
                 fx.write_tracking()
@@ -323,7 +331,7 @@ def main():
                     added.append({"index": idx, "name": name, "template": "templates/family-0.html", "content": content_rel,
                                   "output": f"public/{name}.html"})
                 fx.pages.extend(added); fx.write_tracking()
-                site["track_batch"] = run_op("track_batch", [nift, "build"], root, timeout, sample=args.samples)
+                site["track_batch"] = run_op("track_batch", [nift, "build"], root, timeout, sample=1)
                 site["track_batch"]["added_pages"] = batch
                 # cleanup
                 for p in added: (root/p["content"]).unlink(missing_ok=True)
