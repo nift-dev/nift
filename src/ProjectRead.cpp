@@ -18,6 +18,9 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <cctype>
 #include <limits>
 #include <set>
@@ -697,11 +700,63 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         // projects with hundreds of thousands of content directories this is
         // the dominant project-open syscall cost; scan parents in parallel
         // (read-only) with per-thread maps and merge. Small projects keep the
-        // simple sequential path.
+        // simple sequential path. A derived directory-mtime cache avoids
+        // re-reading unchanged directories; any mtime change or corrupt/missing
+        // cache rescans and rewrites the cache.
         std::vector<std::string> parent_list;
         parent_list.reserve(parents.size());
         for (const auto parent : parents) parent_list.emplace_back(parent);
         parents.clear();
+        struct SidecarCacheEntry { std::int64_t sec = 0; std::uint32_t nsec = 0; std::vector<std::string> names; };
+        std::unordered_map<std::string, SidecarCacheEntry> sidecar_cache;
+        bool sidecar_cache_loaded = false;
+        bool sidecar_cache_dirty = false;
+#ifndef _WIN32
+        if (fast_dirs) {
+            auto bytes = filesystem::read_file_checked(root / ".nift/public/sidecar-cache.bin");
+            if (bytes) {
+                auto u32 = [&](std::size_t& pos) -> std::uint32_t {
+                    if (pos + 4 > bytes->size()) return 0;
+                    std::uint32_t v = 0;
+                    for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(static_cast<unsigned char>((*bytes)[pos++])) << (8 * i);
+                    return v;
+                };
+                auto u64 = [&](std::size_t& pos) -> std::uint64_t {
+                    const std::uint64_t lo = u32(pos); const std::uint64_t hi = u32(pos); return lo | (hi << 32);
+                };
+                std::size_t pos = 0;
+                if (bytes->size() >= 12 && bytes->compare(0, 8, "NIFTS1\0\0", 8) == 0) {
+                    pos = 8;
+                    const std::uint32_t version = u32(pos);
+                    const std::uint32_t count = u32(pos);
+                    if (version == 1 && count < 10000000) {
+                        sidecar_cache_loaded = true;
+                        sidecar_cache.reserve(count * 2);
+                        for (std::uint32_t i = 0; i < count && sidecar_cache_loaded; ++i) {
+                            const std::uint32_t path_len = u32(pos);
+                            if (!path_len || path_len > 65536 || pos + path_len > bytes->size()) { sidecar_cache_loaded = false; break; }
+                            std::string parent(bytes->data() + pos, path_len); pos += path_len;
+                            const std::uint64_t sec = u64(pos);
+                            const std::uint32_t nsec = u32(pos);
+                            const std::uint32_t names = u32(pos);
+                            if (!sidecar_cache_loaded || names > 10000) { sidecar_cache_loaded = false; break; }
+                            SidecarCacheEntry entry;
+                            entry.sec = static_cast<std::int64_t>(sec); entry.nsec = nsec;
+                            for (std::uint32_t j = 0; j < names; ++j) {
+                                const std::uint32_t len = u32(pos);
+                                if (!len || len > 4096 || pos + len > bytes->size()) { sidecar_cache_loaded = false; break; }
+                                entry.names.emplace_back(bytes->data() + pos, len); pos += len;
+                            }
+                            if (!sidecar_cache_loaded) break;
+                            sidecar_cache.emplace(std::move(parent), std::move(entry));
+                        }
+                        if (pos != bytes->size()) sidecar_cache_loaded = false;
+                    }
+                }
+                if (!sidecar_cache_loaded) sidecar_cache.clear();
+            }
+        }
+#endif
         auto scan_parent = [&](const std::string& parent, std::unordered_map<std::string, std::unordered_set<std::string>>& out) {
             auto collect = [&](std::string_view filename) {
                 if (filename.size() < 2 || filename.substr(filename.size() - 2) != ".f") return;
@@ -721,29 +776,69 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                 do { collect(fs::path(data.cFileName).generic_u8string()); } while (FindNextFileW(handle, &data));
             }
 #else
+            // Fast paths store project-relative parent keys; resolve them against
+            // the project root so invocation from a subdirectory still works.
+            std::string scan_path;
+            if (fast_dirs && !parent.empty() && parent.front() != '/') {
+                scan_path = root.native();
+                if (scan_path.empty() || scan_path.back() != '/') scan_path.push_back('/');
+                scan_path += parent;
+            } else scan_path = parent;
             // Names only: ordinary content must not allocate fs::path per entry.
             using Directory = std::unique_ptr<DIR, int(*)(DIR*)>;
-            Directory directory(opendir(parent.c_str()), closedir);
+            Directory directory(opendir(scan_path.c_str()), closedir);
             if (directory) while (const auto* entry = readdir(directory.get())) collect(entry->d_name);
 #endif
         };
         const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
         const std::size_t thread_count = parent_list.size() < 64 ? 1 : std::min<std::size_t>(hardware, parent_list.size());
+        auto process_parents = [&](std::size_t begin, std::size_t stride,
+                                   std::unordered_map<std::string, std::unordered_set<std::string>>& out,
+                                   std::vector<std::pair<std::string, SidecarCacheEntry>>& updates) {
+            for (std::size_t index = begin; index < parent_list.size(); index += stride) {
+                const std::string& parent = parent_list[index];
+                if (!fast_dirs) { scan_parent(parent, out); continue; }
+#ifndef _WIN32
+                const std::string scan_path = (parent.empty() || parent.front() == '/')
+                    ? parent : (root.native().empty() ? parent : (root.native().back() == '/' ? root.native() + parent : root.native() + "/" + parent));
+                struct stat st{};
+                std::int64_t sec = 0; std::uint32_t nsec = 0;
+                if (::stat(scan_path.c_str(), &st) == 0) {
+                    sec = st.st_mtim.tv_sec; nsec = static_cast<std::uint32_t>(st.st_mtim.tv_nsec);
+                }
+                const auto cached = sidecar_cache.find(parent);
+                if (sidecar_cache_loaded && cached != sidecar_cache.end() &&
+                    cached->second.sec == sec && cached->second.nsec == nsec) {
+                    if (!cached->second.names.empty()) {
+                        auto& destination = out[parent];
+                        destination.insert(cached->second.names.begin(), cached->second.names.end());
+                    }
+                    continue;
+                }
+                sidecar_cache_dirty = true;
+                scan_parent(parent, out);
+                SidecarCacheEntry entry; entry.sec = sec; entry.nsec = nsec;
+                const auto found = out.find(parent);
+                if (found != out.end()) entry.names.assign(found->second.begin(), found->second.end());
+                updates.emplace_back(parent, std::move(entry));
+#else
+                scan_parent(parent, out);
+#endif
+            }
+        };
         if (thread_count == 1) {
-            for (const auto& parent : parent_list) scan_parent(parent, sidecars);
+            std::vector<std::pair<std::string, SidecarCacheEntry>> updates;
+            process_parents(0, 1, sidecars, updates);
+            for (auto& [parent, entry] : updates) sidecar_cache[parent] = std::move(entry);
         } else {
             std::vector<std::unordered_map<std::string, std::unordered_set<std::string>>> partial(thread_count);
+            std::vector<std::vector<std::pair<std::string, SidecarCacheEntry>>> update_lists(thread_count);
             std::atomic<std::size_t> next_parent{0};
             std::vector<std::thread> workers;
             workers.reserve(thread_count);
             for (std::size_t t = 0; t < thread_count; ++t) {
                 workers.emplace_back([&, t] {
-                    auto& out = partial[t];
-                    while (true) {
-                        const std::size_t index = next_parent.fetch_add(1, std::memory_order_relaxed);
-                        if (index >= parent_list.size()) break;
-                        scan_parent(parent_list[index], out);
-                    }
+                    process_parents(t, thread_count, partial[t], update_lists[t]);
                 });
             }
             for (auto& worker : workers) worker.join();
@@ -752,6 +847,26 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                     auto& destination = sidecars[parent];
                     destination.insert(names.begin(), names.end());
                 }
+            for (auto& list : update_lists)
+                for (auto& [parent, entry] : list) sidecar_cache[parent] = std::move(entry);
+        }
+        if (fast_dirs && (sidecar_cache_dirty || !sidecar_cache_loaded)) {
+            std::string out;
+            out.append("NIFTS1\0\0", 8);
+            auto put32 = [&](std::uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>(v >> (8 * i))); };
+            auto put64 = [&](std::uint64_t v) { put32(static_cast<std::uint32_t>(v)); put32(static_cast<std::uint32_t>(v >> 32)); };
+            put32(1);
+            put32(static_cast<std::uint32_t>(parent_list.size()));
+            for (const auto& parent : parent_list) {
+                const auto it = sidecar_cache.find(parent);
+                const SidecarCacheEntry* entry = it == sidecar_cache.end() ? nullptr : &it->second;
+                put32(static_cast<std::uint32_t>(parent.size())); out.append(parent);
+                put64(entry ? static_cast<std::uint64_t>(entry->sec) : 0);
+                put32(entry ? entry->nsec : 0);
+                put32(entry ? static_cast<std::uint32_t>(entry->names.size()) : 0);
+                if (entry) for (const auto& name : entry->names) { put32(static_cast<std::uint32_t>(name.size())); out.append(name); }
+            }
+            filesystem::write_file(root / ".nift/public/sidecar-cache.bin", out);
         }
         parent_list.clear();
         paths.clear();

@@ -2,13 +2,16 @@
 #include "ProjectOwnership.h"
 #include "Types.h"
 #include "HierarchyIndex.h"
+#include "FileSystem.h"
 #include <array>
 #include <atomic>
 #include <filesystem>
 #include <mutex>
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -85,7 +88,48 @@ public:
     // owns one cache: shared templates/assets are checked once per worker and
     // unique content paths never contend on a global lock.
     struct DependencyStatusCache {
-        std::unordered_map<std::string, filesystem::DependencyStatus> statuses;
+        struct Entry {
+            std::uint64_t hash = 0;
+            std::string key;
+            filesystem::DependencyStatus status;
+            bool occupied = false;
+        };
+        std::vector<Entry> slots;
+        std::size_t count = 0;
+        static std::uint64_t hash_key(std::string_view key) {
+            std::uint64_t h = 1469598103934665603ull;
+            for (unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
+            return h;
+        }
+        const filesystem::DependencyStatus* find(std::string_view key) const {
+            if (slots.empty()) return nullptr;
+            const std::uint64_t h = hash_key(key);
+            std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
+            while (slots[pos].occupied) {
+                if (slots[pos].hash == h && slots[pos].key == key) return &slots[pos].status;
+                pos = (pos + 1) & (slots.size() - 1);
+            }
+            return nullptr;
+        }
+        void emplace(std::string_view key, const filesystem::DependencyStatus& status) {
+            if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
+                std::vector<Entry> next(std::max<std::size_t>(16, slots.empty() ? 16 : slots.size() * 2));
+                for (auto& entry : slots) if (entry.occupied) {
+                    std::size_t pos = static_cast<std::size_t>(entry.hash) & (next.size() - 1);
+                    while (next[pos].occupied) pos = (pos + 1) & (next.size() - 1);
+                    next[pos] = std::move(entry);
+                }
+                slots = std::move(next);
+            }
+            const std::uint64_t h = hash_key(key);
+            std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
+            while (slots[pos].occupied) {
+                if (slots[pos].hash == h && slots[pos].key == key) { slots[pos].status = status; return; }
+                pos = (pos + 1) & (slots.size() - 1);
+            }
+            slots[pos].occupied = true; slots[pos].hash = h; slots[pos].key.assign(key); slots[pos].status = status; ++count;
+        }
+        void clear() { slots.clear(); count = 0; }
     };
     std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr) const;
     std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const;
@@ -166,7 +210,7 @@ private:
     mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
     mutable std::string hierarchy_fingerprint_cache_;
     mutable std::atomic<bool> hierarchy_fingerprint_ready_{false};
-    filesystem::DependencyStatus cached_dependency_status(const std::string& relative_path, DependencyStatusCache* cache) const;
+    filesystem::DependencyStatus cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const;
     std::atomic<bool> mutation_started_{false};
     std::atomic<bool> unresolved_mutation_{false};
     // True once build_many processed every job (each one succeeded, failed

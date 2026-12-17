@@ -74,9 +74,9 @@ def manifest(root):
             h.update(str(p.relative_to(root)).encode()); h.update(b"\0"); h.update(p.read_bytes()); h.update(b"\0")
     return count, h.hexdigest()
 
-def bump(path):
-    time.sleep(0.01)
-    t = time.time(); os.utime(path, ns=(int(t*1e9), int(t*1e9)))
+def bump(path, stamp=None):
+    t = time.time() if stamp is None else stamp
+    os.utime(path, ns=(int(t*1e9), int(t*1e9)))
 
 results = {}
 with tempfile.TemporaryDirectory(prefix="nift-scale-gate-") as td:
@@ -104,10 +104,15 @@ with tempfile.TemporaryDirectory(prefix="nift-scale-gate-") as td:
     noop = median_run(root, ("build",), args.runs)
     forced = median_run(root, ("build", "--all"), args.runs)
     content = sorted((root/"content").rglob("*.html"))
-    for p in content:
-        p.write_text(p.read_text() + "<!-- dirty-all -->\n")
-        bump(p)
-    dirty = median_run(root, ("build",), args.runs)
+    originals = {p: p.read_text() for p in content}
+    dirty_samples = []
+    for run_index in range(args.runs):
+        time.sleep(0.01); stamp = time.time()
+        for p in content:
+            p.write_text(originals[p] + f"<!-- dirty-all-{run_index} -->\n")
+            bump(p, stamp)
+        dirty_samples.append(run(root, "build"))
+    dirty = statistics.median(dirty_samples)
     dirty_manifest = manifest(root)
     run(root, "build", "--all")
     full_manifest = manifest(root)
@@ -124,8 +129,14 @@ with tempfile.TemporaryDirectory(prefix="nift-scale-gate-") as td:
 
     # 3. single-page update + equivalence
     leaf = content[len(content)//2]
-    leaf.write_text(leaf.read_text() + "<!-- single -->\n"); bump(leaf)
-    single = median_run(root, ("build",), args.runs)
+    leaf_original = originals[leaf]
+    single_samples = []
+    for run_index in range(args.runs):
+        time.sleep(0.01); stamp = time.time()
+        leaf.write_text(leaf_original + f"<!-- single-{run_index} -->\n")
+        bump(leaf, stamp)
+        single_samples.append(run(root, "build"))
+    single = statistics.median(single_samples)
     single_manifest = manifest(root)
     run(root, "build", "--all")
     full_manifest2 = manifest(root)

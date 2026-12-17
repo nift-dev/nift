@@ -59,12 +59,13 @@ def run_measured(cmd, cwd, timeout=1800, env=None):
     }
     return result
 
-def force_newer(path):
+def force_newer(path, stamp=None):
     # Make modified-mode detection deterministic without leaving a future mtime:
     # the subsequent build writes page-info after this timestamp.
-    time.sleep(0.01)
-    now = time.time()
-    os.utime(path, ns=(int(now * 1e9), int(now * 1e9)))
+    if stamp is None:
+        time.sleep(0.01)
+        stamp = time.time()
+    os.utime(path, ns=(int(stamp * 1e9), int(stamp * 1e9)))
 
 class Fixture:
     def __init__(self, root: pathlib.Path, n: int, pattern="realistic", with_hook=False):
@@ -153,19 +154,20 @@ class Fixture:
         return self.pages[i % len(self.pages)]
 
     def mutate_content(self, indices, tag):
+        time.sleep(0.01); stamp = time.time()
         for idx in indices:
             p = self.root / self.pages[idx]["content"]
             p.write_text(p.read_text() + f"<!-- {tag}-{idx} -->\n")
-            force_newer(p)
+            force_newer(p, stamp)
 
     def restore_content(self, indices):
+        old = time.time() - 10.0
         for idx in indices:
             p = self.root / self.pages[idx]["content"]
             text = p.read_text()
             marker = text.find("<!-- ")
             if marker != -1:
                 p.write_text(text[:marker])
-                old = time.time() - 10.0
                 os.utime(p, ns=(int(old * 1e9), int(old * 1e9)))
 
 def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, out_dir=None):
