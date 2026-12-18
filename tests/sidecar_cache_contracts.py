@@ -41,10 +41,18 @@ with tempfile.TemporaryDirectory(prefix="nift-sidecar-cache-") as td:
     cache.write_bytes(b"garbage")
     run(root, "build")
     assert cache.is_file() and cache.read_bytes()[:8] == b"NIFTS1\0\0", "cache not recovered"
-    # missing cache must be recreated
+    # missing cache must be recreated by a build, but read-only commands must
+    # not persist derived cache state (they have no build ownership).
     cache.unlink()
+    run(root, "status")
+    assert not cache.exists(), "status wrote sidecar cache without build ownership"
     run(root, "build")
     assert cache.is_file()
+    # a truncated cache with a valid header must be rejected and rebuilt.
+    data = cache.read_bytes()
+    cache.write_bytes(data[:max(12, len(data)//2)])
+    run(root, "build")
+    assert cache.is_file() and cache.read_bytes() == data, "truncated cache was not rebuilt"
     # sidecar content change must still invalidate through hook dependency
     (root/"content/a.post-build.f").write_text('f := file("post.txt")\nf.open("w")\nf.write("3")\nf.save()\nf.close()\n')
     time.sleep(0.02)

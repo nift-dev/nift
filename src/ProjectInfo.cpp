@@ -21,9 +21,11 @@
 
 #include <algorithm>
 #include <cerrno>
+#ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -141,10 +143,15 @@ bool ProjectInfo::load_tracking() {
     invalidate_hierarchy();
     const fs::path path = root / ".nift/tracked.json";
     std::string error;
-    if (!project_read::load_tracking(root, config, tracked, error)) {
+    std::string pending_sidecar_cache;
+    if (!project_read::load_tracking(root, config, tracked, error, &pending_sidecar_cache)) {
         console::error(console::path(relative(path), true) + ": " + error);
         tracked.clear();
         return false;
+    }
+    if (!pending_sidecar_cache.empty()) {
+        std::lock_guard<std::mutex> lock(pending_sidecar_cache_mutex_);
+        pending_sidecar_cache_ = std::move(pending_sidecar_cache);
     }
     rebuild_tracked_index();
     has_build_dependencies=false;
@@ -152,6 +159,17 @@ bool ProjectInfo::load_tracking() {
     return true;
 }
 
+
+void ProjectInfo::flush_pending_sidecar_cache() {
+#ifndef _WIN32
+    std::string pending;
+    {
+        std::lock_guard<std::mutex> lock(pending_sidecar_cache_mutex_);
+        pending.swap(pending_sidecar_cache_);
+    }
+    if (!pending.empty()) filesystem::write_file(root / ".nift/public/sidecar-cache.bin", pending);
+#endif
+}
 
 bool ProjectInfo::save_tracking() const {
     rebuild_tracked_index();
@@ -280,15 +298,11 @@ std::shared_ptr<const HierarchyIndex> ProjectInfo::hierarchy_index() const {
         const std::string& fingerprint = hierarchy_->fingerprint();
         if (auto existing = filesystem::read_file_checked(path); !existing || *existing != fingerprint)
             filesystem::write_file(path, fingerprint);
-        hierarchy_fingerprint_cache_ = fingerprint;
-        hierarchy_fingerprint_ready_.store(true, std::memory_order_release);
     }
     return hierarchy_;
 }
 
 std::string ProjectInfo::refresh_hierarchy_fingerprint() const {
-    if (hierarchy_fingerprint_ready_.load(std::memory_order_acquire))
-        return hierarchy_fingerprint_cache_;
     const auto hi = hierarchy_index();
     if (!hi) return {};
     return hi->fingerprint();
@@ -346,11 +360,9 @@ void ProjectInfo::invalidate_content_model() const {
 }
 
 void ProjectInfo::invalidate_hierarchy() const {
-    hierarchy_fingerprint_ready_.store(false, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(hierarchy_mutex_);
         hierarchy_.reset();
-        hierarchy_fingerprint_cache_.clear();
     }
     invalidate_project_value();
 }
@@ -875,7 +887,7 @@ public:
         skip_ws();
         if (!consume('{')) return false;
         skip_ws();
-        if (consume('}')) { skip_ws(); return p_ == s_.size(); }
+        if (consume('}')) return false;
         bool seen_name = false, seen_title = false, seen_template = false, seen_content = false, seen_output = false;
         bool seen_minify = false, seen_minify_version = false, seen_pagination = false;
         bool seen_items = false, seen_pagination_template = false, seen_pagination_separator = false, seen_pagination_pages = false;
@@ -947,26 +959,48 @@ private:
     }
     bool parse_number(double& out) {
         const std::size_t start = p_;
-        if (p_ < s_.size() && s_[p_] == '-') ++p_;
+        bool negative = false;
+        if (p_ < s_.size() && s_[p_] == '-') { negative = true; ++p_; }
         if (p_ >= s_.size()) return false;
+        double value = 0;
         if (s_[p_] == '0') ++p_;
-        else if (s_[p_] >= '1' && s_[p_] <= '9') { while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_; }
-        else return false;
+        else if (s_[p_] >= '1' && s_[p_] <= '9') {
+            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') {
+                value = value * 10.0 + static_cast<double>(s_[p_] - '0');
+                ++p_;
+            }
+        } else return false;
         if (p_ < s_.size() && s_[p_] == '.') {
             ++p_; const std::size_t digits = p_;
-            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_;
+            double scale = 0.1;
+            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') {
+                value += static_cast<double>(s_[p_] - '0') * scale;
+                scale *= 0.1;
+                ++p_;
+            }
             if (p_ == digits) return false;
         }
         if (p_ < s_.size() && (s_[p_] == 'e' || s_[p_] == 'E')) {
-            ++p_; if (p_ < s_.size() && (s_[p_] == '+' || s_[p_] == '-')) ++p_;
+            ++p_;
+            bool exp_negative = false;
+            if (p_ < s_.size() && (s_[p_] == '+' || s_[p_] == '-')) { exp_negative = s_[p_] == '-'; ++p_; }
             const std::size_t digits = p_;
-            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') ++p_;
+            int exponent = 0;
+            while (p_ < s_.size() && s_[p_] >= '0' && s_[p_] <= '9') {
+                if (exponent < 100000) exponent = exponent * 10 + (s_[p_] - '0');
+                ++p_;
+            }
             if (p_ == digits) return false;
+            if (exp_negative) exponent = -exponent;
+            if (exponent > 400) value = std::numeric_limits<double>::infinity();
+            else if (exponent < -400) value = 0;
+            else value *= std::pow(10.0, exponent);
         }
-        const std::string number(s_.substr(start, p_ - start));
-        char* end = nullptr;
-        out = std::strtod(number.c_str(), &end);
-        return end == number.c_str() + number.size() && std::isfinite(out);
+        if (negative) value = -value;
+        if (!std::isfinite(value)) return false;
+        (void)start;
+        out = value;
+        return true;
     }
     // View parser: strings with JSON escapes fall back to the full parser.
     bool parse_view(std::string_view& out) {
@@ -1005,7 +1039,30 @@ private:
             if (c == '\\') {
                 if (p_ >= s_.size()) return false;
                 const char e = s_[p_++];
-                if (e == 'u') { if (p_ + 4 > s_.size()) return false; p_ += 4; }
+                if (e == 'u') {
+                    auto hex4 = [&](unsigned& cp) -> bool {
+                        if (p_ + 4 > s_.size()) return false;
+                        cp = 0;
+                        for (int i = 0; i < 4; ++i) {
+                            const char h = s_[p_++];
+                            int d = -1;
+                            if (h >= '0' && h <= '9') d = h - '0';
+                            else if (h >= 'a' && h <= 'f') d = h - 'a' + 10;
+                            else if (h >= 'A' && h <= 'F') d = h - 'A' + 10;
+                            if (d < 0) return false;
+                            cp = (cp << 4) | static_cast<unsigned>(d);
+                        }
+                        return true;
+                    };
+                    unsigned cp = 0;
+                    if (!hex4(cp)) return false;
+                    if (cp >= 0xD800 && cp <= 0xDBFF) {
+                        if (p_ + 2 > s_.size() || s_[p_] != '\\' || s_[p_ + 1] != 'u') return false;
+                        p_ += 2;
+                        unsigned low = 0;
+                        if (!hex4(low) || low < 0xDC00 || low > 0xDFFF) return false;
+                    } else if (cp >= 0xDC00 && cp <= 0xDFFF) return false;
+                }
                 else if (e != '"' && e != '\\' && e != '/' && e != 'b' && e != 'f' && e != 'n' && e != 'r' && e != 't') return false;
             } else if (c < 0x20) return false;
         }
@@ -1048,6 +1105,16 @@ bool parse_page_info_fast(const std::string& bytes, FastPageInfo& out) {
 }
 }
 
+bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
+    const std::string spelling(path);
+    if (!spelling.empty() && simple_relative_path(spelling) == spelling) {
+        return cached_dependency_status(path, cache).exists;
+    }
+    std::error_code error;
+    const auto status = fs::status(nift::observe::resolve(root, std::string(path)), error);
+    return !error && status.type() != fs::file_type::not_found;
+}
+
 std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, DependencyStatusCache* cache) const {
 #ifndef _WIN32
     if (config.incremental_mode == "modified" && !identity_catalogue_) {
@@ -1083,7 +1150,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         outstanding_warnings_[info.name] = std::move(recorded);
                     }
                     for (const auto& path : data.absent) {
-                        if (cached_dependency_status(path, cache).exists)
+                        if (observed_path_exists(path, cache))
                             reasons.push_back("path that was absent now exists: " + std::string(path));
                     }
                     if (data.platform.has_value() && *data.platform != target_)
@@ -1670,7 +1737,7 @@ void ProjectInfo::read_observation_reasons(const json::Document& document, std::
             // Absent paths are commonly shared template-probe paths repeated by
             // every page; use the build-scoped stat cache instead of checking
             // the same path once per page.
-            if (cached_dependency_status(value.string, cache).exists)
+            if (observed_path_exists(value.string, cache))
                 reasons.push_back("path that was absent now exists: " + value.string);
         }
     }
@@ -2413,7 +2480,7 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
                     auto reasons=build_reasons(*jobs[index].info, &worker_cache);
                     if(!reasons.empty()){executed[index]=1;expanded_jobs[index].reasons=std::move(reasons);}
                 }
-                if(!executed[index]){succeeded[index]=1;complete_job(index);continue;}
+                if(!executed[index]){worker_cache.clear();succeeded[index]=1;complete_job(index);continue;}
             }
             // Worker-generated build errors are buffered per job index (each
             // worker owns its slots, so no shared buffer needs locking). They
@@ -2626,6 +2693,7 @@ int ProjectInfo::build_all(bool force, bool explain, bool repair) {
 }
 
 int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool explain, bool repair) {
+    flush_pending_sidecar_cache();
     mutation_started_.store(false, std::memory_order_relaxed);
     unresolved_mutation_.store(false, std::memory_order_relaxed);
     last_build_settled_ = false;
@@ -2935,6 +3003,7 @@ int ProjectInfo::build_names(const std::vector<std::string>& names, bool, bool e
         return build_all_owned(ownership, /*force=*/true, explain, /*repair=*/true);
     }
 
+    flush_pending_sidecar_cache();
     mutation_started_.store(false, std::memory_order_relaxed);
     unresolved_mutation_.store(false, std::memory_order_relaxed);
     test_crash_point("acquired");

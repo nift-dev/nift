@@ -208,9 +208,11 @@ private:
     mutable std::shared_ptr<const content_model::Model> content_model_value_;
     mutable std::mutex hierarchy_mutex_;
     mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
-    mutable std::string hierarchy_fingerprint_cache_;
-    mutable std::atomic<bool> hierarchy_fingerprint_ready_{false};
+    mutable std::mutex pending_sidecar_cache_mutex_;
+    mutable std::string pending_sidecar_cache_;
+    void flush_pending_sidecar_cache();
     filesystem::DependencyStatus cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const;
+    bool observed_path_exists(std::string_view path, DependencyStatusCache* cache) const;
     std::atomic<bool> mutation_started_{false};
     std::atomic<bool> unresolved_mutation_{false};
     // True once build_many processed every job (each one succeeded, failed

@@ -150,6 +150,17 @@ class Fixture:
                 h.update(p.read_bytes()); h.update(b"\0")
         return {"files": count, "bytes": total, "sha256": h.hexdigest()}
 
+    def metadata_manifest(self):
+        h = hashlib.sha256(); count = 0; total = 0
+        base = self.root / ".nift/public"
+        if base.exists():
+            for p in sorted(base.rglob("*")):
+                if p.is_file():
+                    count += 1; total += p.stat().st_size
+                    h.update(str(p.relative_to(self.root)).encode()); h.update(b"\0")
+                    h.update(p.read_bytes()); h.update(b"\0")
+        return {"files": count, "bytes": total, "sha256": h.hexdigest()}
+
     def page(self, i):
         return self.pages[i % len(self.pages)]
 
@@ -185,18 +196,23 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
         "min_seconds": min([s["seconds"] for s in ok]) if ok else None,
         "max_seconds": max([s["seconds"] for s in ok]) if ok else None,
         "median_peak_rss_kib": statistics.median([s["peak_rss_kib"] for s in ok if s["peak_rss_kib"] is not None]) if ok and any(s["peak_rss_kib"] is not None for s in ok) else None,
-        "timeout": all(s["timeout"] for s in samples),
+        "timeout": any(s["timeout"] for s in samples),
+        "timeout_count": sum(1 for s in samples if s["timeout"]),
         "success": bool(ok),
     }
     if equivalence and fixture is not None:
         inc_manifest = fixture.output_manifest()
-        clean_dir = pathlib.Path(out_dir) if out_dir else None
+        inc_metadata = fixture.metadata_manifest()
         # Compare against a forced full rebuild (same tracked/config state).
         full = run_measured([args.nift, "build", "--all"], fixture.root, timeout=timeout)
         full_manifest = fixture.output_manifest()
+        full_metadata = fixture.metadata_manifest()
+        full_ok = not full["timeout"] and full["exit_code"] == 0
         summary["equivalence"] = {
             "incremental": inc_manifest, "forced_full": full_manifest,
-            "equal": inc_manifest == full_manifest, "full_seconds": full["seconds"],
+            "incremental_metadata": inc_metadata, "forced_full_metadata": full_metadata,
+            "equal": bool(full_ok and inc_manifest == full_manifest and inc_metadata == full_metadata),
+            "full_success": full_ok, "full_seconds": full["seconds"],
             "full_timeout": full["timeout"], "full_exit_code": full["exit_code"],
         }
     return summary
@@ -288,7 +304,8 @@ def main():
                 orig = asset.read_text()
                 def prepare_asset(sample_index, asset=asset, orig=orig):
                     asset.write_text(orig + f"/* asset update {sample_index} */\n"); force_newer(asset)
-                site["asset_update"] = run_op("asset_update", [nift, "build"], root, timeout, sample=args.samples, before=prepare_asset)
+                site["asset_update"] = run_op("asset_update", [nift, "build"], root, timeout, sample=args.samples,
+                                               equivalence=eq, fixture=fx, before=prepare_asset)
                 asset.write_text(orig); force_newer(asset)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "add_page" in ops:
@@ -300,7 +317,8 @@ def main():
                 fx.pages.append({"index": idx, "name": name, "template": "templates/family-0.html" if args.pattern=="realistic" else "templates/family-0.html",
                                  "content": content_rel, "output": out_rel})
                 fx.write_tracking()
-                site["add_page"] = run_op("add_page", [nift, "build"], root, timeout, sample=1)
+                site["add_page"] = run_op("add_page", [nift, "build"], root, timeout, sample=1,
+                                          equivalence=eq, fixture=fx)
                 if not (root/out_rel).is_file():
                     site["add_page"]["failure"] = "added page output missing"
                 # cleanup added page
@@ -314,7 +332,8 @@ def main():
                 victim = fx.pages[-1]
                 r = run_measured([nift, "rm", victim["name"]], root, timeout=timeout)
                 site["remove_page"] = {"operation": "remove_page", "rm": r,
-                    "post_build": run_op("remove_page_build", [nift, "build"], root, timeout, sample=1),
+                    "post_build": run_op("remove_page_build", [nift, "build"], root, timeout, sample=1,
+                                         equivalence=eq, fixture=fx),
                     "output_removed": not (root/victim["output"]).exists()}
                 # restore page for later operations
                 fx.write_tracking()
