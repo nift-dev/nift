@@ -1,0 +1,204 @@
+{
+  "host": {
+    "kernel": "7.0.0-48-generic",
+    "cpus": 4,
+    "cpu": "AMD EPYC 7713 64-Core Processor",
+    "loadavg": [
+      0.1416015625,
+      1.7421875,
+      2.6376953125
+    ]
+  },
+  "binaries": {
+    "v416": {
+      "path": "/root/cert/bin/nift-v4.16.0",
+      "sha256": "0262bae6a7eff3ed95fdf22341ec4cfb204e94cd585efbbb78d8ede68eb41dbc"
+    },
+    "v415": {
+      "path": "/root/cert/bin/nift-v4.15.0",
+      "sha256": "8feacba13c239d22b379d810fc037191c8e7b9ea6292dcd5282ca2dbe7e702fd"
+    }
+  },
+  "results": {
+    "artic": {
+      "rows": [
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 105.863861,
+          "exit_code": 0,
+          "user_seconds": 216.61,
+          "system_seconds": 97.28,
+          "peak_rss_kib": 356104,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 2973573596,
+            "sha256": "52fea04d6166c3997a6faa468be7d2477fe5c3046c31e6eb0794d881bc47af0b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 279258348,
+            "sha256": "74a9dc68abf154068bd5ad0319ee9a7289476dc5bf87cf51a40da66de62cdfaf"
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 107.052491,
+          "exit_code": 0,
+          "user_seconds": 221.1,
+          "system_seconds": 95.02,
+          "peak_rss_kib": 366272,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 2973573596,
+            "sha256": "52fea04d6166c3997a6faa468be7d2477fe5c3046c31e6eb0794d881bc47af0b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 279258348,
+            "sha256": "74a9dc68abf154068bd5ad0319ee9a7289476dc5bf87cf51a40da66de62cdfaf"
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 109.416713,
+          "exit_code": 0,
+          "user_seconds": 225.92,
+          "system_seconds": 98.22,
+          "peak_rss_kib": 366420,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 2973573596,
+            "sha256": "52fea04d6166c3997a6faa468be7d2477fe5c3046c31e6eb0794d881bc47af0b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 279258348,
+            "sha256": "74a9dc68abf154068bd5ad0319ee9a7289476dc5bf87cf51a40da66de62cdfaf"
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 102.637567,
+          "exit_code": 0,
+          "user_seconds": 222.77,
+          "system_seconds": 99.91,
+          "peak_rss_kib": 354964,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 2973573596,
+            "sha256": "52fea04d6166c3997a6faa468be7d2477fe5c3046c31e6eb0794d881bc47af0b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 279258348,
+            "sha256": "74a9dc68abf154068bd5ad0319ee9a7289476dc5bf87cf51a40da66de62cdfaf"
+          }
+        }
+      ],
+      "medians": {
+        "v416": 104.250714,
+        "v415": 108.234602
+      },
+      "output_equal": true,
+      "metadata_equal": true
+    },
+    "artic-agent": {
+      "rows": [
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 88.289913,
+          "exit_code": 0,
+          "user_seconds": 138.2,
+          "system_seconds": 92.92,
+          "peak_rss_kib": 349636,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 670418779,
+            "sha256": "37c4566d9844662fde372e372127ee8eead2f823e5c1a0bb8f991e339856be3b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 200185661,
+            "sha256": "820a4a44ec8537ab733ab54829236b8f7038c7c260af3403a341b3af53a9ef2e"
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 106.733134,
+          "exit_code": 0,
+          "user_seconds": 143.72,
+          "system_seconds": 93.07,
+          "peak_rss_kib": 363116,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 670418779,
+            "sha256": "37c4566d9844662fde372e372127ee8eead2f823e5c1a0bb8f991e339856be3b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 200185661,
+            "sha256": "820a4a44ec8537ab733ab54829236b8f7038c7c260af3403a341b3af53a9ef2e"
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 100.836075,
+          "exit_code": 0,
+          "user_seconds": 140.43,
+          "system_seconds": 86.94,
+          "peak_rss_kib": 367872,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 670418779,
+            "sha256": "37c4566d9844662fde372e372127ee8eead2f823e5c1a0bb8f991e339856be3b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 200185661,
+            "sha256": "820a4a44ec8537ab733ab54829236b8f7038c7c260af3403a341b3af53a9ef2e"
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 80.166734,
+          "exit_code": 0,
+          "user_seconds": 136.59,
+          "system_seconds": 77.45,
+          "peak_rss_kib": 359184,
+          "stderr_tail": "",
+          "output": {
+            "files": 166512,
+            "bytes": 670418779,
+            "sha256": "37c4566d9844662fde372e372127ee8eead2f823e5c1a0bb8f991e339856be3b"
+          },
+          "metadata": {
+            "files": 166512,
+            "bytes": 200185661,
+            "sha256": "820a4a44ec8537ab733ab54829236b8f7038c7c260af3403a341b3af53a9ef2e"
+          }
+        }
+      ],
+      "medians": {
+        "v416": 84.2283235,
+        "v415": 103.7846045
+      },
+      "output_equal": true,
+      "metadata_equal": true
+    }
+  }
+}

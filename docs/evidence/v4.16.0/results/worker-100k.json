@@ -1,0 +1,256 @@
+{
+  "nift": "/root/cert/bin/nift-v4.16.0",
+  "nift_sha256": "0262bae6a7eff3ed95fdf22341ec4cfb204e94cd585efbbb78d8ede68eb41dbc",
+  "version": "Nift v4.15.0",
+  "host": {
+    "platform": "Linux",
+    "kernel": "7.0.0-48-generic",
+    "cpu": "x86_64",
+    "logical_cpus": 4,
+    "loadavg": [
+      3.232421875,
+      3.62548828125,
+      3.6962890625
+    ]
+  },
+  "pattern": "realistic",
+  "samples": 1,
+  "results": {
+    "100000": {
+      "worker_scaling": [
+        {
+          "threads": 1,
+          "noop": {
+            "operation": "threads_1_noop",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build"
+            ],
+            "samples": [
+              {
+                "seconds": 4.887154,
+                "user_seconds": 2.56,
+                "system_seconds": 2.2,
+                "peak_rss_kib": 127396,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 4.887154,
+            "min_seconds": 4.887154,
+            "max_seconds": 4.887154,
+            "median_peak_rss_kib": 127396,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          },
+          "full": {
+            "operation": "threads_1_full",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build",
+              "--all"
+            ],
+            "samples": [
+              {
+                "seconds": 37.164867,
+                "user_seconds": 24.01,
+                "system_seconds": 12.82,
+                "peak_rss_kib": 131984,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 37.164867,
+            "min_seconds": 37.164867,
+            "max_seconds": 37.164867,
+            "median_peak_rss_kib": 131984,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          }
+        },
+        {
+          "threads": 2,
+          "noop": {
+            "operation": "threads_2_noop",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build"
+            ],
+            "samples": [
+              {
+                "seconds": 1.766991,
+                "user_seconds": 1.37,
+                "system_seconds": 1.54,
+                "peak_rss_kib": 116600,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 1.766991,
+            "min_seconds": 1.766991,
+            "max_seconds": 1.766991,
+            "median_peak_rss_kib": 116600,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          },
+          "full": {
+            "operation": "threads_2_full",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build",
+              "--all"
+            ],
+            "samples": [
+              {
+                "seconds": 22.298584,
+                "user_seconds": 27.32,
+                "system_seconds": 16.11,
+                "peak_rss_kib": 131904,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 22.298584,
+            "min_seconds": 22.298584,
+            "max_seconds": 22.298584,
+            "median_peak_rss_kib": 131904,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          }
+        },
+        {
+          "threads": 4,
+          "noop": {
+            "operation": "threads_4_noop",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build"
+            ],
+            "samples": [
+              {
+                "seconds": 1.21038,
+                "user_seconds": 1.36,
+                "system_seconds": 1.71,
+                "peak_rss_kib": 127704,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 1.21038,
+            "min_seconds": 1.21038,
+            "max_seconds": 1.21038,
+            "median_peak_rss_kib": 127704,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          },
+          "full": {
+            "operation": "threads_4_full",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build",
+              "--all"
+            ],
+            "samples": [
+              {
+                "seconds": 10.559028,
+                "user_seconds": 25.06,
+                "system_seconds": 13.58,
+                "peak_rss_kib": 134464,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 10.559028,
+            "min_seconds": 10.559028,
+            "max_seconds": 10.559028,
+            "median_peak_rss_kib": 134464,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          }
+        },
+        {
+          "threads": 8,
+          "noop": {
+            "operation": "threads_8_noop",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build"
+            ],
+            "samples": [
+              {
+                "seconds": 1.360406,
+                "user_seconds": 1.45,
+                "system_seconds": 1.78,
+                "peak_rss_kib": 119688,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 1.360406,
+            "min_seconds": 1.360406,
+            "max_seconds": 1.360406,
+            "median_peak_rss_kib": 119688,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          },
+          "full": {
+            "operation": "threads_8_full",
+            "command": [
+              "/root/cert/bin/nift-v4.16.0",
+              "build",
+              "--all"
+            ],
+            "samples": [
+              {
+                "seconds": 10.651165,
+                "user_seconds": 24.08,
+                "system_seconds": 15.08,
+                "peak_rss_kib": 138008,
+                "exit_code": 0,
+                "timeout": false,
+                "timeout_s": null,
+                "stderr_tail": "",
+                "sample": 1
+              }
+            ],
+            "median_seconds": 10.651165,
+            "min_seconds": 10.651165,
+            "max_seconds": 10.651165,
+            "median_peak_rss_kib": 138008,
+            "timeout": false,
+            "timeout_count": 0,
+            "success": true
+          }
+        }
+      ]
+    }
+  }
+}

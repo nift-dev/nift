@@ -1,0 +1,374 @@
+{
+  "rows": [
+    {
+      "binary": "v415",
+      "sample": 1,
+      "seconds": 0.080166,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 1,
+      "seconds": 0.022143,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 2,
+      "seconds": 0.02057,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 2,
+      "seconds": 0.022961,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 3,
+      "seconds": 0.021516,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 3,
+      "seconds": 0.021709,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 4,
+      "seconds": 0.020306,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 4,
+      "seconds": 0.023096,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 5,
+      "seconds": 0.023584,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 5,
+      "seconds": 0.020052,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 6,
+      "seconds": 0.017452,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 6,
+      "seconds": 0.020939,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 7,
+      "seconds": 0.023039,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 7,
+      "seconds": 0.022281,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 8,
+      "seconds": 0.019896,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 8,
+      "seconds": 0.022712,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 9,
+      "seconds": 0.020675,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 9,
+      "seconds": 0.01955,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 10,
+      "seconds": 0.016948,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 10,
+      "seconds": 0.023435,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 11,
+      "seconds": 0.022226,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 11,
+      "seconds": 0.024138,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 12,
+      "seconds": 0.019949,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 12,
+      "seconds": 0.021764,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 13,
+      "seconds": 0.02389,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 13,
+      "seconds": 0.022915,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 14,
+      "seconds": 0.020872,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 14,
+      "seconds": 0.022257,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 15,
+      "seconds": 0.021032,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 15,
+      "seconds": 0.020695,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 16,
+      "seconds": 0.018762,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 16,
+      "seconds": 0.020853,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 17,
+      "seconds": 0.0214,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 17,
+      "seconds": 0.018591,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 18,
+      "seconds": 0.019929,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 18,
+      "seconds": 0.021643,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 19,
+      "seconds": 0.020857,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 19,
+      "seconds": 0.019238,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 20,
+      "seconds": 0.01998,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 20,
+      "seconds": 0.021701,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 21,
+      "seconds": 0.021098,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 21,
+      "seconds": 0.016856,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 22,
+      "seconds": 0.018624,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 22,
+      "seconds": 0.020811,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 23,
+      "seconds": 0.020511,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 23,
+      "seconds": 0.018771,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 24,
+      "seconds": 0.032939,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 24,
+      "seconds": 0.025818,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 25,
+      "seconds": 0.023084,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 25,
+      "seconds": 0.023975,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 26,
+      "seconds": 0.021763,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 26,
+      "seconds": 0.024394,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 27,
+      "seconds": 0.022684,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 27,
+      "seconds": 0.021506,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 28,
+      "seconds": 0.022569,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 28,
+      "seconds": 0.024685,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 29,
+      "seconds": 0.02049,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 29,
+      "seconds": 0.018988,
+      "exit_code": 0
+    },
+    {
+      "binary": "v416",
+      "sample": 30,
+      "seconds": 0.018943,
+      "exit_code": 0
+    },
+    {
+      "binary": "v415",
+      "sample": 30,
+      "seconds": 0.025232,
+      "exit_code": 0
+    }
+  ],
+  "summary": {
+    "v415": {
+      "median": 0.022241499999999997,
+      "n": 30
+    },
+    "v416": {
+      "median": 0.020016,
+      "n": 30
+    }
+  }
+}

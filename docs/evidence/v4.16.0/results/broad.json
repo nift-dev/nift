@@ -1,0 +1,1344 @@
+{
+  "host": {
+    "kernel": "7.0.0-48-generic",
+    "cpus": 4,
+    "cpu": "AMD EPYC 7542 32-Core Processor",
+    "loadavg": [
+      2.6748046875,
+      1.6513671875,
+      0.853515625
+    ]
+  },
+  "binaries": {
+    "v415": {
+      "path": "/root/cert/bin/nift-v4.15.0",
+      "sha256": "8feacba13c239d22b379d810fc037191c8e7b9ea6292dcd5282ca2dbe7e702fd"
+    },
+    "v416": {
+      "path": "/root/cert/bin/nift-v4.16.0",
+      "sha256": "0262bae6a7eff3ed95fdf22341ec4cfb204e94cd585efbbb78d8ede68eb41dbc"
+    }
+  },
+  "categories": {
+    "website_generation": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.12846,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.12846,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.124797 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.030359,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.027518 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.075406,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.075406,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.072741 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.015231,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.012306 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.07483,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.07483,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.071634 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.014326,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.011006 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.093204,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.093204,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.090202 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.029877,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.027114 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.088361,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.088361,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.085739 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.029428,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.027121 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.084168,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.084168,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.081096 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.014218,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.01119 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.088837,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.088837,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.085677 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.013523,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.010273 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.095085,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.095085,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.092226 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.037454,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.03433 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.093968,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.093968,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.090885 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.036285,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.033433 seconds\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.086191,
+          "exit_code": 0,
+          "full": {
+            "seconds": 0.086191,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.083366 seconds\n",
+            "stderr_tail": ""
+          },
+          "noop": {
+            "seconds": 0.015927,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "\u2713 1000 tracked files are up to date\ntime taken: 0.012713 seconds\n",
+            "stderr_tail": ""
+          }
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.093968,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.084168,
+          "all_success": true
+        }
+      }
+    },
+    "templating": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.284932,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.28207 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.22637,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.223667 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.242923,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.24022 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.249933,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.247017 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.228672,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.225876 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.214378,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.211331 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.221151,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.218459 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.279139,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.276081 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.275745,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.271905 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.265123,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.262279 seconds\n",
+          "stderr_tail": ""
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.275745,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.22637,
+          "all_success": true
+        }
+      }
+    },
+    "scripting": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.056188,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.014932,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.041256,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.050968,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.015129,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.035839,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.061786999999999995,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.016983,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.044804,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.055034,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.014879,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.040155,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.059997999999999996,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.016844,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.043154,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.051207,
+          "exit_code": 0,
+          "loop": {
+            "seconds": 0.016037,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "124999750000\n",
+            "stderr_tail": ""
+          },
+          "freq": {
+            "seconds": 0.03517,
+            "exit_code": 0,
+            "timeout": false,
+            "stdout_tail": "249750000\n",
+            "stderr_tail": ""
+          }
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.056188,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.051207,
+          "all_success": true
+        }
+      }
+    },
+    "shell": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.003866,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.003488,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.002317,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.001908,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.00172,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.001616,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.002986,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.002426,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.003015,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.004934,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 6,
+          "seconds": 0.003181,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 6,
+          "seconds": 0.002731,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 7,
+          "seconds": 0.002765,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 7,
+          "seconds": 0.002165,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 8,
+          "seconds": 0.002233,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 8,
+          "seconds": 0.001853,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 9,
+          "seconds": 0.002662,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 9,
+          "seconds": 0.002202,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 10,
+          "seconds": 0.002621,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 10,
+          "seconds": 0.002175,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 11,
+          "seconds": 0.00239,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 11,
+          "seconds": 0.001794,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 12,
+          "seconds": 0.003287,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 12,
+          "seconds": 0.002558,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 13,
+          "seconds": 0.001609,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 13,
+          "seconds": 0.002178,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 14,
+          "seconds": 0.002103,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 14,
+          "seconds": 0.001654,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 15,
+          "seconds": 0.00197,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 15,
+          "seconds": 0.00168,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.00239,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.002233,
+          "all_success": true
+        }
+      }
+    },
+    "filesystem": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.039355,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.028103,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.02195,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.031216,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.030513,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.044825,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.019899,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.02913,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.033055,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.022983,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "      \"content-path\": \"content/p998.html\",\n      \"output-path\": \"public/p998.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    },\n    {\n      \"name\": \"p999\",\n      \"title\": \"P999\",\n      \"content-path\": \"content/p999.html\",\n      \"output-path\": \"public/p999.html\",\n      \"template-path\": \"templates/template.html\",\n      \"content-ext\": \".html\",\n      \"output-ext\": \".html\",\n      \"minify\": false\n    }\n  ]\n}\n",
+          "stderr_tail": ""
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.031216,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.022983,
+          "all_success": true
+        }
+      }
+    },
+    "concurrency": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.197859,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.193321 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.197655,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.192929 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.2296,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.224664 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.308016,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.30217 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.438238,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.421211 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.329946,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.320322 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.278351,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.274464 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.382807,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.37184 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.419613,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.395032 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.382759,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 1000 files built successfully\ntime taken: 0.366049 seconds\n",
+          "stderr_tail": ""
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.382807,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.278351,
+          "all_success": true
+        }
+      }
+    },
+    "task_running": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.020029,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.043214,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.00993,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.020029,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.004715,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.022138,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.007985,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.026065,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.013933,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.007985,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.005429,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.006615,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.011391,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.008025,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.017241,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.011113,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.011391,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.013367,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.005174,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.005174,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.00448,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.019504,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.004976,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.007686,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.009608,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.011639,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.011214,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.009608,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.007813,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.005098,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.007107,
+          "exit_code": 0,
+          "runs": [
+            {
+              "seconds": 0.006247,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.007516,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.008241,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.007107,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            },
+            {
+              "seconds": 0.00642,
+              "exit_code": 0,
+              "timeout": false,
+              "stdout_tail": "hi",
+              "stderr_tail": ""
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.009608,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.007985,
+          "all_success": true
+        }
+      }
+    },
+    "build_systems": {
+      "rows": [
+        {
+          "binary": "v415",
+          "sample": 1,
+          "seconds": 0.090721,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.082399 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 1,
+          "seconds": 0.14662,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.13979 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 2,
+          "seconds": 0.054273,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.050665 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 2,
+          "seconds": 0.062154,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.058615 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 3,
+          "seconds": 0.100801,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.094834 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 3,
+          "seconds": 0.074582,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.059775 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 4,
+          "seconds": 0.05894,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.052425 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 4,
+          "seconds": 0.060867,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.055871 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v415",
+          "sample": 5,
+          "seconds": 0.06986,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.052751 seconds\n",
+          "stderr_tail": ""
+        },
+        {
+          "binary": "v416",
+          "sample": 5,
+          "seconds": 0.08893,
+          "exit_code": 0,
+          "timeout": false,
+          "stdout_tail": "\ud83d\udce6 200 files built successfully\ntime taken: 0.079167 seconds\n",
+          "stderr_tail": ""
+        }
+      ],
+      "summary": {
+        "v415": {
+          "median_seconds": 0.06986,
+          "all_success": true
+        },
+        "v416": {
+          "median_seconds": 0.074582,
+          "all_success": true
+        }
+      }
+    }
+  }
+}

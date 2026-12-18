@@ -1,0 +1,49 @@
+{
+  "instances": {
+    "perf416a": {
+      "id": 114032111,
+      "label": "nift-artic-perf416a",
+      "ip": "45.79.131.43",
+      "created": 1797560174.2270503,
+      "expires": 1797588974,
+      "key": "/home/nick/Repositories/nift/v416-cert/state/id_ed25519",
+      "known_hosts": "/home/nick/Repositories/nift/v416-cert/state/known_perf416a",
+      "port": 22,
+      "status": "deleted",
+      "deleted": 1797572893.998003
+    },
+    "perf416b": {
+      "id": 114032112,
+      "label": "nift-artic-perf416b",
+      "ip": "104.237.148.62",
+      "created": 1797560176.9480214,
+      "expires": 1797588976,
+      "key": "/home/nick/Repositories/nift/v416-cert/state/id_ed25519",
+      "known_hosts": "/home/nick/Repositories/nift/v416-cert/state/known_perf416b",
+      "port": 22,
+      "status": "deleted",
+      "deleted": 1797572895.8462584
+    },
+    "perf416c": {
+      "id": 114040586,
+      "label": "nift-artic-perf416c",
+      "ip": "69.164.211.22",
+      "created": 1797566289.6595678,
+      "expires": 1797595089,
+      "key": "/home/nick/Repositories/nift/v416-cert/state/id_ed25519",
+      "known_hosts": "/home/nick/Repositories/nift/v416-cert/state/known_perf416c",
+      "port": 22,
+      "status": "deleted",
+      "deleted": 1797572897.9910696
+    }
+  },
+  "total_instance_hours": 8.9019,
+  "list_price_usd_per_hour": 0.072,
+  "projected_compute_usd": 0.641,
+  "account_balance_uninvoiced_before_campaign": 10.92,
+  "account_balance_uninvoiced_after": 11.65,
+  "account_delta_usd": 0.73,
+  "all_deleted_http404": true,
+  "api_instance_list_after": [],
+  "note": "All temporary Linode instances deleted; HTTP 404 confirmed per instance; instance list empty."
+}

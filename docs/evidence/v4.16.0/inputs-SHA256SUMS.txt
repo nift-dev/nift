@@ -1,0 +1,10 @@
+a6f54de3b397eff0765825317d80ac702e5e88d70dcc73a75f02022e0575cc1d  inputs/bin/nift-v4.12.0
+8feacba13c239d22b379d810fc037191c8e7b9ea6292dcd5282ca2dbe7e702fd  inputs/bin/nift-v4.15.0
+0262bae6a7eff3ed95fdf22341ec4cfb204e94cd585efbbb78d8ede68eb41dbc  inputs/bin/nift-v4.16.0
+b7626e4125852fa94091479d5a91dc6b2c1993c4879f8c13fe32aecbd6fa1025  inputs/website_scaling_campaign.py
+dbd50658501b2347abb28e65ba407fc8a73a037e97e772e02d71b044130e0169  inputs/artic-api-data.tar.bz2
+6c5b63dcb505a180fb023379a0e352654d016610333841d210f0e8a4e402623d  inputs/src/artic-agent-src.tar.gz
+2674fc1fc140f42dc544a35d396fdcbae2cdf40052a9157d3b5a805646c1e4e9  inputs/src/artic-src.tar.gz
+da3754a7edd4757e7cb90295a0a6605de7a1f63969b84fb0f7ec1acc797c673f  inputs/src/lefttosolve-agent-src.tar.gz
+b65ff014bb263d4e3065530575d0a48252809e900da45982803cec2fb7f3395b  inputs/src/lefttosolve-src.tar.gz
+30e3e6293215b1327f526f4c56f421a6176d292d74dda25ba4568a87c270f4cb  inputs/src/nift-website-src.tar.gz
