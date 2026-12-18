@@ -12,6 +12,8 @@
 #include "rt/string.h"
 #include "rt_test.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -129,7 +131,11 @@ bool setup(const fs::path& root, const std::string& name, const fs::path& info_o
 }
 
 bool rebuild_for(const std::string& kind, bool omit_cp, bool omit_mv) {
-    const fs::path root = fs::temp_directory_path() / ("n2-rebuild-" + kind);
+    static std::atomic<unsigned long long> sequence{0};
+    const std::string unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+        std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+    const fs::path root = fs::temp_directory_path() / ("n2-rebuild-" + kind + "-" + unique);
     std::error_code ec;
     fs::remove_all(root, ec);
     setup(root, "index", "public/index.html");
