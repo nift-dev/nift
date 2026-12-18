@@ -1,0 +1,1582 @@
+{
+  "nift": "/home/nick/Repositories/nift/nift-v416/nift",
+  "nift_sha256": "9d853e24e921818af3d34a902f044c79c7665fcaf3ded63f9d6edf8019c88c31",
+  "version": "Nift v4.15.0",
+  "host": {
+    "platform": "Linux",
+    "kernel": "7.0.0-38-generic",
+    "cpu": "x86_64",
+    "logical_cpus": 20,
+    "loadavg": [
+      1.30517578125,
+      1.43017578125,
+      1.22119140625
+    ]
+  },
+  "pattern": "realistic",
+  "samples": 1,
+  "results": {
+    "100": {
+      "clean_full": {
+        "operation": "clean_full",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.00736,
+            "user_seconds": 0.02,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 9112,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.00736,
+        "min_seconds": 0.00736,
+        "max_seconds": 0.00736,
+        "median_peak_rss_kib": 9112,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "forced_full": {
+        "operation": "forced_full",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.00671,
+            "user_seconds": 0.03,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 9316,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.00671,
+        "min_seconds": 0.00671,
+        "max_seconds": 0.00671,
+        "median_peak_rss_kib": 9316,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "noop": {
+        "operation": "noop",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.004237,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0,
+            "peak_rss_kib": 7084,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.004237,
+        "min_seconds": 0.004237,
+        "max_seconds": 0.004237,
+        "median_peak_rss_kib": 7084,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "status": {
+        "operation": "status",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "status"
+        ],
+        "samples": [
+          {
+            "seconds": 0.002841,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0,
+            "peak_rss_kib": 7156,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.002841,
+        "min_seconds": 0.002841,
+        "max_seconds": 0.002841,
+        "median_peak_rss_kib": 7156,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "single_update": {
+        "operation": "single_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.006971,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0,
+            "peak_rss_kib": 9148,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.006971,
+        "min_seconds": 0.006971,
+        "max_seconds": 0.006971,
+        "median_peak_rss_kib": 9148,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 24701,
+            "sha256": "c55575efff506661cd694a69a3cc0b83a9e3bbc05a42a91d738cd465875b0e70"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 24701,
+            "sha256": "c55575efff506661cd694a69a3cc0b83a9e3bbc05a42a91d738cd465875b0e70"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.007684,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "ten_update": {
+        "operation": "ten_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.007244,
+            "user_seconds": 0.0,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 8940,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.007244,
+        "min_seconds": 0.007244,
+        "max_seconds": 0.007244,
+        "median_peak_rss_kib": 8940,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 26702,
+            "sha256": "5330d5f74dea1e7dae28be7f55f2f2bb27dab35243b2454418537ab824b97f65"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 26702,
+            "sha256": "5330d5f74dea1e7dae28be7f55f2f2bb27dab35243b2454418537ab824b97f65"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.008005,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "hundred_update": {
+        "operation": "hundred_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.00937,
+            "user_seconds": 0.04,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 8980,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.00937,
+        "min_seconds": 0.00937,
+        "max_seconds": 0.00937,
+        "median_peak_rss_kib": 8980,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 46919,
+            "sha256": "89df31938064bcbf8fa9b5af481ecc0a52eb53728eabe6134e6f0e6ff976e0f2"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 46919,
+            "sha256": "89df31938064bcbf8fa9b5af481ecc0a52eb53728eabe6134e6f0e6ff976e0f2"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.008252,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_template": {
+        "operation": "shared_template",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.005934,
+            "user_seconds": 0.0,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 8856,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.005934,
+        "min_seconds": 0.005934,
+        "max_seconds": 0.005934,
+        "median_peak_rss_kib": 8856,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 25326,
+            "sha256": "466686a7e1d238935a4a3a2f04386739b939a140929128deb5d08943aa43cc81"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 25326,
+            "sha256": "466686a7e1d238935a4a3a2f04386739b939a140929128deb5d08943aa43cc81"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.006283,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_nested": {
+        "operation": "shared_nested",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.013158,
+            "user_seconds": 0.05,
+            "system_seconds": 0.02,
+            "peak_rss_kib": 8076,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.013158,
+        "min_seconds": 0.013158,
+        "max_seconds": 0.013158,
+        "median_peak_rss_kib": 8076,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 26876,
+            "sha256": "1b82b0032f19e1ca8f87dcad0c3ed3b53f896c398bc8fe9b13c1a40307f75f8a"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 26876,
+            "sha256": "1b82b0032f19e1ca8f87dcad0c3ed3b53f896c398bc8fe9b13c1a40307f75f8a"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.008452,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "asset_update": {
+        "operation": "asset_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.009042,
+            "user_seconds": 0.0,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 7332,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.009042,
+        "min_seconds": 0.009042,
+        "max_seconds": 0.009042,
+        "median_peak_rss_kib": 7332,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 101,
+            "bytes": 24497,
+            "sha256": "b54267a4ba449d917433692cfdff52a0b07561a45bb82065b32ea3f68af758d7"
+          },
+          "forced_full": {
+            "files": 101,
+            "bytes": 24497,
+            "sha256": "b54267a4ba449d917433692cfdff52a0b07561a45bb82065b32ea3f68af758d7"
+          },
+          "incremental_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "forced_full_metadata": {
+            "files": 101,
+            "bytes": 107875,
+            "sha256": "52d797fe5b7f74d1f6ca4012d9c00e2d6e0c5db65328da2a92ae3e200ea54ff8"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.008018,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "add_page": {
+        "operation": "add_page",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.015005,
+            "user_seconds": 0.06,
+            "system_seconds": 0.02,
+            "peak_rss_kib": 8560,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.015005,
+        "min_seconds": 0.015005,
+        "max_seconds": 0.015005,
+        "median_peak_rss_kib": 8560,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 102,
+            "bytes": 24711,
+            "sha256": "e825c63f81f72fffc3b2860094e388d005d974a16a3b6967275feb5a2889996b"
+          },
+          "forced_full": {
+            "files": 102,
+            "bytes": 24711,
+            "sha256": "e825c63f81f72fffc3b2860094e388d005d974a16a3b6967275feb5a2889996b"
+          },
+          "incremental_metadata": {
+            "files": 102,
+            "bytes": 108964,
+            "sha256": "616b77245bb36dc320bb8abb1c8d41cbbedac9e5755b5d34ea9312d155c4dd24"
+          },
+          "forced_full_metadata": {
+            "files": 102,
+            "bytes": 108964,
+            "sha256": "616b77245bb36dc320bb8abb1c8d41cbbedac9e5755b5d34ea9312d155c4dd24"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.007958,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "remove_page": {
+        "operation": "remove_page",
+        "rm": {
+          "seconds": 0.002814,
+          "user_seconds": 0.0,
+          "system_seconds": 0.0,
+          "peak_rss_kib": 6896,
+          "exit_code": 0,
+          "timeout": false,
+          "timeout_s": null,
+          "stderr_tail": ""
+        },
+        "post_build": {
+          "operation": "remove_page_build",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.008008,
+              "user_seconds": 0.03,
+              "system_seconds": 0.02,
+              "peak_rss_kib": 8672,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.008008,
+          "min_seconds": 0.008008,
+          "max_seconds": 0.008008,
+          "median_peak_rss_kib": 8672,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 100,
+              "bytes": 24232,
+              "sha256": "7d917f0bc8477ab98288a0934410f52a074937ca16c590c135f708c12e96e86e"
+            },
+            "forced_full": {
+              "files": 100,
+              "bytes": 24232,
+              "sha256": "7d917f0bc8477ab98288a0934410f52a074937ca16c590c135f708c12e96e86e"
+            },
+            "incremental_metadata": {
+              "files": 100,
+              "bytes": 106811,
+              "sha256": "52f241c8fb1d815774fa7fcfc81ded3b25bfc3137fde52e974241f3dbba63f12"
+            },
+            "forced_full_metadata": {
+              "files": 100,
+              "bytes": 106811,
+              "sha256": "52f241c8fb1d815774fa7fcfc81ded3b25bfc3137fde52e974241f3dbba63f12"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.00672,
+            "full_timeout": false,
+            "full_exit_code": 0
+          }
+        },
+        "output_removed": true
+      },
+      "track_batch": {
+        "operation": "track_batch",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.010541,
+            "user_seconds": 0.06,
+            "system_seconds": 0.03,
+            "peak_rss_kib": 9608,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.010541,
+        "min_seconds": 0.010541,
+        "max_seconds": 0.010541,
+        "median_peak_rss_kib": 9608,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "added_pages": 100
+      },
+      "dirty_proportions": [
+        {
+          "operation": "dirty_0.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.005666,
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "peak_rss_kib": 7236,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.005666,
+          "min_seconds": 0.005666,
+          "max_seconds": 0.005666,
+          "median_peak_rss_kib": 7236,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 101,
+              "bytes": 24476,
+              "sha256": "503bacbe838cfe316cd7541be923a46a7c37e8812e38e30be62a58b100e4d6c5"
+            },
+            "forced_full": {
+              "files": 101,
+              "bytes": 24476,
+              "sha256": "503bacbe838cfe316cd7541be923a46a7c37e8812e38e30be62a58b100e4d6c5"
+            },
+            "incremental_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "forced_full_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.007519,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 0
+        },
+        {
+          "operation": "dirty_1.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.006345,
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "peak_rss_kib": 8780,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.006345,
+          "min_seconds": 0.006345,
+          "max_seconds": 0.006345,
+          "median_peak_rss_kib": 8780,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 101,
+              "bytes": 24680,
+              "sha256": "ca51834ef7d56f987441ba74396c15be338d40825b6957ad6c35c2050ce4a712"
+            },
+            "forced_full": {
+              "files": 101,
+              "bytes": 24680,
+              "sha256": "ca51834ef7d56f987441ba74396c15be338d40825b6957ad6c35c2050ce4a712"
+            },
+            "incremental_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "forced_full_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.006303,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 1
+        },
+        {
+          "operation": "dirty_10.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.005861,
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "peak_rss_kib": 8124,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.005861,
+          "min_seconds": 0.005861,
+          "max_seconds": 0.005861,
+          "median_peak_rss_kib": 8124,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "dirty_pages": 10
+        },
+        {
+          "operation": "dirty_100.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.009279,
+              "user_seconds": 0.04,
+              "system_seconds": 0.02,
+              "peak_rss_kib": 8644,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.009279,
+          "min_seconds": 0.009279,
+          "max_seconds": 0.009279,
+          "median_peak_rss_kib": 8644,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 101,
+              "bytes": 49045,
+              "sha256": "eac3711011f640c18acd2e7f10cae4e32c2e9703e75b4a805d2c7d1ec5c677ae"
+            },
+            "forced_full": {
+              "files": 101,
+              "bytes": 49045,
+              "sha256": "eac3711011f640c18acd2e7f10cae4e32c2e9703e75b4a805d2c7d1ec5c677ae"
+            },
+            "incremental_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "forced_full_metadata": {
+              "files": 101,
+              "bytes": 107875,
+              "sha256": "526bd31fd3558f39a83148de6578ae8bc654e6052fc54ed4f59c114558639a7c"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.008402,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 100
+        }
+      ]
+    },
+    "1000": {
+      "clean_full": {
+        "operation": "clean_full",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.017149,
+            "user_seconds": 0.14,
+            "system_seconds": 0.05,
+            "peak_rss_kib": 10792,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.017149,
+        "min_seconds": 0.017149,
+        "max_seconds": 0.017149,
+        "median_peak_rss_kib": 10792,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "forced_full": {
+        "operation": "forced_full",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.028126,
+            "user_seconds": 0.27,
+            "system_seconds": 0.07,
+            "peak_rss_kib": 10368,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.028126,
+        "min_seconds": 0.028126,
+        "max_seconds": 0.028126,
+        "median_peak_rss_kib": 10368,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "noop": {
+        "operation": "noop",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.006645,
+            "user_seconds": 0.01,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 7528,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.006645,
+        "min_seconds": 0.006645,
+        "max_seconds": 0.006645,
+        "median_peak_rss_kib": 7528,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "status": {
+        "operation": "status",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "status"
+        ],
+        "samples": [
+          {
+            "seconds": 0.007224,
+            "user_seconds": 0.01,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 7440,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.007224,
+        "min_seconds": 0.007224,
+        "max_seconds": 0.007224,
+        "median_peak_rss_kib": 7440,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true
+      },
+      "single_update": {
+        "operation": "single_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.009965,
+            "user_seconds": 0.02,
+            "system_seconds": 0.01,
+            "peak_rss_kib": 9300,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.009965,
+        "min_seconds": 0.009965,
+        "max_seconds": 0.009965,
+        "median_peak_rss_kib": 9300,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 247957,
+            "sha256": "94f40ea6625bd20301c6c7d476562689aac6d5e0bea863d5ec74f26949eef697"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 247957,
+            "sha256": "94f40ea6625bd20301c6c7d476562689aac6d5e0bea863d5ec74f26949eef697"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.020633,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "ten_update": {
+        "operation": "ten_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.010418,
+            "user_seconds": 0.02,
+            "system_seconds": 0.02,
+            "peak_rss_kib": 9244,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.010418,
+        "min_seconds": 0.010418,
+        "max_seconds": 0.010418,
+        "median_peak_rss_kib": 9244,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 249976,
+            "sha256": "45044b53c2c50a4ab3618700b51f5b18c53cc1b9565a856bb01d17742dd154d5"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 249976,
+            "sha256": "45044b53c2c50a4ab3618700b51f5b18c53cc1b9565a856bb01d17742dd154d5"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.023817,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "hundred_update": {
+        "operation": "hundred_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.01248,
+            "user_seconds": 0.05,
+            "system_seconds": 0.03,
+            "peak_rss_kib": 8968,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.01248,
+        "min_seconds": 0.01248,
+        "max_seconds": 0.01248,
+        "median_peak_rss_kib": 8968,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 270613,
+            "sha256": "9ca7f48185824d1bf275bdad83ae79cc4fe307e82321fb400aa6ad6cf7588ee0"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 270613,
+            "sha256": "9ca7f48185824d1bf275bdad83ae79cc4fe307e82321fb400aa6ad6cf7588ee0"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.018937,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_template": {
+        "operation": "shared_template",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.01773,
+            "user_seconds": 0.11,
+            "system_seconds": 0.04,
+            "peak_rss_kib": 8920,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.01773,
+        "min_seconds": 0.01773,
+        "max_seconds": 0.01773,
+        "median_peak_rss_kib": 8920,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 256228,
+            "sha256": "4048f95abd18caff89760344ac53d36759cb776d1d41d001c96ae78fc57be374"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 256228,
+            "sha256": "4048f95abd18caff89760344ac53d36759cb776d1d41d001c96ae78fc57be374"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.020652,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_nested": {
+        "operation": "shared_nested",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.041183,
+            "user_seconds": 0.37,
+            "system_seconds": 0.15,
+            "peak_rss_kib": 10124,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.041183,
+        "min_seconds": 0.041183,
+        "max_seconds": 0.041183,
+        "median_peak_rss_kib": 10124,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 271728,
+            "sha256": "e8c3c32f82314ed38c332938ad354795058c950c2003665435df9423a91d659f"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 271728,
+            "sha256": "e8c3c32f82314ed38c332938ad354795058c950c2003665435df9423a91d659f"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.020346,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "asset_update": {
+        "operation": "asset_update",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.009641,
+            "user_seconds": 0.0,
+            "system_seconds": 0.03,
+            "peak_rss_kib": 7600,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.009641,
+        "min_seconds": 0.009641,
+        "max_seconds": 0.009641,
+        "median_peak_rss_kib": 7600,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1001,
+            "bytes": 247749,
+            "sha256": "6d704baf17a078c7eed31613148274ff62f7735bca1107beb8e4405648b21426"
+          },
+          "forced_full": {
+            "files": 1001,
+            "bytes": 247749,
+            "sha256": "6d704baf17a078c7eed31613148274ff62f7735bca1107beb8e4405648b21426"
+          },
+          "incremental_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "forced_full_metadata": {
+            "files": 1001,
+            "bytes": 1073783,
+            "sha256": "a77762e7f85d7aef9ce20ec12550d635e7e113c7f054a817806cdd1720ebd9e5"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.020479,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "add_page": {
+        "operation": "add_page",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.038093,
+            "user_seconds": 0.36,
+            "system_seconds": 0.15,
+            "peak_rss_kib": 9280,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.038093,
+        "min_seconds": 0.038093,
+        "max_seconds": 0.038093,
+        "median_peak_rss_kib": 9280,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "equivalence": {
+          "incremental": {
+            "files": 1002,
+            "bytes": 247965,
+            "sha256": "5610f3a05020b3c2f88069295e73016d6c21b7ba66b07aeb645c38f79deed463"
+          },
+          "forced_full": {
+            "files": 1002,
+            "bytes": 247965,
+            "sha256": "5610f3a05020b3c2f88069295e73016d6c21b7ba66b07aeb645c38f79deed463"
+          },
+          "incremental_metadata": {
+            "files": 1002,
+            "bytes": 1074877,
+            "sha256": "ef9fb1c68e4cd8af2cf73671a4ee755f52f704f64e9ab4a326caab3d505400da"
+          },
+          "forced_full_metadata": {
+            "files": 1002,
+            "bytes": 1074877,
+            "sha256": "ef9fb1c68e4cd8af2cf73671a4ee755f52f704f64e9ab4a326caab3d505400da"
+          },
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.01955,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "remove_page": {
+        "operation": "remove_page",
+        "rm": {
+          "seconds": 0.006223,
+          "user_seconds": 0.0,
+          "system_seconds": 0.0,
+          "peak_rss_kib": 7620,
+          "exit_code": 0,
+          "timeout": false,
+          "timeout_s": null,
+          "stderr_tail": ""
+        },
+        "post_build": {
+          "operation": "remove_page_build",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.033561,
+              "user_seconds": 0.3,
+              "system_seconds": 0.14,
+              "peak_rss_kib": 9644,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.033561,
+          "min_seconds": 0.033561,
+          "max_seconds": 0.033561,
+          "median_peak_rss_kib": 9644,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 1000,
+              "bytes": 247481,
+              "sha256": "44d4759974eed4eccd466bcf0c7c7cfb4b0b59ef8a680f2854bd9625dfb13849"
+            },
+            "forced_full": {
+              "files": 1000,
+              "bytes": 247481,
+              "sha256": "44d4759974eed4eccd466bcf0c7c7cfb4b0b59ef8a680f2854bd9625dfb13849"
+            },
+            "incremental_metadata": {
+              "files": 1000,
+              "bytes": 1072714,
+              "sha256": "841d948c3379c3a9a3a8c1c733227555f2bf057943927a6fc717ee8241e40744"
+            },
+            "forced_full_metadata": {
+              "files": 1000,
+              "bytes": 1072714,
+              "sha256": "841d948c3379c3a9a3a8c1c733227555f2bf057943927a6fc717ee8241e40744"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.029908,
+            "full_timeout": false,
+            "full_exit_code": 0
+          }
+        },
+        "output_removed": true
+      },
+      "track_batch": {
+        "operation": "track_batch",
+        "command": [
+          "/home/nick/Repositories/nift/nift-v416/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.028802,
+            "user_seconds": 0.25,
+            "system_seconds": 0.11,
+            "peak_rss_kib": 9264,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 0.028802,
+        "min_seconds": 0.028802,
+        "max_seconds": 0.028802,
+        "median_peak_rss_kib": 9264,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "added_pages": 100
+      },
+      "dirty_proportions": [
+        {
+          "operation": "dirty_0.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.009704,
+              "user_seconds": 0.01,
+              "system_seconds": 0.02,
+              "peak_rss_kib": 7844,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.009704,
+          "min_seconds": 0.009704,
+          "max_seconds": 0.009704,
+          "median_peak_rss_kib": 7844,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 1001,
+              "bytes": 247728,
+              "sha256": "5b91b480195c1e0e3a0cb65f675a388b4faf7cafee1b126ae132c09baad4faa0"
+            },
+            "forced_full": {
+              "files": 1001,
+              "bytes": 247728,
+              "sha256": "5b91b480195c1e0e3a0cb65f675a388b4faf7cafee1b126ae132c09baad4faa0"
+            },
+            "incremental_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "forced_full_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.01915,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 0
+        },
+        {
+          "operation": "dirty_1.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.011385,
+              "user_seconds": 0.02,
+              "system_seconds": 0.02,
+              "peak_rss_kib": 9112,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.011385,
+          "min_seconds": 0.011385,
+          "max_seconds": 0.011385,
+          "median_peak_rss_kib": 9112,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 1001,
+              "bytes": 249928,
+              "sha256": "26bcbf7750e71cae4165bf1823dd1a7782a3a694d411b343617254302908a4a8"
+            },
+            "forced_full": {
+              "files": 1001,
+              "bytes": 249928,
+              "sha256": "26bcbf7750e71cae4165bf1823dd1a7782a3a694d411b343617254302908a4a8"
+            },
+            "incremental_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "forced_full_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.024696,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 10
+        },
+        {
+          "operation": "dirty_10.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.012839,
+              "user_seconds": 0.04,
+              "system_seconds": 0.04,
+              "peak_rss_kib": 9228,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.012839,
+          "min_seconds": 0.012839,
+          "max_seconds": 0.012839,
+          "median_peak_rss_kib": 9228,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "dirty_pages": 100
+        },
+        {
+          "operation": "dirty_100.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/nift-v416/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.024304,
+              "user_seconds": 0.2,
+              "system_seconds": 0.07,
+              "peak_rss_kib": 10016,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "sample": 1
+            }
+          ],
+          "median_seconds": 0.024304,
+          "min_seconds": 0.024304,
+          "max_seconds": 0.024304,
+          "median_peak_rss_kib": 10016,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "equivalence": {
+            "incremental": {
+              "files": 1001,
+              "bytes": 496021,
+              "sha256": "0e271c8aa69480b34b8c0675fffc246b4ba2878b8b52ab198ad26389b10ebb30"
+            },
+            "forced_full": {
+              "files": 1001,
+              "bytes": 496021,
+              "sha256": "0e271c8aa69480b34b8c0675fffc246b4ba2878b8b52ab198ad26389b10ebb30"
+            },
+            "incremental_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "forced_full_metadata": {
+              "files": 1001,
+              "bytes": 1073783,
+              "sha256": "314cb1abe6ba822054f5bdd9cfe7d035553c117f52ed6d567cacb4c85ec45293"
+            },
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.018359,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 1000
+        }
+      ]
+    }
+  }
+}

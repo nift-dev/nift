@@ -1,0 +1,40 @@
+name: Large-site performance certification
+
+on:
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: Comma-separated synthetic page counts (e.g. 100,1000,4000,10000,100000,500000)
+        type: string
+        default: '100,1000,4000,10000,100000,500000'
+      dirty_proportions:
+        description: Dirty-page percentages for full incremental lifecycle
+        type: string
+        default: '0,0.01,0.1,1,5,10,25,50,75,100'
+
+jobs:
+  large-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Build Nift
+        run: make -j2
+      - name: Fast large-site scaling gates
+        run: make test-large-site-performance
+      - name: Run selected large-site campaign
+        env:
+          NIFT_LARGE_SIZES: ${{ inputs.sizes }}
+          NIFT_DIRTY_PROPORTIONS: ${{ inputs.dirty_proportions }}
+          NIFT_LARGE_OUT: large-site-results.json
+        run: |
+          python3 benchmarks/website_scaling_campaign.py --nift "$PWD/nift" \
+            --pages "$NIFT_LARGE_SIZES" \
+            --dirty-proportions "$NIFT_DIRTY_PROPORTIONS" \
+            --out "$NIFT_LARGE_OUT"
+      - name: Preserve results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: large-site-performance
+          path: large-site-results.json

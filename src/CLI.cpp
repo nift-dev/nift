@@ -4039,10 +4039,11 @@ int run_cli(int argc, char** argv) {
                 workers.reserve(thread_count);
                 for (std::size_t t = 0; t < thread_count; ++t) {
                     workers.emplace_back([&] {
+                        ProjectInfo::DependencyStatusCache cache;
                         while (true) {
                             const std::size_t index = next.fetch_add(1, std::memory_order_relaxed);
                             if (index >= project.tracked.size()) break;
-                            reasons[index] = project.build_reasons(project.tracked[index]);
+                            reasons[index] = project.build_reasons(project.tracked[index], &cache);
                         }
                     });
                 }

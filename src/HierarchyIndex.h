@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -26,26 +27,12 @@ struct HierarchyIndex {
     std::vector<std::size_t> parent_of;
     // per tracked index, tracked-ordered direct child indices
     std::vector<std::vector<std::size_t>> children_of;
+    // Cached deterministic structural fingerprint, computed once in build().
+    // Previously this was recomputed from all names/parents on every call;
+    // callers query it once per page during incremental change detection.
+    std::string fingerprint_value;
 
-    // Deterministic fingerprint of the hierarchy structure (name + parent per
-    // tracked index in tracked order), so any add/remove/rename/reparent
-    // changes it. Used for a compact semantic dependency: hierarchy consumers
-    // depend on this one value rather than every tracked item.
-    std::string fingerprint() const {
-        std::string canon;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            canon += names[i];
-            canon += '|';
-            const std::size_t p = parent_of[i];
-            canon += p == NO_PARENT ? std::string("null") : names[p];
-            canon += '\n';
-        }
-        std::uint64_t hash = 1469598103934665603ull;
-        for (unsigned char c : canon) { hash ^= c; hash *= 1099511628211ull; }
-        char buffer[32];
-        std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
-        return std::string(buffer);
-    }
+    const std::string& fingerprint() const { return fingerprint_value; }
 
     std::size_t index_of(const std::string& name) const {
         const auto it = name_index.find(name);
@@ -135,6 +122,25 @@ struct HierarchyIndex {
             h.parent_of[idx] = parent;
             if (parent != NO_PARENT) h.children_of[parent].push_back(idx);
         }
+        // Hash exactly the original canonical stream: name|parent-name-or-null\n
+        // for each tracked index in tracked order. Compute once here; every
+        // caller shares this immutable result.
+        std::uint64_t hash = 1469598103934665603ull;
+        auto add_byte = [&](unsigned char c) { hash ^= c; hash *= 1099511628211ull; };
+        for (std::size_t i = 0; i < h.names.size(); ++i) {
+            for (unsigned char c : h.names[i]) add_byte(c);
+            add_byte('|');
+            const std::size_t p = h.parent_of[i];
+            if (p == NO_PARENT) {
+                for (unsigned char c : std::string_view("null")) add_byte(c);
+            } else {
+                for (unsigned char c : h.names[p]) add_byte(c);
+            }
+            add_byte('\n');
+        }
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
+        h.fingerprint_value = buffer;
         return h;
     }
 };

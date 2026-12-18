@@ -1,0 +1,26 @@
+{
+  "single_update": {
+    "seconds": 9.5817,
+    "user": 3.85,
+    "sys": 8.05,
+    "rss_kib": 339912,
+    "rc": 0,
+    "err": ""
+  },
+  "shared_template": {
+    "seconds": 67.4847,
+    "user": 127.67,
+    "sys": 48.78,
+    "rss_kib": 373464,
+    "rc": 0,
+    "err": ""
+  },
+  "dirty_all": {
+    "seconds": 71.5796,
+    "user": 139.42,
+    "sys": 56.82,
+    "rss_kib": 397708,
+    "rc": 0,
+    "err": ""
+  }
+}

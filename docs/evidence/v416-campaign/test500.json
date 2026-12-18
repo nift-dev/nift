@@ -1,0 +1,49 @@
+{
+  "nift": "/root/nift-v416-final",
+  "nift_sha256": "6fa7afd76ba74fce078fe3db6a8afb5e7ebd0ed120a17b5f2c054d0ecb19279b",
+  "version": "Nift v4.15.0",
+  "host": {
+    "platform": "Linux",
+    "kernel": "7.0.0-48-generic",
+    "cpu": "x86_64",
+    "logical_cpus": 4,
+    "loadavg": [
+      1.193359375,
+      2.57861328125,
+      2.52880859375
+    ]
+  },
+  "pattern": "realistic",
+  "samples": 1,
+  "results": {
+    "500000": {
+      "forced_full": {
+        "operation": "forced_full",
+        "command": [
+          "/root/nift-v416-final",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 105.598655,
+            "user_seconds": 126.09,
+            "system_seconds": 149.69,
+            "peak_rss_kib": 640384,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "sample": 1
+          }
+        ],
+        "median_seconds": 105.598655,
+        "min_seconds": 105.598655,
+        "max_seconds": 105.598655,
+        "median_peak_rss_kib": 640384,
+        "timeout": false,
+        "success": true
+      }
+    }
+  }
+}

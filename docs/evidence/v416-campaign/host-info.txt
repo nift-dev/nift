@@ -1,0 +1,17 @@
+Linux localhost 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Model name:                              AMD EPYC 7713 64-Core Processor
+Thread(s) per core:                      1
+Core(s) per socket:                      4
+NUMA node0 CPU(s):                       0-3
+               total        used        free      shared  buff/cache   available
+Mem:           7.7Gi       879Mi       431Mi       4.3Mi       6.8Gi       6.9Gi
+Swap:          495Mi        41Mi       454Mi
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+6fa7afd76ba74fce078fe3db6a8afb5e7ebd0ed120a17b5f2c054d0ecb19279b  /root/nift-v416-final
+8feacba13c239d22b379d810fc037191c8e7b9ea6292dcd5282ca2dbe7e702fd  /root/nift-v415
+a6f54de3b397eff0765825317d80ac702e5e88d70dcc73a75f02022e0575cc1d  /root/nift-v412
+Fri Dec 18 12:00:43 AM UTC 2026

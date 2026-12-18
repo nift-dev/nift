@@ -42,6 +42,7 @@ bool valid_tracked_name(const std::string& name);
 // ".nift/config.json: " path prefix the CLI adds).
 bool load_config(const std::filesystem::path& root, Config& config, std::string& error);
 bool load_tracking(const std::filesystem::path& root, const Config& config,
-                   std::vector<TrackedInfo>& tracked, std::string& error);
+                   std::vector<TrackedInfo>& tracked, std::string& error,
+                   std::string* pending_sidecar_cache = nullptr);
 
 } // namespace project_read
