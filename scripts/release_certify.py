@@ -21,7 +21,7 @@ REQUIRED = [
     "test-v49-glob-key-guard", "test-v49-glob-order",
     "test-v410-filesystem-recipe-parity",
     "test-project-state", "test-project-host", "test-incremental-modified-immediate",
-    "test-pagination-ordering", "test-contracts",
+    "test-pagination-ordering", "test-contracts", "test-large-site-performance",
 ]
 
 # Mandatory suites above: a failure fails certification.

@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/**'
       - 'tests/*scaling_benchmark.py'
+      - 'tests/large_site_scaling_gate.py'
+      - 'tests/sidecar_cache_contracts.py'
+      - 'benchmarks/website_scaling_campaign.py'
       - 'tests/recovery_epoch_guard.cpp'
       - 'tests/v410_allocation_guard.py'
       - 'Makefile'
@@ -20,6 +23,9 @@ on:
     paths:
       - 'src/**'
       - 'tests/*scaling_benchmark.py'
+      - 'tests/large_site_scaling_gate.py'
+      - 'tests/sidecar_cache_contracts.py'
+      - 'benchmarks/website_scaling_campaign.py'
       - 'tests/recovery_epoch_guard.cpp'
       - 'tests/v410_allocation_guard.py'
       - 'Makefile'
@@ -86,6 +92,8 @@ jobs:
         run: make -j2
       - name: Guard tracking, full-build scaling and recovery epochs
         run: make test-performance-scaling
+      - name: Guard large-site scaling, sidecar cache and incremental equivalence
+        run: make test-large-site-performance
       - name: Install deterministic instruction profiler
         run: sudo apt-get update && sudo apt-get install -y valgrind
       - name: Guard grouping construction instruction scaling
