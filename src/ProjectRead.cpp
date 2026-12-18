@@ -51,6 +51,7 @@ namespace {
 // empty string for non-trivial spellings so the filesystem lexical-normalising
 // path remains the fallback. Avoids ~3 std::filesystem::path constructions per
 // tracked entry on project open (166k entries = ~500k path splits).
+#ifndef _WIN32
 bool simple_dir_string(const std::string& directory, std::string& normalized) {
     if (directory.empty() || directory.front() == '/' || directory.find('\\') != std::string::npos) return false;
     normalized.clear();
@@ -68,6 +69,7 @@ bool simple_dir_string(const std::string& directory, std::string& normalized) {
     }
     return !normalized.empty();
 }
+#endif
 
 bool simple_relative_string(const std::string& path) {
     if (path.empty() || path.front() == '/' || path.find('\\') != std::string::npos) return false;
@@ -829,6 +831,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         auto process_parents = [&](std::size_t begin, std::size_t stride,
                                    std::unordered_map<std::string, std::unordered_set<std::string>>& out,
                                    std::vector<std::pair<std::string, SidecarCacheEntry>>& updates) {
+            (void)updates;
             for (std::size_t index = begin; index < parent_list.size(); index += stride) {
                 const std::string& parent = parent_list[index];
                 if (!fast_dirs) { scan_parent(parent, out); continue; }
