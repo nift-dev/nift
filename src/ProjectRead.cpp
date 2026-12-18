@@ -737,8 +737,12 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         std::unordered_map<std::string, SidecarCacheEntry> sidecar_cache;
         bool sidecar_cache_loaded = false;
         std::atomic<bool> sidecar_cache_dirty{false};
+        // Small projects scan in microseconds; reading/writing a cache file
+        // would add syscalls and derived state for no benefit. Large projects
+        // with many content directories use the persistent cache.
+        const bool use_sidecar_cache = fast_dirs && parent_list.size() >= 64;
 #ifndef _WIN32
-        if (fast_dirs) {
+        if (use_sidecar_cache) {
             auto bytes = filesystem::read_file_checked(root / ".nift/public/sidecar-cache.bin");
             if (bytes) {
                 auto read32 = [&](std::size_t& pos, std::uint32_t& value) -> bool {
@@ -820,8 +824,8 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
             return true;
 #endif
         };
-        const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-        const std::size_t thread_count = parent_list.size() < 64 ? 1 : std::min<std::size_t>(hardware, parent_list.size());
+        const std::size_t thread_count = parent_list.size() < 64
+            ? 1 : std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), parent_list.size());
         auto process_parents = [&](std::size_t begin, std::size_t stride,
                                    std::unordered_map<std::string, std::unordered_set<std::string>>& out,
                                    std::vector<std::pair<std::string, SidecarCacheEntry>>& updates) {
@@ -883,7 +887,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
             for (auto& list : update_lists)
                 for (auto& [parent, entry] : list) sidecar_cache[parent] = std::move(entry);
         }
-        if (pending_sidecar_cache && fast_dirs && (sidecar_cache_dirty.load(std::memory_order_relaxed) || !sidecar_cache_loaded)) {
+        if (pending_sidecar_cache && use_sidecar_cache && (sidecar_cache_dirty.load(std::memory_order_relaxed) || !sidecar_cache_loaded)) {
             std::string out;
             out.append("NIFTS1\0\0", 8);
             auto put32 = [&](std::uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>(v >> (8 * i))); };

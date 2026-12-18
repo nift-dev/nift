@@ -65,6 +65,6 @@ check_line "$T/sys1000.log" full 41215
 check_line "$T/sys1000.log" edit 19243
 check_line "$T/sys1000.log" tpl 71252
 check_line "$T/sys200.log" noop 25944
-grep -q 'files-under-.nift=1004' "$T/sys1000.log" || { echo "FAIL .nift file count"; fail=1; }
+grep -q 'files-under-.nift=1003' "$T/sys1000.log" || { echo "FAIL .nift file count"; fail=1; }
 if [ "$fail" -eq 0 ]; then echo "PASS CP01 simplification"; else echo "FAIL CP01 simplification"; fi
 exit "$fail"

@@ -13,8 +13,13 @@ def run(root, *cmd, ok=True):
 def make(root):
     (root/".nift").mkdir(parents=True); (root/"content").mkdir(); (root/"templates").mkdir(); (root/"public").mkdir()
     (root/".nift/config.json").write_text(json.dumps({"config":{"content-dir":"content/","content-ext":".html","output-dir":"public/","output-ext":".html","default-template":"templates/t.html","build-threads":2,"incremental-mode":"modified","minify-exts":[]}}))
-    (root/".nift/tracked.json").write_text(json.dumps({"tracked":[{"name":"/","title":"Home","template":"templates/t.html"},{"name":"a","title":"A","template":"templates/t.html"}]}))
+    tracked = [{"name":"/","title":"Home","template":"templates/t.html"},{"name":"a","title":"A","template":"templates/t.html"}]
     (root/"content/index.html").write_text("home"); (root/"content/a.html").write_text("a")
+    for i in range(70):
+        tracked.append({"name":f"d{i}/p","title":f"D{i}","template":"templates/t.html"})
+        directory = root/f"content/d{i}"; directory.mkdir()
+        (directory/"p.html").write_text(f"page {i}")
+    (root/".nift/tracked.json").write_text(json.dumps({"tracked":tracked}))
     (root/"templates/t.html").write_text("@content")
     (root/"content/a.pre-build.f").write_text('f := file("pre.txt")\nf.open("w")\nf.write("1")\nf.save()\nf.close()\n')
     # source-sidecar discovery needs the sidecar file itself to be a hook dependency
