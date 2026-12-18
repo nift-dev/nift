@@ -1106,6 +1106,7 @@ bool parse_page_info_fast(const std::string& bytes, FastPageInfo& out) {
 }
 
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
+    (void)cache;
 #ifndef _WIN32
     const std::string spelling(path);
     if (!spelling.empty() && simple_relative_path(spelling) == spelling) {

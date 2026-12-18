@@ -870,7 +870,6 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         } else {
             std::vector<std::unordered_map<std::string, std::unordered_set<std::string>>> partial(thread_count);
             std::vector<std::vector<std::pair<std::string, SidecarCacheEntry>>> update_lists(thread_count);
-            std::atomic<std::size_t> next_parent{0};
             std::vector<std::thread> workers;
             workers.reserve(thread_count);
             for (std::size_t t = 0; t < thread_count; ++t) {
