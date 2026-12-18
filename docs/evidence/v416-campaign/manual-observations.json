@@ -1,0 +1,129 @@
+{
+  "host": {
+    "instance_id": 114007796,
+    "label": "nift-artic-perf",
+    "ip": "104.237.148.62",
+    "type": "g6-standard-4 4 vCPU / 8 GiB",
+    "region": "us-east",
+    "created_unix": 1797542657.9386866,
+    "deleted_unix": 1797552095.9695275,
+    "hours": 2.62,
+    "list_price_usd_per_hour": 0.072,
+    "projected_cost_usd": 0.189
+  },
+  "artic": {
+    "candidate_full_samples": [
+      128.43,
+      104.29
+    ],
+    "candidate_full_rss_kib": [
+      358364,
+      356024
+    ],
+    "baseline_full_samples": [
+      148.09
+    ],
+    "baseline_full_rss_kib": [
+      314228
+    ],
+    "baseline_noop_timeout_s": 120,
+    "baseline_noop_timed_out": true,
+    "candidate_warm_noop_samples": [
+      2.88,
+      2.79,
+      2.77,
+      2.81,
+      3.23,
+      3.22
+    ],
+    "candidate_warm_noop_rss_kib": 338100,
+    "candidate_status_samples": [
+      2.82,
+      2.82,
+      2.82,
+      2.82,
+      2.79
+    ],
+    "candidate_single_update": {
+      "seconds": 2.8182,
+      "rss_kib": 339496,
+      "user": 3.04,
+      "sys": 4.01
+    },
+    "candidate_shared_template": {
+      "seconds": 66.8098,
+      "rss_kib": 370024,
+      "user": 187.2,
+      "sys": 42.99
+    },
+    "candidate_dirty_all": {
+      "seconds": 94.1283,
+      "rss_kib": 395468,
+      "user": 221.85,
+      "sys": 68.39
+    },
+    "candidate_prepare": {
+      "seconds": 93.94,
+      "user": 38.63,
+      "sys": 44.14
+    },
+    "candidate_search_index": {
+      "seconds": 5.36,
+      "user": 4.01,
+      "sys": 1.32,
+      "rss_kib": 1092440
+    }
+  },
+  "artic_agent": {
+    "candidate_full": {
+      "seconds": 67.33,
+      "user": 131.26,
+      "sys": 76.84,
+      "rss_kib": 344876
+    },
+    "candidate_prepare": {
+      "seconds": 101.04,
+      "user": 39.39,
+      "sys": 43.88
+    },
+    "candidate_search_index": {
+      "seconds": 4.04,
+      "user": 3.48,
+      "sys": 0.53,
+      "rss_kib": 486204
+    },
+    "candidate_warm_noop": [
+      2.98,
+      5.4
+    ],
+    "candidate_warm_single": 4.73,
+    "candidate_single_cold": 9.5817,
+    "candidate_shared_template": {
+      "seconds": 67.4847,
+      "rss_kib": 373464
+    },
+    "candidate_dirty_all": {
+      "seconds": 71.5796,
+      "rss_kib": 397708
+    }
+  },
+  "synthetic_500000": {
+    "forced_full": 105.598655,
+    "warm_noop_samples": [
+      20.69,
+      7.64,
+      5.96
+    ],
+    "warm_status_samples": [
+      6.05,
+      5.83,
+      5.9
+    ],
+    "warm_rss_kib": 562716,
+    "note": "First no-op sample is cold (filesystem cache); subsequent samples warm. 500k single/template scenarios not completed within host budget; 100k covers those."
+  },
+  "infra": {
+    "account_balance_uninvoiced_after": 10.92,
+    "note": "all temporary instances deleted; API list empty"
+  }
+}

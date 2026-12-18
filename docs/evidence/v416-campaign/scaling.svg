@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" role="img" aria-label="Website build latency vs tracked pages">
+<rect width="760" height="360" fill="#171411"/><text x="64" y="25" fill="#f1e8d6" font-family="Georgia,serif" font-size="18">Website build latency vs tracked pages</text>
+<line x1="64" y1="308.0" x2="736" y2="308.0" stroke="#3a332b"/>
+<text x="58" y="312.0" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="end">0.00</text>
+<line x1="64" y1="241.0" x2="736" y2="241.0" stroke="#3a332b"/>
+<text x="58" y="245.0" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="end">0.03</text>
+<line x1="64" y1="174.0" x2="736" y2="174.0" stroke="#3a332b"/>
+<text x="58" y="178.0" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="end">1.00</text>
+<line x1="64" y1="107.0" x2="736" y2="107.0" stroke="#3a332b"/>
+<text x="58" y="111.0" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="end">31.62</text>
+<line x1="64" y1="40.0" x2="736" y2="40.0" stroke="#3a332b"/>
+<text x="58" y="44.0" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="end">1000.00</text>
+<text x="64.0" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">100</text>
+<text x="198.4" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">1k</text>
+<text x="332.8" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">4k</text>
+<text x="467.2" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">10k</text>
+<text x="601.6" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">100k</text>
+<text x="736.0" y="332" fill="#b3a793" font-family="monospace" font-size="10" text-anchor="middle">500k</text>
+<polyline fill="none" stroke="#c8a45c" stroke-width="2.2" points="64.0,256.9 198.4,220.4 332.8,195.2 467.2,177.2 601.6,131.7 736.0,83.6"/>
+<circle cx="64.0" cy="256.9" r="3.2" fill="#c8a45c"/>
+<circle cx="198.4" cy="220.4" r="3.2" fill="#c8a45c"/>
+<circle cx="332.8" cy="195.2" r="3.2" fill="#c8a45c"/>
+<circle cx="467.2" cy="177.2" r="3.2" fill="#c8a45c"/>
+<circle cx="601.6" cy="131.7" r="3.2" fill="#c8a45c"/>
+<circle cx="736.0" cy="83.6" r="3.2" fill="#c8a45c"/>
+<rect x="64" y="345" width="10" height="10" fill="#c8a45c"/><text x="79" y="354" fill="#f1e8d6" font-family="monospace" font-size="10">clean full</text>
+<polyline fill="none" stroke="#98a06f" stroke-width="2.2" points="64.0,277.6 198.4,255.7 332.8,231.6 467.2,217.3 601.6,171.2 736.0,139.4"/>
+<circle cx="64.0" cy="277.6" r="3.2" fill="#98a06f"/>
+<circle cx="198.4" cy="255.7" r="3.2" fill="#98a06f"/>
+<circle cx="332.8" cy="231.6" r="3.2" fill="#98a06f"/>
+<circle cx="467.2" cy="217.3" r="3.2" fill="#98a06f"/>
+<circle cx="601.6" cy="171.2" r="3.2" fill="#98a06f"/>
+<circle cx="736.0" cy="139.4" r="3.2" fill="#98a06f"/>
+<rect x="214" y="345" width="10" height="10" fill="#98a06f"/><text x="229" y="354" fill="#f1e8d6" font-family="monospace" font-size="10">no-op</text>
+<polyline fill="none" stroke="#9b7180" stroke-width="2.2" points="64.0,279.3 198.4,256.4 332.8,231.6 467.2,217.4 601.6,170.9 736.0,139.6"/>
+<circle cx="64.0" cy="279.3" r="3.2" fill="#9b7180"/>
+<circle cx="198.4" cy="256.4" r="3.2" fill="#9b7180"/>
+<circle cx="332.8" cy="231.6" r="3.2" fill="#9b7180"/>
+<circle cx="467.2" cy="217.4" r="3.2" fill="#9b7180"/>
+<circle cx="601.6" cy="170.9" r="3.2" fill="#9b7180"/>
+<circle cx="736.0" cy="139.6" r="3.2" fill="#9b7180"/>
+<rect x="364" y="345" width="10" height="10" fill="#9b7180"/><text x="379" y="354" fill="#f1e8d6" font-family="monospace" font-size="10">status</text>
+<polyline fill="none" stroke="#c16a45" stroke-width="2.2" points="64.0,276.0 198.4,253.5 332.8,231.5 467.2,217.2 601.6,171.7"/>
+<circle cx="64.0" cy="276.0" r="3.2" fill="#c16a45"/>
+<circle cx="198.4" cy="253.5" r="3.2" fill="#c16a45"/>
+<circle cx="332.8" cy="231.5" r="3.2" fill="#c16a45"/>
+<circle cx="467.2" cy="217.2" r="3.2" fill="#c16a45"/>
+<circle cx="601.6" cy="171.7" r="3.2" fill="#c16a45"/>
+<rect x="514" y="345" width="10" height="10" fill="#c16a45"/><text x="529" y="354" fill="#f1e8d6" font-family="monospace" font-size="10">single update</text>
+<text x="736" y="354" fill="#8d8271" font-family="monospace" font-size="9" text-anchor="end">tracked pages · y=seconds</text></svg>
