@@ -1,47 +1,47 @@
 Area,Test/Gate,Result,Candidate,Environment,Evidence,Notes
-release-cert,test-call-semantics,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-conformance,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-control-flow,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-prepared-method-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v48-bytes-index-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v48-comparison-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v48-callable-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v48-map-set-index,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-cp17-bytes,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-cp18-bytes,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-cp19-bytes,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-cp20-bytes,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-cp21-bytes,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-parser-hardening,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v42-language,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v43-language,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v49-selector-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v49-json-preflight-guard,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v49-glob-key-guard,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v49-glob-order,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-v410-filesystem-recipe-parity,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-project-state,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-project-host,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-incremental-modified-immediate,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-pagination-ordering,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-contracts,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-release-cert,test-large-site-performance,passed,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
-full-regression,make -j20 test,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/make-test-pass.log,Source-identical f038dec2 full run; final caf440 repeat had one load-sensitive b4 timing flake
-full-regression,test-runtime2-b4 standalone rerun,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/b4-standalone-rerun.log,13426/13426 checks under -j1
-runtime-vm,test-rt-vm 51 suites,51/51 pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/make-test-pass.log,
-sanitizer,test-sanitize deep build/version,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-deep-lifetime.log,
-sanitizer,test-sanitize-lifetime shallow corpus,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-lifetime-legacy.log,Run with NIFT_VM=0; legacy import test is not VM-default compatible
-sanitizer,test-cp18-bytes-sanitize + test-cp18-bytes-tsan,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-cp18-tsan.log,CP18/CP21 ASan/UBSan and TSan cohorts
-embedding,make test-embed test-build-boundary,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/embed-build-boundary.log,"C ABI, CP18/CP21, embed contracts, boundary nondestructive"
-bindings,Go/Node/C#/Python binding tests,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/bindings-other.log; go-binding-rerun.log,Go required GOFLAGS=-buildvcs=false in linked worktree
-load-sensitive,make test-load-sensitive,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/load-sensitive.log,Includes large-site gate exclusively
-local-targeted,sidecar cache contracts + large-site gate + hierarchy + modified race + randomized differential,pass,c8a98456 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/,See campaign logs and report
-linode-historical,historical 100/1000/4000/10000 v412/v415/v416,pass,c8a98456 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/historical.json,All incremental/full equivalence true; 3% v4.12 gate met
-linode-large,large scaling 10k/50k/100k/166512/250k/500k,pass,c8a98456 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/large*.json,Equivalence pass <=100k; steady-state warm/cold measured
-linode-large,"1,000,000-page exploratory",pass,c8a98456 / 0262bae6...,perf416a EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/large-1000000.json,Exploratory clean/forced/noop/status only
-linode-dirty,fully dirty gate 1k/4k/10k/100k x content/template/nested,pass,c8a98456 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/dirty.json,All ratios <=1.003; equivalence true
-linode-migrations,artic + artic-agent migration core/pipeline,pass,c8a98456 / 0262bae6...,perf416b EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/migrations.json,v4.15 no-op probe timeout 120s; dirty equivalence true
-linode-migrations,clean alternating full output/metadata equivalence,pass,c8a98456 / 0262bae6...,perf416b EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/migration-compare.json,Output and metadata equal both migrations
-linode-broad,8-category controlled comparison + build-system repeat,pass,c8a98456 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/broad.json; broad-buildsys-repeat.json,30-sample repeat resolves initial build-systems noise
-independent-review,isolated + integrated review,READY,c8a98456 / 0262bae6...,review environment,docs/evidence/v4.16.0/independent-review.md,No remaining code blockers/majors; final evidence/CI review pending push
-infrastructure,three Linodes deleted HTTP404/list empty,pass,c8a98456 / 0262bae6...,Linode us-east,docs/evidence/v4.16.0/results/infrastructure.json,8.90 instance-hours; projected compute $0.64; account delta $0.73
+release-cert,test-call-semantics,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-conformance,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-control-flow,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-prepared-method-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v48-bytes-index-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v48-comparison-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v48-callable-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v48-map-set-index,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-cp17-bytes,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-cp18-bytes,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-cp19-bytes,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-cp20-bytes,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-cp21-bytes,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-parser-hardening,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v42-language,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v43-language,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v49-selector-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v49-json-preflight-guard,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v49-glob-key-guard,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v49-glob-order,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-v410-filesystem-recipe-parity,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-project-state,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-project-host,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-incremental-modified-immediate,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-pagination-ordering,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-contracts,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+release-cert,test-large-site-performance,passed,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/release-cert.log,
+full-regression,make -j20 test,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/make-test-pass.log,Binary-identical f038dec2 full run (later Makefile/test/script and source warning-cleanup commits keep binary 0262bae6...); final caf0cb98 repeat had one load-sensitive b4 timing flake
+full-regression,test-runtime2-b4 standalone rerun,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/b4-standalone-rerun.log,13426/13426 checks under -j1
+runtime-vm,test-rt-vm 51 suites,51/51 pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/make-test-pass.log,
+sanitizer,test-sanitize deep build/version,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-deep-lifetime.log,
+sanitizer,test-sanitize-lifetime shallow corpus,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-lifetime-legacy.log,Run with NIFT_VM=0; legacy import test is not VM-default compatible
+sanitizer,test-cp18-bytes-sanitize + test-cp18-bytes-tsan,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/sanitize-cp18-tsan.log,CP18/CP21 ASan/UBSan and TSan cohorts
+embedding,make test-embed test-build-boundary,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/embed-build-boundary.log,"C ABI, CP18/CP21, embed contracts, boundary nondestructive"
+bindings,Go/Node/C#/Python binding tests,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/bindings-other.log; go-binding-rerun.log,Go required GOFLAGS=-buildvcs=false in linked worktree
+load-sensitive,make test-load-sensitive,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/load-sensitive.log,Includes large-site gate exclusively
+local-targeted,sidecar cache contracts + large-site gate + hierarchy + modified race + randomized differential,pass,caf0cb98 / 0262bae6...,Linux x86_64 Ubuntu 26.04.1 g++ 15.2.0,docs/evidence/v4.16.0/local/,See campaign logs and report
+linode-historical,historical 100/1000/4000/10000 v412/v415/v416,pass,caf0cb98 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/historical.json,All incremental/full equivalence true; 3% v4.12 gate met
+linode-large,large scaling 10k/50k/100k/166512/250k/500k,pass,caf0cb98 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/large*.json,Equivalence pass <=100k for single/ten/hundred/shared/nested and dirty 100%; steady-state warm/cold measured
+linode-large,"1,000,000-page exploratory",pass,caf0cb98 / 0262bae6...,perf416a EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/large-1000000.json,Exploratory clean/forced/noop/status only
+linode-dirty,fully dirty gate 1k/4k/10k/100k x content/template/nested,pass,caf0cb98 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/dirty.json,All ratios <=1.003; equivalence true
+linode-migrations,artic + artic-agent migration core/pipeline,pass,caf0cb98 / 0262bae6...,perf416b EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/migrations.json,v4.15 no-op probe timeout 120s; dirty equivalence true
+linode-migrations,clean alternating full output/metadata equivalence,pass,caf0cb98 / 0262bae6...,perf416b EPYC 7713 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/migration-compare.json,Output and metadata equal both migrations
+linode-broad,8-category controlled comparison + build-system repeat,pass,caf0cb98 / 0262bae6...,perf416c EPYC 7542 4vCPU Ubuntu 26.04.1,docs/evidence/v4.16.0/results/broad.json; broad-buildsys-repeat.json,30-sample repeat resolves initial build-systems noise
+independent-review,isolated + integrated review,READY,caf0cb98 / 0262bae6...,review environment,docs/evidence/v4.16.0/independent-review.md,Code review READY; final evidence/CI review READY (16/16 final-tree workflows success)
+infrastructure,three Linodes deleted HTTP404/list empty,pass,caf0cb98 / 0262bae6...,Linode us-east,docs/evidence/v4.16.0/results/infrastructure.json,8.90 instance-hours; projected compute $0.64; account delta $0.73

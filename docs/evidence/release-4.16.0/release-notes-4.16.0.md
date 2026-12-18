@@ -8,7 +8,7 @@ Nift v4.16.0 is a performance-recovery release for large websites. It removes a 
 
 ### Large-site incremental builds and status
 
-- The hierarchy structural fingerprint is computed once per immutable project index instead of being rebuilt for every page on every incremental build/status check. On the 166,512-page Art Institute fixture, v4.15.0 no-op/status timed out at 120 s (historically >300 s); the v4.16.0 candidate completes warm no-op in **~3.0 s** and `status` in **~3.0 s**, approximately a 100× improvement over the established timeout baseline.
+- The hierarchy structural fingerprint is computed once per immutable project index instead of being rebuilt for every page on every incremental build/status check. On the 166,512-page Art Institute fixture, v4.15.0 no-op/status timed out at 120 s (historically >300 s); the v4.16.0 candidate completes warm no-op in **~3.0 s** and `status` in **~3.0 s**, approximately 100× faster than the historical >300 s timeout baseline (and ~40× faster than the final 120 s v4.15.0 probe).
 - Shared dependency/requirement/absent-path checks are deduplicated per build worker, and modified-mode page metadata uses a fast parser with full generic fallback.
 - Sidecar discovery is parallelised for large projects and uses a validated derived directory-mtime cache on POSIX (small projects and Windows keep the low-overhead generic scanner).
 
@@ -34,5 +34,5 @@ Nift v4.16.0 is a performance-recovery release for large websites. It removes a 
 ## Compatibility and safety
 
 - No public language, template, filesystem, process or metadata compatibility break is intended; incremental/full output and metadata equivalence is required by the gates.
-- Cross-platform and full CI results will be recorded in `docs/performance/v4.16.0-recovery-report.md` and `docs/evidence/v4.16.0/` after the certified tree is pushed; this draft does not claim released CI results.
+- Cross-platform and full CI results for the certified candidate are recorded in `docs/performance/v4.16.0-recovery-report.md` and `docs/evidence/v4.16.0/`; this draft remains unreleased and does not claim a published release.
 - Known limitations: 1M pages is exploratory only; 500k full-build cost is dominated by filesystem metadata/writeback; full competitive eight-suite refresh is a post-release publication task.

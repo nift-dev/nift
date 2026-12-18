@@ -19,6 +19,6 @@ Resolution in `caf440c1`:
 
 Re-review verdict: **READY** (no remaining concrete blockers/majors).
 
-## Final evidence review
+## Final evidence and CI review
 
-Recorded in the final closeout after the report, release notes and GitHub Actions evidence are complete; see `docs/evidence/v4.16.0/ci/` and the final report section 8.
+Final report, raw Linode JSON evidence, local regression/sanitizer logs, release-notes draft, reconciled inventory, provenance (`caf0cb98` / tree `01601799...` / binary `0262bae6...`) and the 16/16 successful GitHub Actions runs on the final tree were reviewed for numerical accuracy and claim discipline. All identified report/provenance/CI-statement corrections were applied; final verdict: **READY**. See `docs/evidence/v4.16.0/ci/summary.md` and the final report section 8.
