@@ -1,0 +1,8 @@
+=== fixture 1000000 pages (realistic) ===
+{
+ "clean_full": 192.255135,
+ "forced_full": 226.927258,
+ "noop": 75.445795,
+ "status": 73.890679
+}
+{"out": "/root/cert/results/large-1000000.json", "sizes": [1000000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}

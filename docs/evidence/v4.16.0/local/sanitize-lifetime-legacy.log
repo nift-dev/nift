@@ -1,0 +1,161 @@
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT=/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime /usr/bin/python3 tests/v410_file_buffer_parity.py
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 /usr/bin/python3 tests/v410_build_pipeline.py --nift "/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime"
+PASS open-r
+PASS open-rw
+PASS custom replaces render; pre/main/post; dependency recording; incremental
+PASS open-w
+PASS open-a
+PASS mutate-write("xy")
+PASS mutate-write("")
+PASS mutate-write_line("xy")
+PASS all scripts and content invalidate
+PASS mutate-write_bytes(bytes([0,255,65]))
+PASS pre-build generates missing content before render
+PASS mutate-write(bytes([0,255,65]))
+PASS mutate-write_val(42)
+PASS script-relevant tracked metadata invalidates
+PASS mutate-append("xy")
+PASS failure pre-build
+PASS mutate-append("")
+PASS repair pre-build
+PASS mutate-prepend("xy")
+PASS failure build
+PASS mutate-insert(2,"xy")
+PASS repair build
+PASS mutate-insert_before("CD","xy")
+PASS failure post-build
+PASS mutate-insert_after("CD","xy")
+PASS repair post-build
+PASS mutate-replace("CD","xy")
+PASS failure missing-output
+PASS mutate-replace("CD","CD")
+PASS repair missing-output
+PASS mutate-replace("missing","xy")
+PASS mutate-replace_once("CD","xy")
+PASS save-then-revert
+PASS overwrite-initial-revert
+PASS sidecars; removal invalidation; conflict; explicit precedence
+PASS new-empty-write
+PASS append-new-empty-write
+PASS reopen-external-edit
+PASS opaque-closed-reopen
+PASS chain ordering, targeted closure, clean prerequisites and no invalidation
+PASS write-argument-saves
+PASS write-argument-reverts
+PASS write-argument-closes
+PASS closed-write-factory-count
+PASS readonly-write-factory-count
+PASS diamond ordering, targeted closure, clean prerequisites and no invalidation
+PASS failed-save-revert
+PASS duplicate-replace-once-error
+PASS transitive failure propagation; independent branch; recovery
+PASS receiver-factory-count
+PASS factory-path-counter
+PASS factory-changing-cwd
+PASS open-mode-factory-cwd
+PASS closed-file-copy
+PASS closed-file-move
+PASS closed-file-remove
+PASS missing/self/duplicate/cycle/type validation before mutation
+PASS open-copy-precondition-counter
+PASS parallel independent branches with deterministic barrier
+PASS copy-invalid-argument
+PASS normal/custom composition
+PASS unknown-file-tag
+PASS nonfile-receiver-counter
+PASS read-val-token-contract
+PASS invalid-mode-arity
+PASS 10k iterative cycle diagnostic
+PASS save-argument-arity
+PASS empty-write-return-to-clean
+PASS transitive closure across a clean intermediate
+PASS nested-method-depth-20
+PASS nested-method-depth-40
+PASS nested-method-depth-48
+PASS nested-method-depth-50
+PASS nested-method-depth-60
+PASS stack-named-20
+PASS same-pass ordinary file invalidation, multiple consumers hash
+PASS stack-named-40
+PASS stack-named-48
+PASS stack-named-50
+PASS stack-named-60
+PASS stack-named-80
+PASS same-pass ordinary file invalidation, multiple consumers modified
+PASS stack-named-96
+PASS stack-named-110
+PASS generated output alias cache freshness
+PASS stack-html_escape-20
+PASS stack-html_escape-40
+PASS stack-html_escape-48
+PASS stack-html_escape-50
+PASS stack-html_escape-60
+PASS tracking serialization, rename references and safe prerequisite removal
+PASS stack-html_escape-80
+PASS build-auto reloads changed script and dependency graph
+PASS stack-html_escape-96
+PASS stack-html_escape-110
+PASS stack-type-20
+PASS stack-type-40
+PASS stack-type-48
+PASS existing project preservation/idempotency ('rewrite', 'redesign')
+PASS stack-type-50
+PASS stack-type-60
+PASS stack-type-80
+PASS stack-type-96
+PASS stack-type-110
+PASS existing project preservation/idempotency ('redesign', 'rewrite')
+PASS stack-min-20
+PASS fresh rewrite
+PASS stack-min-40
+PASS fresh redesign
+PASS 30 build pipeline groups
+PASS stack-min-48
+PASS stack-min-50
+PASS stack-min-60
+PASS stack-min-80
+PASS stack-min-96
+PASS stack-min-110
+PASS stack-method-20
+PASS stack-method-40
+PASS stack-method-48
+PASS stack-method-50
+PASS stack-method-60
+PASS stack-method-80
+PASS stack-method-96
+PASS stack-method-110
+PASS stack-method-argument-20
+PASS stack-method-argument-40
+PASS stack-method-argument-48
+PASS stack-method-argument-50
+PASS stack-method-argument-60
+PASS stack-method-argument-80
+PASS stack-method-argument-96
+PASS stack-method-argument-110
+PASS write-preserves-string-slots
+file-buffer oracle: 102 execution matches, 0 approved refusals, 0 failures (102 rows)
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 .build/file-buffer-lifetime-guard
+PASS saved-state alias, lazy snapshots, no-op writes, revert, retained shell/IDs; cache=32 entries/1089024 conservative bytes
+sanitizer profiles differ: lifetime use-after-scope ON, deep OFF
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ".build/nift-sanitize-lifetime" --version
+Nift v4.15.0
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v43_cp0_cp14_smoke.sh
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v43_cp15_cp34_smoke.sh
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/collection_ops_smoke.sh
+collection ops smoke: PASS
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v43_cp117_object_methods_smoke.sh
+object methods smoke passed
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v43_cp51_cp70_scripting_smoke.sh
+warning: content/index.html:1:1: unknown value $[not_a_defined_binding] published literally; write \$[ for literal text [unknown-value]
+    $[not_a_defined_binding]
+    ^~~~~~~~~~~~~~~~~~~~~~~~
+v4.3 CP51-CP70 scripting smoke: PASS
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v46_b4_cp3_recoverable_errors.sh
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v45_threads.sh
+v4.5 thread primitive smoke passed
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" tests/v44_ast_expression_smoke.sh
+v4.4 AST expression smoke: PASS
+env -u LD_PRELOAD ASAN_OPTIONS=detect_leaks=$(test "$(uname -s)" = Darwin && echo 0 || echo 1):halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/.build/nift-sanitize-lifetime" bash tests/v44_ast_differential_corpus.sh
+v4.4 AST differential corpus: PASS (20 programs, legacy-equivalent)
+echo "lifetime sanitizer shallow corpus passed"
+lifetime sanitizer shallow corpus passed

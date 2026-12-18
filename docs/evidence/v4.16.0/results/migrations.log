@@ -1,0 +1,45 @@
+=== migration artic
+prepare artic
+prepare done 131.768864 0
+candidate full artic
+candidate full done 83.461135 0
+candidate manifests done
+cold/warm noop/status artic
+noop/status done
+search done 4.884315
+update single artic
+update ten artic
+update hundred artic
+shared template artic
+shared template done 70.621929
+dirty all artic
+dirty build done 104.407948 0
+oracle build done 81.536268 0
+v415 full artic
+v415 full done 93.480384 0
+complete pipeline artic
+complete pipeline done 347.404363 0
+=== migration done artic
+=== migration artic-agent
+prepare artic-agent
+prepare done 129.839395 0
+candidate full artic-agent
+candidate full done 81.235408 0
+candidate manifests done
+cold/warm noop/status artic-agent
+noop/status done
+search done 4.017398
+update single artic-agent
+update ten artic-agent
+update hundred artic-agent
+shared template artic-agent
+shared template done 48.911678
+dirty all artic-agent
+dirty build done 62.362956 0
+oracle build done 56.357823 0
+v415 full artic-agent
+v415 full done 66.547034 0
+complete pipeline artic-agent
+complete pipeline done 337.812303 0
+=== migration done artic-agent
+MIGRATIONS_DONE

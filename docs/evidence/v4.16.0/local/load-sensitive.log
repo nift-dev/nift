@@ -1,0 +1,25 @@
+NIFT="/home/nick/Repositories/nift/nift-v416-integrated/nift" tests/v44_perf_scaling_smoke.sh
+push 40k=9ms 80k=12ms | set 40k=16ms 80k=21ms | map 40k=15ms 80k=22ms | str += 160k=12ms 320k=17ms
+PASS performance scaling guards (array push + set add + map set + string += remain linear)
+NIFT="/home/nick/Repositories/nift/nift-v416-integrated/nift" bash tests/v48_map_set_scaling_guard.sh
+PASS v4.8 map/set scaling guard (get 0->0ms, contains 0->0ms, set.contains 0->0ms, replace 1->0ms, build 0->33ms)
+NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/nift" bash tests/runtime2/process_capture.sh
+PASS stdout is a regular file; /dev/stdout reopen truncates; tee
+PASS fstat regular, lseek on captured stdout
+PASS large stdout+stderr, NUL bytes, exit codes
+PASS background descendant output after exit not captured
+PASS background descendant does not block (14 ms)
+PASS child survives nift being terminated
+PASS capture under ulimit -n 6
+PASS no /tmp/nift-proc-* files left (even after SIGKILL)
+PASS nothing created in TMPDIR
+NIFT_BIN="/home/nick/Repositories/nift/nift-v416-integrated/nift" bash tests/scripting_perf_guard.sh
+PASS: loop 36ms (baseline ~1300ms)
+PASS: array_index 70ms (baseline ~1900ms)
+PASS: fn_calls 72ms (baseline ~1700ms)
+scripting-runtime performance guard: PASS
+"/usr/bin/python3" tests/large_site_scaling_gate.py --nift "/home/nick/Repositories/nift/nift-v416-integrated/nift" --small 2000 --large 8000
+hierarchy no-op: 2000=0.0098s 8000=0.0318s ratio=3.26x (limit 8.0x)
+dirty lifecycle (8000 pages): noop=0.0315s forced=0.1353s dirty=0.1505s ratio=0.902 (limit 1.35) equal=True
+single update: 0.0392s noop=0.0315s equal=True
+PASS: large-site incremental scaling gates

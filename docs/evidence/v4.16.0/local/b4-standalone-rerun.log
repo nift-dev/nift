@@ -1,0 +1,11 @@
+".build/rt/op-admission-unit"
+no-internal: 366 native calls
+op-admission-unit: 5227 checks, 0 failures
+/usr/bin/python3 tests/runtime2/b4_dispatch.py --nift "/home/nick/Repositories/nift/nift-v416-integrated/nift"
+interpolation: 40 programs
+compile scaling functions: 250 5006 us, 1000 15290 us
+compile scaling chain-for: 250 1650 us, 1000 9544 us
+compile scaling chain-while: 250 1868 us, 1000 10634 us
+struct receivers: 2373 programs, 1131 run by the VM
+enumeration: 3000 programs, 859 run by the VM, 2141 refused
+PASS b4-dispatch: 13426 checks, 0 failure(s)

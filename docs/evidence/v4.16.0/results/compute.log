@@ -1,0 +1,114 @@
+=== historical 100 {"clean_full": {"v412": {"median_seconds": 0.015549, "min_seconds": 0.014104, "max_seconds": 0.101391, "median_peak_rss_kib": 7860, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.014997, "min_seconds": 0.010946, "max_seconds": 0.021215, "median_peak_rss_kib": 9076, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.013606, "min_seconds": 0.012332, "max_seconds": 0.017077, "median_peak_rss_kib": 9252, "samples": 5, "all_success": true}}, "forced_full": {"v412": {"median_seconds": 0.014659, "min_seconds": 0.013087, "max_seconds": 0.037352, "median_peak_rss_kib": 8004, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.014951, "min_seconds": 0.01129, "max_seconds": 0.022249, "median_peak_rss_kib": 9244, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.014918, "min_seconds": 0.010839, "max_seconds": 0.019418, "median_peak_rss_kib": 9064, "samples": 5, "all_success": true}}, "noop": {"v412": {"median_seconds": 0.009924, "min_seconds": 0.007449, "max_seconds": 0.018722, "median_peak_rss_kib": 7036, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.007976, "min_seconds": 0.006462, "max_seconds": 0.018688, "median_peak_rss_kib": 7532, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.0075, "min_seconds": 0.004533, "max_seconds": 0.010067, "median_peak_rss_kib": 7784, "samples": 5, "all_success": true, "all_equal": true}}, "single_update": {"v412": {"median_seconds": 0.00926, "min_seconds": 0.00865, "max_seconds": 0.031994, "median_peak_rss_kib": 7912, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.009104, "min_seconds": 0.007677, "max_seconds": 0.017893, "median_peak_rss_kib": 9100, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.007003, "min_seconds": 0.006229, "max_seconds": 0.010836, "median_peak_rss_kib": 9088, "samples": 5, "all_success": true, "all_equal": true}}, "shared_template": {"v412": {"median_seconds": 0.018232, "min_seconds": 0.014833, "max_seconds": 0.036925, "median_peak_rss_kib": 7996, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.016702, "min_seconds": 0.013804, "max_seconds": 0.032217, "median_peak_rss_kib": 8984, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.01479, "min_seconds": 0.013209, "max_seconds": 0.018205, "median_peak_rss_kib": 9004, "samples": 5, "all_success": true, "all_equal": true}}}
+=== historical 1000 {"clean_full": {"v412": {"median_seconds": 0.104734, "min_seconds": 0.086166, "max_seconds": 0.139177, "median_peak_rss_kib": 8396, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.089989, "min_seconds": 0.085928, "max_seconds": 0.095879, "median_peak_rss_kib": 9544, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.081383, "min_seconds": 0.074909, "max_seconds": 0.089521, "median_peak_rss_kib": 9896, "samples": 5, "all_success": true}}, "forced_full": {"v412": {"median_seconds": 0.092873, "min_seconds": 0.085024, "max_seconds": 0.098312, "median_peak_rss_kib": 8544, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.0905, "min_seconds": 0.079015, "max_seconds": 0.109225, "median_peak_rss_kib": 9636, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.068843, "min_seconds": 0.066168, "max_seconds": 0.075576, "median_peak_rss_kib": 9668, "samples": 5, "all_success": true}}, "noop": {"v412": {"median_seconds": 0.033782, "min_seconds": 0.033632, "max_seconds": 0.044523, "median_peak_rss_kib": 7268, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.032991, "min_seconds": 0.03087, "max_seconds": 0.040344, "median_peak_rss_kib": 7956, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.015457, "min_seconds": 0.014343, "max_seconds": 0.016924, "median_peak_rss_kib": 8008, "samples": 5, "all_success": true, "all_equal": true}}, "single_update": {"v412": {"median_seconds": 0.036094, "min_seconds": 0.032886, "max_seconds": 0.037054, "median_peak_rss_kib": 8168, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.031441, "min_seconds": 0.030753, "max_seconds": 0.038499, "median_peak_rss_kib": 9240, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.016547, "min_seconds": 0.015177, "max_seconds": 0.018278, "median_peak_rss_kib": 9544, "samples": 5, "all_success": true, "all_equal": true}}, "shared_template": {"v412": {"median_seconds": 0.113177, "min_seconds": 0.093841, "max_seconds": 0.118852, "median_peak_rss_kib": 8908, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.10593, "min_seconds": 0.089754, "max_seconds": 0.118616, "median_peak_rss_kib": 10096, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.076433, "min_seconds": 0.072064, "max_seconds": 0.090644, "median_peak_rss_kib": 10164, "samples": 5, "all_success": true, "all_equal": true}}}
+=== historical 4000 {"clean_full": {"v412": {"median_seconds": 0.368835, "min_seconds": 0.310973, "max_seconds": 0.405515, "median_peak_rss_kib": 11488, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.366252, "min_seconds": 0.318258, "max_seconds": 0.411443, "median_peak_rss_kib": 12904, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.305143, "min_seconds": 0.26968, "max_seconds": 0.353189, "median_peak_rss_kib": 13240, "samples": 5, "all_success": true}}, "forced_full": {"v412": {"median_seconds": 0.320043, "min_seconds": 0.286073, "max_seconds": 0.340705, "median_peak_rss_kib": 11752, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.332773, "min_seconds": 0.322664, "max_seconds": 0.354568, "median_peak_rss_kib": 12860, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.290438, "min_seconds": 0.22809, "max_seconds": 0.559462, "median_peak_rss_kib": 13076, "samples": 5, "all_success": true}}, "noop": {"v412": {"median_seconds": 0.112963, "min_seconds": 0.106383, "max_seconds": 0.1387, "median_peak_rss_kib": 9100, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.112192, "min_seconds": 0.10967, "max_seconds": 0.13693, "median_peak_rss_kib": 9796, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.04341, "min_seconds": 0.036302, "max_seconds": 0.099001, "median_peak_rss_kib": 10712, "samples": 5, "all_success": true, "all_equal": true}}, "single_update": {"v412": {"median_seconds": 0.11974, "min_seconds": 0.108937, "max_seconds": 0.140173, "median_peak_rss_kib": 9896, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.12241, "min_seconds": 0.109069, "max_seconds": 0.130411, "median_peak_rss_kib": 10948, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.045288, "min_seconds": 0.039703, "max_seconds": 0.176903, "median_peak_rss_kib": 12196, "samples": 5, "all_success": true, "all_equal": true}}, "shared_template": {"v412": {"median_seconds": 0.373247, "min_seconds": 0.351067, "max_seconds": 0.437925, "median_peak_rss_kib": 12236, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.405616, "min_seconds": 0.356796, "max_seconds": 0.407141, "median_peak_rss_kib": 13476, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.292574, "min_seconds": 0.271926, "max_seconds": 0.33125, "median_peak_rss_kib": 13608, "samples": 5, "all_success": true, "all_equal": true}}}
+=== historical 10000 {"clean_full": {"v412": {"median_seconds": 0.906916, "min_seconds": 0.799927, "max_seconds": 1.55737, "median_peak_rss_kib": 17788, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.939264, "min_seconds": 0.846154, "max_seconds": 1.054329, "median_peak_rss_kib": 19248, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.804043, "min_seconds": 0.731486, "max_seconds": 4.142314, "median_peak_rss_kib": 19376, "samples": 5, "all_success": true}}, "forced_full": {"v412": {"median_seconds": 0.805594, "min_seconds": 0.743371, "max_seconds": 0.949671, "median_peak_rss_kib": 17948, "samples": 5, "all_success": true}, "v415": {"median_seconds": 0.800052, "min_seconds": 0.780805, "max_seconds": 0.827634, "median_peak_rss_kib": 19192, "samples": 5, "all_success": true}, "v416": {"median_seconds": 0.667966, "min_seconds": 0.608417, "max_seconds": 0.71072, "median_peak_rss_kib": 19404, "samples": 5, "all_success": true}}, "noop": {"v412": {"median_seconds": 0.288879, "min_seconds": 0.264284, "max_seconds": 0.309653, "median_peak_rss_kib": 14308, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.28305, "min_seconds": 0.266688, "max_seconds": 0.310562, "median_peak_rss_kib": 15200, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.091713, "min_seconds": 0.086047, "max_seconds": 0.107115, "median_peak_rss_kib": 15344, "samples": 5, "all_success": true, "all_equal": true}}, "single_update": {"v412": {"median_seconds": 0.274746, "min_seconds": 0.252299, "max_seconds": 0.465162, "median_peak_rss_kib": 14316, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.274897, "min_seconds": 0.261142, "max_seconds": 0.323369, "median_peak_rss_kib": 15132, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.101679, "min_seconds": 0.093224, "max_seconds": 0.105992, "median_peak_rss_kib": 17092, "samples": 5, "all_success": true, "all_equal": true}}, "shared_template": {"v412": {"median_seconds": 1.015698, "min_seconds": 0.877682, "max_seconds": 1.089465, "median_peak_rss_kib": 18828, "samples": 5, "all_success": true, "all_equal": true}, "v415": {"median_seconds": 0.926966, "min_seconds": 0.864768, "max_seconds": 1.002274, "median_peak_rss_kib": 20196, "samples": 5, "all_success": true, "all_equal": true}, "v416": {"median_seconds": 0.727061, "min_seconds": 0.670629, "max_seconds": 0.740527, "median_peak_rss_kib": 21168, "samples": 5, "all_success": true, "all_equal": true}}}
+HISTORICAL_DONE
+=== broad website_generation {'v415': {'median_seconds': 0.093968, 'all_success': True}, 'v416': {'median_seconds': 0.084168, 'all_success': True}}
+=== broad templating {'v415': {'median_seconds': 0.275745, 'all_success': True}, 'v416': {'median_seconds': 0.22637, 'all_success': True}}
+=== broad scripting {'v415': {'median_seconds': 0.056188, 'all_success': True}, 'v416': {'median_seconds': 0.051207, 'all_success': True}}
+=== broad shell {'v415': {'median_seconds': 0.00239, 'all_success': True}, 'v416': {'median_seconds': 0.002233, 'all_success': True}}
+=== broad filesystem {'v415': {'median_seconds': 0.031216, 'all_success': True}, 'v416': {'median_seconds': 0.022983, 'all_success': True}}
+=== broad concurrency {'v415': {'median_seconds': 0.382807, 'all_success': True}, 'v416': {'median_seconds': 0.278351, 'all_success': True}}
+=== broad task_running {'v415': {'median_seconds': 0.009608, 'all_success': True}, 'v416': {'median_seconds': 0.007985, 'all_success': True}}
+=== broad build_systems {'v415': {'median_seconds': 0.06986, 'all_success': True}, 'v416': {'median_seconds': 0.074582, 'all_success': True}}
+BROAD_DONE
+=== dirty 1000 {"noop_median": 0.015945, "forced_median": 0.123315, "methods": {"content_all": {"dirty_median": 0.128563, "excess_seconds": -0.010697, "overhead_ratio": 0.923187, "equivalence_all": true, "full_success_all": true, "samples": 3}, "template_all": {"dirty_median": 0.120103, "excess_seconds": -0.019157, "overhead_ratio": 0.862437, "equivalence_all": true, "full_success_all": true, "samples": 3}, "nested_all": {"dirty_median": 0.133305, "excess_seconds": -0.005955, "overhead_ratio": 0.957238, "equivalence_all": true, "full_success_all": true, "samples": 3}}}
+=== dirty 4000 {"noop_median": 0.073184, "forced_median": 0.592338, "methods": {"content_all": {"dirty_median": 0.618994, "excess_seconds": -0.046528, "overhead_ratio": 0.930088, "equivalence_all": true, "full_success_all": true, "samples": 3}, "template_all": {"dirty_median": 0.455752, "excess_seconds": -0.20977, "overhead_ratio": 0.684804, "equivalence_all": true, "full_success_all": true, "samples": 3}, "nested_all": {"dirty_median": 0.478401, "excess_seconds": -0.187121, "overhead_ratio": 0.718836, "equivalence_all": true, "full_success_all": true, "samples": 3}}}
+=== dirty 10000 {"noop_median": 0.114741, "forced_median": 1.108935, "methods": {"content_all": {"dirty_median": 1.227224, "excess_seconds": 0.003548, "overhead_ratio": 1.002899, "equivalence_all": true, "full_success_all": true, "samples": 3}, "template_all": {"dirty_median": 1.114466, "excess_seconds": -0.10921, "overhead_ratio": 0.910753, "equivalence_all": true, "full_success_all": true, "samples": 3}, "nested_all": {"dirty_median": 1.124924, "excess_seconds": -0.098752, "overhead_ratio": 0.919299, "equivalence_all": true, "full_success_all": true, "samples": 3}}}
+=== dirty 100000 {"noop_median": 1.65545, "forced_median": 12.353278, "methods": {"content_all": {"dirty_median": 12.685024, "excess_seconds": -1.323704, "overhead_ratio": 0.905509, "equivalence_all": true, "full_success_all": true, "samples": 3}, "template_all": {"dirty_median": 12.551938, "excess_seconds": -1.45679, "overhead_ratio": 0.896008, "equivalence_all": true, "full_success_all": true, "samples": 3}, "nested_all": {"dirty_median": 12.744983, "excess_seconds": -1.263745, "overhead_ratio": 0.909789, "equivalence_all": true, "full_success_all": true, "samples": 3}}}
+DIRTY_DONE
+=== large campaign 10000
+=== fixture 10000 pages (realistic) ===
+{
+ "clean_full": 1.116162,
+ "forced_full": 1.042498,
+ "noop": 0.105298,
+ "status": 0.107692,
+ "single_update": 0.099126,
+ "ten_update": 0.117113,
+ "hundred_update": 0.265337,
+ "shared_template": 0.377041,
+ "shared_nested": 1.028288
+}
+{"out": "/root/cert/results/large-10000.json", "sizes": [10000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 10000 0.72649 0.120199
+=== large campaign 50000
+=== fixture 50000 pages (realistic) ===
+{
+ "clean_full": 6.276852,
+ "forced_full": 8.469392,
+ "noop": 0.644978,
+ "status": 0.564565,
+ "single_update": 0.560656,
+ "ten_update": 0.70045,
+ "hundred_update": 0.608572,
+ "shared_template": 1.868373,
+ "shared_nested": 5.550902
+}
+{"out": "/root/cert/results/large-50000.json", "sizes": [50000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 50000 5.877414 0.563855
+=== large campaign 100000
+=== fixture 100000 pages (realistic) ===
+{
+ "clean_full": 12.950518,
+ "forced_full": 12.262825,
+ "noop": 1.571673,
+ "status": 1.199743,
+ "single_update": 1.131438,
+ "ten_update": 1.284661,
+ "hundred_update": 1.466956,
+ "shared_template": 4.153213,
+ "shared_nested": 12.689783
+}
+{"out": "/root/cert/results/large-100000.json", "sizes": [100000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 100000 11.117747 1.134567
+=== large campaign 166512
+=== fixture 166512 pages (realistic) ===
+{
+ "clean_full": 38.876543,
+ "forced_full": 19.127748,
+ "noop": 4.111507,
+ "status": 2.885633,
+ "single_update": 2.811968,
+ "ten_update": 2.623566,
+ "hundred_update": 2.404534,
+ "shared_template": 7.287546,
+ "shared_nested": 24.436055
+}
+{"out": "/root/cert/results/large-166512.json", "sizes": [166512], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 166512 21.820086 2.041133
+=== large campaign 250000
+=== fixture 250000 pages (realistic) ===
+{
+ "clean_full": 52.033403,
+ "forced_full": 30.387372,
+ "noop": 3.445833,
+ "status": 2.868109,
+ "single_update": 3.050732,
+ "ten_update": 3.284066,
+ "hundred_update": 3.731945,
+ "shared_template": 12.545425,
+ "shared_nested": 30.562232
+}
+{"out": "/root/cert/results/large-250000.json", "sizes": [250000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 250000 30.355611 2.912923
+=== large campaign 500000
+=== fixture 500000 pages (realistic) ===
+{
+ "clean_full": 111.570838,
+ "forced_full": 101.659191,
+ "noop": 26.710259,
+ "status": 24.106274,
+ "single_update": 32.288479,
+ "ten_update": 35.293529,
+ "hundred_update": 23.451676,
+ "shared_template": 39.448233,
+ "shared_nested": 112.646833
+}
+{"out": "/root/cert/results/large-500000.json", "sizes": [500000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+=== large done 500000 49.561381 7.193568
+=== worker scaling 100k
+=== fixture 100000 pages (realistic) ===
+{}
+{"out": "/root/cert/results/worker-100k.json", "sizes": [100000], "nift": "/root/cert/bin/nift-v4.16.0", "version": "Nift v4.15.0"}
+LARGE_DONE

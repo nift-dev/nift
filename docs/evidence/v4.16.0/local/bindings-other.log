@@ -1,0 +1,105 @@
+cd bindings/csharp/apps/NiftEmbedHarness && dotnet build -v q --nologo
+cd bindings/node && bash build.sh
+cd bindings/python && bash build.sh
+using python headers: /usr/include/python3.14
+using node headers: /usr/include/node
+BUILD vendored libffi (libffi)
+BUILD vendored libffi (libffi)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.06
+cd bindings/csharp/tests/Nift.Tests && dotnet run -v q --nologo
+PASS ABI version
+PASS CP6 captured script and render output
+PASS engine new/dispose lifecycle
+PASS project-aware open + isOpen/openError
+PASS setRoot + composed render
+PASS string/int/number/bool/json bindings
+PASS context bindings
+PASS context-over-engine precedence
+PASS invalid engine binding name -> setup failure
+PASS invalid context binding name -> setup failure
+PASS malformed JSON content render failure family
+PASS loader exception containment across the native boundary
+PASS loader: found / not-found / missing input
+PASS environment: found / not-found / error diagnostic
+PASS pagination (three pages)
+PASS dependencies + requirements
+PASS text vs path render sources
+PASS ThrowIfFailed
+PASS concurrent renders with loader
+PASS lifetime: repeated create/dispose
+PASS delegate rooting survives GC
+PASS context disposal safety
+PASS context cleanup across success/failure/exception renders
+PASS dispose engine during in-flight render is deferred
+PASS dispose context during in-flight render is deferred
+PASS non-render operation vs Dispose: engine setter
+PASS non-render operation vs Dispose: query
+PASS non-render operation vs Dispose: context setter
+PASS CP19 render API
+
+C# binding tests: 29 passed, 0 failed
+BUILD vendored libffi: done (4s)
+BUILD vendored libffi: done (4s)
+no dynamic libffi dependency: build/nift_node.node
+private non-preemptible libffi symbols: build/nift_node.node
+built build/nift_node.node
+cd bindings/node && node --test test/nift.test.js
+TAP version 13
+# PASS v4.5 execute/evaluate
+# PASS abi: values/bindings render
+# PASS context bindings + context-over-engine precedence
+# PASS invalid engine binding -> setup failure
+# PASS invalid context binding -> setup failure
+# PASS malformed JSON content -> error_prefix family
+# PASS loader Found / NotFound / Error(diagnostic)
+# PASS environment Found / NotFound / Error(diagnostic)
+# PASS page/pagination render with project engine
+# PASS partial render
+# PASS output capture on render success and failure
+# PASS script result preserves output and compatibility
+# PASS concurrent renders with callbacks
+# PASS pagination callbacks fire from C++ worker threads
+# PASS callbacks survive GC
+# PASS repeated engine create/dispose (lifetime)
+# PASS GC pressure: many engines/contexts without leaks
+# PASS disposed object use is rejected
+# PASS shutdown while callbacks are quiescent
+# PASS exception containment: throwing in loader
+# PASS close engine during in-flight render: safe + deterministic
+# PASS close context during in-flight render: safe + deterministic
+# PASS close engine during render with loader/env callbacks (tsfns survive)
+# PASS close engine + contexts during concurrent renders
+# PASS repeated/idempotent close
+# PASS GC pressure after close-during-render
+# PASS long-lived engine across many renders
+# PASS CP19 render API: render/renderPath/renderText
+# Node binding tests: 28 passed, 0 failed
+# Subtest: test/nift.test.js
+ok 1 - test/nift.test.js
+  ---
+  duration_ms: 154.843683
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 162.930403
+no dynamic libffi dependency: nift/_nift.cpython-314-x86_64-linux-gnu.so
+private non-preemptible libffi symbols: nift/_nift.cpython-314-x86_64-linux-gnu.so
+built nift/_nift.cpython-314-x86_64-linux-gnu.so
+cd bindings/python && "/usr/bin/python3" -m unittest tests.test_nift tests.test_program
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 0.046s
+
+OK

@@ -1,0 +1,11 @@
+artic v416 1 105.863861 0
+artic v415 1 107.052491 0
+artic v415 2 109.416713 0
+artic v416 2 102.637567 0
+DONE artic {'v416': 104.250714, 'v415': 108.234602} True True
+artic-agent v416 1 88.289913 0
+artic-agent v415 1 106.733134 0
+artic-agent v415 2 100.836075 0
+artic-agent v416 2 80.166734 0
+DONE artic-agent {'v416': 84.2283235, 'v415': 103.7846045} True True
+COMPARE_DONE
