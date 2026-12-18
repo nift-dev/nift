@@ -1,5 +1,13 @@
 # Nift release notes
 
+## v4.16.0 — Large-scale website generation performance recovery
+
+Nift v4.16.0 eliminates a longstanding quadratic hierarchy-fingerprint
+recomputation from incremental builds and status checks, speeds up ordinary
+incremental and full website generation, and makes large-site workflows
+practical through 500,000 pages. See the
+[v4.16.0 release notes](docs/evidence/release-4.16.0/release-notes-4.16.0.md).
+
 ## v4.15.0 — Performance recovery
 
 Nift v4.15.0 recovers the principal performance and memory regressions
