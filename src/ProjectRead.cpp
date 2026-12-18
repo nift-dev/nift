@@ -410,7 +410,7 @@ public:
             TrackedInfo info{std::move(name), std::move(title), std::move(template_path), "", "", std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}};
             if (!info.template_path.empty()) {
                 bool conflict = false;
-                if (fast_dirs && simple_relative_string(info.template_path)) {
+                if (fast_dirs && simple_tracked_name(info.name) && simple_relative_string(info.template_path)) {
                     const std::string mapped = mapped_name(info);
                     conflict = fast_content_dir + mapped + config.content_ext == info.template_path ||
                                fast_output_dir + mapped + config.output_ext == info.template_path;
@@ -513,10 +513,10 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     tracked.reserve(std::max<std::size_t>(8, source.size() / 160));
 #ifndef _WIN32
     std::string fast_content_dir, fast_output_dir;
-    const bool fast_dirs = simple_dir_string(config.content_dir, fast_content_dir) &&
-                           simple_dir_string(config.output_dir, fast_output_dir);
+    bool fast_dirs = simple_dir_string(config.content_dir, fast_content_dir) &&
+                     simple_dir_string(config.output_dir, fast_output_dir);
 #else
-    const bool fast_dirs = false;
+    bool fast_dirs = false;
     std::string fast_content_dir, fast_output_dir;
 #endif
 
@@ -639,7 +639,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 
             bool template_conflict = false;
 #ifndef _WIN32
-            if (fast_dirs && simple_relative_string(info.template_path)) {
+            if (fast_dirs && simple_tracked_name(info.name) && simple_relative_string(info.template_path)) {
                 const std::string name = mapped_name(info);
                 const std::string content_rel = fast_content_dir + name + (info.content_ext.empty() ? config.content_ext : info.content_ext);
                 const std::string output_rel = fast_output_dir + name + (info.output_ext.empty() ? config.output_ext : info.output_ext);
@@ -669,6 +669,13 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         return false;
     }
 
+#ifndef _WIN32
+    if (fast_dirs) {
+        for (const auto& info : tracked) {
+            if (!simple_tracked_name(info.name)) { fast_dirs = false; break; }
+        }
+    }
+#endif
     // Parsing no longer needs the tracked.json source. Release it before the
     // uniqueness/path pass so the source buffer does not overlap the largest
     // temporary validation allocation.

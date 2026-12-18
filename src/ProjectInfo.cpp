@@ -1106,10 +1106,12 @@ bool parse_page_info_fast(const std::string& bytes, FastPageInfo& out) {
 }
 
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
+#ifndef _WIN32
     const std::string spelling(path);
     if (!spelling.empty() && simple_relative_path(spelling) == spelling) {
         return cached_dependency_status(path, cache).exists;
     }
+#endif
     std::error_code error;
     const auto status = fs::status(nift::observe::resolve(root, std::string(path)), error);
     return !error && status.type() != fs::file_type::not_found;
