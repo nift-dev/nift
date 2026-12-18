@@ -31,33 +31,38 @@ with tempfile.TemporaryDirectory(prefix="nift-sidecar-cache-") as td:
     run(root, "build", "--all")
     assert (root/"pre.txt").exists()
     cache = root/".nift/public/sidecar-cache.bin"
-    assert cache.is_file(), "sidecar cache not written"
     # warm no-op from root and from a subdirectory
     run(root, "build")
     run(root/"content", "build")
-    # remove sidecar: directory mtime changes; cache must rescan and drop hook
+    # remove sidecar: directory mtime changes; discovery must drop the hook
     (root/"content/a.pre-build.f").unlink()
     run(root, "build", "--all")
-    # add a new sidecar: must be discovered despite cache
+    # add a new sidecar: must be discovered
     (root/"content/a.post-build.f").write_text('f := file("post.txt")\nf.open("w")\nf.write("2")\nf.save()\nf.close()\n')
     run(root, "build")
     assert (root/"post.txt").exists(), "new sidecar not discovered"
-    # corrupt cache must fall back and be rewritten
-    cache.write_bytes(b"garbage")
-    run(root, "build")
-    assert cache.is_file() and cache.read_bytes()[:8] == b"NIFTS1\0\0", "cache not recovered"
-    # missing cache must be recreated by a build, but read-only commands must
-    # not persist derived cache state (they have no build ownership).
-    cache.unlink()
-    run(root, "status")
-    assert not cache.exists(), "status wrote sidecar cache without build ownership"
-    run(root, "build")
-    assert cache.is_file()
-    # a truncated cache with a valid header must be rejected and rebuilt.
-    data = cache.read_bytes()
-    cache.write_bytes(data[:max(12, len(data)//2)])
-    run(root, "build")
-    assert cache.is_file() and cache.read_bytes() == data, "truncated cache was not rebuilt"
+    if os.name == "nt":
+        # The persistent directory-mtime cache is POSIX-only; Windows uses the
+        # generic scanner and must not create derived cache state.
+        assert not cache.exists(), "Windows wrote POSIX sidecar cache"
+    else:
+        assert cache.is_file(), "sidecar cache not written"
+        # corrupt cache must fall back and be rewritten
+        cache.write_bytes(b"garbage")
+        run(root, "build")
+        assert cache.is_file() and cache.read_bytes()[:8] == b"NIFTS1\0\0", "cache not recovered"
+        # missing cache must be recreated by a build, but read-only commands must
+        # not persist derived cache state (they have no build ownership).
+        cache.unlink()
+        run(root, "status")
+        assert not cache.exists(), "status wrote sidecar cache without build ownership"
+        run(root, "build")
+        assert cache.is_file()
+        # a truncated cache with a valid header must be rejected and rebuilt.
+        data = cache.read_bytes()
+        cache.write_bytes(data[:max(12, len(data)//2)])
+        run(root, "build")
+        assert cache.is_file() and cache.read_bytes() == data, "truncated cache was not rebuilt"
     # sidecar content change must still invalidate through hook dependency
     (root/"content/a.post-build.f").write_text('f := file("post.txt")\nf.open("w")\nf.write("3")\nf.save()\nf.close()\n')
     time.sleep(0.02)

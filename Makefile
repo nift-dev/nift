@@ -2510,6 +2510,7 @@ test-load-sensitive: $(TARGET)
 	NIFT="$(CURDIR)/$(TARGET)" bash tests/v48_map_set_scaling_guard.sh
 	NIFT_BIN="$(CURDIR)/$(TARGET)" bash tests/runtime2/process_capture.sh
 	NIFT_BIN="$(CURDIR)/$(TARGET)" bash tests/scripting_perf_guard.sh
+	"$(PYTHON)" tests/large_site_scaling_gate.py --nift "$(CURDIR)/$(TARGET)" --small 2000 --large 8000
 
 # Plain `make test` = the ordinary Nift/CLI regression surface (C++ toolchain
 # only). Embedding and binding suites are run through the focused targets.
@@ -3345,7 +3346,7 @@ test-sidecar-cache: $(TARGET)
 	"$(PYTHON)" tests/sidecar_cache_contracts.py --nift "$(CURDIR)/$(TARGET)"
 
 test-large-site-performance: test-sidecar-cache $(TARGET)
-	"$(PYTHON)" tests/large_site_scaling_gate.py --nift "$(CURDIR)/$(TARGET)" --small 2000 --large 8000
+	$(LOAD_SENSITIVE_DEFER) "$(PYTHON)" tests/large_site_scaling_gate.py --nift "$(CURDIR)/$(TARGET)" --small 2000 --large 8000
 
 benchmark-large-sites: $(TARGET)
 	"$(PYTHON)" benchmarks/website_scaling_campaign.py --nift "$(CURDIR)/$(TARGET)" \
