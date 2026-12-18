@@ -6,7 +6,7 @@ passed/failed/skipped per suite, writes a machine-readable summary, and exits
 non-zero if any required gate fails. Environmental skips (missing external
 prerequisites) are reported and do not count as failures.
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, hashlib, json, os, subprocess, sys, time
 from pathlib import Path
 
 REQUIRED = [
@@ -61,8 +61,17 @@ def main():
                 detail = (p.stdout + p.stderr).strip().splitlines()[-1] if (p.stdout + p.stderr).strip() else ""
         results.append({"suite": tgt, "status": status, "seconds": dur, "detail": detail})
         print(f"[{status:7s}] {tgt} ({dur}s){(' - ' + detail) if detail else ''}", flush=True)
+    try:
+        candidate = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+        tree = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD^{tree}"], text=True).strip()
+    except Exception:
+        candidate, tree = "unknown", "unknown"
+    binary = root / "nift"
+    binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest() if binary.is_file() else ""
     summary = {
-        "candidate": "7f7e487 + A13 + B1",
+        "candidate": candidate,
+        "candidate_tree": tree,
+        "binary_sha256": binary_sha,
         "platform": os.uname().sysname,
         "passed": sum(1 for r in results if r["status"] == "passed"),
         "failed": sum(1 for r in results if r["status"] == "failed"),
