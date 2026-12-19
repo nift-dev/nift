@@ -2746,6 +2746,8 @@ test-v43-language: $(TARGET)
 	NIFT_VM=0 NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_postfix_composition_smoke.sh
 	NIFT_VM=0 NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_hierarchy_smoke.sh
 	NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_hierarchy_incremental_smoke.sh
+	NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v417_hierarchy_intrinsic_incremental_smoke.sh
+	NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v417_large_caches_smoke.sh
 	NIFT_VM=0 NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_hierarchy_adversarial_smoke.sh
 	NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_hierarchy_pay_for_use_smoke.sh
 	NIFT_VM=0 NIFT_BIN="$(CURDIR)/$(TARGET)" tests/v43_mundane_surface_smoke.sh

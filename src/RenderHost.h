@@ -71,6 +71,7 @@ public:
     // config keeps the historical behaviour (no strict values); warnings are
     // collected by the parser and reported only by hosts that print them.
     virtual bool strict_values() const { return false; }
+    virtual bool optional_content() const { return false; }
     virtual bool site_warning_enabled(const std::string&) const { return true; }
 
     virtual std::filesystem::path content_path(const TrackedInfo& info) const = 0;

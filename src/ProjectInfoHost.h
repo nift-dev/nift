@@ -23,6 +23,7 @@ public:
     int build_threads() const override { return project_.config.build_threads; }
     const std::string& platform() const override { return project_.target_; }
     bool strict_values() const override { return project_.config.strict_values; }
+    bool optional_content() const override { return project_.config.optional_content; }
     bool site_warning_enabled(const std::string& kind) const override {
         return !project_.config.no_warn.count("all") && !project_.config.no_warn.count(kind);
     }
@@ -79,11 +80,39 @@ public:
 
     bool resolve_page_member(const std::string& page_name, const std::string& member,
                              nift::RuntimeValue& out, std::string&) const override {
+        // Intrinsic page metadata (page.name, page.title, page.path, ...) does
+        // not depend on the hierarchy index. Handle it before constructing the
+        // index and before recording a hierarchy dependency; otherwise every
+        // template that uses page.name (the ordinary per-page data lookup)
+        // becomes a hierarchy consumer and an unrelated add/remove invalidates
+        // the entire site.
+        const TrackedInfo* intrinsic_info = project_.find(page_name);
+        if (!intrinsic_info) return false;
+        if (member == "name" || member == "title" || member == "path" || member == "output_path" ||
+            member == "url" || member == "type" || member == "metadata" || member == "content") {
+            const TrackedInfo& info = *intrinsic_info;
+            if (member == "name") { out = nift::RuntimeValue(info.name); return true; }
+            if (member == "title") { out = nift::RuntimeValue(info.title); return true; }
+            if (member == "type") { out = info.type ? nift::RuntimeValue(*info.type) : nift::RuntimeValue(nullptr); return true; }
+            const auto source = project_read::content_path_of(project_.root, project_.config, info);
+            const auto output = project_read::output_path_of(project_.root, project_.config, info);
+            if (member == "path") { out = nift::RuntimeValue(project_read::relative_of(project_.root, source)); return true; }
+            if (member == "output_path") { out = nift::RuntimeValue(project_read::relative_of(project_.root, output)); return true; }
+            if (member == "url") { out = nift::RuntimeValue("/" + project_read::relative_of(project_.root, output).substr(project_.config.output_dir.size())); return true; }
+            if (member == "content") { out = nift::RuntimeValue(filesystem::file_exists(source) ? filesystem::read_file(source) : std::string{}); return true; }
+            if (member == "metadata") {
+                const auto model = project_.content_model_value();
+                json::Document meta = model
+                    ? compute_tracked_metadata(project_.root, project_.config, info, *model)
+                    : json::Document::make_object();
+                out = nift::runtime_from_json(meta);
+                return true;
+            }
+        }
         const auto hi = project_.hierarchy_index();
         if (!hi) return false;
         const std::size_t idx = hi->index_of(page_name);
         if (idx == HierarchyIndex::NO_PARENT) return false;
-        const TrackedInfo& info = project_.tracked[idx];
         if (member == "parent") {
             const std::size_t p = hi->parent_index(idx);
             out = p == HierarchyIndex::NO_PARENT ? nift::RuntimeValue(nullptr) : nift::RuntimeValue(page_ref_of(project_.tracked[p].name));
@@ -119,26 +148,6 @@ public:
             for (const auto i : list) out.array.emplace_back(page_ref_of(project_.tracked[i].name));
             return true;
         }
-        if (member == "name" || member == "title" || member == "path" || member == "output_path" ||
-            member == "url" || member == "type" || member == "metadata" || member == "content") {
-            if (member == "name") { out = nift::RuntimeValue(info.name); return true; }
-            if (member == "title") { out = nift::RuntimeValue(info.title); return true; }
-            if (member == "type") { out = info.type ? nift::RuntimeValue(*info.type) : nift::RuntimeValue(nullptr); return true; }
-            const auto source = project_read::content_path_of(project_.root, project_.config, info);
-            const auto output = project_read::output_path_of(project_.root, project_.config, info);
-            if (member == "path") { out = nift::RuntimeValue(project_read::relative_of(project_.root, source)); return true; }
-            if (member == "output_path") { out = nift::RuntimeValue(project_read::relative_of(project_.root, output)); return true; }
-            if (member == "url") { out = nift::RuntimeValue("/" + project_read::relative_of(project_.root, output).substr(project_.config.output_dir.size())); return true; }
-            if (member == "content") { out = nift::RuntimeValue(filesystem::file_exists(source) ? filesystem::read_file(source) : std::string{}); return true; }
-            if (member == "metadata") {
-                const auto model = project_.content_model_value();
-                json::Document meta = model
-                    ? compute_tracked_metadata(project_.root, project_.config, info, *model)
-                    : json::Document::make_object();
-                out = nift::runtime_from_json(meta);
-                return true;
-            }
-        }
         return false;
     }
 
@@ -149,11 +158,9 @@ public:
     std::vector<std::filesystem::path> page_member_sources(const std::string& page_name, const std::string& member) const override {
         std::vector<std::filesystem::path> sources;
         if (member != "content" && member != "metadata") return sources;
-        const auto hi = project_.hierarchy_index();
-        if (!hi) return sources;
-        const std::size_t idx = hi->index_of(page_name);
-        if (idx == HierarchyIndex::NO_PARENT) return sources;
-        const TrackedInfo& info = project_.tracked[idx];
+        const TrackedInfo* info_ptr = project_.find(page_name);
+        if (!info_ptr) return sources;
+        const TrackedInfo& info = *info_ptr;
         sources.push_back(project_read::content_path_of(project_.root, project_.config, info));
         if (member == "metadata") {
             if (info.frontmatter) sources.push_back((project_.root / *info.frontmatter).lexically_normal());

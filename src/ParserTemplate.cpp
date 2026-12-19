@@ -2683,9 +2683,13 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
                     // separate readability probe (performance-regression repair).
                     const auto cached = host_.read_shared_source(content_path);if(nift::trace::enabled())trace_host("read-source",content_path,cached.status==nift::HostStatus::Error?"error":cached.content?"ok":"missing");
                     if (cached.status == nift::HostStatus::Error) { fail(source_path, source, i, cached.error); break; }
-                    if (!cached.content) { fail(source_path, source, i, "content file is not readable"); break; }
-                    content_source = frontmatter::parse_inline(*cached.content).body;
-                    result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
+                    if (!cached.content) {
+                        if (!host_.optional_content()) { fail(source_path, source, i, "content file is not readable"); break; }
+                        content_source.clear();
+                    } else {
+                        content_source = frontmatter::parse_inline(*cached.content).body;
+                        result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
+                    }
                 } else {
                     content_identity = fs::path(page_source_->logical_name);
                     if (!content_identity.empty() &&
@@ -3387,17 +3391,17 @@ RenderResult Parser::render_unsettled() {
             result_.error = {tracked_info_.name, content_path, 0, content_source.error};
             return result_;
         }
-        if (!content_source.content) {
+        if (!content_source.content && !host_.optional_content()) {
             result_.ok = false;
             result_.error = {tracked_info_.name, content_path, 0, "content file is not readable"};
             return result_;
         }
-        auto fm = frontmatter::parse_inline(*content_source.content);
+        auto fm = frontmatter::parse_inline(content_source.content ? *content_source.content : std::string{});
         if (!fm.error.empty()) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,fm.error}; return result_; }
         if (tracked_info_.frontmatter && fm.present) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,"multiple front matter sources are not allowed"}; return result_; }
         auto result = parse(fm.body, content_path, 0, SourceProvenance::FileBacked);
         result.content_used = true;
-        result.dependencies.insert(host_.relative(content_path));
+        if (content_source.content) result.dependencies.insert(host_.relative(content_path));
         return result;
     }
 

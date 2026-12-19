@@ -27,6 +27,9 @@
 #include <unistd.h>
 #endif
 #include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
 #include <cctype>
 #include <cmath>
 #include <limits>
@@ -38,9 +41,100 @@
 #ifndef _WIN32
 #include <csignal>
 #include <unistd.h>
+#include <sys/mman.h>
+#include <dirent.h>
 #endif
 
 namespace fs = std::filesystem;
+struct ProjectInfo::InfoPack {
+    struct Record {
+        std::size_t data_offset = 0;
+        std::size_t data_length = 0;
+        std::int64_t mtime_seconds = 0;
+        std::uint32_t mtime_nanoseconds = 0;
+    };
+    const char* data = nullptr;
+    std::size_t size = 0;
+#ifndef _WIN32
+    void* mapping = nullptr;
+#else
+    std::string fallback;
+#endif
+    ~InfoPack() {
+#ifndef _WIN32
+        if (mapping) ::munmap(mapping, size);
+#endif
+    }
+    std::unordered_map<std::string_view, Record> records;
+};
+namespace {
+// Page-info pack constant and wire format (native endianness; derived cache).
+std::size_t info_pack_threshold() {
+    static const std::size_t value = [] {
+        const char* setting = std::getenv("NIFT_INFO_PACK_THRESHOLD");
+        if (setting && *setting) {
+            char* end = nullptr; unsigned long parsed = std::strtoul(setting, &end, 10);
+            if (end && *end == '\0' && parsed > 0) return static_cast<std::size_t>(parsed);
+        }
+        return static_cast<std::size_t>(20000);
+    }();
+    return value;
+}
+constexpr char kInfoPackMagic[16] = {'N','I','F','T','P','A','C','K','1','\0','\0','\0','\0','\0','\0','\0'};
+struct PackHeader {
+    char magic[16];
+    std::uint32_t version;
+    std::uint32_t reserved;
+};
+struct PackRecordHeader {
+    std::uint32_t name_length;
+    std::uint32_t data_length;
+    std::int64_t mtime_seconds;
+    std::uint32_t mtime_nanoseconds;
+    std::uint32_t reserved;
+    std::uint64_t info_size;
+};
+struct ActivePackShard {
+    const ProjectInfo* project = nullptr;
+    std::FILE* file = nullptr;
+    std::string path;
+    std::atomic<unsigned long long>* counter = nullptr;
+    bool opened = false;
+    bool wrote = false;
+    ActivePackShard() = default;
+    ActivePackShard(const ActivePackShard&) = delete;
+    ActivePackShard& operator=(const ActivePackShard&) = delete;
+    ~ActivePackShard() { close(); }
+    bool ensure_open() {
+        if (opened) return file != nullptr;
+        opened = true;
+        if (!project || !counter) return false;
+        const auto id = counter->fetch_add(1, std::memory_order_relaxed);
+        const std::string name = ".nift/public/.pack-shard-" + std::to_string(id) + ".tmp";
+        path = (project->root / name).string();
+        std::error_code ec;
+        fs::create_directories(project->root / ".nift/public", ec);
+        file = std::fopen(path.c_str(), "wb");
+        if (file) std::setvbuf(file, nullptr, _IOFBF, 1 << 20);
+        return file != nullptr;
+    }
+    void close() {
+        if (file) { std::fclose(file); file = nullptr; }
+    }
+};
+thread_local ActivePackShard* tls_active_pack_shard = nullptr;
+std::string relative_parent_of(std::string_view relative) {
+    const std::size_t slash = relative.find_last_of('/');
+    if (slash == std::string_view::npos) return ".";
+    if (slash == 0) return "/";
+    return std::string(relative.substr(0, slash));
+}
+bool dependency_mtime_matches(const filesystem::DependencyStatus& status, std::int64_t sec, std::uint32_t nsec) {
+    return status.exists && !status.error && status.mtime.seconds == sec && status.mtime.nanoseconds == nsec;
+}
+constexpr char kDirSnapshotMagic[16] = {'N','I','F','T','D','I','R','1','\0','\0','\0','\0','\0','\0','\0','\0'};
+}
+
 
 namespace {
 // D-020 test seam (feature-build-recovery): NIFT_TEST_CRASH_AT=<point>[:<page>]
@@ -117,6 +211,254 @@ ProjectInfo::ProjectInfo() : watch_(new WatchList) {}
 ProjectInfo::~ProjectInfo() { delete watch_; }
 WatchList& ProjectInfo::watch_list() { return *watch_; }
 
+bool ProjectInfo::info_pack_enabled() const {
+    return tracked.size() >= info_pack_threshold() && config.incremental_mode == "modified";
+}
+
+void ProjectInfo::ensure_info_pack_loaded() const {
+    std::lock_guard<std::mutex> lock(info_pack_mutex_);
+    if (info_pack_checked_) return;
+    info_pack_checked_ = true;
+    info_pack_.reset();
+    if (!info_pack_enabled()) return;
+    const fs::path path = root / ".nift/public/page-info.pack";
+    auto pack = std::make_shared<InfoPack>();
+#ifndef _WIN32
+    int fd;
+    do fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0) return;
+    struct stat st{};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < static_cast<off_t>(sizeof(PackHeader))) { ::close(fd); return; }
+    const std::size_t file_size = static_cast<std::size_t>(st.st_size);
+    void* mapped = ::mmap(nullptr, file_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    ::close(fd);
+    if (mapped == MAP_FAILED) return;
+    pack->mapping = mapped; pack->data = static_cast<const char*>(mapped); pack->size = file_size;
+#else
+    auto bytes = filesystem::read_file_checked(path);
+    if (!bytes || bytes->size() < sizeof(PackHeader)) return;
+    pack->fallback = std::move(*bytes);
+    pack->data = pack->fallback.data(); pack->size = pack->fallback.size();
+#endif
+    if (std::memcmp(pack->data, kInfoPackMagic, sizeof(kInfoPackMagic)) != 0) return;
+    std::uint32_t version = 0; std::memcpy(&version, pack->data + 16, sizeof(version));
+    if (version != 1) return;
+    pack->records.reserve(tracked.size());
+    const std::size_t total = pack->size;
+    std::size_t pos = sizeof(PackHeader);
+    while (pos + sizeof(PackRecordHeader) <= total) {
+        PackRecordHeader header{};
+        std::memcpy(&header, pack->data + pos, sizeof(header));
+        const std::size_t name_start = pos + sizeof(PackRecordHeader);
+        if (header.name_length == 0 || header.name_length > (1u << 20) || header.data_length > (1u << 28)) break;
+        if (name_start + header.name_length > total) break;
+        const std::size_t data_start = name_start + header.name_length;
+        if (data_start + header.data_length > total) break;
+        InfoPack::Record rec;
+        rec.data_offset = data_start;
+        rec.data_length = header.data_length;
+        rec.mtime_seconds = header.mtime_seconds;
+        rec.mtime_nanoseconds = header.mtime_nanoseconds;
+        const std::string_view name(pack->data + name_start, header.name_length);
+        pack->records[name] = rec;
+        pos = data_start + header.data_length;
+    }
+    info_pack_ = std::move(pack);
+}
+
+void ProjectInfo::reset_info_pack() const {
+    std::lock_guard<std::mutex> lock(info_pack_mutex_);
+    info_pack_.reset();
+    info_pack_checked_ = false;
+}
+
+bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string& bytes) const {
+    if (!tls_active_pack_shard || tls_active_pack_shard->project != this || !info_pack_enabled()) return true;
+    ActivePackShard& shard = *tls_active_pack_shard;
+    if (!shard.ensure_open()) return false;
+    const std::string fast_info = info_path_fast(info);
+    filesystem::DependencyStatus status;
+    if (!fast_info.empty()) status = filesystem::dependency_status_native(fast_info.c_str());
+    else status = filesystem::dependency_status(info_path(info));
+    if (!status.exists || status.error) return true;
+    PackRecordHeader header{};
+    header.name_length = static_cast<std::uint32_t>(info.name.size());
+    header.data_length = static_cast<std::uint32_t>(bytes.size());
+    header.mtime_seconds = status.mtime.seconds;
+    header.mtime_nanoseconds = status.mtime.nanoseconds;
+    header.info_size = static_cast<std::uint64_t>(bytes.size());
+    if (std::fwrite(&header, sizeof(header), 1, shard.file) != 1 ||
+        (header.name_length && std::fwrite(info.name.data(), 1, header.name_length, shard.file) != header.name_length) ||
+        (header.data_length && std::fwrite(bytes.data(), 1, header.data_length, shard.file) != header.data_length)) {
+        shard.close();
+        return false;
+    }
+    shard.wrote = true;
+    return true;
+}
+
+void ProjectInfo::merge_pack_shards(bool replace_all) {
+    std::vector<std::string> shards;
+    {
+        std::lock_guard<std::mutex> lock(pack_shards_mutex_);
+        shards.swap(pack_shard_paths_);
+    }
+    if (shards.empty()) return;
+    if (info_pack_enabled()) {
+        const fs::path dir = root / ".nift/public";
+        const fs::path pack_path = dir / "page-info.pack";
+        if (replace_all) {
+            const fs::path temp_path = dir / ".page-info.pack.tmp";
+            std::FILE* out = std::fopen(temp_path.c_str(), "wb");
+            if (out) {
+                std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+                PackHeader ph{}; std::memcpy(ph.magic, kInfoPackMagic, sizeof(ph.magic)); ph.version = 1;
+                bool ok = std::fwrite(&ph, sizeof(ph), 1, out) == 1;
+                char buffer[1 << 20];
+                for (const auto& shard_path : shards) {
+                    if (!ok) break;
+                    std::FILE* in = std::fopen(shard_path.c_str(), "rb");
+                    if (!in) { ok = false; break; }
+                    while (true) {
+                        const std::size_t got = std::fread(buffer, 1, sizeof(buffer), in);
+                        if (got && std::fwrite(buffer, 1, got, out) != got) { ok = false; break; }
+                        if (got < sizeof(buffer)) { if (std::ferror(in)) ok = false; break; }
+                    }
+                    std::fclose(in);
+                }
+                if (std::fclose(out) != 0) ok = false;
+                if (ok) {
+                    std::error_code ec;
+                    fs::rename(temp_path, pack_path, ec);
+                    if (ec) fs::remove(temp_path, ec);
+                } else fs::remove(temp_path);
+            }
+        } else {
+            bool need_header = true;
+            { std::error_code ec; need_header = !fs::exists(pack_path, ec) || ec; }
+            std::FILE* out = std::fopen(pack_path.c_str(), need_header ? "wb" : "ab");
+            if (out) {
+                std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+                bool ok = true;
+                if (need_header) {
+                    PackHeader ph{}; std::memcpy(ph.magic, kInfoPackMagic, sizeof(ph.magic)); ph.version = 1;
+                    ok = std::fwrite(&ph, sizeof(ph), 1, out) == 1;
+                }
+                char buffer[1 << 20];
+                for (const auto& shard_path : shards) {
+                    if (!ok) break;
+                    std::FILE* in = std::fopen(shard_path.c_str(), "rb");
+                    if (!in) { ok = false; break; }
+                    while (true) {
+                        const std::size_t got = std::fread(buffer, 1, sizeof(buffer), in);
+                        if (got && std::fwrite(buffer, 1, got, out) != got) { ok = false; break; }
+                        if (got < sizeof(buffer)) { if (std::ferror(in)) ok = false; break; }
+                    }
+                    std::fclose(in);
+                }
+                std::fclose(out);
+            }
+        }
+    }
+    for (const auto& shard_path : shards) { std::error_code ec; fs::remove(shard_path, ec); }
+    reset_info_pack();
+}
+
+void ProjectInfo::ensure_dir_snapshot_loaded() const {
+    if (dir_snapshot_loaded_) return;
+    dir_snapshot_loaded_ = true;
+    dir_snapshot_.clear();
+    if (!info_pack_enabled()) return;
+    const fs::path path = root / ".nift/public/dir-snapshot.bin";
+    auto bytes = filesystem::read_file_checked(path);
+    if (!bytes || bytes->size() < 24) return;
+    if (std::memcmp(bytes->data(), kDirSnapshotMagic, 16) != 0) return;
+    std::uint32_t version = 0, count = 0;
+    std::memcpy(&version, bytes->data() + 16, 4);
+    std::memcpy(&count, bytes->data() + 20, 4);
+    if (version != 1) return;
+    std::size_t pos = 24;
+    dir_snapshot_.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        if (pos + 20 > bytes->size()) { dir_snapshot_.clear(); return; }
+        std::uint32_t len = 0, nsec = 0, reserved = 0;
+        std::int64_t sec = 0;
+        std::memcpy(&len, bytes->data() + pos, 4);
+        std::memcpy(&sec, bytes->data() + pos + 4, 8);
+        std::memcpy(&nsec, bytes->data() + pos + 12, 4);
+        std::memcpy(&reserved, bytes->data() + pos + 16, 4);
+        pos += 20;
+        if (len == 0 || len > (1u << 20) || pos + len > bytes->size()) { dir_snapshot_.clear(); return; }
+        dir_snapshot_.emplace(std::string(bytes->data() + pos, len), std::make_pair(sec, nsec));
+        pos += len;
+    }
+}
+
+void ProjectInfo::collect_dir_parents(const TrackedInfo& info, std::unordered_set<std::string>& dirs) const {
+    std::string out_rel = output_relative_fast(info);
+    if (out_rel.empty()) out_rel = relative(output_path(info));
+    std::string content_rel = content_relative_fast(info);
+    if (content_rel.empty()) content_rel = relative(content_path(info));
+    if (!out_rel.empty()) dirs.insert(relative_parent_of(out_rel));
+    if (!content_rel.empty()) dirs.insert(relative_parent_of(content_rel));
+}
+
+void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::string>& extra_dirs) {
+    if (!info_pack_enabled() || !dir_snapshot_loaded_) return;
+    std::error_code ec;
+    fs::create_directories(root / ".nift/public", ec);
+    if (refresh_all) {
+        // Re-stat every known parent plus any newly derived parents.
+        std::unordered_map<std::string, std::pair<std::int64_t, std::uint32_t>> updated;
+        updated.reserve(dir_snapshot_.size() + 8);
+        auto record = [&](const std::string& rel) {
+            std::string full = root.native();
+            if (!full.empty() && full.back() != '/') full.push_back('/');
+            full += rel;
+            const auto status = filesystem::dependency_status_native(full.c_str());
+            if (status.exists && !status.error) updated[rel] = {status.mtime.seconds, status.mtime.nanoseconds};
+        };
+        for (const auto& entry : dir_snapshot_) record(entry.first);
+        for (const auto& rel : extra_dirs) if (!updated.count(rel)) record(rel);
+        dir_snapshot_ = std::move(updated);
+    } else {
+        for (const auto& rel : extra_dirs) {
+            std::string full = root.native();
+            if (!full.empty() && full.back() != '/') full.push_back('/');
+            full += rel;
+            const auto status = filesystem::dependency_status_native(full.c_str());
+            if (status.exists && !status.error) dir_snapshot_[rel] = {status.mtime.seconds, status.mtime.nanoseconds};
+            else dir_snapshot_.erase(rel);
+        }
+    }
+    dir_snapshot_mismatch_.store(false, std::memory_order_relaxed);
+    const fs::path path = root / ".nift/public/dir-snapshot.bin";
+    const fs::path temp = root / ".nift/public/.dir-snapshot.tmp";
+    std::string out;
+    out.reserve(24 + dir_snapshot_.size() * 64);
+    out.append(kDirSnapshotMagic, 16);
+    const std::uint32_t version = 1;
+    const std::uint32_t count = static_cast<std::uint32_t>(dir_snapshot_.size());
+    out.append(reinterpret_cast<const char*>(&version), 4);
+    out.append(reinterpret_cast<const char*>(&count), 4);
+    for (const auto& entry : dir_snapshot_) {
+        const std::uint32_t len = static_cast<std::uint32_t>(entry.first.size());
+        const std::int64_t sec = entry.second.first;
+        const std::uint32_t nsec = entry.second.second;
+        const std::uint32_t reserved = 0;
+        out.append(reinterpret_cast<const char*>(&len), 4);
+        out.append(reinterpret_cast<const char*>(&sec), 8);
+        out.append(reinterpret_cast<const char*>(&nsec), 4);
+        out.append(reinterpret_cast<const char*>(&reserved), 4);
+        out.append(entry.first);
+    }
+    std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+    if (file) { file.write(out.data(), static_cast<std::streamsize>(out.size())); file.close(); }
+    if (file) { std::error_code rename_error; fs::rename(temp, path, rename_error); if (rename_error) fs::remove(temp, rename_error); }
+    else fs::remove(temp, ec);
+}
+
 bool ProjectInfo::open() {
     root = find_project_root();
     if (root.empty()) {
@@ -124,7 +466,7 @@ bool ProjectInfo::open() {
         return false;
     }
     bool ok=load_config() && load_tracking() && watch_->load(root);
-    if(ok){reload_identity_catalogue();load_failed_pages();}
+    if(ok){reload_identity_catalogue();load_failed_pages();ensure_info_pack_loaded();ensure_dir_snapshot_loaded();}
     return ok;
 }
 
@@ -797,7 +1139,7 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
         const fs::path path = (root / std::string(relative_path)).lexically_normal();
         status = filesystem::dependency_status(path);
     }
-    if (cache) cache->emplace(relative_path, status);
+    if (cache && cache->remember_and_should_cache(relative_path)) cache->emplace(relative_path, status);
     return status;
 }
 
@@ -866,6 +1208,7 @@ struct FastPageInfo {
     std::vector<std::string_view> dependencies, reqs, absent;
     std::optional<std::string_view> platform, environment_snapshot;
     bool has_sidecar_state = false;
+    bool sidecar_known_absent = false;
 
     void reset() {
         name = {}; title = {}; template_path = {}; content_rel = {}; output_rel = {};
@@ -876,6 +1219,7 @@ struct FastPageInfo {
         site_warnings.clear(); dependencies.clear(); reqs.clear(); absent.clear();
         platform.reset(); environment_snapshot.reset();
         has_sidecar_state = false;
+        sidecar_known_absent = false;
     }
 };
 
@@ -923,7 +1267,7 @@ public:
                 // Presence requires observation checks; fall back to the full JSON path.
                 return false;
             }
-            else if (key == "sidecar-state") { out.has_sidecar_state = true; if (!skip_value(0)) return false; }
+            else if (key == "sidecar-state") { out.has_sidecar_state = true; if (!parse_sidecar_state(out)) return false; }
             else { if (!skip_value(0)) return false; }
             skip_ws();
             if (consume('}')) break;
@@ -1031,6 +1375,36 @@ private:
             skip_ws();
         }
     }
+    bool parse_sidecar_state(FastPageInfo& out) {
+        skip_ws();
+        if (!consume('{')) return false;
+        skip_ws();
+        if (consume('}')) return false;
+        double version = 0; bool present = false; bool have_present = false; bool have_bytes = false; bool bytes_empty = false; bool have_decls = false; bool decls_empty = false; bool have_version = false; bool have_platform = false;
+        while (true) {
+            std::string_view key;
+            if (!parse_view(key) || !consume(':')) return false;
+            skip_ws();
+            if (key == "version") { if (!parse_number(version)) return false; have_version = true; }
+            else if (key == "platform") { std::string_view platform; if (!parse_view(platform)) return false; have_platform = true; }
+            else if (key == "present") { if (!parse_bool(present)) return false; have_present = true; }
+            else if (key == "bytes-hex") { std::string_view hex; if (!parse_view(hex)) return false; have_bytes = true; bytes_empty = hex.empty(); }
+            else if (key == "declaration-indices") {
+                skip_ws();
+                if (!consume('[')) return false;
+                skip_ws();
+                if (consume(']')) { have_decls = true; decls_empty = true; }
+                else return false; // non-empty arrays or complex values use the full JSON path
+            }
+            else return false;
+            skip_ws();
+            if (consume('}')) break;
+            if (!consume(',')) return false;
+        }
+        if (!have_version || version != 1 || !have_platform || !have_present || !have_bytes || !have_decls) return false;
+        out.sidecar_known_absent = !present && bytes_empty && decls_empty;
+        return true;
+    }
     bool skip_string() {
         if (!consume('"')) return false;
         while (p_ < s_.size()) {
@@ -1099,7 +1473,7 @@ private:
         return parse_number(ignored);
     }
 };
-bool parse_page_info_fast(const std::string& bytes, FastPageInfo& out) {
+bool parse_page_info_fast(std::string_view bytes, FastPageInfo& out) {
     FastJson parser(bytes);
     return parser.parse_page(out);
 }
@@ -1128,16 +1502,81 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
         if (!fast_output.empty() && !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty()) {
             std::vector<std::string> reasons;
             if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
-            if (!filesystem::path_exists_native(fast_output.c_str())) reasons.push_back("generated output is missing");
-            const auto page_info_status = filesystem::dependency_status_native(fast_page_info.c_str());
+            {
+              bool output_checked = false;
+              if (dir_snapshot_loaded_) {
+                  const std::string output_parent = relative_parent_of(fast_output_rel);
+                  const auto found = dir_snapshot_.find(output_parent);
+                  if (found != dir_snapshot_.end()) {
+                      const auto status = cached_dependency_status(output_parent, cache);
+                      if (dependency_mtime_matches(status, found->second.first, found->second.second)) output_checked = true;
+                      else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                  } else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+              }
+              if (!output_checked) {
+                  // When a snapshot lookup missed/mismatched, list the output
+                  // parent once per build and check the basename from the
+                  // directory entries. This is dramatically cheaper than one
+                  // stat per page in a flat 267k-file directory and still
+                  // detects externally deleted outputs.
+#ifndef _WIN32
+                  const std::string output_parent = relative_parent_of(fast_output_rel);
+                  const std::string output_name = fast_output_rel.substr(fast_output_rel.find_last_of('/') == std::string::npos ? 0 : fast_output_rel.find_last_of('/') + 1);
+                  bool exists = false;
+                  {
+                      std::lock_guard<std::mutex> lock(output_listing_mutex_);
+                      auto found = output_dir_listings_.find(output_parent);
+                      if (found == output_dir_listings_.end()) {
+                          auto listing = std::make_shared<std::unordered_set<std::string>>();
+                          std::string dir = root.native();
+                          if (!output_parent.empty() && output_parent != ".") {
+                              if (!dir.empty() && dir.back() != '/') dir.push_back('/');
+                              dir += output_parent;
+                          }
+                          if (DIR* handle = ::opendir(dir.c_str())) {
+                              while (const auto* entry = ::readdir(handle)) {
+                                  if (entry->d_name[0] == '.' && (entry->d_name[1] == 0 || (entry->d_name[1] == '.' && entry->d_name[2] == 0))) continue;
+                                  listing->emplace(entry->d_name);
+                              }
+                              ::closedir(handle);
+                          }
+                          found = output_dir_listings_.emplace(output_parent, std::move(listing)).first;
+                      }
+                      exists = found->second->find(output_name) != found->second->end();
+                  }
+                  if (!exists) reasons.push_back("generated output is missing");
+#else
+                  if (!filesystem::path_exists_native(fast_output.c_str())) reasons.push_back("generated output is missing");
+#endif
+              }
+            }
+            filesystem::DependencyStatus page_info_status;
+            { page_info_status = filesystem::dependency_status_native(fast_page_info.c_str()); }
             if (!page_info_status.exists) {
                 reasons.push_back("page build metadata is missing");
                 return reasons;
             }
             if (!page_info_status.error) {
-                auto bytes = filesystem::read_file_checked_native(fast_page_info.c_str());
+                std::optional<std::string> bytes;
+                bool parsed_ok = false;
                 auto& data = nift::tls::owned<FastPageInfo>();
-                if (bytes && parse_page_info_fast(*bytes, data)) {
+                {
+                  const InfoPack* pack = info_pack_.get();
+                  if (pack && page_info_status.exists && !page_info_status.error) {
+                      const auto found = pack->records.find(info.name);
+                      if (found != pack->records.end() &&
+                          found->second.mtime_seconds == page_info_status.mtime.seconds &&
+                          found->second.mtime_nanoseconds == page_info_status.mtime.nanoseconds) {
+                          const std::string_view view(pack->data + found->second.data_offset, found->second.data_length);
+                          if (parse_page_info_fast(view, data)) parsed_ok = true;
+                      }
+                  }
+                  if (!parsed_ok) {
+                      bytes = filesystem::read_file_checked_native(fast_page_info.c_str());
+                      if (bytes) parsed_ok = parse_page_info_fast(std::string_view(*bytes), data);
+                  }
+                }
+                if (parsed_ok) {
                     if (config.strict_values) {
                         const bool valid = data.has_unknown_values &&
                             std::isfinite(data.unknown_values) && data.unknown_values >= 0 &&
@@ -1152,10 +1591,10 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         std::lock_guard<std::mutex> lock(outstanding_warning_mutex_);
                         outstanding_warnings_[info.name] = std::move(recorded);
                     }
-                    for (const auto& path : data.absent) {
+                    { for (const auto& path : data.absent) {
                         if (observed_path_exists(path, cache))
                             reasons.push_back("path that was absent now exists: " + std::string(path));
-                    }
+                    } }
                     if (data.platform.has_value() && *data.platform != target_)
                         reasons.push_back("platform changed");
                     if (data.environment_snapshot.has_value() &&
@@ -1215,7 +1654,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         reasons.push_back("minifier version changed");
 
                     bool saved_edges_clean = true;
-                    for (const auto& value : data.dependencies) {
+                    { for (const auto& value : data.dependencies) {
                         if (value == ".nift/project.fingerprint") {
                             saved_edges_clean = false;
                             refresh_project_fingerprint();
@@ -1237,9 +1676,9 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                             saved_edges_clean = false;
                             reasons.push_back("dependency changed: " + std::string(value));
                         }
-                    }
+                    } }
                     const fs::path normalized_root = root.lexically_normal();
-                    for (const auto& value : data.reqs) {
+                    { for (const auto& value : data.reqs) {
                         const auto requirement_status = cached_dependency_status(value, cache);
                         if (!requirement_status.exists || requirement_status.error) {
                             const fs::path requirement = (root / std::string(value)).lexically_normal();
@@ -1257,19 +1696,31 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                             if (!filesystem::path_within(fs::path(configured_root), requirement))
                                 reasons.push_back("required path escapes configured filesystem root: " + std::string(value));
                         }
+                    } }
+                    bool skip_user_dependencies = false;
+                    if (data.sidecar_known_absent && dir_snapshot_loaded_) {
+                        const std::string content_parent = relative_parent_of(fast_content_rel);
+                        const auto found = dir_snapshot_.find(content_parent);
+                        if (found != dir_snapshot_.end()) {
+                            const auto status = cached_dependency_status(content_parent, cache);
+                            if (dependency_mtime_matches(status, found->second.first, found->second.second)) skip_user_dependencies = true;
+                            else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                        } else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
                     }
-                    std::set<std::string> user_dependencies;
-                    if (!load_user_dependencies(info, user_dependencies, nullptr)) {
-                        reasons.push_back("user dependency metadata is invalid");
-                    } else {
-                        for (const auto& dependency_name : user_dependencies) {
-                            const std::string reason = "dependency changed: " + dependency_name;
-                            const std::string removed = "dependency removed: " + dependency_name;
-                            if (std::find(reasons.begin(), reasons.end(), reason) != reasons.end() ||
-                                std::find(reasons.begin(), reasons.end(), removed) != reasons.end()) continue;
-                            const auto status = cached_dependency_status(dependency_name, cache);
-                            if (!status.exists || status.error) reasons.push_back(removed);
-                            else if (status.mtime >= page_info_status.mtime) reasons.push_back(reason);
+                    if (!skip_user_dependencies) {
+                        std::set<std::string> user_dependencies;
+                                                if (!load_user_dependencies(info, user_dependencies, nullptr)) {
+                            reasons.push_back("user dependency metadata is invalid");
+                        } else {
+                            for (const auto& dependency_name : user_dependencies) {
+                                const std::string reason = "dependency changed: " + dependency_name;
+                                const std::string removed = "dependency removed: " + dependency_name;
+                                if (std::find(reasons.begin(), reasons.end(), reason) != reasons.end() ||
+                                    std::find(reasons.begin(), reasons.end(), removed) != reasons.end()) continue;
+                                const auto status = cached_dependency_status(dependency_name, cache);
+                                if (!status.exists || status.error) reasons.push_back(removed);
+                                else if (status.mtime >= page_info_status.mtime) reasons.push_back(reason);
+                            }
                         }
                     }
                     (void)saved_edges_clean;
@@ -1920,6 +2371,7 @@ bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::s
 
     // Certification metadata uses the existing atomic readonly replacement.
     if (!filesystem::write_readonly_file(info_path(info), output)) return false;
+    (void)append_pack_record(info, output);
     test_crash_point("page-info", info.name);
     return true;
 }
@@ -2195,7 +2647,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         return true;
     };
     if(!item_script("pre-build"))return false;
-    if (!filesystem::path_exists(content)) {
+    if (!filesystem::path_exists(content) && !config.optional_content) {
         report_build_error({info.name, content, 0, "content file does not exist"}, out_error);
         return false;
     }
@@ -2203,7 +2655,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     const bool custom=info.build_hooks.count("build")||info.pipeline().discovered_hooks.count("build");
     RenderResult result;
     PageSiteRecord site_record;
-    if(custom){attempt.written_pages=1;if(!item_script("build",&result))return false;result.dependencies.insert(relative(content));}
+    if(custom){attempt.written_pages=1;if(!item_script("build",&result))return false;if(filesystem::path_exists(content))result.dependencies.insert(relative(content));}
     else {
         // Parse inline metadata and render from the same observed bytes.
         // Hooks still read after any preceding hook edits.
@@ -2380,6 +2832,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
 
 int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count) {
     last_build_settled_ = false;
+    ensure_info_pack_loaded();
+    { std::lock_guard<std::mutex> lock(output_listing_mutex_); output_dir_listings_.clear(); }
     std::vector<BuildJob> expanded_jobs;
     if(has_build_dependencies) {
         expanded_jobs=initial_jobs;
@@ -2399,6 +2853,12 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     last_build_affected.clear();
     if (jobs.empty()) {
         last_build_settled_ = true;
+        if (info_pack_enabled() && dir_snapshot_loaded_ && dir_snapshot_mismatch_.load() && !targeted) {
+            std::unordered_set<std::string> dirs;
+            for (const auto& info : tracked) collect_dir_parents(info, dirs);
+            std::vector<std::string> extra(dirs.begin(), dirs.end());
+            refresh_dir_snapshot(true, extra);
+        }
         print_outstanding_warning_summary({});
         if (!console::build_quiet()) {
             std::lock_guard<std::mutex> lock(console::output_mutex);
@@ -2495,10 +2955,46 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         }
     };
 
+    std::atomic<unsigned long long> pack_shard_counter{0};
+    auto pack_worker = [&] {
+        ActivePackShard shard;
+        shard.project = this;
+        shard.counter = &pack_shard_counter;
+        tls_active_pack_shard = &shard;
+        worker();
+        tls_active_pack_shard = nullptr;
+        shard.close();
+        if (shard.wrote && !shard.path.empty()) {
+            std::lock_guard<std::mutex> lock(pack_shards_mutex_);
+            pack_shard_paths_.push_back(shard.path);
+        }
+    };
     std::vector<std::thread> workers;
     workers.reserve(thread_count);
-    for (std::size_t i = 0; i < thread_count; ++i) workers.emplace_back(worker);
+    for (std::size_t i = 0; i < thread_count; ++i) workers.emplace_back(pack_worker);
     for (auto& worker_thread : workers) worker_thread.join();
+    bool pack_replace_all = jobs.size() >= tracked.size() && !jobs.empty();
+    if (pack_replace_all) {
+        for (std::size_t i = 0; i < jobs.size(); ++i)
+            if (!succeeded[i]) { pack_replace_all = false; break; }
+    }
+    merge_pack_shards(pack_replace_all);
+    std::vector<std::string> snapshot_parents;
+    bool snapshot_refresh_all = false;
+    bool snapshot_should_refresh = false;
+    if (info_pack_enabled() && dir_snapshot_loaded_) {
+        std::unordered_set<std::string> parents;
+        for (std::size_t i = 0; i < jobs.size(); ++i)
+            if (succeeded[i] && (!has_build_dependencies || executed[i])) collect_dir_parents(*jobs[i].info, parents);
+        if (dir_snapshot_mismatch_.load() && !targeted) {
+            for (const auto& info : tracked) collect_dir_parents(info, parents);
+            snapshot_refresh_all = true;
+            snapshot_should_refresh = true;
+        } else if (!parents.empty()) {
+            snapshot_should_refresh = true;
+        }
+        snapshot_parents.assign(parents.begin(), parents.end());
+    }
 
     // D-020: record the outcome in the failed-page list. Succeeded pages leave
     // it; failed pages join it; a page blocked by a failed prerequisite never
@@ -2639,6 +3135,8 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     }
     }
 
+    if (snapshot_should_refresh && failed_count == 0)
+        refresh_dir_snapshot(snapshot_refresh_all, snapshot_parents);
     return failed_count == 0 ? 0 : 1;
 }
 

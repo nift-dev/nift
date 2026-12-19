@@ -28,6 +28,7 @@ struct Config {
     // template $[...] into a build error (default: published literally with a
     // warning). "no-warn": [kinds] silences build warnings by kind.
     bool strict_values = false;
+    bool optional_content = false;
     std::set<std::string> no_warn;
     // DX2: named project tasks; the value is a shell command string run from
     // the project root with inherited environment and standard streams.

@@ -96,6 +96,7 @@ public:
         };
         std::vector<Entry> slots;
         std::size_t count = 0;
+        std::vector<std::uint64_t> seen;
         static std::uint64_t hash_key(std::string_view key) {
             std::uint64_t h = 1469598103934665603ull;
             for (unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
@@ -111,7 +112,16 @@ public:
             }
             return nullptr;
         }
+        bool remember_and_should_cache(std::string_view key) {
+            if (seen.empty()) seen.assign(65536, 0);
+            const std::uint64_t h = hash_key(key);
+            const std::size_t pos = static_cast<std::size_t>(h ^ (h >> 32)) & (seen.size() - 1);
+            if (seen[pos] == h) return true;
+            seen[pos] = h;
+            return false;
+        }
         void emplace(std::string_view key, const filesystem::DependencyStatus& status) {
+            if (count >= 8192) return;
             if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
                 std::vector<Entry> next(std::max<std::size_t>(16, slots.empty() ? 16 : slots.size() * 2));
                 for (auto& entry : slots) if (entry.occupied) {
@@ -129,7 +139,7 @@ public:
             }
             slots[pos].occupied = true; slots[pos].hash = h; slots[pos].key.assign(key); slots[pos].status = status; ++count;
         }
-        void clear() { slots.clear(); count = 0; }
+        void clear() { slots.clear(); count = 0; seen.clear(); }
     };
     std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr) const;
     std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const;
@@ -249,6 +259,38 @@ public:
     // run on every build and by untrack/rm/mv. False on a write failure.
     bool prune_failed_pages();
 private:
+    // Large-project page-info pack: a sequential append-only archive of the
+    // exact .info.json bytes, avoiding hundreds of thousands of random small
+    // metadata reads during incremental change detection. Threshold-gated so
+    // small projects and all existing small-scale contracts keep the direct
+    // per-file path; corrupt/missing/mismatched entries always fall back to the
+    // authoritative info file. Mutations append the newly written info bytes
+    // from build workers; full successful rebuilds replace the pack atomically.
+    struct InfoPack;
+    mutable std::mutex info_pack_mutex_;
+    mutable std::shared_ptr<const InfoPack> info_pack_;
+    mutable bool info_pack_checked_ = false;
+    mutable std::mutex pack_shards_mutex_;
+    mutable std::vector<std::string> pack_shard_paths_;
+    // Directory-mtime snapshots for generated output and content parents.
+    // When a parent directory's mtime still matches the snapshot taken after a
+    // successful build, every tracked output in it still exists and no
+    // per-page .deps.json sidecar was added/removed. A mismatch falls back to
+    // the authoritative per-file checks and refreshes the snapshot after a
+    // successful full build. Only large modified-mode projects use it.
+    mutable std::unordered_map<std::string, std::pair<std::int64_t, std::uint32_t>> dir_snapshot_;
+    mutable bool dir_snapshot_loaded_ = false;
+    mutable std::atomic<bool> dir_snapshot_mismatch_{false};
+    mutable std::mutex output_listing_mutex_;
+    mutable std::unordered_map<std::string, std::shared_ptr<const std::unordered_set<std::string>>> output_dir_listings_;
+    void ensure_dir_snapshot_loaded() const;
+    void refresh_dir_snapshot(bool refresh_all, const std::vector<std::string>& extra_dirs = {});
+    void collect_dir_parents(const TrackedInfo& info, std::unordered_set<std::string>& dirs) const;
+    void ensure_info_pack_loaded() const;
+    void reset_info_pack() const;
+    bool info_pack_enabled() const;
+    void merge_pack_shards(bool replace_all);
+    bool append_pack_record(const TrackedInfo& info, const std::string& bytes) const;
     mutable std::unordered_map<std::string, std::size_t> tracked_index_;
     mutable std::unordered_set<std::string> tracked_output_index_;
     mutable bool tracked_output_index_valid_ = false;
