@@ -37,10 +37,10 @@ Local gates on the integrated release source: `make test-release-cert` 27/27, `m
 
 ## Labs publication
 
-- Canonical evidence repo `nift-experiments/lab-evidence` commit `d8e0a1ceede4b655c618ee7c0e10f54f6857a8c6`.
-- Labs source `stage` commit `c7abe4677e3b07d17a4d3cdcb65e56c6afc70e05`; deployment `public` `main` commit `32ab5d4320e546dce6183d389327188581b94576`.
+- Canonical evidence repo `nift-experiments/lab-evidence` commit `84ce17fc856de54bd02460d5f2f5e88f632007b6`.
+- Labs source `stage` commit `8fe119d440135b29ef669dbcbd2dc54fe3569903`; deployment `public` `main` commit `54cbe1c87be3271349008bc2919d081e842981cd` (initial v4.16 publication commits `c7abe46` and `32ab5d4`; follow-up points to the corrected evidence teardown commit).
 - Eight competitive suites were rerun on fresh Linode hosts with the published Linux executable, and both Art Institute migrations were rebenchmarked on the same published executable; canonical URLs `/benchmarks/`, `/benchmarks/website-generator/` and `/sites/artic/` are retained (no version-specific Lab URLs).
-- Post-release evidence summaries: `docs/evidence/v4.16.0/post-release-campaign.md`; raw campaign evidence is preserved under the Labs evidence commit above.
+- Post-release evidence summaries: `docs/evidence/v4.16.0/post-release-campaign.md`; raw campaign evidence is preserved under the Labs evidence commit above. Post-release workflow receipts: `docs/evidence/release-4.16.0/post-release-actions.txt`.
 
 ## Package channels
 

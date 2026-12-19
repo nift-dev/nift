@@ -1,0 +1,20 @@
+50404026207 | Distribution verification | workflow_dispatch | completed | success
+50396811813 | Promote completed Snap builds | workflow_dispatch | completed | success
+50396806686 | Snap | workflow_dispatch | completed | success
+50396801173 | Chocolatey | workflow_dispatch | completed | success
+50396795489 | Homebrew | workflow_dispatch | completed | success
+50383241196 | Release artifacts | push | completed | success
+50367096628 | Process hardening contracts | workflow_dispatch | completed | success
+50367089404 | Gate 6A-R vendored libffi | workflow_dispatch | completed | success
+50322539738 | Stage-1B identity native certification | workflow_dispatch | completed | success
+50322532147 | Deep guards | workflow_dispatch | completed | success
+50322524148 | Release artifacts | workflow_dispatch | completed | success
+50322461903 | Test integrity guards | push | completed | success
+50322461971 | Gate 6B bytes value semantics | push | completed | success
+50322461732 | Checkpoint 10 cross-platform equivalence | push | completed | success
+50322461946 | Performance regression guards | push | completed | success
+50322461881 | Hosted certification diagnostic | push | completed | success
+50322461822 | Init targets | push | completed | success
+50322461836 | packaging matrix (build-only, non-publishing) | push | completed | success
+50322461752 | v4.4/v4.5 cross-platform | push | completed | success
+50322461936 | FreeBSD | push | completed | success
