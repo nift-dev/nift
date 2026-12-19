@@ -1,0 +1,7 @@
+Nift v4.16.0 post-release independent verification (2026-12-19)
+- Published archive checksums: all four archives OK against SHA256SUMS.
+- Live nift.dev / and /docs/installing.html bytes match local public commits.
+- Live lab.nift.dev /benchmarks/, /benchmarks/website-generator/ and /sites/artic/ bytes match local public commit 32ab5d4.
+- Evidence index SHA-256 rechecked for scripting, website-100/1000/10000, targeted-builds, and new 20261219 history entries: all OK.
+- Website compact data rechecked against raw job samples and summary medians for 100/1,000/10,000 pages and six targeted cells: OK.
+- Linode API instance list: 0 instances remaining after deletion of all 9 campaign/certification post-release hosts.

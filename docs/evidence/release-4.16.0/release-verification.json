@@ -1,0 +1,22 @@
+{
+ "tag": "v4.16.0",
+ "release_commit": "fb738461755837f728704631cee6bbd68b17fa61",
+ "release_url": "https://github.com/nift-dev/nift/releases/tag/v4.16.0",
+ "assets": {
+  "nift-4.16.0-linux-x86_64.tar.gz": "877ba42254004b45395fa5d6bf8220a3e2d50fc0f7c41212845960541df6aeba",
+  "nift-4.16.0-macos-arm64.tar.gz": "6604b7a665affebbc6e48b430286ebb728a337ca09de3972194f95e1ccebf000",
+  "nift-4.16.0-macos-x86_64.tar.gz": "491ec8e5789a39744ff3216cb435e558480f4e201d173e6a8b9b56328f7dd06d",
+  "nift-4.16.0-windows-x86_64.zip": "6bec6e83235729e98d5378838f69f278386f8b46e6041909ffa5e475585cb749"
+ },
+ "linux_binary_sha256": "12f96ac56cad7817286b8ae3b64db3cb793ddc37d516391aed3a4dbc4299896b",
+ "version": "Nift v4.16.0",
+ "about_lines": [
+  "Nift \u26a1",
+  "Production-grade, dependency-aware website builds",
+  ""
+ ],
+ "commands_sha256": "cad8b839f0e5e5f2fcc2724b55840da10fcb75208ac4a6e51905ef769a5dae1d",
+ "installer_sha256": "a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708",
+ "installer_match": true,
+ "smoke": "passed"
+}
