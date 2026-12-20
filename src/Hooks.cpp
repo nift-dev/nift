@@ -104,8 +104,8 @@ bool run_project_hooks(const fs::path& root, const Config& config,
 
 bool run_file_hooks(const fs::path& root, const TrackedInfo& info,
                     const std::string& phase, const std::string& mode, std::string& error, std::set<std::string>* dependencies, std::map<std::string,std::string>* observations, const std::set<std::string>* declared) {
-    if (info.build_hooks.empty()) return true;
-    for (const auto& [key, path] : info.build_hooks) {
+    if (info.build_hooks_value().empty()) return true;
+    for (const auto& [key, path] : info.build_hooks_value()) {
         if (key.rfind(phase + " ", 0) != 0) continue;
         if (!hook_matches(key, mode)) continue;
         if (!run_hook_script(root, path, phase, mode, info.name, error, dependencies, observations, declared)) return false;

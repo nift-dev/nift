@@ -28,6 +28,7 @@ struct Config {
     // template $[...] into a build error (default: published literally with a
     // warning). "no-warn": [kinds] silences build warnings by kind.
     bool strict_values = false;
+    bool optional_content = false;
     std::set<std::string> no_warn;
     // DX2: named project tasks; the value is a shell command string run from
     // the project root with inherited environment and standard streams.
@@ -63,10 +64,7 @@ struct ItemBuildPipeline {
 };
 inline const ItemBuildPipeline empty_item_pipeline{};
 
-struct TrackedInfo {
-    std::string name;
-    std::string title;
-    std::string template_path;
+struct TrackedExtras {
     std::string content_ext;
     std::string output_ext;
     std::optional<bool> minify;
@@ -75,8 +73,41 @@ struct TrackedInfo {
     std::optional<std::string> frontmatter;
     std::map<std::string, std::string> build_hooks;
     std::shared_ptr<ItemBuildPipeline> build_pipeline{};
-    const ItemBuildPipeline& pipeline() const {return build_pipeline?*build_pipeline:empty_item_pipeline;}
-    ItemBuildPipeline& mutable_pipeline() {if(!build_pipeline)build_pipeline=std::make_shared<ItemBuildPipeline>();else if(build_pipeline.use_count()!=1)build_pipeline=std::make_shared<ItemBuildPipeline>(*build_pipeline);return *build_pipeline;}
+};
+
+struct TrackedInfo {
+    std::string name;
+    std::string title;
+    std::string template_path;
+    std::shared_ptr<TrackedExtras> extras{};
+    std::size_t order = static_cast<std::size_t>(-1);
+    const std::string& content_ext_value() const { static const std::string empty; return extras ? extras->content_ext : empty; }
+    std::string& content_ext_mut() { return ensure_extras().content_ext; }
+    const std::string& output_ext_value() const { static const std::string empty; return extras ? extras->output_ext : empty; }
+    std::string& output_ext_mut() { return ensure_extras().output_ext; }
+    const std::optional<bool>& minify_value() const { static const std::optional<bool> empty; return extras ? extras->minify : empty; }
+    std::optional<bool>& minify_mut() { return ensure_extras().minify; }
+    const std::optional<PaginationConfig>& paginate_value() const { static const std::optional<PaginationConfig> empty; return extras ? extras->paginate : empty; }
+    std::optional<PaginationConfig>& paginate_mut() { return ensure_extras().paginate; }
+    const std::optional<std::string>& type_value() const { static const std::optional<std::string> empty; return extras ? extras->type : empty; }
+    std::optional<std::string>& type_mut() { return ensure_extras().type; }
+    const std::optional<std::string>& frontmatter_value() const { static const std::optional<std::string> empty; return extras ? extras->frontmatter : empty; }
+    std::optional<std::string>& frontmatter_mut() { return ensure_extras().frontmatter; }
+    const std::map<std::string, std::string>& build_hooks_value() const { static const std::map<std::string, std::string> empty; return extras ? extras->build_hooks : empty; }
+    std::map<std::string, std::string>& build_hooks_mut() { return ensure_extras().build_hooks; }
+    const ItemBuildPipeline& pipeline() const { return extras && extras->build_pipeline ? *extras->build_pipeline : empty_item_pipeline; }
+    ItemBuildPipeline& mutable_pipeline() {
+        auto& pipeline = ensure_extras().build_pipeline;
+        if (!pipeline) pipeline = std::make_shared<ItemBuildPipeline>();
+        else if (pipeline.use_count() != 1) pipeline = std::make_shared<ItemBuildPipeline>(*pipeline);
+        return *pipeline;
+    }
+private:
+    TrackedExtras& ensure_extras() {
+        if (!extras) extras = std::make_shared<TrackedExtras>();
+        else if (!extras.unique()) extras = std::make_shared<TrackedExtras>(*extras);
+        return *extras;
+    }
 };
 
 struct BuildError {

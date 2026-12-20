@@ -100,7 +100,7 @@ void nift_setenv(const char* name, const char* value, int /*overwrite*/) {
 #endif
     nift::flags::note_environment_changed();
 }
-constexpr const char* version_text = "Nift v4.16.0";
+constexpr const char* version_text = "Nift v4.17.0";
 constexpr auto build_auto_poll_interval = std::chrono::milliseconds(200);
 constexpr const char* build_auto_log_path = ".nift/build-auto.log";
 
@@ -419,13 +419,13 @@ json::Document tracked_entry_json(const ProjectInfo& project, const TrackedInfo&
     entry["content-path"] = project.relative(project.content_path(info));
     entry["output-path"] = project.relative(project.output_path(info));
     if (!info.template_path.empty()) entry["template-path"] = info.template_path;
-    entry["content-ext"] = info.content_ext.empty() ? project.config.content_ext : info.content_ext;
-    entry["output-ext"] = info.output_ext.empty() ? project.config.output_ext : info.output_ext;
-    std::string output_extension = info.output_ext.empty() ? project.config.output_ext : info.output_ext;
+    entry["content-ext"] = info.content_ext_value().empty() ? project.config.content_ext : info.content_ext_value();
+    entry["output-ext"] = info.output_ext_value().empty() ? project.config.output_ext : info.output_ext_value();
+    std::string output_extension = info.output_ext_value().empty() ? project.config.output_ext : info.output_ext_value();
     std::transform(output_extension.begin(), output_extension.end(), output_extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    entry["minify"] = info.minify.has_value()
-        ? *info.minify
+    entry["minify"] = info.minify_value().has_value()
+        ? *info.minify_value()
         : project.config.minify_exts.count(output_extension) != 0;
     return entry;
 }
@@ -3821,7 +3821,7 @@ int run_cli(int argc, char** argv) {
         const std::string title = argc > 3 ? argv[3] : fs::path(name).filename().string();
         const std::string templ = argc > 4 ? argv[4] : project.config.default_template;
         if (title.empty() || templ.empty()) { console::error("name, title and template path must be non-empty"); return 1; }
-        TrackedInfo candidate{name, title, templ, "", "", std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}};
+        TrackedInfo candidate{name, title, templ, {}};
         if (project.conflicts_with_tracked_path(candidate)) {
             console::error("tracked name resolves to a content/output path already managed by another tracked name");
             return 1;

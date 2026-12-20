@@ -18,11 +18,15 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
+#include <chrono>
+#include <cstdio>
 #ifndef _WIN32
 #include <sys/stat.h>
 #endif
 #include <cctype>
+#include <cerrno>
 #include <limits>
+#include <cstring>
 #include <set>
 #include <unordered_set>
 
@@ -105,16 +109,16 @@ bool simple_tracked_name(const std::string& name) {
 }
 
 fs::path content_path_of(const fs::path& root, const Config& config, const TrackedInfo& info) {
-    return root / config.content_dir / (mapped_name(info) + (info.content_ext.empty() ? config.content_ext : info.content_ext));
+    return root / config.content_dir / (mapped_name(info) + (info.content_ext_value().empty() ? config.content_ext : info.content_ext_value()));
 }
 
 fs::path output_path_of(const fs::path& root, const Config& config, const TrackedInfo& info) {
-    return root / config.output_dir / (mapped_name(info) + (info.output_ext.empty() ? config.output_ext : info.output_ext));
+    return root / config.output_dir / (mapped_name(info) + (info.output_ext_value().empty() ? config.output_ext : info.output_ext_value()));
 }
 
 fs::path pagination_output_path_of(const fs::path& root, const Config& config, const TrackedInfo& info, std::size_t page) {
     if (page <= 1) return output_path_of(root, config, info);
-    const std::string extension = info.output_ext.empty() ? config.output_ext : info.output_ext;
+    const std::string extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
     if (info.name == "/" || (!info.name.empty() && info.name.back() == '/')) {
         const fs::path primary = output_path_of(root, config, info);
         return primary.parent_path() / (std::to_string(page) + extension);
@@ -285,6 +289,11 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         if (!value["strict-values"].is_bool()) { error = "strict-values must be true or false"; return false; }
         config.strict_values = value["strict-values"].boolean;
     }
+    config.optional_content = false;
+    if (value.has("optional-content")) {
+        if (!value["optional-content"].is_bool()) { error = "optional-content must be true or false"; return false; }
+        config.optional_content = value["optional-content"].boolean;
+    }
     config.no_warn.clear();
     if (value.has("no-warn")) {
         if (!value["no-warn"].is_array()) { error = "no-warn must be an array of warning kinds"; return false; }
@@ -354,7 +363,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     static const std::unordered_set<std::string> known_config_keys = {
         "content-dir", "content-ext", "output-dir", "output-ext",
         "default-template", "incremental-mode", "build-threads",
-        "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "no-warn", "tasks",
+        "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "optional-content", "no-warn", "tasks",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {
@@ -409,7 +418,7 @@ public:
             if (!have_name || !have_title || !have_template) return false;
             if (!valid_tracked_name(name) || !simple_tracked_name(name)) return false;
             if (!template_path.empty() && !simple_relative_string(template_path)) return false;
-            TrackedInfo info{std::move(name), std::move(title), std::move(template_path), "", "", std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}};
+            TrackedInfo info{std::move(name), std::move(title), std::move(template_path), {}};
             if (!info.template_path.empty()) {
                 bool conflict = false;
                 if (fast_dirs && simple_tracked_name(info.name) && simple_relative_string(info.template_path)) {
@@ -431,6 +440,49 @@ public:
         }
         skip();
         if (!take('}')) return false;
+        skip();
+        return at_end();
+    }
+    bool parse_single(const fs::path& root, const Config& config, TrackedInfo& out,
+                      const std::string& fast_content_dir, const std::string& fast_output_dir, bool fast_dirs) {
+        skip();
+        if (!take('{')) return false;
+        std::string name, title, template_path;
+        bool have_name = false, have_title = false, have_template = false;
+        skip();
+        if (take('}')) return false;
+        while (true) {
+            skip();
+            std::string field;
+            if (!string(field) || !take(':')) return false;
+            skip();
+            if (field == "name") { if (!string(name)) return false; have_name = true; }
+            else if (field == "title") { if (!string(title)) return false; have_title = true; }
+            else if (field == "template") { if (!string(template_path)) return false; have_template = true; }
+            else return false;
+            skip();
+            if (take('}')) break;
+            if (!take(',')) return false;
+        }
+        if (!have_name || !have_title || !have_template) return false;
+        if (!valid_tracked_name(name) || !simple_tracked_name(name)) return false;
+        if (!template_path.empty() && !simple_relative_string(template_path)) return false;
+        TrackedInfo info{std::move(name), std::move(title), std::move(template_path), {}};
+        if (!info.template_path.empty()) {
+            bool conflict = false;
+            if (fast_dirs && simple_tracked_name(info.name) && simple_relative_string(info.template_path)) {
+                const std::string mapped = mapped_name(info);
+                conflict = fast_content_dir + mapped + config.content_ext == info.template_path ||
+                           fast_output_dir + mapped + config.output_ext == info.template_path;
+            } else {
+                const fs::path content = content_path_of(root, config, info).lexically_normal();
+                const fs::path output = output_path_of(root, config, info).lexically_normal();
+                const fs::path templ = (root / info.template_path).lexically_normal();
+                conflict = content == templ || output == templ;
+            }
+            if (conflict) return false;
+        }
+        out = std::move(info);
         skip();
         return at_end();
     }
@@ -495,6 +547,217 @@ private:
         return false;
     }
 };
+
+static std::size_t large_project_threshold() {
+    static const std::size_t value = [] {
+        const char* setting = std::getenv("NIFT_INFO_PACK_THRESHOLD");
+        if (setting && *setting) {
+            char* end = nullptr; unsigned long parsed = std::strtoul(setting, &end, 10);
+            if (end && *end == '\0' && parsed > 0) return static_cast<std::size_t>(parsed);
+        }
+        return static_cast<std::size_t>(20000);
+    }();
+    return value;
+}
+static std::uint64_t tracked_config_hash(const Config& config) {
+    std::string blob = config.content_dir + "\x1f" + config.output_dir + "\x1f" + config.content_ext + "\x1f" + config.output_ext + "\x1f" + config.default_template + "\x1f" + (config.optional_content ? "1" : "0");
+    return filesystem::hash_bytes(blob);
+}
+static bool tracked_entry_cacheable(const TrackedInfo& info) {
+    return !info.type_value() && !info.frontmatter_value() && info.content_ext_value().empty() && info.output_ext_value().empty() &&
+           !info.minify_value().has_value() && !info.paginate_value().has_value() && info.build_hooks_value().empty() &&
+           info.pipeline().depends.empty() && info.pipeline().discovered_hooks.empty();
+}
+static constexpr char kTrackedCacheMagic[16] = {'N','I','F','T','T','R','K','2','\0','\0','\0','\0','\0','\0','\0','\0'};
+
+static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::vector<TrackedInfo>& tracked,
+                                              const Config& config, const std::string& fast_content_dir) {
+    auto bytes = filesystem::read_file_checked(root / ".nift/public/sidecar-cache.bin");
+    if (!bytes || bytes->size() < 16) return false;
+    const std::string& data = *bytes;
+    if (data.compare(0, 8, "NIFTS1\0\0", 8) != 0) return false;
+    std::size_t pos = 8;
+    auto read32 = [&](std::uint32_t& v) -> bool {
+        if (pos + 4 > data.size()) return false;
+        std::memcpy(&v, data.data() + pos, 4); pos += 4; return true;
+    };
+    auto read64 = [&](std::uint64_t& v) -> bool {
+        if (pos + 8 > data.size()) return false;
+        std::memcpy(&v, data.data() + pos, 8); pos += 8; return true;
+    };
+    std::uint32_t version = 0, count = 0;
+    if (!read32(version) || !read32(count) || version != 1) return false;
+    struct CachedDir { std::int64_t sec; std::uint32_t nsec; std::uint32_t names; };
+    std::unordered_map<std::string, CachedDir> cache;
+    cache.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint32_t path_len = 0;
+        if (!read32(path_len) || path_len == 0 || path_len > 65536 || pos + path_len > data.size()) return false;
+        std::string parent(data.data() + pos, path_len); pos += path_len;
+        std::uint64_t sec = 0; std::uint32_t nsec = 0, names = 0;
+        if (!read64(sec) || !read32(nsec) || !read32(names) || names > 10000) return false;
+        for (std::uint32_t j = 0; j < names; ++j) {
+            std::uint32_t len = 0;
+            if (!read32(len) || len == 0 || len > 4096 || pos + len > data.size()) return false;
+            pos += len;
+        }
+        cache.emplace(std::move(parent), CachedDir{static_cast<std::int64_t>(sec), nsec, names});
+    }
+    if (pos != data.size()) return false;
+    std::unordered_set<std::string> checked;
+    checked.reserve(tracked.size() / 8 + 1);
+    for (const auto& info : tracked) {
+        const std::string relative = fast_content_dir + mapped_name(info) + (info.content_ext_value().empty() ? config.content_ext : info.content_ext_value());
+        const std::size_t slash = relative.find_last_of('/');
+        std::string parent = slash == std::string::npos ? "." : relative.substr(0, slash);
+        if (!checked.insert(parent).second) continue;
+        const auto found = cache.find(parent);
+        if (found == cache.end() || found->second.names != 0) return false;
+        const auto status = filesystem::dependency_status(root / fs::path(parent));
+        if (!status.exists) {
+            const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
+            if (!absent || found->second.sec != 0 || found->second.nsec != 0) return false;
+            continue;
+        }
+        if (status.error || (found->second.sec == 0 && found->second.nsec == 0) ||
+            status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) return false;
+    }
+    return true;
+}
+
+static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size, std::uint64_t source_hash,
+                                std::uint64_t config_hash, const std::vector<TrackedInfo>& tracked) {
+    if (tracked.size() < large_project_threshold() || tracked.size() > (1ull << 27)) return false;
+    for (const auto& info : tracked) if (!tracked_entry_cacheable(info)) return false;
+    std::unordered_map<std::string, std::uint32_t> templates;
+    std::vector<std::string_view> template_list;
+    std::vector<std::uint32_t> template_ids;
+    template_ids.reserve(tracked.size());
+    for (const auto& info : tracked) {
+        const auto found = templates.find(info.template_path);
+        if (found != templates.end()) { template_ids.push_back(found->second); continue; }
+        if (template_list.size() >= (1ull << 20)) return false;
+        const std::uint32_t id = static_cast<std::uint32_t>(template_list.size());
+        templates.emplace(info.template_path, id);
+        template_list.emplace_back(info.template_path);
+        template_ids.push_back(id);
+    }
+    std::string out;
+    out.reserve(64 + template_list.size() * 40 + tracked.size() * 70);
+    out.append(kTrackedCacheMagic, 16);
+    const std::uint32_t version = 2, reserved = 0;
+    const std::uint32_t count = static_cast<std::uint32_t>(tracked.size());
+    const std::uint32_t template_count = static_cast<std::uint32_t>(template_list.size());
+    out.append(reinterpret_cast<const char*>(&version), 4);
+    out.append(reinterpret_cast<const char*>(&reserved), 4);
+    out.append(reinterpret_cast<const char*>(&source_hash), 8);
+    out.append(reinterpret_cast<const char*>(&config_hash), 8);
+    out.append(reinterpret_cast<const char*>(&source_size), 8);
+    out.append(reinterpret_cast<const char*>(&count), 4);
+    out.append(reinterpret_cast<const char*>(&template_count), 4);
+    const std::uint64_t zero_checksum = 0;
+    out.append(reinterpret_cast<const char*>(&zero_checksum), 8);
+    for (const auto value : template_list) {
+        const std::uint32_t length = static_cast<std::uint32_t>(value.size());
+        out.append(reinterpret_cast<const char*>(&length), 4);
+        out.append(value);
+    }
+    for (std::size_t i = 0; i < tracked.size(); ++i) {
+        const auto& info = tracked[i];
+        if (info.name.size() > (1u << 20) || info.title.size() > (1u << 22)) return false;
+        const std::uint32_t nl = static_cast<std::uint32_t>(info.name.size());
+        const std::uint32_t tl = static_cast<std::uint32_t>(info.title.size());
+        const std::uint32_t id = template_ids[i];
+        out.append(reinterpret_cast<const char*>(&nl), 4);
+        out.append(reinterpret_cast<const char*>(&tl), 4);
+        out.append(reinterpret_cast<const char*>(&id), 4);
+        out.append(info.name); out.append(info.title);
+    }
+    const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+        out.data() + 64, out.size() - 64);
+    std::memcpy(out.data() + 56, &checksum, sizeof(checksum));
+    const fs::path dir = root / ".nift/public";
+    std::error_code ec; fs::create_directories(dir, ec);
+    return filesystem::write_file(dir / "tracked-cache.bin", out);
+}
+
+static bool try_load_tracked_cache(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
+                                   std::uint64_t source_hash, std::uint64_t config_hash, std::uint64_t source_size,
+                                   const std::string& fast_content_dir) {
+    auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
+    if (!bytes || bytes->size() < 64) return false;
+    const std::string& data = *bytes;
+    if (std::memcmp(data.data(), kTrackedCacheMagic, 16) != 0) return false;
+    std::uint32_t version=0, reserved=0, count=0, template_count=0;
+    std::uint64_t stored_source_hash=0, stored_config_hash=0, stored_size=0, stored_checksum=0;
+    std::memcpy(&version, data.data()+16, 4); std::memcpy(&reserved, data.data()+20, 4);
+    std::memcpy(&stored_source_hash, data.data()+24, 8); std::memcpy(&stored_config_hash, data.data()+32, 8);
+    std::memcpy(&stored_size, data.data()+40, 8); std::memcpy(&count, data.data()+48, 4); std::memcpy(&template_count, data.data()+52, 4);
+    std::memcpy(&stored_checksum, data.data()+56, 8);
+    if (version != 2 || stored_source_hash != source_hash || stored_config_hash != config_hash ||
+        stored_size != source_size || count < large_project_threshold() || count > (1u << 27) || template_count > (1u << 20)) return false;
+    const std::uint64_t actual_checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+        data.data() + 64, data.size() - 64);
+    if (stored_checksum != actual_checksum) return false;
+    std::size_t pos = 64;
+    std::vector<std::string_view> templates;
+    templates.reserve(template_count);
+    for (std::uint32_t i = 0; i < template_count; ++i) {
+        std::uint32_t length = 0;
+        if (pos + 4 > data.size()) return false;
+        std::memcpy(&length, data.data()+pos, 4); pos += 4;
+        if (length > (1u << 20) || pos + static_cast<std::size_t>(length) > data.size()) return false;
+        templates.emplace_back(data.data()+pos, length);
+        pos += length;
+    }
+    std::vector<TrackedInfo> loaded; loaded.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint32_t nl=0, tl=0, template_id=0;
+        if (pos + 12 > data.size()) return false;
+        std::memcpy(&nl, data.data()+pos, 4); std::memcpy(&tl, data.data()+pos+4, 4);
+        std::memcpy(&template_id, data.data()+pos+8, 4); pos += 12;
+        if (nl == 0 || nl > (1u << 20) || tl > (1u << 22) || template_id >= template_count) return false;
+        if (static_cast<std::size_t>(nl) + tl > data.size() - pos) return false;
+        TrackedInfo info{std::string(data.data()+pos, nl), std::string(data.data()+pos+nl, tl),
+                         std::string(templates[template_id]), {}};
+        pos += static_cast<std::size_t>(nl) + tl;
+        loaded.emplace_back(std::move(info));
+    }
+    if (pos != data.size()) return false;
+    if (!sidecar_cache_all_empty_unchanged(root, loaded, config, fast_content_dir)) return false;
+    tracked = std::move(loaded);
+    return true;
+}
+
+static bool split_simple_tracked_elements(std::string_view src, std::vector<std::string_view>& out) {
+    std::size_t p = 0;
+    auto ws = [&]() { while (p < src.size() && (src[p] == ' ' || src[p] == '\n' || src[p] == '\r' || src[p] == '\t')) ++p; };
+    ws(); if (p >= src.size() || src[p] != '{') return false; ++p;
+    ws(); if (src.substr(p, 9) != "\"tracked\"") return false; p += 9;
+    ws(); if (p >= src.size() || src[p] != ':') return false; ++p;
+    ws(); if (p >= src.size() || src[p] != '[') return false; ++p;
+    ws(); if (p < src.size() && src[p] == ']') { ++p; ws(); if (p < src.size() && src[p] == '}') ++p; ws(); return p == src.size(); }
+    while (true) {
+        ws(); if (p >= src.size() || src[p] != '{') return false;
+        const std::size_t start = p;
+        int depth = 0; bool in_string = false; bool escaped = false;
+        for (; p < src.size(); ++p) {
+            const char c = src[p];
+            if (in_string) { if (escaped) escaped = false; else if (c == '\\') escaped = true; else if (c == '"') in_string = false; continue; }
+            if (c == '"') { in_string = true; continue; }
+            if (c == '{') ++depth;
+            else if (c == '}') { --depth; if (depth == 0) { ++p; break; } }
+        }
+        if (depth != 0) return false;
+        out.emplace_back(src.substr(start, p - start));
+        ws();
+        if (p < src.size() && src[p] == ',') { ++p; continue; }
+        if (p < src.size() && src[p] == ']') { ++p; break; }
+        return false;
+    }
+    ws(); if (p >= src.size() || src[p] != '}') return false; ++p;
+    ws(); return p == src.size();
+}
 }
 
 bool load_tracking(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked, std::string& error, std::string* pending_sidecar_cache) {
@@ -522,22 +785,58 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     std::string fast_content_dir, fast_output_dir;
 #endif
 
+    const std::uint64_t source_size = source.size();
+    const std::uint64_t source_hash = filesystem::hash_bytes(source);
+    const std::uint64_t config_hash = tracked_config_hash(config);
+    bool cache_used = false;
+#ifndef _WIN32
+    if (fast_dirs && source.size() >= large_project_threshold() * 80 && try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source.size(), fast_content_dir)) {
+        cache_used = true;
+    }
+#endif
     bool entries_valid = true;
     std::string entry_error;
     std::string parse_error;
-    bool parsed = false;
+    bool parsed = cache_used;
 #ifndef _WIN32
-    if (fast_dirs) {
+    if (!cache_used && fast_dirs) {
         std::vector<TrackedInfo> fast_tracked;
-        fast_tracked.reserve(tracked.size());
-        SimpleTrackedParser fast(source);
-        if (fast.parse(root, config, fast_tracked, fast_content_dir, fast_output_dir, true)) {
-            tracked = std::move(fast_tracked);
-            parsed = true;
+        if (source.size() >= large_project_threshold() * 80) {
+            std::vector<std::string_view> elements;
+            elements.reserve(std::max<std::size_t>(8, source.size() / 140));
+            if (split_simple_tracked_elements(source, elements)) {
+                fast_tracked.resize(elements.size());
+                const std::size_t threads = std::max<std::size_t>(1, std::min<std::size_t>(std::thread::hardware_concurrency(), 8));
+                std::vector<std::thread> workers;
+                workers.reserve(threads);
+                std::atomic<bool> ok{true};
+                for (std::size_t t = 0; t < threads; ++t) {
+                    workers.emplace_back([&, t] {
+                        for (std::size_t i = t; i < elements.size(); i += threads) {
+                            if (!ok.load(std::memory_order_relaxed)) return;
+                            SimpleTrackedParser parser(elements[i]);
+                            if (!parser.parse_single(root, config, fast_tracked[i], fast_content_dir, fast_output_dir, true)) {
+                                ok.store(false, std::memory_order_relaxed);
+                                return;
+                            }
+                        }
+                    });
+                }
+                for (auto& worker : workers) worker.join();
+                if (ok.load()) { tracked = std::move(fast_tracked); parsed = true; }
+                else fast_tracked.clear();
+            }
+        }
+        if (!parsed) {
+            SimpleTrackedParser fast(source);
+            if (fast.parse(root, config, fast_tracked, fast_content_dir, fast_output_dir, true)) {
+                tracked = std::move(fast_tracked);
+                parsed = true;
+            }
         }
     }
 #endif
-    if (!parsed) parsed = json::Document::for_each_array_item(
+    if (!cache_used && !parsed) parsed = json::Document::for_each_array_item(
         source, "tracked",
         [&](json::Document&& entry) {
             if (!entry.is_object() || !entry.has("name") || !entry["name"].is_string() ||
@@ -552,17 +851,17 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                 std::move(entry["name"].string),
                 std::move(entry["title"].string),
                 entry.has("template") ? std::move(entry["template"].string) : std::string{},
-                "", "", std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}
+                {}
             };
-            if (entry.has("type")) { if(!entry["type"].is_string()){entries_valid=false;entry_error="tracked type must be a string";return false;} info.type=entry["type"].string; }
-            if (entry.has("frontmatter")) { if(!entry["frontmatter"].is_string()){entries_valid=false;entry_error="tracked frontmatter must be a string";return false;} info.frontmatter=entry["frontmatter"].string; }
-            for (const auto& key : hook_keys) if (entry.has(key)) { if(!entry[key].is_string()||entry[key].string.empty()){entries_valid=false;entry_error="tracked build hook '"+key+"' must be a non-empty .f path string";return false;} info.build_hooks[key]=entry[key].string; }
+            if (entry.has("type")) { if(!entry["type"].is_string()){entries_valid=false;entry_error="tracked type must be a string";return false;} info.type_mut()=entry["type"].string; }
+            if (entry.has("frontmatter")) { if(!entry["frontmatter"].is_string()){entries_valid=false;entry_error="tracked frontmatter must be a string";return false;} info.frontmatter_mut()=entry["frontmatter"].string; }
+            for (const auto& key : hook_keys) if (entry.has(key)) { if(!entry[key].is_string()||entry[key].string.empty()){entries_valid=false;entry_error="tracked build hook '"+key+"' must be a non-empty .f path string";return false;} info.build_hooks_mut()[key]=entry[key].string; }
             if(entry.object.size()>3 || (entry.object.size()==3 && !entry.has("template"))) {
             for (const auto& key : {"pre-build", "build", "post-build"}) if (entry.has(key)) {
                 if (!entry[key].is_string() || entry[key].string.empty() || entry[key].string.find('\0') != std::string::npos || fs::path(entry[key].string).extension() != ".f") { entries_valid=false; entry_error="tracked '"+info.name+"': "+key+" must be a non-empty .f path string"; return false; }
-                info.build_hooks[key]=entry[key].string;
+                info.build_hooks_mut()[key]=entry[key].string;
             }
-            for(const auto& phase:{"pre","post"})if(info.build_hooks.count(std::string(phase)+"-build")&&info.build_hooks.count(std::string(phase)+" build")){entries_valid=false;entry_error="tracked '"+info.name+"': configure only one generic "+phase+" build hook";return false;}
+            for(const auto& phase:{"pre","post"})if(info.build_hooks_value().count(std::string(phase)+"-build")&&info.build_hooks_value().count(std::string(phase)+" build")){entries_valid=false;entry_error="tracked '"+info.name+"': configure only one generic "+phase+" build hook";return false;}
             if (entry.has("depends")) {
                 if (!entry["depends"].is_array()) { entries_valid=false; entry_error="tracked '"+info.name+"': depends must be an array of tracked names"; return false; }
                 std::unordered_set<std::string> names;
@@ -578,7 +877,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                     entry_error = "tracked content-ext must be a string";
                     return false;
                 }
-                info.content_ext = std::move(entry["content-ext"].string);
+                info.content_ext_mut() = std::move(entry["content-ext"].string);
             }
             if (entry.has("output-ext")) {
                 if (!entry["output-ext"].is_string()) {
@@ -586,7 +885,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                     entry_error = "tracked output-ext must be a string";
                     return false;
                 }
-                info.output_ext = std::move(entry["output-ext"].string);
+                info.output_ext_mut() = std::move(entry["output-ext"].string);
             }
             if (entry.has("minify")) {
                 if (!entry["minify"].is_bool()) {
@@ -594,7 +893,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                     entry_error = "tracked minify override must be a boolean";
                     return false;
                 }
-                info.minify = entry["minify"].boolean;
+                info.minify_mut() = entry["minify"].boolean;
             }
             if (entry.has("paginate")) {
                 const auto& paginate = entry["paginate"];
@@ -625,15 +924,15 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                     }
                     pagination.separator_path = paginate["separator"].string;
                 }
-                info.paginate = std::move(pagination);
+                info.paginate_mut() = std::move(pagination);
             }
             if (!valid_tracked_name(info.name)) {
                 entries_valid = false;
                 entry_error = "tracked names must be project-relative and cannot contain '..' path components";
                 return false;
             }
-            if ((!info.content_ext.empty() && !filesystem::valid_extension(info.content_ext)) ||
-                (!info.output_ext.empty() && !filesystem::valid_extension(info.output_ext))) {
+            if ((!info.content_ext_value().empty() && !filesystem::valid_extension(info.content_ext_value())) ||
+                (!info.output_ext_value().empty() && !filesystem::valid_extension(info.output_ext_value()))) {
                 entries_valid = false;
                 entry_error = "tracked content-ext/output-ext overrides must begin with '.' and cannot contain path separators";
                 return false;
@@ -643,8 +942,8 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 #ifndef _WIN32
             if (fast_dirs && simple_tracked_name(info.name) && simple_relative_string(info.template_path)) {
                 const std::string name = mapped_name(info);
-                const std::string content_rel = fast_content_dir + name + (info.content_ext.empty() ? config.content_ext : info.content_ext);
-                const std::string output_rel = fast_output_dir + name + (info.output_ext.empty() ? config.output_ext : info.output_ext);
+                const std::string content_rel = fast_content_dir + name + (info.content_ext_value().empty() ? config.content_ext : info.content_ext_value());
+                const std::string output_rel = fast_output_dir + name + (info.output_ext_value().empty() ? config.output_ext : info.output_ext_value());
                 template_conflict = content_rel == info.template_path || output_rel == info.template_path;
             } else
 #endif
@@ -664,6 +963,11 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
             return true;
         }, parse_error);
 
+    if (cache_used) {
+        for (std::size_t i = 0; i < tracked.size(); ++i) tracked[i].order = i;
+        source.clear(); source.shrink_to_fit();
+        return true;
+    }
     if (!parsed || !entries_valid) {
         const std::string details = entries_valid ? parse_error : entry_error;
         error = "invalid tracked.json" + (details.empty() ? "" : " (" + details + ")");
@@ -709,7 +1013,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         if (fast_dirs) {
             for (const auto& info : tracked) {
                 const std::string name = mapped_name(info);
-                paths.push_back(fast_content_dir + name + (info.content_ext.empty() ? config.content_ext : info.content_ext));
+                paths.push_back(fast_content_dir + name + (info.content_ext_value().empty() ? config.content_ext : info.content_ext_value()));
             }
         } else
 #endif
@@ -742,7 +1046,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         // Small projects scan in microseconds; reading/writing a cache file
         // would add syscalls and derived state for no benefit. Large projects
         // with many content directories use the persistent cache.
-        const bool use_sidecar_cache = fast_dirs && parent_list.size() >= 64;
+        const bool use_sidecar_cache = fast_dirs && (parent_list.size() >= 64 || tracked.size() >= large_project_threshold());
 #ifndef _WIN32
         if (use_sidecar_cache) {
             auto bytes = filesystem::read_file_checked(root / ".nift/public/sidecar-cache.bin");
@@ -913,7 +1217,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         if (fast_dirs) {
             for (const auto& info : tracked) {
                 const std::string name = mapped_name(info);
-                paths.push_back(fast_output_dir + name + (info.output_ext.empty() ? config.output_ext : info.output_ext));
+                paths.push_back(fast_output_dir + name + (info.output_ext_value().empty() ? config.output_ext : info.output_ext_value()));
             }
         } else
 #endif
@@ -935,7 +1239,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 #ifndef _WIN32
         if (fast_dirs) {
             const std::string name = mapped_name(info);
-            const std::string extension = info.content_ext.empty() ? config.content_ext : info.content_ext;
+            const std::string extension = info.content_ext_value().empty() ? config.content_ext : info.content_ext_value();
             const std::string relative = fast_content_dir + name + extension;
             const std::size_t slash = relative.find_last_of('/');
             parent_key = slash == std::string::npos ? "." : relative.substr(0, slash);
@@ -960,7 +1264,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         for (const auto& phase : {"pre-build", "build", "post-build"}) {
             // Existing explicit space-separated generic hooks take precedence too.
             const std::string legacy_key = std::string(phase)=="pre-build" ? "pre build" : "post build";
-            if (info.build_hooks.count(phase) || (std::string(phase)!="build" && info.build_hooks.count(legacy_key))) continue;
+            if (info.build_hooks_value().count(phase) || (std::string(phase)!="build" && info.build_hooks_value().count(legacy_key))) continue;
             const std::string canonical=stem+"."+phase+".f";
             const std::string legacy=stem+"-"+phase+".f";
             if (it->second.count(canonical) && it->second.count(legacy) && std::string(phase)!="build") {error="tracked '"+info.name+"': both dotted and deprecated sidecars exist; remove or explicitly select one";return false;}
@@ -988,6 +1292,12 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
                 if(!color[next]) {color[next]=1;stack.emplace_back(next,0);}
             }
         }
+    }
+    for (std::size_t i = 0; i < tracked.size(); ++i) tracked[i].order = i;
+    if (fast_dirs) {
+        bool cacheable = true;
+        for (const auto& info : tracked) if (!tracked_entry_cacheable(info)) { cacheable = false; break; }
+        if (cacheable) (void)write_tracked_cache(root, source_size, source_hash, config_hash, tracked);
     }
     return true;
 }

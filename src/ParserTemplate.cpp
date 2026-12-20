@@ -402,7 +402,7 @@ void Parser::check_path_target(const nift::detail::SourceText& source, std::size
 }
 
 std::string Parser::path_to_page(std::size_t page) {
-    if (!pagination_context_active_ || !tracked_info_.paginate.has_value()) {
+    if (!pagination_context_active_ || !tracked_info_.paginate_value().has_value()) {
         result_.ok = false;
         result_.error = {tracked_info_.name, {}, 0, "pathtopage: only available while rendering pagination"};
         return {};
@@ -2683,9 +2683,13 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
                     // separate readability probe (performance-regression repair).
                     const auto cached = host_.read_shared_source(content_path);if(nift::trace::enabled())trace_host("read-source",content_path,cached.status==nift::HostStatus::Error?"error":cached.content?"ok":"missing");
                     if (cached.status == nift::HostStatus::Error) { fail(source_path, source, i, cached.error); break; }
-                    if (!cached.content) { fail(source_path, source, i, "content file is not readable"); break; }
-                    content_source = frontmatter::parse_inline(*cached.content).body;
-                    result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
+                    if (!cached.content) {
+                        if (!host_.optional_content()) { fail(source_path, source, i, "content file is not readable"); break; }
+                        content_source.clear();
+                    } else {
+                        content_source = frontmatter::parse_inline(*cached.content).body;
+                        result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
+                    }
                 } else {
                     content_identity = fs::path(page_source_->logical_name);
                     if (!content_identity.empty() &&
@@ -3387,17 +3391,17 @@ RenderResult Parser::render_unsettled() {
             result_.error = {tracked_info_.name, content_path, 0, content_source.error};
             return result_;
         }
-        if (!content_source.content) {
+        if (!content_source.content && !host_.optional_content()) {
             result_.ok = false;
             result_.error = {tracked_info_.name, content_path, 0, "content file is not readable"};
             return result_;
         }
-        auto fm = frontmatter::parse_inline(*content_source.content);
+        auto fm = frontmatter::parse_inline(content_source.content ? *content_source.content : std::string{});
         if (!fm.error.empty()) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,fm.error}; return result_; }
-        if (tracked_info_.frontmatter && fm.present) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,"multiple front matter sources are not allowed"}; return result_; }
+        if (tracked_info_.frontmatter_value() && fm.present) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,"multiple front matter sources are not allowed"}; return result_; }
         auto result = parse(fm.body, content_path, 0, SourceProvenance::FileBacked);
         result.content_used = true;
-        result.dependencies.insert(host_.relative(content_path));
+        if (content_source.content) result.dependencies.insert(host_.relative(content_path));
         return result;
     }
 
@@ -3417,16 +3421,16 @@ RenderResult Parser::render_unsettled() {
     page_render_source.path = content_path;
     page_render_source.dependency = host_.relative(content_path);
 
-    pagination_collecting_ = tracked_info_.paginate.has_value();
+    pagination_collecting_ = tracked_info_.paginate_value().has_value();
     auto result = render_composed(template_source, page_render_source, /*require_exactly_one_content=*/true);
-    if (!result.ok || !tracked_info_.paginate.has_value()) return result;
+    if (!result.ok || !tracked_info_.paginate_value().has_value()) return result;
     if (result.paginate_count != 1) {
         result.ok = false;
         result.error = {tracked_info_.name, content_path, 0, "paginated tracked items must execute exactly one @paginate"};
         return result;
     }
 
-    const auto& config = *tracked_info_.paginate;
+    const auto& config = *tracked_info_.paginate_value();
     auto conventional = [&](const char* suffix) {
         return content_path.parent_path() / (content_path.stem().generic_string() + suffix + ".html");
     };
@@ -3491,7 +3495,7 @@ RenderResult Parser::render_unsettled() {
     }
 
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-    std::size_t thread_count = tracked_info_.paginate.has_value()
+    std::size_t thread_count = tracked_info_.paginate_value().has_value()
         ? (host_.build_threads() < 0
             ? static_cast<std::size_t>(-static_cast<long long>(host_.build_threads())) * hardware
             : (host_.build_threads() == 0 ? hardware : static_cast<std::size_t>(host_.build_threads())))

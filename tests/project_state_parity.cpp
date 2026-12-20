@@ -77,13 +77,13 @@ bool configs_equal(const Config& a, const Config& b) {
 
 bool tracked_equal(const TrackedInfo& a, const TrackedInfo& b) {
     if (a.name != b.name || a.title != b.title || a.template_path != b.template_path ||
-        a.content_ext != b.content_ext || a.output_ext != b.output_ext || a.minify != b.minify)
+        a.content_ext_value() != b.content_ext_value() || a.output_ext_value() != b.output_ext_value() || a.minify_value() != b.minify_value())
         return false;
-    if (a.paginate.has_value() != b.paginate.has_value()) return false;
-    if (a.paginate.has_value()) {
-        if (a.paginate->items_per_page != b.paginate->items_per_page ||
-            a.paginate->template_path != b.paginate->template_path ||
-            a.paginate->separator_path != b.paginate->separator_path)
+    if (a.paginate_value().has_value() != b.paginate_value().has_value()) return false;
+    if (a.paginate_value().has_value()) {
+        if (a.paginate_value()->items_per_page != b.paginate_value()->items_per_page ||
+            a.paginate_value()->template_path != b.paginate_value()->template_path ||
+            a.paginate_value()->separator_path != b.paginate_value()->separator_path)
             return false;
     }
     return true;

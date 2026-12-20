@@ -19,11 +19,11 @@ inline json::Document compute_tracked_metadata(const std::filesystem::path& root
     if (!source_snapshot && observe && filesystem::file_exists(source)) observe(source,source_text);
     auto inline_fm = frontmatter::parse_inline(source_text);
     body = inline_fm.present ? inline_fm.body : source_text;
-    if (info.frontmatter && inline_fm.present) metadata["_error"] = json::Document("multiple front matter sources");
-    else if (info.frontmatter) { if (!frontmatter::load_external(root, *info.frontmatter, metadata, fm_error, observe)) metadata["_error"] = json::Document(fm_error); }
+    if (info.frontmatter_value() && inline_fm.present) metadata["_error"] = json::Document("multiple front matter sources");
+    else if (info.frontmatter_value()) { if (!frontmatter::load_external(root, *info.frontmatter_value(), metadata, fm_error, observe)) metadata["_error"] = json::Document(fm_error); }
     else if (inline_fm.present && inline_fm.error.empty()) metadata = inline_fm.value;
     else if (!inline_fm.error.empty()) metadata["_error"] = json::Document(inline_fm.error);
-    std::string type; if (info.type) type = *info.type;
+    std::string type; if (info.type_value()) type = *info.type_value();
     if (metadata.has("type")) {
         if (!metadata["type"].is_string()) metadata["_error"] = json::Document("front matter type must be a string");
         else if (!type.empty() && metadata["type"].string != type) metadata["_error"] = json::Document("tracked type conflicts with front matter type");
@@ -81,9 +81,9 @@ inline std::shared_ptr<const json::Document> make_project_value(const std::files
         f["name"]=json::Document(info.name); f["title"]=json::Document(info.title); f["path"]=json::Document(project_read::relative_of(root,source)); f["output_path"]=json::Document(project_read::relative_of(root,output)); f["url"]=json::Document("/"+project_read::relative_of(root,output).substr(config.output_dir.size())); f["extension"]=json::Document(source.extension().generic_string());
         std::string body;
         json::Document metadata = compute_tracked_metadata(root, config, info, model, &body);
-        if(info.frontmatter)f["frontmatter_source"]=json::Document(*info.frontmatter);
+        if(info.frontmatter_value())f["frontmatter_source"]=json::Document(*info.frontmatter_value());
         f["metadata"]=metadata; p["files"].push_back(f);
-        std::string type; if(info.type)type=*info.type; if(metadata.has("type")&&metadata["type"].is_string())type=metadata["type"].string;
+        std::string type; if(info.type_value())type=*info.type_value(); if(metadata.has("type")&&metadata["type"].is_string())type=metadata["type"].string;
         if(!type.empty()&&!metadata.has("_error")){
             json::Document c=json::Document::make_object(); c["type"]=json::Document(type);c["path"]=f["path"];c["output_path"]=f["output_path"];c["url"]=f["url"];c["content"]=json::Document(body);c["metadata"]=metadata;
             static const std::set<std::string> reserved={"type","path","output_path","url","content","metadata"};for(const auto&kv:metadata.object)if(!reserved.count(kv.first))c[kv.first]=kv.second;

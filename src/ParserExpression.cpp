@@ -85,6 +85,12 @@
 
 namespace fs = std::filesystem;
 
+static bool page_member_requires_hierarchy(std::string_view member) {
+    return member == "parent" || member == "children" || member == "ancestors" ||
+           member == "descendants" || member == "siblings";
+}
+
+
 #ifdef NIFT_TEST_GLOB_PATH_STATS
 namespace {
 struct GlobRelativeStats {
@@ -1699,7 +1705,8 @@ bool Parser::evaluate_expression_impl(const std::string& expression, nift::Runti
                     if(me==mp){ if(text[mp]=='.'||text[mp]=='['){break;} error="invalid page member path: "+text;return false; }
                     const std::string member=text.substr(mp,me-mp);
                     if(current.is_string()&&current.string.rfind("\x1fnift:page:",0)==0){
-                        result_.dependencies.insert(host_.relative(host_.root() / ".nift/hierarchy.fingerprint"));
+                        if (page_member_requires_hierarchy(member))
+                            result_.dependencies.insert(host_.relative(host_.root() / ".nift/hierarchy.fingerprint"));
                         nift::RuntimeValue resolved; std::string perr;
                         if(!host_.resolve_page_member(current.string.substr(11),member,resolved,perr)){error=perr.empty()?("page has no member: "+member):perr;return false;}observe_page_member(current.string.substr(11),member);
                         current=std::move(resolved);
@@ -3108,7 +3115,7 @@ if(home)expanded=std::string(home)+expanded.substr(1);}fs::path p(expanded);if(p
             const auto evaluate_native_family_4 = [&]() NIFT_COMPAT_NOINLINE -> bool {
 #endif
             if(call_args("file",args,q)){if(args.size()!=1)return false;return execute_filesystem_operation(PreparedFilesystemOperation::Kind::FileFactory,args.size(),[&](std::size_t i,nift::RuntimeValue& value){return arg_value(args,q,i,value);},out,error);}
-            if(call_args("page",args,q)){if(args.size()!=1){error="page: expected one page name";return false;}nift::RuntimeValue d;if(!arg_value(args,q,0,d)||!d.is_string()){error="page: name must be a string";return false;}std::string ref;if(!host_.page_ref_for(d.string,ref)){error="page: unknown tracked page '"+d.string+"'";return false;}out=nift::RuntimeValue(ref);return true;}
+            if(call_args("page",args,q)){if(args.size()!=1){error="page: expected one page name";return false;}nift::RuntimeValue d;if(!arg_value(args,q,0,d)||!d.is_string()){error="page: name must be a string";return false;}std::string ref;if(!host_.page_ref_for(d.string,ref)){error="page: unknown tracked page '"+d.string+"'";return false;}result_.dependencies.insert(host_.relative(host_.root() / ".nift/hierarchy.fingerprint"));out=nift::RuntimeValue(ref);return true;}
             if(call_args("min",args,q)||call_args("max",args,q)){const bool want_min=text.rfind("min(",0)==0;const std::string name=want_min?"min":"max";std::vector<nift::RuntimeValue> vals;if(args.size()==1){nift::RuntimeValue v;if(!arg_value(args,q,0,v))return false;if(v.is_array())vals=v.array;else vals.push_back(std::move(v));}else for(std::size_t ai=0;ai<args.size();++ai){nift::RuntimeValue v;if(!arg_value(args,q,ai,v))return false;vals.push_back(std::move(v));}if(vals.empty()){error=name+": expected at least one value";return false;}out=vals.front();for(std::size_t ai=1;ai<vals.size();++ai){const auto& v=vals[ai];bool take=false;if(out.is_number()&&v.is_number()){const int cmp=nift::runtime_compare_numbers(v,out);take=want_min?cmp<0:cmp>0;}else if(out.is_string()&&v.is_string())take=want_min?v.string<out.string:v.string>out.string;else{error=name+": values must be comparable and homogeneous";return false;}if(take)out=v;}return true;}
             // CP204-205: stable public runtime introspection. Internal marker
             // encodings are mapped to public language categories, not exposed.
@@ -4580,7 +4587,8 @@ if(home)expanded=std::string(home)+expanded.substr(1);}fs::path p(expanded);if(p
                         return true;
                     }
                     if (base.is_string() && base.string.rfind("\x1fnift:page:", 0) == 0) {
-                        result_.dependencies.insert(host_.relative(host_.root() / ".nift/hierarchy.fingerprint"));
+                        if (page_member_requires_hierarchy(operand))
+                            result_.dependencies.insert(host_.relative(host_.root() / ".nift/hierarchy.fingerprint"));
                         nift::RuntimeValue resolved; std::string perr;
                         if (!host_.resolve_page_member(base.string.substr(11), operand, resolved, perr)) {
                             error = perr.empty() ? ("page has no member: " + operand) : perr;
