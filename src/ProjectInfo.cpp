@@ -806,10 +806,15 @@ void ProjectInfo::ensure_dir_snapshot_loaded() const {
 }
 
 void ProjectInfo::collect_dir_parents(const TrackedInfo& info, std::unordered_set<std::string>& dirs) const {
+#ifndef _WIN32
     std::string out_rel = output_relative_fast(info);
     if (out_rel.empty()) out_rel = relative(output_path(info));
     std::string content_rel = content_relative_fast(info);
     if (content_rel.empty()) content_rel = relative(content_path(info));
+#else
+    const std::string out_rel = relative(output_path(info));
+    const std::string content_rel = relative(content_path(info));
+#endif
     if (!out_rel.empty()) dirs.insert(relative_parent_of(out_rel));
     if (!content_rel.empty()) dirs.insert(relative_parent_of(content_rel));
 }
@@ -823,10 +828,7 @@ void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::
         std::unordered_map<std::string, std::pair<std::int64_t, std::uint32_t>> updated;
         updated.reserve(dir_snapshot_.size() + 8);
         auto record = [&](const std::string& rel) {
-            std::string full = root.native();
-            if (!full.empty() && full.back() != '/') full.push_back('/');
-            full += rel;
-            const auto status = filesystem::dependency_status_native(full.c_str());
+            const auto status = filesystem::dependency_status(root / fs::path(rel));
             if (status.exists && !status.error) updated[rel] = {status.mtime.seconds, status.mtime.nanoseconds};
         };
         for (const auto& entry : dir_snapshot_) record(entry.first);
@@ -834,10 +836,7 @@ void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::
         dir_snapshot_ = std::move(updated);
     } else {
         for (const auto& rel : extra_dirs) {
-            std::string full = root.native();
-            if (!full.empty() && full.back() != '/') full.push_back('/');
-            full += rel;
-            const auto status = filesystem::dependency_status_native(full.c_str());
+            const auto status = filesystem::dependency_status(root / fs::path(rel));
             if (status.exists && !status.error) dir_snapshot_[rel] = {status.mtime.seconds, status.mtime.nanoseconds};
             else dir_snapshot_.erase(rel);
         }
@@ -1956,10 +1955,14 @@ bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string&
     if (!tls_active_pack_shard || tls_active_pack_shard->project != this || !info_pack_enabled()) return true;
     ActivePackShard& shard = *tls_active_pack_shard;
     if (!shard.ensure_open()) return false;
+#ifndef _WIN32
     const std::string fast_info = info_path_fast(info);
     filesystem::DependencyStatus status;
     if (!fast_info.empty()) status = filesystem::dependency_status_native(fast_info.c_str());
     else status = filesystem::dependency_status(info_path(info));
+#else
+    const auto status = filesystem::dependency_status(info_path(info));
+#endif
     if (!status.exists || status.error) return true;
     const std::string hooks_signature = build_script_signature(info);
     bool eligible = !info.paginate_value().has_value() &&

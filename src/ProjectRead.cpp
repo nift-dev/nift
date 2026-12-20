@@ -613,10 +613,7 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
         if (!checked.insert(parent).second) continue;
         const auto found = cache.find(parent);
         if (found == cache.end() || found->second.names != 0) return false;
-        std::string full = root.native();
-        if (!full.empty() && full.back() != '/') full.push_back('/');
-        full += parent;
-        const auto status = filesystem::dependency_status_native(full.c_str());
+        const auto status = filesystem::dependency_status(root / fs::path(parent));
         if (!status.exists) {
             const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
             if (!absent || found->second.sec != 0 || found->second.nsec != 0) return false;
