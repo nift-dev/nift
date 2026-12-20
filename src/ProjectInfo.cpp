@@ -81,8 +81,38 @@ struct ProjectInfo::CompactCache {
         header.header_hash = 0;
         return filesystem::hash_bytes_update(filesystem::kHashBytesSeed, &header, sizeof(header));
     }
+    struct PayloadHasher {
+        std::uint64_t h = filesystem::kHashBytesSeed;
+        unsigned char pending[8]{};
+        std::size_t pending_size = 0;
+        void update(const char* data, std::size_t size) {
+            const auto* p = reinterpret_cast<const unsigned char*>(data);
+            if (pending_size) {
+                while (pending_size < 8 && size) { pending[pending_size++] = *p++; --size; }
+                if (pending_size == 8) {
+                    std::uint64_t word = 0; std::memcpy(&word, pending, 8);
+                    h ^= word + 0x9e3779b97f4a7c15ull; h *= 0xbf58476d1ce4e5b9ull; h = (h << 27) | (h >> 37);
+                    pending_size = 0;
+                }
+            }
+            while (size >= 8) {
+                std::uint64_t word = 0; std::memcpy(&word, p, 8);
+                h ^= word + 0x9e3779b97f4a7c15ull; h *= 0xbf58476d1ce4e5b9ull; h = (h << 27) | (h >> 37);
+                p += 8; size -= 8;
+            }
+            while (size--) pending[pending_size++] = *p++;
+        }
+        std::uint64_t finish() const {
+            std::uint64_t out = h;
+            for (std::size_t i = 0; i < pending_size; ++i) {
+                out ^= static_cast<std::uint64_t>(pending[i]);
+                out *= 0x100000001b3ull;
+            }
+            return out;
+        }
+    };
     static std::uint64_t payload_hash_value(const char* data, std::size_t size) {
-        return size ? filesystem::hash_bytes_update(filesystem::kHashBytesSeed, data, size) : filesystem::kHashBytesSeed;
+        PayloadHasher hasher; hasher.update(data, size); return hasher.finish();
     }
     struct Record {
         std::uint64_t tracked_hash = 0;
@@ -236,7 +266,7 @@ std::size_t info_pack_threshold() {
     return value;
 }
 constexpr char kCompactMagic[16] = {'N','I','F','T','S','T','A','T','1','\0','\0','\0','\0','\0','\0','\0'};
-constexpr std::uint32_t kCompactVersion = 1;
+constexpr std::uint32_t kCompactVersion = 2;
 struct RawRecordHeader {
     std::uint32_t name_length = 0;
     std::uint32_t flags = 0;
@@ -453,7 +483,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     std::memcpy(&cache->header, cache->data, sizeof(cache->header));
     const auto& h = cache->header;
     const std::uint64_t total = h.total_size;
-    if (h.version != kCompactVersion || h.header_size != sizeof(CompactCache::Header) ||
+    if ((h.version != 1 && h.version != kCompactVersion) || h.header_size != sizeof(CompactCache::Header) ||
         h.record_size != sizeof(CompactCache::Record) || total < sizeof(CompactCache::Header) ||
         total > cache->size || h.header_hash != CompactCache::header_hash_value(h) ||
         h.tracked_count > (1ull << 27) || h.string_count > (1ull << 28) ||
@@ -511,7 +541,11 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         cache->append_entries[std::string_view(name, raw_header.name_length)] = entry;
     }
     if (append_pos != h.append_size) return;
-    if (CompactCache::payload_hash_value(cache->data + sizeof(CompactCache::Header), static_cast<std::size_t>(total - sizeof(CompactCache::Header))) != h.payload_hash) return;
+    const std::uint64_t payload_hash = h.version == 1
+        ? filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+              cache->data + sizeof(CompactCache::Header), static_cast<std::size_t>(total - sizeof(CompactCache::Header)))
+        : CompactCache::payload_hash_value(cache->data + sizeof(CompactCache::Header), static_cast<std::size_t>(total - sizeof(CompactCache::Header)));
+    if (payload_hash != h.payload_hash) return;
     cache->aligned = h.sequence_hash == compact_sequence_hash(tracked);
     if (!cache->aligned) {
         std::size_t capacity = 1;
@@ -567,11 +601,26 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
                      header.append_offset + header.append_size == header.total_size;
         std::fclose(in);
         if (!valid) { cleanup(); return; }
+        CompactCache::PayloadHasher running;
+        {
+            std::FILE* old = std::fopen(db_path_native.c_str(), "rb");
+            if (!old) { cleanup(); return; }
+            if (std::fseek(old, static_cast<long>(sizeof(CompactCache::Header)), SEEK_SET) != 0) { std::fclose(old); cleanup(); return; }
+            std::uint64_t remaining = header.total_size - sizeof(CompactCache::Header);
+            char buffer[1 << 20];
+            while (remaining) {
+                const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, sizeof(buffer)));
+                const std::size_t got = std::fread(buffer, 1, wanted, old);
+                if (got != wanted) { std::fclose(old); cleanup(); return; }
+                running.update(buffer, got); remaining -= got;
+            }
+            std::fclose(old);
+            if (running.finish() != header.payload_hash) { cleanup(); return; }
+        }
         std::FILE* out = std::fopen(db_path_native.c_str(), "r+b");
         if (!out) { cleanup(); return; }
         bool ok = std::fseek(out, 0, SEEK_END) == 0;
         std::uint64_t added = 0;
-        std::uint64_t running_payload_hash = header.payload_hash;
         char buffer[1 << 20];
         for (const auto& shard_path : shards) {
             if (!ok) break;
@@ -580,7 +629,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
             while (true) {
                 const std::size_t got = std::fread(buffer, 1, sizeof(buffer), shard);
                 if (got && std::fwrite(buffer, 1, got, out) != got) { ok = false; break; }
-                if (got) running_payload_hash = filesystem::hash_bytes_update(running_payload_hash, buffer, got);
+                if (got) running.update(buffer, got);
                 added += got;
                 if (got < sizeof(buffer)) { if (std::ferror(shard)) ok = false; break; }
             }
@@ -589,7 +638,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
         if (ok) {
             header.append_size += added;
             header.total_size += added;
-            header.payload_hash = running_payload_hash;
+            header.payload_hash = running.finish();
             header.header_hash = CompactCache::header_hash_value(header);
             ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(&header, sizeof(header), 1, out) == 1 && std::fflush(out) == 0;
         }
@@ -746,19 +795,19 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
         if (!hash_in) write_ok = false;
         else {
             if (std::fseek(hash_in, static_cast<long>(sizeof(header)), SEEK_SET) != 0) write_ok = false;
-            std::uint64_t running = filesystem::kHashBytesSeed;
+            CompactCache::PayloadHasher running;
             std::uint64_t remaining = header.total_size - sizeof(header);
             char buffer[1 << 20];
             while (write_ok && remaining) {
                 const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, sizeof(buffer)));
                 const std::size_t got = std::fread(buffer, 1, wanted, hash_in);
                 if (got != wanted) { write_ok = false; break; }
-                running = filesystem::hash_bytes_update(running, buffer, got);
+                running.update(buffer, got);
                 remaining -= got;
             }
             std::fclose(hash_in);
             if (write_ok) {
-                header.payload_hash = running;
+                header.payload_hash = running.finish();
                 header.header_hash = CompactCache::header_hash_value(header);
                 std::FILE* header_out = std::fopen(temp_path_native.c_str(), "r+b");
                 if (!header_out) write_ok = false;
@@ -821,6 +870,12 @@ void ProjectInfo::collect_dir_parents(const TrackedInfo& info, std::unordered_se
     if (!content_rel.empty()) dirs.insert(relative_parent_of(content_rel));
 }
 
+void ProjectInfo::record_dir_snapshot_mismatch(const std::string& parent) const {
+    dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(dir_snapshot_mismatch_mutex_);
+    if (dir_snapshot_mismatch_parents_.size() < 1u << 20) dir_snapshot_mismatch_parents_.insert(parent);
+}
+
 void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::string>& extra_dirs) {
     if (!info_pack_enabled() || !dir_snapshot_loaded_) return;
     std::error_code ec;
@@ -844,6 +899,7 @@ void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::
         }
     }
     dir_snapshot_mismatch_.store(false, std::memory_order_relaxed);
+    { std::lock_guard<std::mutex> lock(dir_snapshot_mismatch_mutex_); dir_snapshot_mismatch_parents_.clear(); }
     const fs::path path = root / ".nift/public/dir-snapshot.bin";
     const fs::path temp = root / ".nift/public/.dir-snapshot.tmp";
     std::string out;
@@ -2053,8 +2109,8 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                   if (found != dir_snapshot_.end()) {
                       const auto status = cached_dependency_status(output_parent, cache);
                       if (dependency_mtime_matches(status, found->second.first, found->second.second)) output_checked = true;
-                      else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
-                  } else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                      else record_dir_snapshot_mismatch(output_parent);
+                  } else record_dir_snapshot_mismatch(output_parent);
               }
               if (!output_checked) {
                   // When a snapshot lookup missed/mismatched, list the output
@@ -2181,13 +2237,13 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                                     if (found_parent != dir_snapshot_.end()) {
                                         const auto status = cached_dependency_status(content_parent, cache);
                                         if (dependency_mtime_matches(status, found_parent->second.first, found_parent->second.second)) skip_user_dependencies = true;
-                                        else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                                        else record_dir_snapshot_mismatch(content_parent);
                                     } else {
                                         const auto status = cached_dependency_status(content_parent, cache);
                                         const bool absent_parent = !status.exists && (!status.error ||
                                             status.error.value() == ENOENT || status.error.value() == ENOTDIR);
                                         if (absent_parent) skip_user_dependencies = true;
-                                        else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                                        else record_dir_snapshot_mismatch(content_parent);
                                     }
                                 }
                                 if (!skip_user_dependencies) {
@@ -2349,13 +2405,13 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         if (found != dir_snapshot_.end()) {
                             const auto status = cached_dependency_status(content_parent, cache);
                             if (dependency_mtime_matches(status, found->second.first, found->second.second)) skip_user_dependencies = true;
-                            else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                            else record_dir_snapshot_mismatch(content_parent);
                         } else {
                             const auto status = cached_dependency_status(content_parent, cache);
                             const bool absent_parent = !status.exists && (!status.error ||
                                 status.error.value() == ENOENT || status.error.value() == ENOTDIR);
                             if (absent_parent) skip_user_dependencies = true;
-                            else dir_snapshot_mismatch_.store(true, std::memory_order_relaxed);
+                            else record_dir_snapshot_mismatch(content_parent);
                         }
                     }
                     if (!skip_user_dependencies) {
@@ -3505,10 +3561,9 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     if (jobs.empty()) {
         last_build_settled_ = true;
         if (info_pack_enabled() && dir_snapshot_loaded_ && dir_snapshot_mismatch_.load() && !targeted) {
-            std::unordered_set<std::string> dirs;
-            for (const auto& info : tracked) collect_dir_parents(info, dirs);
-            std::vector<std::string> extra(dirs.begin(), dirs.end());
-            refresh_dir_snapshot(true, extra);
+            std::vector<std::string> extra;
+            { std::lock_guard<std::mutex> lock(dir_snapshot_mismatch_mutex_); extra.assign(dir_snapshot_mismatch_parents_.begin(), dir_snapshot_mismatch_parents_.end()); }
+            refresh_dir_snapshot(false, extra);
         }
         print_outstanding_warning_summary({});
         if (!console::build_quiet()) {
@@ -3637,13 +3692,12 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         std::unordered_set<std::string> parents;
         for (std::size_t i = 0; i < jobs.size(); ++i)
             if (succeeded[i] && (!has_build_dependencies || executed[i])) collect_dir_parents(*jobs[i].info, parents);
-        if (dir_snapshot_mismatch_.load() && !targeted) {
-            for (const auto& info : tracked) collect_dir_parents(info, parents);
-            snapshot_refresh_all = true;
-            snapshot_should_refresh = true;
-        } else if (!parents.empty()) {
-            snapshot_should_refresh = true;
+        {
+            std::lock_guard<std::mutex> lock(dir_snapshot_mismatch_mutex_);
+            for (const auto& parent : dir_snapshot_mismatch_parents_) parents.insert(parent);
+            dir_snapshot_mismatch_parents_.clear();
         }
+        if (!parents.empty()) snapshot_should_refresh = true;
         snapshot_parents.assign(parents.begin(), parents.end());
     }
 

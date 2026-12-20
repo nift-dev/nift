@@ -3348,7 +3348,7 @@ test-performance-scaling: test-tracking-scaling test-full-build-scaling test-rec
 test-sidecar-cache: $(TARGET)
 	"$(PYTHON)" tests/sidecar_cache_contracts.py --nift "$(CURDIR)/$(TARGET)"
 
-test-large-site-performance: test-sidecar-cache $(TARGET)
+test-large-site-performance: test-sidecar-cache test-directory-topology-smoke $(TARGET)
 	$(LOAD_SENSITIVE_DEFER) "$(PYTHON)" tests/large_site_scaling_gate.py --nift "$(CURDIR)/$(TARGET)" --small 2000 --large 8000
 
 benchmark-large-sites: $(TARGET)
@@ -3356,6 +3356,15 @@ benchmark-large-sites: $(TARGET)
 		--pages "$${NIFT_LARGE_SIZES:-100,1000,4000,10000,100000,500000}" \
 		--dirty-proportions "$${NIFT_DIRTY_PROPORTIONS:-0,0.01,0.1,1,5,10,25,50,75,100}" \
 		--out "$${NIFT_LARGE_OUT:-/tmp/nift-large-site-results.json}"
+
+test-directory-topology-smoke: $(TARGET)
+	"$(PYTHON)" benchmarks/directory_topology_benchmark.py --nift "$(CURDIR)/$(TARGET)" --sizes 100 --samples 1 --warmups 0
+
+benchmark-directory-topology: $(TARGET)
+	"$(PYTHON)" benchmarks/directory_topology_benchmark.py --nift "$(CURDIR)/$(TARGET)" \
+		--sizes "$${NIFT_TOPOLOGY_SIZES:-1000,10000,100000,166512}" \
+		--samples "$${NIFT_TOPOLOGY_SAMPLES:-3}" --warmups "$${NIFT_TOPOLOGY_WARMUPS:-1}" \
+		--out "$${NIFT_TOPOLOGY_OUT:-/tmp/nift-directory-topology-results.json}"
 
 
 benchmark-10k: $(TARGET)

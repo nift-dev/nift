@@ -588,12 +588,12 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
     std::uint32_t version = 0, count = 0;
     if (!read32(version) || !read32(count) || version != 1) return false;
     struct CachedDir { std::int64_t sec; std::uint32_t nsec; std::uint32_t names; };
-    std::unordered_map<std::string, CachedDir> cache;
+    std::unordered_map<std::string_view, CachedDir> cache;
     cache.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) {
         std::uint32_t path_len = 0;
         if (!read32(path_len) || path_len == 0 || path_len > 65536 || pos + path_len > data.size()) return false;
-        std::string parent(data.data() + pos, path_len); pos += path_len;
+        const std::string_view parent(data.data() + pos, path_len); pos += path_len;
         std::uint64_t sec = 0; std::uint32_t nsec = 0, names = 0;
         if (!read64(sec) || !read32(nsec) || !read32(names) || names > 10000) return false;
         for (std::uint32_t j = 0; j < names; ++j) {
@@ -601,28 +601,60 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
             if (!read32(len) || len == 0 || len > 4096 || pos + len > data.size()) return false;
             pos += len;
         }
-        cache.emplace(std::move(parent), CachedDir{static_cast<std::int64_t>(sec), nsec, names});
+        cache.emplace(parent, CachedDir{static_cast<std::int64_t>(sec), nsec, names});
     }
     if (pos != data.size()) return false;
-    std::unordered_set<std::string> checked;
-    checked.reserve(tracked.size() / 8 + 1);
-    for (const auto& info : tracked) {
-        const std::string relative = fast_content_dir + mapped_name(info) + (info.content_ext_value().empty() ? config.content_ext : info.content_ext_value());
-        const std::size_t slash = relative.find_last_of('/');
-        std::string parent = slash == std::string::npos ? "." : relative.substr(0, slash);
-        if (!checked.insert(parent).second) continue;
-        const auto found = cache.find(parent);
-        if (found == cache.end() || found->second.names != 0) return false;
-        const auto status = filesystem::dependency_status(root / fs::path(parent));
-        if (!status.exists) {
-            const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
-            if (!absent || found->second.sec != 0 || found->second.nsec != 0) return false;
-            continue;
+    auto check_range = [&](std::size_t start, std::size_t stride) -> bool {
+        std::string key;
+        key.reserve(fast_content_dir.size() + 256);
+        std::string full;
+        full.reserve(root.native().size() + 256);
+        for (std::size_t i = start; i < tracked.size(); i += stride) {
+            const auto& info = tracked[i];
+            key.assign(fast_content_dir);
+            if (info.name == "/") key += "index";
+            else {
+                key += info.name;
+                if (!info.name.empty() && info.name.back() == '/') key += "index";
+            }
+            key += info.content_ext_value().empty() ? config.content_ext : info.content_ext_value();
+            const std::size_t slash = key.find_last_of('/');
+            if (slash == std::string::npos) key.assign(".");
+            else key.resize(slash);
+            const auto found = cache.find(std::string_view(key));
+            if (found == cache.end() || found->second.names != 0) return false;
+#ifndef _WIN32
+            full.assign(root.native());
+            if (!full.empty() && full.back() != '/') full.push_back('/');
+            full += key;
+            const auto status = filesystem::dependency_status_native(full.c_str());
+#else
+            const auto status = filesystem::dependency_status(root / fs::path(key));
+#endif
+            if (!status.exists) {
+                const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
+                if (!absent || found->second.sec != 0 || found->second.nsec != 0) return false;
+                continue;
+            }
+            if (status.error || (found->second.sec == 0 && found->second.nsec == 0) ||
+                status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) return false;
         }
-        if (status.error || (found->second.sec == 0 && found->second.nsec == 0) ||
-            status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) return false;
+        return true;
+    };
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    const std::size_t stride = tracked.size() >= large_project_threshold() ? std::min<std::size_t>(hardware, 8) : 1;
+    if (stride == 1) return check_range(0, 1);
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> workers;
+    workers.reserve(stride);
+    for (std::size_t t = 0; t < stride; ++t) {
+        workers.emplace_back([&, t] {
+            if (ok.load(std::memory_order_relaxed) && !check_range(t, stride))
+                ok.store(false, std::memory_order_relaxed);
+        });
     }
-    return true;
+    for (auto& worker : workers) worker.join();
+    return ok.load();
 }
 
 static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size, std::uint64_t source_hash,
@@ -793,6 +825,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     if (fast_dirs && source.size() >= large_project_threshold() * 80 && try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source.size(), fast_content_dir)) {
         cache_used = true;
     }
+
 #endif
     bool entries_valid = true;
     std::string entry_error;

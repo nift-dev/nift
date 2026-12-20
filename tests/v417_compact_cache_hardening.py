@@ -83,6 +83,17 @@ with tempfile.TemporaryDirectory(prefix="nift-v417-hardening-") as td:
     assert "built p/4" in out, out
     appended = cache.read_bytes()
     assert len(appended) > len(original)
+    # Multiple sequential append updates exercise non-8-byte-aligned append tails.
+    (root / "content" / "p" / "5.html").write_text("edited5\n")
+    out = run(root, "build").stdout
+    assert "built p/5" in out, out
+    assert (root / "public" / "p" / "5.html").read_text() == "T:T5|edited5"
+    (root / "content" / "p" / "6.html").write_text("edited6\n")
+    out = run(root, "build").stdout
+    assert "built p/6" in out, out
+    assert (root / "public" / "p" / "6.html").read_text() == "T:T6|edited6"
+    assert "up to date" in run(root, "build").stdout
+    appended = cache.read_bytes()
     for cut in [len(original), len(original) + 1, len(appended) - 1, len(appended) // 2]:
         cache.write_bytes(appended[:cut])
         noop(root)
@@ -115,4 +126,31 @@ with tempfile.TemporaryDirectory(prefix="nift-v417-hardening-") as td:
     run(root, "build", "--all")
     clean = sorted((str(p.relative_to(root)), p.read_bytes()) for p in (root / "public").rglob("*.html"))
     assert inc == clean
+# Parallel sidecar-cache validation (large-project threshold) must still detect
+# added, changed and removed build sidecars on directory-heavy projects.
+with tempfile.TemporaryDirectory(prefix="nift-v417-sidecar-parallel-") as sd:
+    sroot = pathlib.Path(sd)
+    (sroot / ".nift").mkdir(); (sroot / "templates").mkdir(); (sroot / "public").mkdir()
+    (sroot / ".nift" / "config.json").write_text(json.dumps({"config": {
+        "content-dir": "content/", "content-ext": ".html", "output-dir": "public/",
+        "output-ext": ".html", "default-template": "templates/template.html",
+        "build-threads": -1, "incremental-mode": "modified"}}))
+    (sroot / "templates" / "template.html").write_text("@content")
+    tracked = []
+    for i in range(30):
+        tracked.append({"name": f"d{i}/p", "title": f"D{i}", "template": "templates/template.html"})
+        d = sroot / "content" / f"d{i}"; d.mkdir(parents=True)
+        (d / "p.html").write_text(f"page{i}")
+    (sroot / ".nift" / "tracked.json").write_text(json.dumps({"tracked": tracked}))
+    run(sroot, "build", "--all"); run(sroot, "build")
+    side = sroot / "content" / "d0" / "p.post-build.f"
+    side.write_text('f := file("post.txt")\nf.open("w")\nf.write("2")\nf.save()\nf.close()\n')
+    run(sroot, "build")
+    assert (sroot / "post.txt").read_text() == "2", "new sidecar not discovered with parallel validation"
+    side.write_text('f := file("post.txt")\nf.open("w")\nf.write("3")\nf.save()\nf.close()\n')
+    run(sroot, "build")
+    assert (sroot / "post.txt").read_text() == "3", "changed sidecar not rerun"
+    side.unlink()
+    run(sroot, "build")
+    assert (sroot / "post.txt").read_text() == "3", "removed sidecar changed output"
 print("PASS v417 compact/tracked cache hardening")

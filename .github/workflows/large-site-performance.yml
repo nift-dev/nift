@@ -22,6 +22,8 @@ jobs:
         run: make -j2
       - name: Fast large-site scaling gates
         run: make test-large-site-performance
+      - name: Directory-topology smoke
+        run: make test-directory-topology-smoke
       - name: Run selected large-site campaign
         env:
           NIFT_LARGE_SIZES: ${{ inputs.sizes }}

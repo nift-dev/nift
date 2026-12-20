@@ -281,6 +281,9 @@ private:
     mutable std::unordered_map<std::string, std::pair<std::int64_t, std::uint32_t>> dir_snapshot_;
     mutable bool dir_snapshot_loaded_ = false;
     mutable std::atomic<bool> dir_snapshot_mismatch_{false};
+    mutable std::mutex dir_snapshot_mismatch_mutex_;
+    mutable std::unordered_set<std::string> dir_snapshot_mismatch_parents_;
+    void record_dir_snapshot_mismatch(const std::string& parent) const;
     mutable std::mutex output_listing_mutex_;
     mutable std::unordered_map<std::string, std::shared_ptr<const std::unordered_set<std::string>>> output_dir_listings_;
     void ensure_dir_snapshot_loaded() const;

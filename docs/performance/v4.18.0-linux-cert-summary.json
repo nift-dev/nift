@@ -1,0 +1,173 @@
+{
+  "candidate": "54d412fa5e49f5efba5f0383f058f1c87fdc9e1a",
+  "candidate_tree": "e1d79705a677c5d7d1201c24f8814bf93d8a469e",
+  "binary_sha256": "2294777b8fe4be7ed0782317513e2213bb3d4468ced23b43c7324ba861125fcc",
+  "platform": "Linux",
+  "passed": 27,
+  "failed": 0,
+  "skipped": 0,
+  "results": [
+    {
+      "suite": "test-call-semantics",
+      "status": "passed",
+      "seconds": 2.49,
+      "detail": ""
+    },
+    {
+      "suite": "test-conformance",
+      "status": "passed",
+      "seconds": 6.08,
+      "detail": ""
+    },
+    {
+      "suite": "test-control-flow",
+      "status": "passed",
+      "seconds": 3.07,
+      "detail": ""
+    },
+    {
+      "suite": "test-prepared-method-parity",
+      "status": "passed",
+      "seconds": 2.28,
+      "detail": ""
+    },
+    {
+      "suite": "test-v48-bytes-index-parity",
+      "status": "passed",
+      "seconds": 2.3,
+      "detail": ""
+    },
+    {
+      "suite": "test-v48-comparison-parity",
+      "status": "passed",
+      "seconds": 2.28,
+      "detail": ""
+    },
+    {
+      "suite": "test-v48-callable-parity",
+      "status": "passed",
+      "seconds": 2.29,
+      "detail": ""
+    },
+    {
+      "suite": "test-v48-map-set-index",
+      "status": "passed",
+      "seconds": 2.42,
+      "detail": ""
+    },
+    {
+      "suite": "test-cp17-bytes",
+      "status": "passed",
+      "seconds": 2.41,
+      "detail": ""
+    },
+    {
+      "suite": "test-cp18-bytes",
+      "status": "passed",
+      "seconds": 6.37,
+      "detail": ""
+    },
+    {
+      "suite": "test-cp19-bytes",
+      "status": "passed",
+      "seconds": 2.47,
+      "detail": ""
+    },
+    {
+      "suite": "test-cp20-bytes",
+      "status": "passed",
+      "seconds": 2.26,
+      "detail": ""
+    },
+    {
+      "suite": "test-cp21-bytes",
+      "status": "passed",
+      "seconds": 13.22,
+      "detail": ""
+    },
+    {
+      "suite": "test-parser-hardening",
+      "status": "passed",
+      "seconds": 2.63,
+      "detail": ""
+    },
+    {
+      "suite": "test-v42-language",
+      "status": "passed",
+      "seconds": 2.57,
+      "detail": ""
+    },
+    {
+      "suite": "test-v43-language",
+      "status": "passed",
+      "seconds": 12.34,
+      "detail": ""
+    },
+    {
+      "suite": "test-v49-selector-parity",
+      "status": "passed",
+      "seconds": 3.12,
+      "detail": ""
+    },
+    {
+      "suite": "test-v49-json-preflight-guard",
+      "status": "passed",
+      "seconds": 2.16,
+      "detail": ""
+    },
+    {
+      "suite": "test-v49-glob-key-guard",
+      "status": "passed",
+      "seconds": 5.25,
+      "detail": ""
+    },
+    {
+      "suite": "test-v49-glob-order",
+      "status": "passed",
+      "seconds": 2.22,
+      "detail": ""
+    },
+    {
+      "suite": "test-v410-filesystem-recipe-parity",
+      "status": "passed",
+      "seconds": 2.9,
+      "detail": ""
+    },
+    {
+      "suite": "test-project-state",
+      "status": "passed",
+      "seconds": 6.58,
+      "detail": ""
+    },
+    {
+      "suite": "test-project-host",
+      "status": "passed",
+      "seconds": 9.59,
+      "detail": ""
+    },
+    {
+      "suite": "test-incremental-modified-immediate",
+      "status": "passed",
+      "seconds": 2.53,
+      "detail": ""
+    },
+    {
+      "suite": "test-pagination-ordering",
+      "status": "passed",
+      "seconds": 2.12,
+      "detail": ""
+    },
+    {
+      "suite": "test-contracts",
+      "status": "passed",
+      "seconds": 2.53,
+      "detail": ""
+    },
+    {
+      "suite": "test-large-site-performance",
+      "status": "passed",
+      "seconds": 9.79,
+      "detail": ""
+    }
+  ]
+}
