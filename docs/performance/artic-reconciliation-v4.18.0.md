@@ -1,5 +1,12 @@
 # Nift v4.18.0 — Art Institute of Chicago incremental benchmark reconciliation
 
+Official release: tag `v4.18.0`; release commit `e4c5dcf4` on `main`; Linux
+binary SHA-256 `6e4b9421eda337f204544ba4cea11d361a80fed7645b82f4543cd6141855b9af`
+(archive `31be19c7abc02c75f756405999b91a3b93e3df85fac0832fe08d779f91e860ad`).
+Linux release certification passed 27/27; cross-platform release rehearsal
+and tag workflow passed; raw evidence retained on the migration repositories
+and in Nift campaign logs.
+
 ## 1. Root cause
 
 The historical v4.16.0 Artic results (**4.1 s / 3.5 s** warm no-op) and the
@@ -118,9 +125,26 @@ Directory count is the independent topology variable: at 166k pages the
 one-directory-per-page Artic-like layout is ~2× slower and ~2× heavier in RSS
 than the flat/Fitzwilliam-like layouts with equivalent page/template/content
 work. All layouts remain sub-second under normal host metadata latency.
-500k/1M exploratory runs are recorded separately; 2M and 6.3M full builds were
+
+Exploratory 500k/1M runs on a dedicated host (g6-dedicated-4 Ubuntu 24.04,
+New v4.18 candidate) produced:
+
+| Topology | Pages | Dirs | Full build | Warm no-op | Peak RSS | Status | Single edit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| flat | 500,000 | 1 | 101.6 s | 1.83 s | 142.6 MiB | 1.75 s | 2.34 s |
+| flat | 1,000,000 | 1 | 202.6 s | 3.61 s | 277.6 MiB | 3.63 s | 5.40 s |
+| fitzwilliam-like | 500,000 | 8 | 73.9 s | 2.07 s | 161.2 MiB | 1.94 s | 2.17 s |
+| fitzwilliam-like | 1,000,000 | 8 | 183.9 s | 3.90 s | 315.3 MiB | 3.95 s | 4.69 s |
+| artic-like | 500,000 | 500,000 | 174.7 s | 51.8 s* | 325.3 MiB | 45.6 s* | 52.7 s* |
+| artic-like | 1,000,000 | 1,000,000 | 403.5 s | 106.4 s* | 646.5 MiB | 105.6 s* | 103.2 s* |
+
+*The artic-like 500k/1M cell ran after many millions of synthetic file writes
+on the same host with active writeback/IO pressure; its no-op/edit times are
+dominated by degraded metadata read latency (status and no-op both tens of
+seconds), not normal warm-cache behavior. Flat/Fitzwilliam-like cells show
+near-linear page scaling and ~2× capacity in RSS. 2M and 6.3M full builds were
 not completed within the practical disk/time budget and are not reported as
-measured results.
+measured results; do not extrapolate them as measurements.
 
 ## 5. Correctness and certification
 
