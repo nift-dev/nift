@@ -93,7 +93,7 @@ public:
             const TrackedInfo& info = *intrinsic_info;
             if (member == "name") { out = nift::RuntimeValue(info.name); return true; }
             if (member == "title") { out = nift::RuntimeValue(info.title); return true; }
-            if (member == "type") { out = info.type ? nift::RuntimeValue(*info.type) : nift::RuntimeValue(nullptr); return true; }
+            if (member == "type") { out = info.type_value() ? nift::RuntimeValue(*info.type_value()) : nift::RuntimeValue(nullptr); return true; }
             const auto source = project_read::content_path_of(project_.root, project_.config, info);
             const auto output = project_read::output_path_of(project_.root, project_.config, info);
             if (member == "path") { out = nift::RuntimeValue(project_read::relative_of(project_.root, source)); return true; }
@@ -163,7 +163,7 @@ public:
         const TrackedInfo& info = *info_ptr;
         sources.push_back(project_read::content_path_of(project_.root, project_.config, info));
         if (member == "metadata") {
-            if (info.frontmatter) sources.push_back((project_.root / *info.frontmatter).lexically_normal());
+            if (info.frontmatter_value()) sources.push_back((project_.root / *info.frontmatter_value()).lexically_normal());
             for (const auto& file : project_.config.schema_files) sources.push_back((project_.root / file).lexically_normal());
             for (const auto& file : project_.config.taxonomy_files) sources.push_back((project_.root / file).lexically_normal());
         }

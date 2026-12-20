@@ -259,16 +259,16 @@ public:
     // run on every build and by untrack/rm/mv. False on a write failure.
     bool prune_failed_pages();
 private:
-    // Large-project page-info pack: a sequential append-only archive of the
-    // exact .info.json bytes, avoiding hundreds of thousands of random small
-    // metadata reads during incremental change detection. Threshold-gated so
-    // small projects and all existing small-scale contracts keep the direct
-    // per-file path; corrupt/missing/mismatched entries always fall back to the
-    // authoritative info file. Mutations append the newly written info bytes
-    // from build workers; full successful rebuilds replace the pack atomically.
-    struct InfoPack;
+    // Large-project compact page state: fixed-size records plus shared string
+    // tables and dependency-id lists, avoiding both random .info.json reads and
+    // retaining every page's full JSON in memory. Threshold-gated so small
+    // projects and all existing small-scale contracts keep the direct per-file
+    // path; corrupt/missing/mismatched entries always fall back to the
+    // authoritative info file. Mutations append compact records from build
+    // workers; full successful rebuilds replace the database atomically.
+    struct CompactCache;
     mutable std::mutex info_pack_mutex_;
-    mutable std::shared_ptr<const InfoPack> info_pack_;
+    mutable std::shared_ptr<const CompactCache> compact_cache_;
     mutable bool info_pack_checked_ = false;
     mutable std::mutex pack_shards_mutex_;
     mutable std::vector<std::string> pack_shard_paths_;
@@ -290,7 +290,7 @@ private:
     void reset_info_pack() const;
     bool info_pack_enabled() const;
     void merge_pack_shards(bool replace_all);
-    bool append_pack_record(const TrackedInfo& info, const std::string& bytes) const;
+    void invalidate_tracked_indexes() const;
     mutable std::unordered_map<std::string, std::size_t> tracked_index_;
     mutable std::unordered_set<std::string> tracked_output_index_;
     mutable bool tracked_output_index_valid_ = false;
@@ -299,7 +299,10 @@ private:
     mutable std::unordered_map<std::string, std::string> output_owner_index_;
     mutable std::vector<PaginatedOwner> paginated_owner_index_;
     mutable bool output_owner_index_valid_ = false;
-    mutable std::size_t tracked_index_size_ = static_cast<std::size_t>(-1);
+    mutable std::atomic<std::size_t> tracked_index_size_{static_cast<std::size_t>(-1)};
+    mutable std::mutex tracked_index_mutex_;
+    std::string fast_content_dir_;
+    std::string fast_output_dir_;
     mutable std::mutex hash_mutex_;
     mutable std::unordered_map<std::string, std::uint64_t> current_hash_cache_;
     std::unordered_set<std::string> refreshed_hashes_;
@@ -321,8 +324,15 @@ private:
     };
 
     void rebuild_tracked_index() const;
+    void rebuild_tracked_index_locked() const;
+    void ensure_tracked_index() const;
     bool is_tracked_output(const std::filesystem::path& path) const;
     struct SidecarObservation;
+    bool append_pack_record(const TrackedInfo& info, const std::string& bytes,
+                            const std::set<std::string>& dependencies, const std::set<std::string>& reqs,
+                            const std::string& content_rel, const std::string& output_rel,
+                            bool effective_minify, const SidecarObservation* observation,
+                            const ReadObservations* observed, const PageSiteRecord* site) const;
     bool cached_user_dependencies_match(const TrackedInfo& info, const json::Document& document) const;
     bool load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* error = nullptr, SidecarObservation* observation = nullptr) const;
     bool dependency_changed(const std::filesystem::path& dependency, const filesystem::DependencyStatus& status, const filesystem::DependencyStatus& info_status, const json::Document& snapshots, const std::string& name) const;

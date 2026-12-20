@@ -23,7 +23,7 @@ PY
 [ "$(cat public/p/3.html)" = "T:T3|body3" ]
 # second build creates sidecar cache? wait build writes sidecar at start; then fast caches usable
 "$NIFT" build >/dev/null
-[ -s .nift/public/page-info.pack ] || { echo "FAIL: missing info pack"; exit 1; }
+[ -s .nift/public/page-cache.bin ] || { echo "FAIL: missing compact page cache"; exit 1; }
 [ -s .nift/public/dir-snapshot.bin ] || { echo "FAIL: missing dir snapshot"; exit 1; }
 [ -s .nift/public/tracked-cache.bin ] || { echo "FAIL: missing tracked cache"; exit 1; }
 echo "PASS  large caches created"
@@ -48,8 +48,8 @@ PY
 "$NIFT" build >/dev/null
 grep -q '"title": "T6"' .nift/public/p/6.info.json || { echo "FAIL: corrupt info not rebuilt"; exit 1; }
 echo "PASS  corrupt info repair"
-# corrupt pack is ignored (fallback to authoritative info files), still no-op clean
-printf 'garbage' > .nift/public/page-info.pack
+# corrupt compact cache is ignored (fallback to authoritative info files), still no-op clean
+printf 'garbage' > .nift/public/page-cache.bin
 "$NIFT" build >/dev/null
 out=$("$NIFT" build 2>&1); printf '%s\n' "$out" | grep -q 'built ' && { echo "FAIL: corrupt pack caused rebuild: $out"; exit 1; }
 echo "PASS  corrupt pack fallback"

@@ -98,7 +98,7 @@ public:
         }
         if (member == "name") { out = nift::RuntimeValue(info.name); return true; }
         if (member == "title") { out = nift::RuntimeValue(info.title); return true; }
-        if (member == "type") { out = info.type ? nift::RuntimeValue(*info.type) : nift::RuntimeValue(nullptr); return true; }
+        if (member == "type") { out = info.type_value() ? nift::RuntimeValue(*info.type_value()) : nift::RuntimeValue(nullptr); return true; }
         if (member == "path" || member == "output_path" || member == "url" || member == "content") {
             const auto source = project_read::content_path_of(root_, config_, info);
             const auto output = project_read::output_path_of(root_, config_, info);
