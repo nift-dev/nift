@@ -167,3 +167,25 @@ pages is advisable. 2M/6.3M full builds were not run; they require a larger
 disk/inode budget and should be staged on a fresh host with `/proc/pressure/io`
 and writeback monitoring, followed by warm-cache priming before any no-op
 comparison. Do not treat extrapolated numbers as measured results.
+
+## 7. Infrastructure and teardown
+
+All three campaign hosts were deleted after evidence collection; the Linode API
+returned HTTP 404 per instance and an empty instance list. Actual spend:
+g6-standard-4 Ubuntu 26.04 (114282767) 4.68 h × $0.072/h = **$0.34**;
+g6-standard-4 Ubuntu 24.04 (114285710) 3.97 h × $0.072/h = **$0.29**;
+g6-dedicated-4 Ubuntu 24.04 (114292117) 2.55 h × $0.108/h = **$0.28**;
+campaign total **$0.90**. No host remains active.
+
+## 8. Publication status
+
+- Nift v4.18.0 published and verified; official Linux binary SHA-256
+  `6e4b9421eda337f204544ba4cea11d361a80fed7645b82f4543cd6141855b9af`.
+- Updated `nift-experiments/artic`, `artic-agent`, `fitzwilliam`,
+  `fitzwilliam-agent` with v4.18.0 requirements, controlled reconciliation,
+  topology evidence and raw logs.
+- Updated `lab.nift.dev/sites/artic/` (historical cohorts and reconciliation
+  section), `lab.nift.dev/sites/fitzwilliam/` (v4.18 follow-up) and `nift.dev/`
+  release/install text.
+- Full competitive eight-category benchmark refresh remains outstanding and is
+  not represented as complete by this campaign.
