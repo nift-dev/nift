@@ -68,13 +68,29 @@ remain around 10 s, and full build/pipeline miss their aspirational targets
 (per-page template parsing/rendering and filesystem work dominate). These gaps
 are reported rather than hidden.
 
+## Additional migration results (Artic, 166,512 pages, same dedicated host)
+
+| Operation | v4.16.0 | v4.17.0 | Change |
+| --- | ---: | ---: | ---: |
+| Artic faithful full build | 195.2 s | 178.8 s | faster |
+| Artic agent-oriented full build | 149.6 s | 136.3 s | faster |
+| Artic faithful warm no-op | 54.6 s | ~32 s | faster |
+| Artic agent-oriented warm no-op | 51.0 s | ~33 s | faster |
+
+The Artic host is metadata-latency sensitive because output/content paths use
+many unique directories; both versions show large host/cache variance there,
+so the same-host comparison is reported rather than the older faster-host
+absolute figures.
+
 ## Compatibility and certification
 
 - GCC and Clang warning walls pass; the required Linux regression certification
   aggregate passes 27/27; ASan/UBSan hardening, crash-recovery, incremental
   state-transition, pagination, hooks, build-pipeline, sidecar-cache and
   large-site scaling gates pass.
-- Release packaging covers Linux x86_64, macOS arm64/x86_64 and Windows x86_64
-  through the release workflow; the complete competitive eight-suite campaign
-  and post-release four-migration publication are recorded separately in the
-  v4.17 campaign evidence.
+- Release rehearsal workflow run `50568606871` passed all platform jobs:
+  Linux x86_64, macOS arm64, macOS x86_64, Windows x86_64, package-ecosystem
+  contract, version consistency, public-installer preflight and warnings.
+- The full competitive eight-suite refresh and post-release four-migration
+  publication remain post-release campaign tasks and are not claimed as
+  completed in these notes.
