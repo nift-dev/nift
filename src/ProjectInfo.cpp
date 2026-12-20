@@ -552,8 +552,9 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
         reset_info_pack();
     };
     if (!info_pack_enabled()) { cleanup(); return; }
+    const std::string db_path_native = db_path.string();
     if (!replace_all) {
-        std::FILE* in = std::fopen(db_path.c_str(), "rb");
+        std::FILE* in = std::fopen(db_path_native.c_str(), "rb");
         if (!in) { cleanup(); return; }
         CompactCache::Header header{};
         bool valid = std::fread(&header, sizeof(header), 1, in) == 1 &&
@@ -566,7 +567,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
                      header.append_offset + header.append_size == header.total_size;
         std::fclose(in);
         if (!valid) { cleanup(); return; }
-        std::FILE* out = std::fopen(db_path.c_str(), "r+b");
+        std::FILE* out = std::fopen(db_path_native.c_str(), "r+b");
         if (!out) { cleanup(); return; }
         bool ok = std::fseek(out, 0, SEEK_END) == 0;
         std::uint64_t added = 0;
@@ -720,7 +721,8 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
     header.payload_hash = 0;
     header.header_hash = 0;
     const fs::path temp_path = dir / ".page-cache.bin.tmp";
-    std::FILE* out = std::fopen(temp_path.c_str(), "wb");
+    const std::string temp_path_native = temp_path.string();
+    std::FILE* out = std::fopen(temp_path_native.c_str(), "wb");
     if (!out) { cleanup(); return; }
     std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
     auto write_at = [&](std::uint64_t offset, const void* data, std::size_t length) -> bool {
@@ -740,7 +742,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
         write_ok = std::fseek(out, static_cast<long>(header.total_size - 1), SEEK_SET) == 0 && std::fputc(0, out) != EOF;
     if (std::fclose(out) != 0) write_ok = false;
     if (write_ok) {
-        std::FILE* hash_in = std::fopen(temp_path.c_str(), "rb");
+        std::FILE* hash_in = std::fopen(temp_path_native.c_str(), "rb");
         if (!hash_in) write_ok = false;
         else {
             if (std::fseek(hash_in, static_cast<long>(sizeof(header)), SEEK_SET) != 0) write_ok = false;
@@ -758,7 +760,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
             if (write_ok) {
                 header.payload_hash = running;
                 header.header_hash = CompactCache::header_hash_value(header);
-                std::FILE* header_out = std::fopen(temp_path.c_str(), "r+b");
+                std::FILE* header_out = std::fopen(temp_path_native.c_str(), "r+b");
                 if (!header_out) write_ok = false;
                 else {
                     if (std::fwrite(&header, sizeof(header), 1, header_out) != 1) write_ok = false;
