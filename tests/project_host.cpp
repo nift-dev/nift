@@ -321,8 +321,8 @@ void test_persistent_project_cache(const ProjectState& state) {
     TrackedInfo* about = project.find("about");
     CHECK(about != nullptr);
     if (about) {
-        about->type = "post";
-        about->frontmatter = "data/about.json";
+        about->type_mut() = "post";
+        about->frontmatter_mut() = "data/about.json";
         project.invalidate_tracked_index();
     }
     const auto before_model_reload = *host.binding("project");
