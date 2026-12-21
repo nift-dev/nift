@@ -1912,7 +1912,7 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
     filesystem::DependencyStatus status;
 #ifndef _WIN32
     if (simple_relative_path_view(relative_path)) {
-        static thread_local std::string full;
+        std::string& full = nift::tls::owned<std::string>();
         full.clear();
         const std::string& root_native = root.native();
         full.reserve(root_native.size() + 1 + relative_path.size());

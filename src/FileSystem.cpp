@@ -116,7 +116,7 @@ private:
     std::unordered_map<std::uint64_t, unsigned char> seen_;
     std::uint64_t clock_ = 0;
 };
-thread_local ThreadDirFdCache thread_dir_fd_cache;
+static ThreadDirFdCache& thread_dir_fd_cache() { return nift::tls::owned<ThreadDirFdCache>(); }
 }
 #endif
 
@@ -128,7 +128,7 @@ std::optional<std::string> read_file_checked_native(const fs::path::value_type* 
 #ifdef _WIN32
     return read_file_checked(fs::path(path));
 #else
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
     int fd;
     do fd = dir.fd >= 0 ? ::openat(dir.fd, dir.base, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
                         : ::open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
@@ -174,7 +174,7 @@ std::optional<std::string> read_file_checked(const fs::path& path) {
     // a path stat plus ifstream setup per metadata/content read, this prevents
     // a file replacement between type check and open from producing an empty
     // or unrelated read under parallel renders.
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     int fd;
     do fd = dir.fd >= 0 ? ::openat(dir.fd, dir.base, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
                         : ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
@@ -467,9 +467,9 @@ bool replace_file_atomic(const fs::path& temp, const fs::path& path) {
 #else
     // Temp and destination are siblings, so one cached directory fd lets
     // renameat avoid walking the full parent path for every page.
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     if (dir.fd >= 0) {
-        const DirFdLookup temp_dir = thread_dir_fd_cache.lookup(temp.c_str());
+        const DirFdLookup temp_dir = thread_dir_fd_cache().lookup(temp.c_str());
         if (temp_dir.fd == dir.fd && ::renameat(dir.fd, temp_dir.base, dir.fd, dir.base) == 0) return true;
     }
     std::error_code error;
@@ -482,7 +482,7 @@ bool replace_file_atomic(const fs::path& temp, const fs::path& path) {
 
 static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(temp.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(temp.c_str());
     if (dir.fd >= 0) {
         int fd;
         do fd = ::openat(dir.fd, dir.base, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
@@ -508,7 +508,7 @@ static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 
 static bool file_contents_equal(const fs::path& path, const std::string& contents) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     struct stat info{};
     if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path.c_str(), &info)) != 0 ||
         !S_ISREG(info.st_mode)) return false;
@@ -567,7 +567,7 @@ static bool file_contents_equal(const fs::path& path, const std::string& content
 // modified-mode incremental builds (Runtime 2.0 CP01).
 bool refresh_modified_time_now(const fs::path& path) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     return (dir.fd >= 0 ? ::utimensat(dir.fd, dir.base, nullptr, 0) : ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0)) == 0;
 #else
     // NTFS stamps ordinary writes from the coarse system clock
@@ -612,14 +612,14 @@ static bool apply_mode(const fs::path& path, fs::perms mode) {
     return !error;
 #else
     const auto bits = static_cast<unsigned>(mode & fs::perms::all);
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     return (dir.fd >= 0 ? ::fchmodat(dir.fd, dir.base, static_cast<mode_t>(bits), 0) : ::chmod(path.c_str(), bits)) == 0;
 #endif
 }
 
 static bool is_readonly(const fs::path& path) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     struct stat info{};
     if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path.c_str(), &info)) != 0) return false;
     return (info.st_mode & S_IWUSR) == 0;
@@ -780,7 +780,7 @@ bool path_exists_native(const fs::path::value_type* path) {
     std::error_code error;
     return fs::exists(fs::path(path), error);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
     struct stat info {};
     return (dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path, &info)) == 0;
 #endif
@@ -971,7 +971,7 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
     result.mtime.seconds = static_cast<std::int64_t>(ticks / 10000000ull) - 11644473600ll;
     result.mtime.nanoseconds = static_cast<std::uint32_t>((ticks % 10000000ull) * 100ull);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache.lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
     struct stat info{};
     if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path, &info)) != 0) {
         result.error = std::error_code(errno, std::generic_category());

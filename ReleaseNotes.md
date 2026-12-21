@@ -1,5 +1,13 @@
 # Nift release notes
 
+## v4.19.0 — Consolidated incremental metadata, lower memory and hook safety
+
+Nift v4.19.0 replaces per-page metadata files on large modified-mode projects
+with an atomically published authoritative page-cache, reduces large-build and
+incremental memory, and hardens metadata conversion, corruption recovery and
+optional-content/hook race handling. See the
+[v4.19.0 release notes](docs/evidence/release-4.19.0/release-notes-4.19.0.md).
+
 ## v4.16.0 — Large-scale website generation performance recovery
 
 Nift v4.16.0 eliminates a longstanding quadratic hierarchy-fingerprint
