@@ -102,25 +102,23 @@ public:
             for (unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
             return h;
         }
-        const filesystem::DependencyStatus* find(std::string_view key) const {
-            if (slots.empty()) return nullptr;
-            const std::uint64_t h = hash_key(key);
-            std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
-            while (slots[pos].occupied) {
-                if (slots[pos].hash == h && slots[pos].key == key) return &slots[pos].status;
-                pos = (pos + 1) & (slots.size() - 1);
+        const filesystem::DependencyStatus* find_or_remember(std::string_view key, std::uint64_t& h, bool& should_cache) {
+            h = hash_key(key);
+            if (!slots.empty()) {
+                std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
+                while (slots[pos].occupied) {
+                    if (slots[pos].hash == h && slots[pos].key == key) return &slots[pos].status;
+                    pos = (pos + 1) & (slots.size() - 1);
+                }
             }
+            if (seen.empty()) seen.assign(65536, 0);
+            const std::size_t pos = static_cast<std::size_t>(h ^ (h >> 32)) & (seen.size() - 1);
+            if (seen[pos] == h) { should_cache = true; return nullptr; }
+            seen[pos] = h;
+            should_cache = false;
             return nullptr;
         }
-        bool remember_and_should_cache(std::string_view key) {
-            if (seen.empty()) seen.assign(65536, 0);
-            const std::uint64_t h = hash_key(key);
-            const std::size_t pos = static_cast<std::size_t>(h ^ (h >> 32)) & (seen.size() - 1);
-            if (seen[pos] == h) return true;
-            seen[pos] = h;
-            return false;
-        }
-        void emplace(std::string_view key, const filesystem::DependencyStatus& status) {
+        void emplace_hashed(std::string_view key, const filesystem::DependencyStatus& status, std::uint64_t h) {
             if (count >= 8192) return;
             if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
                 std::vector<Entry> next(std::max<std::size_t>(16, slots.empty() ? 16 : slots.size() * 2));
@@ -131,7 +129,6 @@ public:
                 }
                 slots = std::move(next);
             }
-            const std::uint64_t h = hash_key(key);
             std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
             while (slots[pos].occupied) {
                 if (slots[pos].hash == h && slots[pos].key == key) { slots[pos].status = status; return; }
@@ -270,6 +267,14 @@ private:
     mutable std::mutex info_pack_mutex_;
     mutable std::shared_ptr<const CompactCache> compact_cache_;
     mutable bool info_pack_checked_ = false;
+    // Large modified-mode projects may store page metadata only in the
+    // consolidated page-cache database. The marker/header bit makes that mode
+    // explicit so damaged/missing metadata always falls back to a rebuild.
+    bool authoritative_metadata_ = false;
+    bool fresh_metadata_ = false;
+    bool converted_authoritative_ = false;
+    bool content_root_absent_ = false;
+    std::string content_root_prefix_;
     mutable std::mutex pack_shards_mutex_;
     mutable std::vector<std::string> pack_shard_paths_;
     // Directory-mtime snapshots for generated output and content parents.
@@ -331,11 +336,20 @@ private:
     void ensure_tracked_index() const;
     bool is_tracked_output(const std::filesystem::path& path) const;
     struct SidecarObservation;
+    bool compact_record_eligible(const TrackedInfo& info,
+                                 const std::set<std::string>& dependencies,
+                                 const std::set<std::string>& reqs,
+                                 const SidecarObservation* observation,
+                                 const ReadObservations* observed,
+                                 const PageSiteRecord* site) const;
     bool append_pack_record(const TrackedInfo& info, const std::string& bytes,
                             const std::set<std::string>& dependencies, const std::set<std::string>& reqs,
                             const std::string& content_rel, const std::string& output_rel,
                             bool effective_minify, const SidecarObservation* observation,
-                            const ReadObservations* observed, const PageSiteRecord* site) const;
+                            const ReadObservations* observed, const PageSiteRecord* site,
+                            const filesystem::DependencyStatus* mtime_status = nullptr) const;
+    bool activate_authoritative_metadata();
+    void remove_obsolete_info_files();
     bool cached_user_dependencies_match(const TrackedInfo& info, const json::Document& document) const;
     bool load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* error = nullptr, SidecarObservation* observation = nullptr) const;
     bool dependency_changed(const std::filesystem::path& dependency, const filesystem::DependencyStatus& status, const filesystem::DependencyStatus& info_status, const json::Document& snapshots, const std::string& name) const;

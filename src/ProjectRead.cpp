@@ -609,6 +609,11 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
         key.reserve(fast_content_dir.size() + 256);
         std::string full;
         full.reserve(root.native().size() + 256);
+        // Many tracked pages can share a content parent (especially with
+        // optional-content projects where the content directory does not
+        // exist). Verify each distinct parent once per worker instead of
+        // stat()/openat()ing the same missing directory for every page.
+        std::unordered_map<std::string, bool> parent_checked;
         for (std::size_t i = start; i < tracked.size(); i += stride) {
             const auto& info = tracked[i];
             key.assign(fast_content_dir);
@@ -623,6 +628,11 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
             else key.resize(slash);
             const auto found = cache.find(std::string_view(key));
             if (found == cache.end() || found->second.names != 0) return false;
+            const auto checked = parent_checked.find(key);
+            if (checked != parent_checked.end()) {
+                if (checked->second) continue;
+                return false;
+            }
 #ifndef _WIN32
             full.assign(root.native());
             if (!full.empty() && full.back() != '/') full.push_back('/');
@@ -633,11 +643,13 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
 #endif
             if (!status.exists) {
                 const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
-                if (!absent || found->second.sec != 0 || found->second.nsec != 0) return false;
+                if (!absent || found->second.sec != 0 || found->second.nsec != 0) { parent_checked.emplace(key, false); return false; }
+                parent_checked.emplace(key, true);
                 continue;
             }
             if (status.error || (found->second.sec == 0 && found->second.nsec == 0) ||
-                status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) return false;
+                status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) { parent_checked.emplace(key, false); return false; }
+            parent_checked.emplace(key, true);
         }
         return true;
     };
@@ -803,11 +815,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         return false;
     }
 
-    std::string source = filesystem::read_file(path);
     tracked.clear();
-    // Most tracked records are around 100-200 bytes on disk. Reserving from the
-    // source size avoids repeated vector growth without requiring a first parse.
-    tracked.reserve(std::max<std::size_t>(8, source.size() / 160));
 #ifndef _WIN32
     std::string fast_content_dir, fast_output_dir;
     bool fast_dirs = simple_dir_string(config.content_dir, fast_content_dir) &&
@@ -816,17 +824,24 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     bool fast_dirs = false;
     std::string fast_content_dir, fast_output_dir;
 #endif
-
-    const std::uint64_t source_size = source.size();
-    const std::uint64_t source_hash = filesystem::hash_bytes(source);
+    std::error_code size_ec;
+    const std::uintmax_t raw_size = fs::file_size(path, size_ec);
+    const std::uint64_t source_size = size_ec ? 0 : static_cast<std::uint64_t>(raw_size);
+    // Stream the source hash so a valid compact tracked cache avoids retaining
+    // the whole (often 100+ MB) tracked.json buffer in memory.
+    const std::uint64_t source_hash = filesystem::hash_path_streamed(path);
     const std::uint64_t config_hash = tracked_config_hash(config);
     bool cache_used = false;
 #ifndef _WIN32
-    if (fast_dirs && source.size() >= large_project_threshold() * 80 && try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source.size(), fast_content_dir)) {
+    if (fast_dirs && source_size >= large_project_threshold() * 80 && try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir)) {
         cache_used = true;
     }
-
 #endif
+    std::string source;
+    if (!cache_used) source = filesystem::read_file(path);
+    // Most tracked records are around 100-200 bytes on disk. Reserving from the
+    // source size avoids repeated vector growth without requiring a first parse.
+    tracked.reserve(std::max<std::size_t>(8, source_size / 160));
     bool entries_valid = true;
     std::string entry_error;
     std::string parse_error;
@@ -834,7 +849,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 #ifndef _WIN32
     if (!cache_used && fast_dirs) {
         std::vector<TrackedInfo> fast_tracked;
-        if (source.size() >= large_project_threshold() * 80) {
+        if (source_size >= large_project_threshold() * 80) {
             std::vector<std::string_view> elements;
             elements.reserve(std::max<std::size_t>(8, source.size() / 140));
             if (split_simple_tracked_elements(source, elements)) {

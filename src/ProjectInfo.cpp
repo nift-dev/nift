@@ -174,6 +174,7 @@ struct ProjectInfo::CompactCache {
     const Record* records = nullptr;
     const char* append = nullptr;
     bool aligned = false;
+    bool authoritative = false;
     std::unordered_map<std::string_view, RawEntry> append_entries;
     std::vector<std::uint32_t> by_name_table;
     std::size_t by_name_mask = 0;
@@ -484,7 +485,8 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     const auto& h = cache->header;
     const std::uint64_t total = h.total_size;
     if ((h.version != 1 && h.version != kCompactVersion) || h.header_size != sizeof(CompactCache::Header) ||
-        h.record_size != sizeof(CompactCache::Record) || total < sizeof(CompactCache::Header) ||
+        h.record_size != sizeof(CompactCache::Record) || (h.reserved & ~1u) != 0 ||
+        total < sizeof(CompactCache::Header) ||
         total > cache->size || h.header_hash != CompactCache::header_hash_value(h) ||
         h.tracked_count > (1ull << 27) || h.string_count > (1ull << 28) ||
         h.dep_count > (1ull << 30) || h.list_count > (1ull << 27) || h.list_id_count > (1ull << 30) ||
@@ -512,6 +514,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     cache->list_ids = reinterpret_cast<const std::uint32_t*>(cache->data + h.list_ids_offset);
     cache->records = reinterpret_cast<const CompactCache::Record*>(cache->data + h.records_offset);
     cache->append = cache->data + h.append_offset;
+    cache->authoritative = (h.reserved & 1u) != 0;
     if (cache->string_offsets[0] != 0 || cache->string_offsets[h.string_count] != h.string_blob_size) return;
     for (std::uint64_t i = 0; i < h.string_count; ++i)
         if (cache->string_offsets[i] > cache->string_offsets[i + 1] || cache->string_offsets[i + 1] > h.string_blob_size) return;
@@ -638,6 +641,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
         if (ok) {
             header.append_size += added;
             header.total_size += added;
+            header.reserved = authoritative_metadata_ ? 1u : header.reserved;
             header.payload_hash = running.finish();
             header.header_hash = CompactCache::header_hash_value(header);
             ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(&header, sizeof(header), 1, out) == 1 && std::fflush(out) == 0;
@@ -744,6 +748,7 @@ void ProjectInfo::merge_pack_shards(bool replace_all) {
     header.version = kCompactVersion;
     header.header_size = sizeof(header);
     header.record_size = sizeof(CompactCache::Record);
+    header.reserved = authoritative_metadata_ ? 1u : 0u;
     header.sequence_hash = compact_sequence_hash(tracked);
     header.tracked_count = tracked.size();
     header.string_count = string_offsets.size() - 1;
@@ -932,9 +937,31 @@ bool ProjectInfo::open() {
         console::error("not a Nift project");
         return false;
     }
+    std::error_code public_ec;
+    const bool had_public = fs::is_directory(root / ".nift/public", public_ec);
     bool ok=load_config() && load_tracking() && watch_->load(root);
-    if(ok){reload_identity_catalogue();load_failed_pages();ensure_info_pack_loaded();ensure_dir_snapshot_loaded();}
+    if(ok){
+        reload_identity_catalogue();load_failed_pages();ensure_info_pack_loaded();ensure_dir_snapshot_loaded();
+        if (info_pack_enabled() && !config.strict_values) {
+            const fs::path marker = root / ".nift/public/authoritative-metadata";
+            if ((compact_cache_ && compact_cache_->authoritative) || filesystem::path_exists(marker)) authoritative_metadata_ = true;
+            else if (!had_public) { authoritative_metadata_ = true; fresh_metadata_ = true; }
+        }
+    }
     return ok;
+}
+
+bool ProjectInfo::activate_authoritative_metadata() {
+    if (!info_pack_enabled() || config.strict_values) return false;
+    std::error_code ec;
+    fs::create_directories(root / ".nift/public", ec);
+    if (ec) return false;
+    const fs::path marker = root / ".nift/public/authoritative-metadata";
+    if (!filesystem::path_exists(marker)) {
+        if (!filesystem::write_file(marker, "NIFT authoritative metadata v1\n")) return false;
+    }
+    authoritative_metadata_ = true;
+    return true;
 }
 
 bool ProjectInfo::load_config() {
@@ -1363,6 +1390,15 @@ std::string ProjectInfo::relative(const fs::path& path) const {
 }
 
 const std::string* ProjectInfo::read_shared_source(const fs::path& path) const {
+    if (content_root_absent_ && !content_root_prefix_.empty()) {
+#ifndef _WIN32
+        const auto& path_text = path.native();
+#else
+        const std::string path_text = path.generic_string();
+#endif
+        if (path_text.size() >= content_root_prefix_.size() &&
+            path_text.compare(0, content_root_prefix_.size(), content_root_prefix_) == 0) return nullptr;
+    }
     const std::string key = build_cache_key(path, has_build_dependencies);
     if (has_build_dependencies) {
         // Keep an in-flight read from publishing old output bytes after a
@@ -1511,6 +1547,7 @@ bool ProjectInfo::cached_user_dependencies_match(const TrackedInfo& info, const 
 
 bool ProjectInfo::load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* build_error, SidecarObservation* observation) const {
     if(observation)*observation=SidecarObservation{};
+    if (content_root_absent_) return true;
 #ifndef _WIN32
     const std::string fast_content = content_path_fast(info);
     if (!fast_content.empty()) {
@@ -1639,8 +1676,10 @@ void ProjectInfo::reset_build_caches() {
 }
 
 filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const {
+    std::uint64_t cache_hash = 0;
+    bool cache_it = false;
     if (cache) {
-        if (const auto* found = cache->find(relative_path)) return *found;
+        if (const auto* found = cache->find_or_remember(relative_path, cache_hash, cache_it)) return *found;
     }
     filesystem::DependencyStatus status;
 #ifndef _WIN32
@@ -1663,7 +1702,7 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
         const fs::path path = (root / std::string(relative_path)).lexically_normal();
         status = filesystem::dependency_status(path);
     }
-    if (cache && cache->remember_and_should_cache(relative_path)) cache->emplace(relative_path, status);
+    if (cache && cache_it) cache->emplace_hashed(relative_path, status, cache_hash);
     return status;
 }
 
@@ -2005,24 +2044,12 @@ bool parse_page_info_fast(std::string_view bytes, FastPageInfo& out) {
 namespace {
 }
 
-bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string& bytes,
-                                     const std::set<std::string>& dependencies, const std::set<std::string>& reqs,
-                                     const std::string& content_rel, const std::string& output_rel,
-                                     bool effective_minify, const SidecarObservation* observation,
-                                     const ReadObservations* observed, const PageSiteRecord* site) const {
-    if (!tls_active_pack_shard || tls_active_pack_shard->project != this || !info_pack_enabled()) return true;
-    ActivePackShard& shard = *tls_active_pack_shard;
-    if (!shard.ensure_open()) return false;
-#ifndef _WIN32
-    const std::string fast_info = info_path_fast(info);
-    filesystem::DependencyStatus status;
-    if (!fast_info.empty()) status = filesystem::dependency_status_native(fast_info.c_str());
-    else status = filesystem::dependency_status(info_path(info));
-#else
-    const auto status = filesystem::dependency_status(info_path(info));
-#endif
-    if (!status.exists || status.error) return true;
-    const std::string hooks_signature = build_script_signature(info);
+bool ProjectInfo::compact_record_eligible(const TrackedInfo& info,
+                                         const std::set<std::string>& dependencies,
+                                         const std::set<std::string>& reqs,
+                                         const SidecarObservation* observation,
+                                         const ReadObservations* observed,
+                                         const PageSiteRecord* site) const {
     bool eligible = !info.paginate_value().has_value() &&
                     observation && !observation->present && observation->bytes.empty() && observation->declarations.empty() &&
                     site && site->warnings.empty() && site->unknown_values == 0 &&
@@ -2044,6 +2071,33 @@ bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string&
         if (absent_values->size() > (1u << 24)) eligible = false;
         else for (const auto& value : *absent_values) if (value.size() > (1u << 20)) { eligible = false; break; }
     }
+    return eligible;
+}
+
+bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string& bytes,
+                                     const std::set<std::string>& dependencies, const std::set<std::string>& reqs,
+                                     const std::string& content_rel, const std::string& output_rel,
+                                     bool effective_minify, const SidecarObservation* observation,
+                                     const ReadObservations* observed, const PageSiteRecord* site,
+                                     const filesystem::DependencyStatus* mtime_status) const {
+    if (!tls_active_pack_shard || tls_active_pack_shard->project != this || !info_pack_enabled()) return true;
+    ActivePackShard& shard = *tls_active_pack_shard;
+    if (!shard.ensure_open()) return false;
+    filesystem::DependencyStatus status;
+    if (mtime_status) status = *mtime_status;
+    else {
+#ifndef _WIN32
+        const std::string fast_info = info_path_fast(info);
+        if (!fast_info.empty()) status = filesystem::dependency_status_native(fast_info.c_str());
+        else status = filesystem::dependency_status(info_path(info));
+#else
+        status = filesystem::dependency_status(info_path(info));
+#endif
+    }
+    if (!status.exists || status.error) return true;
+    const std::string hooks_signature = build_script_signature(info);
+    const bool eligible = compact_record_eligible(info, dependencies, reqs, observation, observed, site);
+    const std::set<std::string>* absent_values = observed ? &observed->absent : nullptr;
     if (info.name.empty() || info.name.size() > (1u << 20) || bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) return true;
     RawRecordHeader header{};
     header.name_length = static_cast<std::uint32_t>(info.name.size());
@@ -2094,11 +2148,18 @@ bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCa
 std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, DependencyStatusCache* cache) const {
 #ifndef _WIN32
     if (config.incremental_mode == "modified" && !identity_catalogue_) {
-        const std::string fast_output = output_path_fast(info);
-        const std::string fast_page_info = info_path_fast(info);
         const std::string fast_content_rel = content_relative_fast(info);
         const std::string fast_output_rel = output_relative_fast(info);
-        if (!fast_output.empty() && !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty()) {
+        std::string fast_page_info;
+        std::string fast_output;
+#ifndef _WIN32
+        const bool fast_paths_ready = !fast_content_rel.empty() && !fast_output_rel.empty();
+#else
+        fast_page_info = info_path_fast(info);
+        fast_output = output_path_fast(info);
+        const bool fast_paths_ready = !fast_output.empty() && !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty();
+#endif
+        if (fast_paths_ready) {
             std::vector<std::string> reasons;
             if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
             {
@@ -2149,45 +2210,88 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
 #endif
               }
             }
-            filesystem::DependencyStatus page_info_status;
-            { page_info_status = filesystem::dependency_status_native(fast_page_info.c_str()); }
-            if (!page_info_status.exists) {
-                reasons.push_back("page build metadata is missing");
-                return reasons;
+            bool compact_authoritative = false;
+            CompactCache::Entry compact_entry;
+            if (authoritative_metadata_ && compact_cache_ && compact_cache_->authoritative) {
+                const CompactCache& cc = *compact_cache_;
+                const auto appended = cc.append_entries.find(info.name);
+                bool overridden = false;
+                if (appended != cc.append_entries.end()) {
+                    overridden = true;
+                    if ((appended->second.flags & CompactCache::kComplex) == 0) {
+                        compact_entry.raw = &appended->second;
+                        compact_authoritative = true;
+                    }
+                }
+                if (!overridden) {
+                    const CompactCache::Record* record = nullptr;
+                    if (cc.aligned) {
+                        if (info.order < cc.header.tracked_count) {
+                            const auto* candidate = &cc.records[info.order];
+                            if (cc.string(candidate->name_id) == info.name) record = candidate;
+                        }
+                    } else {
+                        std::uint32_t record_index = 0;
+                        if (cc.find_record_by_name(info.name, record_index)) record = &cc.records[record_index];
+                    }
+                    if (record && (record->flags & CompactCache::kComplex) == 0) {
+                        compact_entry.record = record;
+                        compact_authoritative = true;
+                    }
+                }
             }
-            if (!page_info_status.error) {
+            filesystem::DependencyStatus page_info_status;
+            if (compact_authoritative) {
+                page_info_status.exists = true;
+                page_info_status.mtime.seconds = compact_entry.mtime_seconds();
+                page_info_status.mtime.nanoseconds = compact_entry.mtime_nanoseconds();
+            } else {
+                if (fast_page_info.empty()) fast_page_info = info_path_fast(info);
+                page_info_status = filesystem::dependency_status_native(fast_page_info.c_str());
+                if (!page_info_status.exists) {
+                    reasons.push_back("page build metadata is missing");
+                    return reasons;
+                }
+            }
+            if (compact_authoritative || !page_info_status.error) {
                 if (!config.strict_values && compact_cache_) {
                     const CompactCache& cache_ref = *compact_cache_;
                     CompactCache::Entry entry;
                     bool found = false;
-                    bool overridden = false;
-                    const auto appended = cache_ref.append_entries.find(info.name);
-                    if (appended != cache_ref.append_entries.end()) {
-                        overridden = true;
-                        if ((appended->second.flags & CompactCache::kComplex) == 0) {
-                            entry.raw = &appended->second;
-                            found = true;
-                        }
-                    }
-                    if (!overridden) {
-                        const CompactCache::Record* record = nullptr;
-                        if (cache_ref.aligned) {
-                            if (info.order < cache_ref.header.tracked_count) {
-                                const auto* candidate = &cache_ref.records[info.order];
-                                if (cache_ref.string(candidate->name_id) == info.name) record = candidate;
+                    if (compact_authoritative) {
+                        entry = compact_entry;
+                        found = true;
+                    } else {
+                        bool overridden = false;
+                        const auto appended = cache_ref.append_entries.find(info.name);
+                        if (appended != cache_ref.append_entries.end()) {
+                            overridden = true;
+                            if ((appended->second.flags & CompactCache::kComplex) == 0) {
+                                entry.raw = &appended->second;
+                                found = true;
                             }
-                        } else {
-                            std::uint32_t record_index = 0;
-                            if (cache_ref.find_record_by_name(info.name, record_index)) record = &cache_ref.records[record_index];
                         }
-                        if (record && (record->flags & CompactCache::kComplex) == 0) {
-                            entry.record = record;
-                            found = true;
+                        if (!overridden) {
+                            const CompactCache::Record* record = nullptr;
+                            if (cache_ref.aligned) {
+                                if (info.order < cache_ref.header.tracked_count) {
+                                    const auto* candidate = &cache_ref.records[info.order];
+                                    if (cache_ref.string(candidate->name_id) == info.name) record = candidate;
+                                }
+                            } else {
+                                std::uint32_t record_index = 0;
+                                if (cache_ref.find_record_by_name(info.name, record_index)) record = &cache_ref.records[record_index];
+                            }
+                            if (record && (record->flags & CompactCache::kComplex) == 0) {
+                                entry.record = record;
+                                found = true;
+                            }
                         }
                     }
                     if (found &&
-                        entry.mtime_seconds() == page_info_status.mtime.seconds &&
-                        entry.mtime_nanoseconds() == page_info_status.mtime.nanoseconds) {
+                        (compact_authoritative ||
+                         (entry.mtime_seconds() == page_info_status.mtime.seconds &&
+                          entry.mtime_nanoseconds() == page_info_status.mtime.nanoseconds))) {
                         std::string current_output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
                         std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
                                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -2269,6 +2373,10 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                             }
                         }
                     }
+                }
+                if (compact_authoritative) {
+                    if (reasons.empty()) reasons.push_back("page build metadata changed");
+                    return reasons;
                 }
                 std::optional<std::string> bytes;
                 bool parsed_ok = false;
@@ -2944,17 +3052,66 @@ void ProjectInfo::read_observation_reasons(const json::Document& document, std::
         reasons.push_back("environment changed");
 }
 
+void ProjectInfo::remove_obsolete_info_files() {
+    if (!authoritative_metadata_) return;
+    ensure_info_pack_loaded();
+    if (!compact_cache_ || !compact_cache_->authoritative) return;
+    const CompactCache& cache = *compact_cache_;
+    for (const auto& info : tracked) {
+        bool found = false;
+        bool complex = false;
+        const auto appended = cache.append_entries.find(info.name);
+        if (appended != cache.append_entries.end()) {
+            found = true;
+            complex = (appended->second.flags & CompactCache::kComplex) != 0;
+        } else {
+            const CompactCache::Record* record = nullptr;
+            if (cache.aligned) {
+                if (info.order < cache.header.tracked_count) {
+                    const auto* candidate = &cache.records[info.order];
+                    if (cache.string(candidate->name_id) == info.name) record = candidate;
+                }
+            } else {
+                std::uint32_t record_index = 0;
+                if (cache.find_record_by_name(info.name, record_index)) record = &cache.records[record_index];
+            }
+            if (record) { found = true; complex = (record->flags & CompactCache::kComplex) != 0; }
+        }
+        if (found && !complex) {
+            std::error_code ec;
+            filesystem::remove_owned_file(info_path(info));
+        }
+    }
+}
+
 bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::string>& dependencies, const std::set<std::string>& reqs, std::size_t pagination_pages, const std::map<std::string,std::string>& snapshots, const SidecarObservation* observation,
                                   const ReadObservations* observed,
                                   const PageSiteRecord* site) const {
-    const std::string content_name = relative(content_path(info));
-    const std::string output_name = relative(output_path(info));
+    std::string content_name = content_relative_fast(info);
+    if (content_name.empty()) content_name = relative(content_path(info));
+    std::string output_name = output_relative_fast(info);
+    if (output_name.empty()) output_name = relative(output_path(info));
     std::string output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
     std::transform(output_extension.begin(), output_extension.end(), output_extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const bool effective_minify = info.minify_value().has_value()
         ? *info.minify_value()
         : config.minify_exts.count(output_extension) != 0;
+    const bool authoritative_eligible = authoritative_metadata_ && info_pack_enabled() && !config.strict_values &&
+        compact_record_eligible(info, dependencies, reqs, observation, observed, site);
+    if (authoritative_eligible) {
+        auto now = std::chrono::system_clock::now().time_since_epoch();
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();
+        filesystem::DependencyStatus stamp;
+        stamp.exists = true;
+        stamp.mtime.seconds = static_cast<std::int64_t>(ns / 1000000000ll);
+        stamp.mtime.nanoseconds = static_cast<std::uint32_t>(ns % 1000000000ll);
+        if (stamp.mtime.nanoseconds > 999999999u) stamp.mtime.nanoseconds = 0;
+        const bool appended = append_pack_record(info, std::string{}, dependencies, reqs, content_name, output_name,
+                                                 effective_minify, observation, observed, site, &stamp);
+        test_crash_point("page-info", info.name);
+        return appended;
+    }
     std::string pagination_template;
     std::string pagination_separator;
     std::size_t pagination_items_per_page = 0;
@@ -3354,7 +3511,10 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         return true;
     };
     if(!item_script("pre-build"))return false;
-    if (!filesystem::path_exists(content) && !config.optional_content) {
+    std::error_code content_status_error;
+    const fs::file_status content_status = content_root_absent_ ? fs::file_status(fs::file_type::not_found) : fs::status(content, content_status_error);
+    const bool content_exists = !content_root_absent_ && !content_status_error && fs::exists(content_status);
+    if (!content_exists && !config.optional_content) {
         report_build_error({info.name, content, 0, "content file does not exist"}, out_error);
         return false;
     }
@@ -3418,7 +3578,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     // (an executable script stays executable; a normal content file keeps its
     // ordinary mode), falling back to read-only when the source mode cannot be
     // read. `info`-metadata writes keep the default read-only mode.
-    fs::perms output_mode = filesystem::file_permissions(content_path(info));
+    fs::perms output_mode = content_exists ? content_status.permissions() : fs::perms::unknown;
     if (output_mode == fs::perms::unknown || output_mode == fs::perms::none)
         output_mode = fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read;
 
@@ -3539,6 +3699,22 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
 
 int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count) {
     last_build_settled_ = false;
+    if (config.optional_content) {
+        std::error_code content_ec;
+        content_root_absent_ = !fs::is_directory(root / config.content_dir, content_ec);
+        if (content_root_absent_) {
+            fs::path prefix = (root / config.content_dir).lexically_normal();
+#ifndef _WIN32
+            content_root_prefix_ = prefix.native();
+            if (!content_root_prefix_.empty() && content_root_prefix_.back() != '/')
+                content_root_prefix_.push_back('/');
+#else
+            content_root_prefix_ = prefix.generic_string();
+            if (!content_root_prefix_.empty() && content_root_prefix_.back() != '/')
+                content_root_prefix_.push_back('/');
+#endif
+        } else content_root_prefix_.clear();
+    } else { content_root_absent_ = false; content_root_prefix_.clear(); }
     ensure_info_pack_loaded();
     { std::lock_guard<std::mutex> lock(output_listing_mutex_); output_dir_listings_.clear(); }
     std::vector<BuildJob> expanded_jobs;
@@ -3581,7 +3757,16 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     // any affected file with hooks serializes the build to keep hooks safe
     // and their output readable.
     bool any_file_hooks = false;
-    for (const auto& job : jobs) for(const auto& hook:job.info->build_hooks_value()) if(hook.first.find(' ')!=std::string::npos) any_file_hooks=true;
+    for (const auto& job : jobs) {
+        for(const auto& hook:job.info->build_hooks_value()) if(hook.first.find(' ')!=std::string::npos) any_file_hooks=true;
+        if (!job.info->build_hooks_value().empty() || !job.info->pipeline().discovered_hooks.empty()) {
+            // A per-page hook can create content/sidecars after build start; keep
+            // the ordinary per-page reads so optional-content absence is not
+            // cached across such a mutation.
+            content_root_absent_ = false;
+            content_root_prefix_.clear();
+        }
+    }
     if (any_file_hooks) thread_count = 1;
 
     std::atomic<std::size_t> next{0};
@@ -3899,6 +4084,20 @@ int ProjectInfo::build_all(bool force, bool explain, bool repair) {
 }
 
 int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool explain, bool repair) {
+    if (info_pack_enabled() && !config.strict_values) {
+        if (!authoritative_metadata_ && (force || repair)) {
+            authoritative_metadata_ = true;
+            converted_authoritative_ = true;
+        }
+        if (authoritative_metadata_) {
+            if (!activate_authoritative_metadata()) {
+                ownership.finish();
+                std::lock_guard<std::mutex> lock(console::output_mutex);
+                std::cerr << console::error_label() << " could not initialise authoritative page metadata\n";
+                return 1;
+            }
+        }
+    }
     flush_pending_sidecar_cache();
     mutation_started_.store(false, std::memory_order_relaxed);
     unresolved_mutation_.store(false, std::memory_order_relaxed);
@@ -3967,6 +4166,7 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
     }
 
     const int result = build_many(jobs, false, explain, tracked.size());
+    if (result == 0 && converted_authoritative_) remove_obsolete_info_files();
     test_crash_point("pages-done");
     if (result == 0) {
         std::string hook_error;
