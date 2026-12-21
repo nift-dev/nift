@@ -135,7 +135,13 @@ static int open_cached_or_path(const char* path, const DirFdLookup& dir, int fla
     if (dir.fd >= 0) {
         do fd = ::openat(dir.fd, dir.base, flags, mode); while (fd < 0 && errno == EINTR);
         if (fd >= 0) return fd;
-        thread_dir_fd_cache().invalidate(path);
+        // A cached directory fd can be stale after its directory was removed
+        // or replaced. Fall back to the full path; only discard the cached fd
+        // when the path fallback succeeds, so ordinary missing-file probes do
+        // not defeat the directory cache.
+        do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
+        if (fd >= 0) thread_dir_fd_cache().invalidate(path);
+        return fd;
     }
     do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
     return fd;
@@ -146,7 +152,9 @@ static int stat_cached_or_path(const char* path, const DirFdLookup& dir, struct 
     if (dir.fd >= 0) {
         do rc = ::fstatat(dir.fd, dir.base, &info, 0); while (rc != 0 && errno == EINTR);
         if (rc == 0) return 0;
-        thread_dir_fd_cache().invalidate(path);
+        do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
+        if (rc == 0) thread_dir_fd_cache().invalidate(path);
+        return rc;
     }
     do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
     return rc;
@@ -600,8 +608,8 @@ bool refresh_modified_time_now(const fs::path& path) {
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     int rc = dir.fd >= 0 ? ::utimensat(dir.fd, dir.base, nullptr, 0) : ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
     if (rc != 0 && dir.fd >= 0) {
-        thread_dir_fd_cache().invalidate(path.c_str());
         rc = ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
+        if (rc == 0) thread_dir_fd_cache().invalidate(path.c_str());
     }
     return rc == 0;
 #else
@@ -650,8 +658,8 @@ static bool apply_mode(const fs::path& path, fs::perms mode) {
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     int rc = dir.fd >= 0 ? ::fchmodat(dir.fd, dir.base, static_cast<mode_t>(bits), 0) : ::chmod(path.c_str(), bits);
     if (rc != 0 && dir.fd >= 0) {
-        thread_dir_fd_cache().invalidate(path.c_str());
         rc = ::chmod(path.c_str(), bits);
+        if (rc == 0) thread_dir_fd_cache().invalidate(path.c_str());
     }
     return rc == 0;
 #endif
