@@ -826,19 +826,31 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 #endif
     std::error_code size_ec;
     const std::uintmax_t raw_size = fs::file_size(path, size_ec);
-    const std::uint64_t source_size = size_ec ? 0 : static_cast<std::uint64_t>(raw_size);
-    // Stream the source hash so a valid compact tracked cache avoids retaining
-    // the whole (often 100+ MB) tracked.json buffer in memory.
-    const std::uint64_t source_hash = filesystem::hash_path_streamed(path);
+    std::uint64_t source_size = size_ec ? 0 : static_cast<std::uint64_t>(raw_size);
     const std::uint64_t config_hash = tracked_config_hash(config);
     bool cache_used = false;
+    std::string source;
+    std::uint64_t source_hash = 0;
+    const std::uint64_t compact_min_size = static_cast<std::uint64_t>(large_project_threshold()) * 80;
 #ifndef _WIN32
-    if (fast_dirs && source_size >= large_project_threshold() * 80 && try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir)) {
-        cache_used = true;
+    // For compact-cache-eligible projects stream the hash so a valid cache
+    // avoids retaining the whole (often 100+ MB) tracked.json buffer. Small
+    // projects keep the historical single read and hash in memory.
+    if (fast_dirs && source_size >= compact_min_size) {
+        source_hash = filesystem::hash_path_streamed(path);
+        if (try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir))
+            cache_used = true;
     }
 #endif
-    std::string source;
-    if (!cache_used) source = filesystem::read_file(path);
+    if (!cache_used) {
+        source = filesystem::read_file(path);
+        if (source_size < compact_min_size) {
+            source_size = source.size();
+            source_hash = filesystem::hash_bytes(source);
+        } else if (source_hash == 0) {
+            source_hash = filesystem::hash_bytes(source);
+        }
+    }
     // Most tracked records are around 100-200 bytes on disk. Reserving from the
     // source size avoids repeated vector growth without requiring a first parse.
     tracked.reserve(std::max<std::size_t>(8, source_size / 160));
