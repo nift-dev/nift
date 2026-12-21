@@ -5322,7 +5322,7 @@ $(KIND_BITS_MUTANT): tests/rt/kind_bits.cpp src/rt/infer.h
 .PHONY: test-runtime2-kind-bits
 test-runtime2-kind-bits: $(KIND_BITS_UNIT) $(KIND_BITS_MUTANT)
 	"$(KIND_BITS_UNIT)"
-	! "$(KIND_BITS_MUTANT)"
+	if "$(KIND_BITS_MUTANT)"; then echo "FAIL: kind-bits mutant unexpectedly passed" >&2; exit 1; fi
 
 # CP12C Slice 1 C1-A: rejected cyclic cell stores, atomicity and no leak.
 CLOSURE_CYCLE_STRESS := $(TEST_DIR)/rt/closure-cycle-stress$(EXEEXT)
