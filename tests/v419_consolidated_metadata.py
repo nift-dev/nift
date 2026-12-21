@@ -203,6 +203,15 @@ def test_mixed_and_features(scratch):
     run(root, "rm", "p/3")
     out = run(root, "build").stdout
     check("mixed: deleted output removed", not (root / "public/p/3.html").exists())
+    # External project path dependency (outside the project root).
+    write(scratch, "outside-ext.txt", "ext-1\n")
+    write(root, "content/ext.html", "@input('../outside-ext.txt')\n")
+    run(root, "track", "ext", "External", "templates/template.html")
+    run(root, "build")
+    check("mixed: external dependency output", "ext-1" in (root / "public/ext.html").read_text())
+    write(scratch, "outside-ext.txt", "ext-2\n"); time.sleep(0.015)
+    out = run(root, "build").stdout
+    check("mixed: external dependency change rebuilds", "built ext" in out and "ext-2" in (root / "public/ext.html").read_text(), out)
     # Missing generated output and failed page.
     (root / "public/p/4.html").unlink()
     out = run(root, "build").stdout
