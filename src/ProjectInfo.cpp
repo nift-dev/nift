@@ -160,9 +160,7 @@ struct ProjectInfo::CompactCache {
     };
     const char* data = nullptr;
     std::size_t size = 0;
-#ifndef _WIN32
-    void* mapping = nullptr;
-#else
+#ifdef _WIN32
     std::string fallback;
 #endif
     Header header{};
@@ -173,6 +171,7 @@ struct ProjectInfo::CompactCache {
     const std::uint32_t* list_ids = nullptr;
     const Record* records = nullptr;
     const char* append = nullptr;
+    void* mapping = nullptr;
     bool aligned = false;
     bool authoritative = false;
     std::unordered_map<std::string_view, RawEntry> append_entries;
@@ -3413,10 +3412,15 @@ void ProjectInfo::remove_obsolete_info_files() {
 bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::string>& dependencies, const std::set<std::string>& reqs, std::size_t pagination_pages, const std::map<std::string,std::string>& snapshots, const SidecarObservation* observation,
                                   const ReadObservations* observed,
                                   const PageSiteRecord* site) const {
+#ifndef _WIN32
     std::string content_name = content_relative_fast(info);
     if (content_name.empty()) content_name = relative(content_path(info));
     std::string output_name = output_relative_fast(info);
     if (output_name.empty()) output_name = relative(output_path(info));
+#else
+    const std::string content_name = relative(content_path(info));
+    const std::string output_name = relative(output_path(info));
+#endif
     std::string output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
     std::transform(output_extension.begin(), output_extension.end(), output_extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
