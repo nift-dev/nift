@@ -15,6 +15,9 @@ std::string read_file(const std::filesystem::path& path);
 // otherwise. Lets callers classify one read into the typed error semantics
 // without separate exists/readable/open probes (performance-regression repair).
 std::optional<std::string> read_file_checked(const std::filesystem::path& path);
+// Drop thread-local directory-fd shortcuts (POSIX). Project open calls this so
+// an externally removed/recreated project directory cannot leave a stale fd.
+void clear_thread_dir_fd_cache();
 void begin_recovery_epoch();
 // Set a file's modification time to "now" as the filesystem stamps writes
 // (kernel clock on POSIX), so it compares consistently with ordinary edits.

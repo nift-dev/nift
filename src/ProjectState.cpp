@@ -12,6 +12,7 @@ namespace fs = std::filesystem;
 ProjectState::~ProjectState() = default;
 
 bool ProjectState::open(const std::filesystem::path& root, std::string& error) {
+    filesystem::clear_thread_dir_fd_cache();
     // Build the candidate snapshot entirely in locals. Commit only if the whole
     // snapshot validates, so a failure can never expose partial state.
     const fs::path candidate_root = fs::absolute(root).lexically_normal();
@@ -57,6 +58,7 @@ bool ProjectState::open(const std::filesystem::path& root, std::string& error) {
 }
 
 void ProjectState::reset() {
+    filesystem::clear_thread_dir_fd_cache();
     root_.clear();
     config_ = Config{};
     tracked_.clear();

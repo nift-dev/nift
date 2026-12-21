@@ -105,7 +105,7 @@ struct TrackedInfo {
 private:
     TrackedExtras& ensure_extras() {
         if (!extras) extras = std::make_shared<TrackedExtras>();
-        else if (!extras.unique()) extras = std::make_shared<TrackedExtras>(*extras);
+        else if (extras.use_count() != 1) extras = std::make_shared<TrackedExtras>(*extras);
         return *extras;
     }
 };

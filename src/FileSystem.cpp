@@ -68,6 +68,22 @@ static inline std::uint64_t dir_hash(std::string_view s) {
 class ThreadDirFdCache {
 public:
     ~ThreadDirFdCache() { clear(); }
+    void clear() {
+        for (auto& entry : entries_) if (entry.second.fd >= 0) { ::close(entry.second.fd); entry.second.fd = -1; }
+        entries_.clear();
+    }
+    void invalidate(const char* path) {
+        if (!path) return;
+        const char* slash = std::strrchr(path, '/');
+        if (!slash || slash == path || !slash[1]) return;
+        const std::string_view parent(path, static_cast<std::size_t>(slash - path));
+        auto it = entries_.find(dir_hash(parent));
+        if (it != entries_.end() && it->second.parent.size() == parent.size() &&
+            std::memcmp(it->second.parent.data(), parent.data(), parent.size()) == 0) {
+            if (it->second.fd >= 0) { ::close(it->second.fd); it->second.fd = -1; }
+            entries_.erase(it);
+        }
+    }
     DirFdLookup lookup(const char* path) {
         if (!path) return {};
         const char* slash = std::strrchr(path, '/');
@@ -99,10 +115,6 @@ public:
         return {fd, slash + 1};
     }
 private:
-    void clear() {
-        for (auto& entry : entries_) if (entry.second.fd >= 0) { ::close(entry.second.fd); entry.second.fd = -1; }
-        entries_.clear();
-    }
     void evict_one() {
         auto victim = entries_.end();
         for (auto it = entries_.begin(); it != entries_.end(); ++it)
@@ -117,8 +129,36 @@ private:
     std::uint64_t clock_ = 0;
 };
 static ThreadDirFdCache& thread_dir_fd_cache() { return nift::tls::owned<ThreadDirFdCache>(); }
+
+static int open_cached_or_path(const char* path, const DirFdLookup& dir, int flags, mode_t mode = 0) {
+    int fd;
+    if (dir.fd >= 0) {
+        do fd = ::openat(dir.fd, dir.base, flags, mode); while (fd < 0 && errno == EINTR);
+        if (fd >= 0) return fd;
+        thread_dir_fd_cache().invalidate(path);
+    }
+    do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
+    return fd;
+}
+
+static int stat_cached_or_path(const char* path, const DirFdLookup& dir, struct stat& info) {
+    int rc;
+    if (dir.fd >= 0) {
+        do rc = ::fstatat(dir.fd, dir.base, &info, 0); while (rc != 0 && errno == EINTR);
+        if (rc == 0) return 0;
+        thread_dir_fd_cache().invalidate(path);
+    }
+    do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
+    return rc;
+}
 }
 #endif
+
+void clear_thread_dir_fd_cache() {
+#ifndef _WIN32
+    thread_dir_fd_cache().clear();
+#endif
+}
 
 std::string read_file(const fs::path& path) {
     return read_file_checked(path).value_or(std::string());
@@ -129,10 +169,7 @@ std::optional<std::string> read_file_checked_native(const fs::path::value_type* 
     return read_file_checked(fs::path(path));
 #else
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
-    int fd;
-    do fd = dir.fd >= 0 ? ::openat(dir.fd, dir.base, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
-                        : ::open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    while (fd < 0 && errno == EINTR);
+    const int fd = open_cached_or_path(path, dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
     struct stat status{};
@@ -175,10 +212,7 @@ std::optional<std::string> read_file_checked(const fs::path& path) {
     // a file replacement between type check and open from producing an empty
     // or unrelated read under parallel renders.
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    int fd;
-    do fd = dir.fd >= 0 ? ::openat(dir.fd, dir.base, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
-                        : ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    while (fd < 0 && errno == EINTR);
+    const int fd = open_cached_or_path(path.c_str(), dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile {
         int fd;
@@ -471,6 +505,8 @@ bool replace_file_atomic(const fs::path& temp, const fs::path& path) {
     if (dir.fd >= 0) {
         const DirFdLookup temp_dir = thread_dir_fd_cache().lookup(temp.c_str());
         if (temp_dir.fd == dir.fd && ::renameat(dir.fd, temp_dir.base, dir.fd, dir.base) == 0) return true;
+        thread_dir_fd_cache().invalidate(path.c_str());
+        thread_dir_fd_cache().invalidate(temp.c_str());
     }
     std::error_code error;
     fs::rename(temp, path, error);
@@ -484,9 +520,7 @@ static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 #ifndef _WIN32
     const DirFdLookup dir = thread_dir_fd_cache().lookup(temp.c_str());
     if (dir.fd >= 0) {
-        int fd;
-        do fd = ::openat(dir.fd, dir.base, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-        while (fd < 0 && errno == EINTR);
+        const int fd = open_cached_or_path(temp.c_str(), dir, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (fd < 0) return false;
         struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
         std::size_t offset = 0;
@@ -510,14 +544,10 @@ static bool file_contents_equal(const fs::path& path, const std::string& content
 #ifndef _WIN32
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     struct stat info{};
-    if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path.c_str(), &info)) != 0 ||
-        !S_ISREG(info.st_mode)) return false;
+    if (stat_cached_or_path(path.c_str(), dir, info) != 0 || !S_ISREG(info.st_mode)) return false;
     if (info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) != contents.size()) return false;
     if (contents.empty()) return true;
-    int fd;
-    do fd = dir.fd >= 0 ? ::openat(dir.fd, dir.base, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY)
-                        : ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    while (fd < 0 && errno == EINTR);
+    const int fd = open_cached_or_path(path.c_str(), dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return false;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
     constexpr std::size_t chunk_size = 65536;
@@ -568,7 +598,12 @@ static bool file_contents_equal(const fs::path& path, const std::string& content
 bool refresh_modified_time_now(const fs::path& path) {
 #ifndef _WIN32
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    return (dir.fd >= 0 ? ::utimensat(dir.fd, dir.base, nullptr, 0) : ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0)) == 0;
+    int rc = dir.fd >= 0 ? ::utimensat(dir.fd, dir.base, nullptr, 0) : ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
+    if (rc != 0 && dir.fd >= 0) {
+        thread_dir_fd_cache().invalidate(path.c_str());
+        rc = ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
+    }
+    return rc == 0;
 #else
     // NTFS stamps ordinary writes from the coarse system clock
     // (GetSystemTimeAsFileTime, ~15.6 ms ticks); file_clock::now() uses the
@@ -613,7 +648,12 @@ static bool apply_mode(const fs::path& path, fs::perms mode) {
 #else
     const auto bits = static_cast<unsigned>(mode & fs::perms::all);
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    return (dir.fd >= 0 ? ::fchmodat(dir.fd, dir.base, static_cast<mode_t>(bits), 0) : ::chmod(path.c_str(), bits)) == 0;
+    int rc = dir.fd >= 0 ? ::fchmodat(dir.fd, dir.base, static_cast<mode_t>(bits), 0) : ::chmod(path.c_str(), bits);
+    if (rc != 0 && dir.fd >= 0) {
+        thread_dir_fd_cache().invalidate(path.c_str());
+        rc = ::chmod(path.c_str(), bits);
+    }
+    return rc == 0;
 #endif
 }
 
@@ -621,7 +661,7 @@ static bool is_readonly(const fs::path& path) {
 #ifndef _WIN32
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
     struct stat info{};
-    if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path.c_str(), &info)) != 0) return false;
+    if (stat_cached_or_path(path.c_str(), dir, info) != 0) return false;
     return (info.st_mode & S_IWUSR) == 0;
 #else
     std::error_code error;
@@ -782,7 +822,7 @@ bool path_exists_native(const fs::path::value_type* path) {
 #else
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
     struct stat info {};
-    return (dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path, &info)) == 0;
+    return stat_cached_or_path(path, dir, info) == 0;
 #endif
 }
 
@@ -973,7 +1013,7 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
 #else
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
     struct stat info{};
-    if ((dir.fd >= 0 ? ::fstatat(dir.fd, dir.base, &info, 0) : ::stat(path, &info)) != 0) {
+    if (stat_cached_or_path(path, dir, info) != 0) {
         result.error = std::error_code(errno, std::generic_category());
         return result;
     }
