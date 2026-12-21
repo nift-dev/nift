@@ -26,7 +26,11 @@ PY
 [ -s .nift/public/page-cache.bin ] || { echo "FAIL: missing compact page cache"; exit 1; }
 [ -s .nift/public/dir-snapshot.bin ] || { echo "FAIL: missing dir snapshot"; exit 1; }
 [ -s .nift/public/tracked-cache.bin ] || { echo "FAIL: missing tracked cache"; exit 1; }
-echo "PASS  large caches created"
+[ -s .nift/public/authoritative-metadata ] || { echo "FAIL: missing authoritative marker"; exit 1; }
+# v4.19: fresh large modified-mode projects publish eligible metadata only in
+# page-cache.bin, not per-page .info.json files.
+[ "$(find .nift -name '*.info.json' | wc -l)" = "0" ] || { echo "FAIL: unexpected per-page info files"; exit 1; }
+echo "PASS  large caches created (authoritative)"
 # no-op stays clean
 out=$("$NIFT" build 2>&1); printf '%s\n' "$out" | grep -q 'built ' && { echo "FAIL: no-op rebuilt: $out"; exit 1; }
 echo "PASS  no-op clean"
@@ -40,19 +44,11 @@ rm public/p/5.html
 "$NIFT" build | grep -q 'built p/5'
 test -f public/p/5.html
 echo "PASS  output deletion recovery"
-# externally corrupted page-info is detected (mtime change) and repaired
-python3 - <<'PY'
-import json,os
-p='.nift/public/p/6.info.json'; os.chmod(p,0o644); d=json.load(open(p)); d['title']='CORRUPT'; d['name']='p/6'; open(p,'w').write(json.dumps(d))
-PY
-"$NIFT" build >/dev/null
-grep -q '"title": "T6"' .nift/public/p/6.info.json || { echo "FAIL: corrupt info not rebuilt"; exit 1; }
-echo "PASS  corrupt info repair"
-# corrupt compact cache is ignored (fallback to authoritative info files), still no-op clean
+# corrupted consolidated metadata is detected and rebuilt (no stale metadata fallback)
 printf 'garbage' > .nift/public/page-cache.bin
-"$NIFT" build >/dev/null
-out=$("$NIFT" build 2>&1); printf '%s\n' "$out" | grep -q 'built ' && { echo "FAIL: corrupt pack caused rebuild: $out"; exit 1; }
-echo "PASS  corrupt pack fallback"
+out=$("$NIFT" build 2>&1); printf '%s\n' "$out" | grep -q 'built ' || { echo "FAIL: corrupt pack did not rebuild: $out"; exit 1; }
+out=$("$NIFT" build 2>&1); printf '%s\n' "$out" | grep -q 'built ' && { echo "FAIL: corrupt pack recovery left dirty metadata: $out"; exit 1; }
+echo "PASS  corrupt pack rebuild"
 # tracked registry change invalidates cache and rebuilds only affected page
 python3 - <<'PY'
 import json

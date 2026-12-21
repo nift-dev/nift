@@ -275,6 +275,7 @@ private:
     bool converted_authoritative_ = false;
     bool content_root_absent_ = false;
     std::string content_root_prefix_;
+    std::string content_root_relative_;
     mutable std::mutex pack_shards_mutex_;
     mutable std::vector<std::string> pack_shard_paths_;
     // Directory-mtime snapshots for generated output and content parents.
@@ -297,7 +298,8 @@ private:
     void ensure_info_pack_loaded() const;
     void reset_info_pack() const;
     bool info_pack_enabled() const;
-    void merge_pack_shards(bool replace_all);
+    bool merge_pack_shards(bool replace_all);
+    void release_pack_record_range(std::size_t first, std::size_t count) const;
     void invalidate_tracked_indexes() const;
     mutable std::unordered_map<std::string, std::size_t> tracked_index_;
     mutable std::unordered_set<std::string> tracked_output_index_;
@@ -348,7 +350,12 @@ private:
                             bool effective_minify, const SidecarObservation* observation,
                             const ReadObservations* observed, const PageSiteRecord* site,
                             const filesystem::DependencyStatus* mtime_status = nullptr) const;
-    bool activate_authoritative_metadata();
+    bool activate_authoritative_metadata(bool cleanup_required);
+    bool finalize_authoritative_metadata();
+    void retire_authoritative_metadata_if_disabled();
+    std::optional<std::vector<std::string>> authoritative_page_reasons(
+        const TrackedInfo& info, const std::string& content_rel, const std::string& output_rel,
+        DependencyStatusCache* cache, bool output_missing_checked = false) const;
     void remove_obsolete_info_files();
     bool cached_user_dependencies_match(const TrackedInfo& info, const json::Document& document) const;
     bool load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* error = nullptr, SidecarObservation* observation = nullptr) const;
