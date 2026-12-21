@@ -1,172 +1,178 @@
 {
-  "candidate": "fb738461755837f728704631cee6bbd68b17fa61",
-  "candidate_tree": "78e2ef550c382a243ca79d3fdddc46eb06cedbf1",
-  "binary_sha256": "fbbcc77eecf08456d42a39d1f0ed3d49826831480b0606c1ff52e885c51f7529",
+  "candidate": "9ed6a21848f80e3063ed624b396aee2b555eeea1",
+  "candidate_tree": "8f503767fe925311af1f0eaa1a7128b4ae701529",
+  "binary_sha256": "5d3a50d27df92b9b3799cb822b88e4697f49922d4ec932d93f5af16e7f22e4b0",
   "platform": "Linux",
-  "passed": 27,
+  "passed": 28,
   "failed": 0,
   "skipped": 0,
   "results": [
     {
       "suite": "test-call-semantics",
       "status": "passed",
-      "seconds": 2.89,
+      "seconds": 2.71,
       "detail": ""
     },
     {
       "suite": "test-conformance",
       "status": "passed",
-      "seconds": 10.68,
+      "seconds": 6.31,
       "detail": ""
     },
     {
       "suite": "test-control-flow",
       "status": "passed",
-      "seconds": 3.51,
+      "seconds": 3.57,
       "detail": ""
     },
     {
       "suite": "test-prepared-method-parity",
       "status": "passed",
-      "seconds": 2.67,
+      "seconds": 2.45,
       "detail": ""
     },
     {
       "suite": "test-v48-bytes-index-parity",
       "status": "passed",
-      "seconds": 2.66,
+      "seconds": 2.51,
       "detail": ""
     },
     {
       "suite": "test-v48-comparison-parity",
       "status": "passed",
-      "seconds": 2.77,
+      "seconds": 2.58,
       "detail": ""
     },
     {
       "suite": "test-v48-callable-parity",
       "status": "passed",
-      "seconds": 2.65,
+      "seconds": 2.5,
       "detail": ""
     },
     {
       "suite": "test-v48-map-set-index",
       "status": "passed",
-      "seconds": 2.89,
+      "seconds": 2.72,
       "detail": ""
     },
     {
       "suite": "test-cp17-bytes",
       "status": "passed",
-      "seconds": 2.78,
+      "seconds": 2.58,
       "detail": ""
     },
     {
       "suite": "test-cp18-bytes",
       "status": "passed",
-      "seconds": 6.76,
+      "seconds": 3.03,
       "detail": ""
     },
     {
       "suite": "test-cp19-bytes",
       "status": "passed",
-      "seconds": 2.96,
+      "seconds": 2.73,
       "detail": ""
     },
     {
       "suite": "test-cp20-bytes",
       "status": "passed",
-      "seconds": 2.66,
+      "seconds": 2.51,
       "detail": ""
     },
     {
       "suite": "test-cp21-bytes",
       "status": "passed",
-      "seconds": 13.35,
+      "seconds": 2.33,
       "detail": ""
     },
     {
       "suite": "test-parser-hardening",
       "status": "passed",
-      "seconds": 2.98,
+      "seconds": 2.82,
       "detail": ""
     },
     {
       "suite": "test-v42-language",
       "status": "passed",
-      "seconds": 2.91,
+      "seconds": 2.94,
       "detail": ""
     },
     {
       "suite": "test-v43-language",
       "status": "passed",
-      "seconds": 10.66,
+      "seconds": 14.42,
       "detail": ""
     },
     {
       "suite": "test-v49-selector-parity",
       "status": "passed",
-      "seconds": 3.37,
+      "seconds": 3.19,
       "detail": ""
     },
     {
       "suite": "test-v49-json-preflight-guard",
       "status": "passed",
-      "seconds": 2.55,
+      "seconds": 2.4,
       "detail": ""
     },
     {
       "suite": "test-v49-glob-key-guard",
       "status": "passed",
-      "seconds": 5.58,
+      "seconds": 2.41,
       "detail": ""
     },
     {
       "suite": "test-v49-glob-order",
       "status": "passed",
-      "seconds": 2.49,
+      "seconds": 2.38,
       "detail": ""
     },
     {
       "suite": "test-v410-filesystem-recipe-parity",
       "status": "passed",
-      "seconds": 3.19,
+      "seconds": 3.07,
       "detail": ""
     },
     {
       "suite": "test-project-state",
       "status": "passed",
-      "seconds": 7.11,
+      "seconds": 7.12,
       "detail": ""
     },
     {
       "suite": "test-project-host",
       "status": "passed",
-      "seconds": 10.1,
+      "seconds": 9.81,
       "detail": ""
     },
     {
       "suite": "test-incremental-modified-immediate",
       "status": "passed",
-      "seconds": 2.8,
+      "seconds": 2.88,
       "detail": ""
     },
     {
       "suite": "test-pagination-ordering",
       "status": "passed",
-      "seconds": 2.71,
+      "seconds": 2.39,
       "detail": ""
     },
     {
       "suite": "test-contracts",
       "status": "passed",
-      "seconds": 2.79,
+      "seconds": 2.8,
       "detail": ""
     },
     {
       "suite": "test-large-site-performance",
       "status": "passed",
-      "seconds": 6.21,
+      "seconds": 10.29,
+      "detail": ""
+    },
+    {
+      "suite": "test-v419-consolidated-metadata",
+      "status": "passed",
+      "seconds": 5.42,
       "detail": ""
     }
   ]
