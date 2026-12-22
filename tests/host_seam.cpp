@@ -375,56 +375,57 @@ void test_script_host_source_lifetimes() {
 
 
 void test_directory_fd_cache_replacement() {
-    const fs::path base = fs::temp_directory_path() / "nift-dir-fd-cache-replacement";
-    fs::remove_all(base);
-    const fs::path parent = base / "parent";
+    const fs::path project = fs::temp_directory_path() / "nift-dir-fd-cache-replacement";
+    fs::remove_all(project);
+    write_file(project / ".nift/config.json",
+               R"({"config":{"content-dir":"content/","output-dir":"public/","default-template":"templates/template.html","build-threads":-1,"incremental-mode":"modified"}})");
+    write_file(project / ".nift/tracked.json", R"({"tracked":[]})");
+    const fs::path parent = project / "content";
     const fs::path file = parent / "value.txt";
     write_file(file, "old");
-    auto first = ::filesystem::read_file_checked(file);
-    CHECK(first && *first == "old");
-    auto second = ::filesystem::read_file_checked(file);
-    CHECK(second && *second == "old");
-    // Ordinary missing-file probes must not invalidate a valid cached parent.
-    CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
-    CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
 
-    // Remove and recreate the parent without clearing the thread cache: the
-    // now-deleted directory makes the cached openat/fstatat fail and the full
-    // path fallback must recover the recreated contents.
+    ProjectState state;
+    std::string error;
+    CHECK(state.open(project, error));
+
+    // A long-lived worker thread (like an Engine/pagination worker) populates
+    // its own TLS directory cache. A project lifecycle reopen must invalidate
+    // that cache without the worker explicitly clearing it.
+    std::atomic<int> stage{0};
+    bool worker_failed = false;
+    std::thread worker([&] {
+        for (int i = 0; i < 2; ++i) {
+            auto value = ::filesystem::read_file_checked(file);
+            if (!value || *value != "old") worker_failed = true;
+        }
+        stage.store(1, std::memory_order_release);
+        while (stage.load(std::memory_order_acquire) != 2) std::this_thread::yield();
+        auto value = ::filesystem::read_file_checked(file);
+        if (!value || *value != "new") worker_failed = true;
+        stage.store(3, std::memory_order_release);
+    });
+    while (stage.load(std::memory_order_acquire) != 1) std::this_thread::yield();
+
+    // Rename the cached directory away and replace its path with a new inode
+    // containing the same basename. The production project-open/reload
+    // lifecycle must invalidate the worker's cached fd.
+    fs::rename(parent, project / "content-old");
+    write_file(file, "new");
+    CHECK(state.open(project, error));
+    stage.store(2, std::memory_order_release);
+    while (stage.load(std::memory_order_acquire) != 3) std::this_thread::yield();
+    worker.join();
+    CHECK(!worker_failed);
+
+    // Removing/recreating the parent without a lifecycle boundary must recover
+    // through the cached-operation full-path fallback.
+    CHECK(::filesystem::read_file_checked(file) && *::filesystem::read_file_checked(file) == "new");
     fs::remove_all(parent);
     write_file(file, "recreated");
     auto recreated = ::filesystem::read_file_checked(file);
     CHECK(recreated && *recreated == "recreated");
-
-    // Rename the directory away and replace its path with a new inode. Project
-    // open/close/reopen clears the thread cache at the lifecycle boundary, so
-    // the replacement must be observed after that clear.
-    fs::rename(parent, base / "old-parent");
-    write_file(file, "new");
-    ::filesystem::clear_thread_dir_fd_cache();
-    auto replaced = ::filesystem::read_file_checked(file);
-    CHECK(replaced && *replaced == "new");
-
-    // Concurrent threads must also observe a replacement after their own
-    // lifecycle cache clear, not a stale fd.
-    fs::rename(parent, base / "old-parent-2");
-    write_file(file, "threaded");
-    ::filesystem::clear_thread_dir_fd_cache();
-    std::atomic<bool> failed{false};
-    std::thread threads[4];
-    for (int i = 0; i < 4; ++i) {
-        threads[i] = std::thread([&] {
-            for (int n = 0; n < 20; ++n) {
-                auto value = ::filesystem::read_file_checked(file);
-                if (!value || *value != "threaded") failed = true;
-            }
-        });
-    }
-    for (auto& thread : threads) thread.join();
-    CHECK(!failed.load());
-    fs::remove_all(base);
+    fs::remove_all(project);
 }
-
 }  // namespace
 
 int main() {

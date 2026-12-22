@@ -65,6 +65,11 @@ static inline std::uint64_t dir_hash(std::string_view s) {
     for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; }
     return h;
 }
+// Process-wide generation bumped whenever a project/open/render lifecycle
+// invalidates directory-fd reuse. Each thread discards its own cached fds when
+// it next observes a newer generation, so worker threads cannot retain fds
+// from a replaced or reopened project directory.
+static std::atomic<std::uint64_t> dir_fd_generation{1};
 class ThreadDirFdCache {
 public:
     ~ThreadDirFdCache() { clear(); }
@@ -85,6 +90,11 @@ public:
         }
     }
     DirFdLookup lookup(const char* path) {
+        const std::uint64_t generation = dir_fd_generation.load(std::memory_order_relaxed);
+        if (generation != generation_) {
+            clear();
+            generation_ = generation;
+        }
         if (!path) return {};
         const char* slash = std::strrchr(path, '/');
         if (!slash || slash == path || !slash[1]) return {};
@@ -127,6 +137,7 @@ private:
     std::unordered_map<std::uint64_t, CachedDirFd> entries_;
     std::unordered_map<std::uint64_t, unsigned char> seen_;
     std::uint64_t clock_ = 0;
+    std::uint64_t generation_ = 0;
 };
 static ThreadDirFdCache& thread_dir_fd_cache() { return nift::tls::owned<ThreadDirFdCache>(); }
 
@@ -164,6 +175,7 @@ static int stat_cached_or_path(const char* path, const DirFdLookup& dir, struct 
 
 void clear_thread_dir_fd_cache() {
 #ifndef _WIN32
+    dir_fd_generation.fetch_add(1, std::memory_order_relaxed);
     thread_dir_fd_cache().clear();
 #endif
 }

@@ -1122,6 +1122,7 @@ void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::
 }
 
 bool ProjectInfo::open() {
+    filesystem::clear_thread_dir_fd_cache();
     root = find_project_root();
     if (root.empty()) {
         console::error("not a Nift project");

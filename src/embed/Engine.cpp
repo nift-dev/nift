@@ -393,6 +393,10 @@ bool Engine::reload(std::string* error) {
 }
 
 RenderResult Engine::render(std::string_view page_name, const Context& context) {
+    // Sources are read from the filesystem at render time; refresh all
+    // thread-local directory-fd caches at this top-level operation boundary so
+    // replaced project directories are not served from stale fds.
+    filesystem::clear_thread_dir_fd_cache();
     std::shared_ptr<const ProjectState> snapshot;
     bool open_ok = false;
     std::string open_error;
@@ -503,6 +507,7 @@ bool Engine::set_json(std::string name, std::string_view json_text) {
 }
 
 RenderResult Engine::render(const Source& page, const Source& page_template, const Context& context) {
+    filesystem::clear_thread_dir_fd_cache();
     const RenderSource page_render_source = to_render_source(page, *impl_);
     const RenderSource template_render_source = to_render_source(page_template, *impl_);
     TrackedInfo info;

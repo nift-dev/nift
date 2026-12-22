@@ -9,12 +9,16 @@ shipped in v4.19.0 remain in place.
 ## Changes since v4.19.0
 
 - **Directory file-descriptor cache correctness.** The POSIX thread-local
-  parent-directory cache is cleared at project open/close/reopen boundaries and
-  cached open/stat operations fall back to the full path when a cached fd fails;
-  an entry is invalidated only when the fallback succeeds, so ordinary
-  missing-file probes do not repeatedly defeat the cache. Removed/recreated
-  parents and replacements across project opens recover without stale files or
-  metadata.
+  parent-directory cache is tied to a process-wide generation bumped at project
+  open/reset and embedded-engine render boundaries, so worker threads cannot
+  retain fds from a replaced or reopened project directory. Cached open/stat
+  operations fall back to the full path when a cached fd fails; an entry is
+  invalidated only when the fallback succeeds, so ordinary missing-file probes
+  do not repeatedly defeat the cache. Removed/recreated parents recover through
+  the fallback, and renamed/replaced parents are observed at the next project
+  lifecycle boundary. Unsequenced directory replacement during an active build
+  stream remains outside the build snapshot contract, as with mid-stream source
+  edits.
 - **C++17 portability.** `TrackedInfo::ensure_extras()` uses the standard
   `shared_ptr::use_count() != 1` copy-on-write check instead of the
   C++17-deprecated `shared_ptr::unique()`, preserving ownership semantics and
