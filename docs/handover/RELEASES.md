@@ -41,7 +41,11 @@ and Deep guards. `publish` additionally requires a successful
 Release-only verification, external store propagation, human-controlled Snap
 promotion and historical feature-specific diagnostic workflows are documented
 exclusions, not substitutes for the pre-release gate. The guard has a
-self-test in `make test-version-consistency`.
+self-test in `make test-version-consistency`. For a candidate revision whose
+release tag does not exist yet, dispatch Homebrew validation with
+`version=X.Y.Z` and `source_commit=<40-char candidate SHA>` so it tests the
+exact candidate source archive rather than returning a missing-tag 404; after
+publication, Homebrew's automatic version bump remains the only publication path.
 
 Historical record: the following paragraphs retain the v4.14.0 and earlier
 release provenance. The executable and Snap recipe declared `4.14.0` at that

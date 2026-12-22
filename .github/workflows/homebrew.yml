@@ -6,6 +6,10 @@ on:
       version:
         description: Existing GitHub release version, with or without v prefix
         required: true
+      source_commit:
+        description: Optional 40-char candidate commit to validate before the release tag exists
+        required: false
+        default: ''
   pull_request:
     paths:
       - 'packaging/homebrew/**'
@@ -55,7 +59,13 @@ jobs:
           else
             version="${{ inputs.version }}"
             version="${version#v}"
-            archive_url="https://github.com/nift-dev/nift/archive/refs/tags/v${version}.tar.gz"
+            candidate_commit="${{ inputs.source_commit }}"
+            if [[ -n "$candidate_commit" ]]; then
+              [[ "$candidate_commit" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL: source_commit must be a 40-char lowercase SHA" >&2; exit 1; }
+              archive_url="https://github.com/nift-dev/nift/archive/${candidate_commit}.tar.gz"
+            else
+              archive_url="https://github.com/nift-dev/nift/archive/refs/tags/v${version}.tar.gz"
+            fi
           fi
           mkdir -p .build/homebrew
           curl --fail --location --retry 3 "$archive_url" --output .build/homebrew/source.tar.gz
