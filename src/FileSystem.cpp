@@ -1172,7 +1172,12 @@ bool move_path(const fs::path& from, const fs::path& to, std::error_code& error,
     error.clear();
     if (partial) *partial = false;
     fs::rename(from, to, error);
-    if (!error) return true;
+    if (!error) {
+        // A renamed directory can leave a cached fd keyed by its old path.
+        // Invalidate all thread-local directory caches on the next lookup.
+        clear_thread_dir_fd_cache();
+        return true;
+    }
     if (error != std::errc::cross_device_link) return false;
     const std::error_code cross_device = error;
     std::error_code ignored;

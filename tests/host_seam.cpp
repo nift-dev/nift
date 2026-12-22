@@ -424,6 +424,18 @@ void test_directory_fd_cache_replacement() {
     write_file(file, "recreated");
     auto recreated = ::filesystem::read_file_checked(file);
     CHECK(recreated && *recreated == "recreated");
+
+    // A Nift-side directory move (script mv/native move) must not leave the
+    // old path served from a cached fd after its contents are replaced.
+    fs::remove_all(parent);
+    write_file(file, "before-move");
+    CHECK(state.open(project, error));
+    CHECK(::filesystem::read_file_checked(file) && *::filesystem::read_file_checked(file) == "before-move");
+    std::error_code move_error;
+    CHECK(::filesystem::move_path(parent, project / "content-moved", move_error));
+    write_file(file, "after-move");
+    auto moved = ::filesystem::read_file_checked(file);
+    CHECK(moved && *moved == "after-move");
     fs::remove_all(project);
 }
 }  // namespace
