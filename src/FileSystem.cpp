@@ -42,18 +42,15 @@ struct CachedDirFd {
     std::string parent;
     int fd = -1;
     std::uint64_t last_used = 0;
-    dev_t dev = 0;
-    ino_t ino = 0;
     CachedDirFd() = default;
-    CachedDirFd(std::string p, int f, std::uint64_t used, dev_t d, ino_t i)
-        : parent(std::move(p)), fd(f), last_used(used), dev(d), ino(i) {}
+    CachedDirFd(std::string p, int f, std::uint64_t used) : parent(std::move(p)), fd(f), last_used(used) {}
     CachedDirFd(const CachedDirFd&) = delete;
     CachedDirFd& operator=(const CachedDirFd&) = delete;
-    CachedDirFd(CachedDirFd&& other) noexcept : parent(std::move(other.parent)), fd(other.fd), last_used(other.last_used), dev(other.dev), ino(other.ino) { other.fd = -1; }
+    CachedDirFd(CachedDirFd&& other) noexcept : parent(std::move(other.parent)), fd(other.fd), last_used(other.last_used) { other.fd = -1; }
     CachedDirFd& operator=(CachedDirFd&& other) noexcept {
         if (this != &other) {
             if (fd >= 0) ::close(fd);
-            parent = std::move(other.parent); fd = other.fd; last_used = other.last_used; dev = other.dev; ino = other.ino; other.fd = -1;
+            parent = std::move(other.parent); fd = other.fd; last_used = other.last_used; other.fd = -1;
         }
         return *this;
     }
@@ -97,20 +94,8 @@ public:
         if (found != entries_.end()) {
             if (found->second.parent.size() == parent.size() &&
                 std::memcmp(found->second.parent.data(), parent.data(), parent.size()) == 0) {
-                // A cached directory fd remains valid only while the directory
-                // at that path is the same inode. A parent can be renamed or
-                // replaced while its fd is open; validating the path identity
-                // prevents returning old-directory files under the new path.
-                struct stat current{};
-                int inspected;
-                do inspected = ::stat(found->second.parent.c_str(), &current); while (inspected != 0 && errno == EINTR);
-                if (inspected == 0 && current.st_dev == found->second.dev && current.st_ino == found->second.ino) {
-                    found->second.last_used = ++clock_;
-                    return {found->second.fd, slash + 1};
-                }
-                if (found->second.fd >= 0) { ::close(found->second.fd); found->second.fd = -1; }
-                entries_.erase(found);
-                return {};
+                found->second.last_used = ++clock_;
+                return {found->second.fd, slash + 1};
             }
             return {};
         }
@@ -125,12 +110,8 @@ public:
         do fd = ::open(std::string(parent).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         while (fd < 0 && errno == EINTR);
         if (fd < 0) return {};
-        struct stat opened{};
-        int inspected;
-        do inspected = ::fstat(fd, &opened); while (inspected != 0 && errno == EINTR);
-        if (inspected != 0) { ::close(fd); return {}; }
         if (entries_.size() >= 64) evict_one();
-        entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_, opened.st_dev, opened.st_ino});
+        entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_});
         return {fd, slash + 1};
     }
 private:

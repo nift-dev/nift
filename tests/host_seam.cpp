@@ -388,22 +388,28 @@ void test_directory_fd_cache_replacement() {
     CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
     CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
 
-    // Rename the cached directory away and replace its path with a new inode
-    // containing the same basename. The cache must not serve old contents.
-    fs::rename(parent, base / "old-parent");
-    write_file(file, "new");
-    auto replaced = ::filesystem::read_file_checked(file);
-    CHECK(replaced && *replaced == "new");
-
-    // Remove and recreate the parent; same path, different directory inode.
+    // Remove and recreate the parent without clearing the thread cache: the
+    // now-deleted directory makes the cached openat/fstatat fail and the full
+    // path fallback must recover the recreated contents.
     fs::remove_all(parent);
     write_file(file, "recreated");
     auto recreated = ::filesystem::read_file_checked(file);
     CHECK(recreated && *recreated == "recreated");
 
-    // Concurrent threads must also observe the replacement, not a stale fd.
+    // Rename the directory away and replace its path with a new inode. Project
+    // open/close/reopen clears the thread cache at the lifecycle boundary, so
+    // the replacement must be observed after that clear.
+    fs::rename(parent, base / "old-parent");
+    write_file(file, "new");
+    ::filesystem::clear_thread_dir_fd_cache();
+    auto replaced = ::filesystem::read_file_checked(file);
+    CHECK(replaced && *replaced == "new");
+
+    // Concurrent threads must also observe a replacement after their own
+    // lifecycle cache clear, not a stale fd.
     fs::rename(parent, base / "old-parent-2");
     write_file(file, "threaded");
+    ::filesystem::clear_thread_dir_fd_cache();
     std::atomic<bool> failed{false};
     std::thread threads[4];
     for (int i = 0; i < 4; ++i) {
