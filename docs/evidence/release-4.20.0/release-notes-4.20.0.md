@@ -26,6 +26,10 @@ shipped in v4.19.0 remain in place.
 - **Certification calibration.** CP03 pins the intentional two no-op directory
   scans (`getdents=4`) observed on both the official v4.18.0 baseline and the
   v4.19/v4.20 code, with all other filesystem syscall pins unchanged.
+- **Certification harness portability.** Async-memory tests pin their
+  documented 8 MiB worker-stack assumption so Ubuntu 26.04's 16 MiB default
+  stack does not bypass thread-exhaustion coverage; Runtime 2.0 semantics are
+  unchanged.
 - **Release-process guard.** The release workflow now requires a successful
   pre-release certification matrix for the exact intended commit before
   rehearsal/publish, and the release handover procedure documents the

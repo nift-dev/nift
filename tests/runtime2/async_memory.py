@@ -634,6 +634,20 @@ CAUGHT = ('fn[async](f(n)) {\n  if (n == 0) {\n    return 0\n  }\n  x := await f
 def limits(as_bytes):
     def apply():
         resource.setrlimit(resource.RLIMIT_AS, (as_bytes, as_bytes))
+        # The async thread-exhaustion cases assume 8 MiB per worker stack. Some
+        # runners (Ubuntu 26.04) default RLIMIT_STACK to 16 MiB, which can make
+        # a worker allocation fail with the documented Internal bad_alloc path
+        # before thread creation fails. Pin the documented stack size without
+        # changing malloc arenas or weakening the expected resource-limit result.
+        if hasattr(resource, "RLIMIT_STACK"):
+            stack = 8 << 20
+            try:
+                _, hard = resource.getrlimit(resource.RLIMIT_STACK)
+                if hard != resource.RLIM_INFINITY and stack > hard:
+                    stack = hard
+                resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
+            except (ValueError, OSError):
+                pass
     return apply
 
 
