@@ -1,5 +1,16 @@
 # Nift release notes
 
+## v4.20.0 — Corrective release: directory-cache correctness and portability
+
+Nift v4.20.0 is a corrective and stabilisation release incorporating fixes
+identified after the v4.19.0 release: directory file-descriptor cache
+validation for removed, recreated, renamed or replaced parent directories;
+safe fallback when cached filesystem operations fail; the portable C++17
+shared-ownership check replacing deprecated `std::shared_ptr::unique()`; and
+the CP03 syscall-budget evidence update for the two intentional directory
+scans. It inherits all v4.19 large-scale metadata and memory improvements.
+There are no new language features or performance optimisations. See the
+[v4.20.0 release notes](docs/evidence/release-4.20.0/release-notes-4.20.0.md).
 ## v4.19.0 — Consolidated incremental metadata, lower memory and hook safety
 
 Nift v4.19.0 replaces per-page metadata files on large modified-mode projects

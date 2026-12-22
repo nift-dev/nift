@@ -24,8 +24,9 @@ import sys
 PINNED = {
     # getdents=4: two intentional directory scans per no-op build (the content
     # sidecar-cache check and the generated-output stale-temporary sweep). Both
-    # the official v4.18.0 binary and v4.19 perform these two scans; the older
-    # getdents=2 calibration predated the sidecar-cache scan. openat/close and
+    # the official v4.18.0 baseline and subsequent v4.19/v4.20 code perform
+    # these two scans; the older getdents=2 calibration predated the
+    # sidecar-cache scan. openat/close and
     # the remaining filesystem categories stay pinned exactly.
     "20x20": {"openat": 53, "stat": 643, "read": 27, "write": 1, "close": 53, "utimensat": 0,
               "rename": 0, "mkdir": 0, "unlink": 1, "readlink": 0, "getdents": 4, "futex": 3,

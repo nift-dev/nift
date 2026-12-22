@@ -17,6 +17,7 @@ on:
 # write access to repository contents.
 permissions:
   contents: read
+  actions: read
 
 jobs:
   validate_version_consistency:
@@ -242,10 +243,25 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.ref }}
+      - name: Require exact-candidate pre-release certification and rehearsal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          python3 scripts/check_release_certification.py \
+            --version "$version" \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA" \
+            --token "$GH_TOKEN" \
+            --require-rehearsal
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           path: dist
@@ -292,6 +308,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Require exact-candidate pre-release workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_release_certification.py \
+            --version "${{ inputs.version }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA" \
+            --token "$GH_TOKEN"
       - name: Fail closed if the release-notes file is missing or misnamed
         shell: bash
         run: |

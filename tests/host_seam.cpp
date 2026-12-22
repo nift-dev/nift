@@ -13,6 +13,7 @@
 // Internal headers for the parser-level separator host-error tests (the
 // built-in project host reads the pagination separator from disk, so the
 // HostResult::Error path needs a custom host to exercise deterministically).
+#include "FileSystem.h"
 #include "Parser.h"
 #include "ProjectHost.h"
 #include "ProjectState.h"
@@ -372,6 +373,52 @@ void test_script_host_source_lifetimes() {
     CHECK(rendered.output == "outer[inner]body");
 }
 
+
+void test_directory_fd_cache_replacement() {
+    const fs::path base = fs::temp_directory_path() / "nift-dir-fd-cache-replacement";
+    fs::remove_all(base);
+    const fs::path parent = base / "parent";
+    const fs::path file = parent / "value.txt";
+    write_file(file, "old");
+    auto first = ::filesystem::read_file_checked(file);
+    CHECK(first && *first == "old");
+    auto second = ::filesystem::read_file_checked(file);
+    CHECK(second && *second == "old");
+    // Ordinary missing-file probes must not invalidate a valid cached parent.
+    CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
+    CHECK(!::filesystem::read_file_checked(parent / "missing.txt"));
+
+    // Rename the cached directory away and replace its path with a new inode
+    // containing the same basename. The cache must not serve old contents.
+    fs::rename(parent, base / "old-parent");
+    write_file(file, "new");
+    auto replaced = ::filesystem::read_file_checked(file);
+    CHECK(replaced && *replaced == "new");
+
+    // Remove and recreate the parent; same path, different directory inode.
+    fs::remove_all(parent);
+    write_file(file, "recreated");
+    auto recreated = ::filesystem::read_file_checked(file);
+    CHECK(recreated && *recreated == "recreated");
+
+    // Concurrent threads must also observe the replacement, not a stale fd.
+    fs::rename(parent, base / "old-parent-2");
+    write_file(file, "threaded");
+    std::atomic<bool> failed{false};
+    std::thread threads[4];
+    for (int i = 0; i < 4; ++i) {
+        threads[i] = std::thread([&] {
+            for (int n = 0; n < 20; ++n) {
+                auto value = ::filesystem::read_file_checked(file);
+                if (!value || *value != "threaded") failed = true;
+            }
+        });
+    }
+    for (auto& thread : threads) thread.join();
+    CHECK(!failed.load());
+    fs::remove_all(base);
+}
+
 }  // namespace
 
 int main() {
@@ -382,6 +429,7 @@ int main() {
     test_pagination_template_host_error();
     test_pagination_error_selection_order();
     test_script_host_source_lifetimes();
+    test_directory_fd_cache_replacement();
 
     if (failures == 0) {
         std::printf("host seam test passed\n");

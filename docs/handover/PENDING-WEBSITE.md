@@ -47,11 +47,10 @@ Use this compact shape for new entries:
 
 ## Open items
 
-None for v4.16.0. The earlier open entries (native SHA-256 built-ins, site DX,
-local preview server) were completed in the public website during earlier
-release preparation; the v4.16.0 release adds no website-coupled language or
-CLI behavior. The public website receives the v4.16.0 performance-report and
-benchmark updates separately after release publication.
+None for v4.20.0. The v4.20.0 corrective release website preparation updates the
+current installation/changelog references and removes the version-specific
+homepage release promotion panel so release history lives in the changelog and
+release notes rather than the homepage.
 
 ## Completed items
 

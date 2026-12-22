@@ -7,8 +7,46 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The executable and Snap recipe declare `4.14.0`. **Nift v4.14.0 is published**
-at <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
+The current release candidate is **v4.20.0**, a corrective/stabilisation release
+for the post-v4.19 directory-fd-cache correctness fix, C++17 ownership check
+and certification guard. The preceding published large-scale optimisation
+release is **v4.19.0** at
+<https://github.com/nift-dev/nift/releases/tag/v4.19.0> (tag target
+`c9a7a44dcc2501190d04f4b9511d7d1493cec00b`; immutable assets). The v4.19
+performance campaign, its eight canonical benchmark suites and the historical
+benchmark series are closed and are not re-run for v4.20.0.
+
+Post-v4.19 lesson (2026-12-22): do not create a public release tag while any
+applicable pre-release certification workflow is queued, running, cancelled,
+failing or untested on the exact candidate commit. A successful rehearsal,
+a green subset, a previously certified source commit, or green workflows on a
+different commit are not sufficient evidence. The release-candidate freeze
+must include all version, packaging, notes and website preparation changes;
+the exact frozen commit must pass every applicable pre-release workflow and
+the non-publishing Release artifacts rehearsal before tagging.
+
+### Mechanical release guard
+
+`.github/workflows/release.yml` now runs
+`scripts/check_release_certification.py` in both `rehearse` and `publish`.
+The guard queries GitHub Actions for the exact `GITHUB_SHA` and fails closed
+unless all maintained pre-release workflows have completed successfully:
+Process hardening contracts, Init targets, Performance regression guards,
+Hosted certification diagnostic, Gate 6B bytes value semantics, Checkpoint 10
+cross-platform equivalence, Stage-1B identity native certification, Gate 6A-R
+vendored libffi, v4.4/v4.5 cross-platform, packaging matrix, Test integrity
+guards, FreeBSD, Homebrew formula validation, Snap non-publishing validation
+and Deep guards. `publish` additionally requires a successful
+`workflow_dispatch` Release artifacts rehearsal for the same exact commit.
+Release-only verification, external store propagation, human-controlled Snap
+promotion and historical feature-specific diagnostic workflows are documented
+exclusions, not substitutes for the pre-release gate. The guard has a
+self-test in `make test-version-consistency`.
+
+Historical record: the following paragraphs retain the v4.14.0 and earlier
+release provenance. The executable and Snap recipe declared `4.14.0` at that
+time. **Nift v4.14.0 is published** at
+<https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
 `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
 `b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`. Release workflow run
 `49311889546` published the five expected assets after an infrastructure

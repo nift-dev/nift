@@ -20,12 +20,20 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.14.0` (published release).
+- Current executable identity: `Nift v4.20.0` (corrective/stabilisation release
+  candidate; v4.19.0 is the preceding published large-scale optimisation and
+  consolidated-metadata release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main` (v4.14.0 release published; development branch merged).
-- Current project phase: **v4.14.0 published and verified; stop for the next
-  direction (competitive benchmark campaign).**
+- Current branch: `main` (v4.19.0 published; v4.20.0 corrective release
+  prepared from its exact remote main commit).
+- Current project phase: **v4.20.0 corrective release preparation.** It carries
+  the post-v4.19 directory-fd-cache correctness fix, C++17 ownership check,
+  CP03 recalibration and release-certification guard. The v4.19 performance
+  campaign and its canonical lab benchmarks are closed; no new performance
+  optimisation, language feature or architecture campaign is authorized.
+  Release procedure now requires all applicable pre-release workflows green on
+  the exact candidate commit before a public tag is created.
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.
@@ -42,7 +50,7 @@ whether it is a regression.
     exact-head Homebrew `49492483067`, Stage-1B `49492488699` and Deep guards
     `49492555309` are green. No runtime behavior changed; v4.15.0 is not
     required. Benchmarks remain deferred.
-  - v4.14.0 is published at
+  - Historical v4.14.0 record: v4.14.0 is published at
     <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
     `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
     `b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`.

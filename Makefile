@@ -1845,6 +1845,7 @@ test-snap-contract:
 test-version-consistency:
 	"$(PYTHON)" tests/version_consistency_test.py
 	"$(PYTHON)" scripts/check_version_consistency.py
+	"$(PYTHON)" scripts/check_release_certification.py --self-test
 
 # First-party zero-warning gate. Every Nift-owned translation unit under src/
 # (including src/embed/) must compile clean with the release warning set
