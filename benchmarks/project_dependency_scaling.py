@@ -17,7 +17,7 @@ The gate asserts two machine-independent invariants:
 
 Run: NIFT_BIN=./nift python3 benchmarks/project_dependency_scaling.py
 """
-import json, os, pathlib, subprocess, sys, tempfile, time
+import json, os, pathlib, statistics, subprocess, sys, tempfile, time
 
 BIN = pathlib.Path(os.environ.get('NIFT_BIN', './nift')).resolve()
 
@@ -64,8 +64,15 @@ def build(n, check_deps):
 
 def main():
     print('dependency-bookkeeping check (every page references project.*):')
-    t1000 = build(1000, check_deps=True)
-    t4000 = build(4000, check_deps=False)
+    # Keep the dependency assertion on the first 1000-page build; use three
+    # interleaved timing trials and medians so a single parallel-CI load spike
+    # cannot inflate the 8x ratio guard (the 16x quadratic signature remains).
+    small_times, large_times = [], []
+    for trial in range(3):
+        small_times.append(build(1000, check_deps=(trial == 0)))
+        large_times.append(build(4000, check_deps=False))
+    t1000 = statistics.median(small_times)
+    t4000 = statistics.median(large_times)
     ratio = t4000 / t1000 if t1000 > 0 else 0
     print(f'1000 pages: {t1000:.3f}s  4000 pages: {t4000:.3f}s  ratio={ratio:.1f}x')
     if ratio > 8.0:

@@ -13,7 +13,7 @@ expectation) so slower CI machines do not cause spurious failures.
 
 Run: NIFT_BIN=./nift python3 benchmarks/typed_content_scaling.py
 """
-import json, os, pathlib, subprocess, sys, tempfile, time
+import json, os, pathlib, statistics, subprocess, sys, tempfile, time
 
 BIN = pathlib.Path(os.environ.get('NIFT_BIN', './nift')).resolve()
 
@@ -43,9 +43,23 @@ def build(n):
         return elapsed
 
 
+def measure_trial_sizes(small, large, trials=3):
+    """Interleave small/large builds and take medians.
+
+    A single sample under parallel CI load can put a transient scheduler/compile
+    spike entirely on the large build and inflate the ratio. Three interleaved
+    trials keep the same 8x threshold and quadratic detection while rejecting
+    one-off host noise; no build output or per-build semantics change.
+    """
+    small_times, large_times = [], []
+    for _ in range(trials):
+        small_times.append(build(small))
+        large_times.append(build(large))
+    return statistics.median(small_times), statistics.median(large_times)
+
+
 def main():
-    t250 = build(250)
-    t1000 = build(1000)
+    t250, t1000 = measure_trial_sizes(250, 1000)
     ratio = t1000 / t250 if t250 > 0 else 0
     print(f'250 pages: {t250:.3f}s  1000 pages: {t1000:.3f}s  ratio={ratio:.1f}x')
     if ratio > 8.0:
