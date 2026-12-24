@@ -186,3 +186,20 @@ unit). Both pass when run standalone:
 
 A clean serial/high-concurrency-independent full `make test` exit-0 run was not
 completed within this session and remains an explicit certification blocker.
+
+## Investigation of full-suite failures (persistent test arrangement)
+
+Root cause of the `test-large-site-performance` failure during the `-j20`
+full-suite run was **/tmp tmpfs inode exhaustion**, not a v4.21 regression:
+`/tmp` is a 31 GiB tmpfs with a 1,048,576-inode limit and had ~0.9M inodes
+used by unrelated/leftover files. The gate creates ~35k files per fixture
+instance. Under disk-backed `TMPDIR` (`v421-work/tmp`, ext4), four concurrent
+runs of `tests/large_site_scaling_gate.py` passed for **both v4.20.0 and the
+v4.21 candidate** (4/4 each). The v4.21 run also passes standalone.
+
+`test-rt-host` failed in the second `-j20` run because a concurrent standalone
+`make test-rt-host` invocation's `run_contained.sh` cleanup kills every process
+tagged `NIFT_TEST_PROC_TAG=cp16-*`; it was experiment interference, not a
+regression. Standalone `make test-rt-host` passes (1,469 + 10,002 checks).
+The definitive full-suite run uses disk-backed `TMPDIR` and conservative
+concurrency with no concurrent test invocations.
