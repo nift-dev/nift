@@ -169,3 +169,20 @@ The final complete-digest candidate remains ~220x faster for a single target on
 a 10M-page project and uses ~99.5% less peak RSS; the full digest over the
 778 MB tracking document accounts for the increase from the earlier ~16 ms
 (non-final) result to ~65 ms.
+
+## Final persistent full-suite attempt
+
+A persistent `systemd --user` background `make -j20 NIFT_DEFER_LOAD_SENSITIVE=1 test`
+was run with logs/status preserved. It exposed and fixed one real inventory
+failure: the four v421 Windows platform skip phrases are now registered in
+`tests/runtime2/skip_phrases.tsv` (`193bf60f`).
+
+The full `-j20` run still reported two load/concurrency-sensitive failures in
+unrelated suites during heavy parallel execution: `test-large-site-performance`
+(content read failures under concurrent load) and `test-rt-host` (host process
+unit). Both pass when run standalone:
+- `python3 tests/large_site_scaling_gate.py --nift ./nift --small 2000 --large 8000` -> PASS
+- `make test-rt-host` -> PASS (1469 + 10002 checks, 0 failures)
+
+A clean serial/high-concurrency-independent full `make test` exit-0 run was not
+completed within this session and remains an explicit certification blocker.
