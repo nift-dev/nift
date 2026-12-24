@@ -193,3 +193,7 @@ tests/runtime2/vm_modules.py	justified	fixture source text, never a skip of a re
 tests/runtime2/vm_modules.py	justified	fixture source text, never a skip of a required assertion	'if(skip) { print("skip") }\n'
 tests/runtime2/vm_package_json.py	justified	fixture source text, never a skip of a required assertion	print("SKIP package process JSON shell fixture on Windows")
 scripts/build/check-config-selftest.sh	detected	-	echo 'SKIP shim compiler version cache (readlink -f does not unify the symlinks here)'
+tests/v421_delta_stress.py	detected	-	print("SKIP v421 delta stress on Windows (POSIX-only targeted fast path)")
+tests/v421_portability.py	detected	-	print("SKIP v421 portability on Windows (POSIX-only targeted fast path)")
+tests/v421_targeted_modes.py	detected	-	print("SKIP v421 targeted modes on Windows (POSIX-only targeted fast path)")
+tests/v421_targeted_scaling.py	detected	-	print("SKIP v421 targeted scaling on Windows (POSIX-only targeted fast path)")
