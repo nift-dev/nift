@@ -188,6 +188,66 @@ unconditionally deleting the prefix, but not crash/error atomic.
 - Still outstanding from the prior report: #5 (partial authoritative metadata
   reason behavior) and #6 (base payload hash not verified on targeted open).
 - One new meaningful regression: v3 cache layout/checksum change without a
-  version bump leaves old v3 caches unrepaired/permanently on full fallback; and
+  version bump   leaves old v3 caches unrepaired/permanently on full fallback; and
   one new delta-append edge regression on read failure treating the file as a
   clean empty prefix.
+
+## Final verdict — commit `36613284` (v4.21 candidate)
+
+**Residual concerns 1 (full source digest) and 2 (base page-cache payload
+corruption) are ACCEPTED/CLOSED for correctness. No blocking correctness issue
+remains.**
+
+Evidence:
+
+1. **Full source digest — CLOSED for deterministic stale-metadata prevention.**
+   `source_digest_from_bytes()` (`src/ProjectRead.cpp:632-641`) and
+   `source_digest_from_file()` (`:643-701`) hash every 1 MiB chunk with the same
+   `tracked_fast_hash()` (`:728-744`) and combine in index order, so parse-path
+   writer (`:1264`, `:1776-1781`) and targeted loader (`:1838-1842`) are
+   deterministic and byte-identical; the v2 upgrade recomputes via the same
+   file helper (`:1442-1446`). No sampled-hash logic remains in source.
+   Targeted validation requires nonzero stored/actual digest (`:1838-1841`) and
+   still checks stamps (`:1833-1835`); any same-size/same-timestamp edit
+   anywhere in tracked.json changes the full digest, so targeted falls back to
+   the full loader, which validates the full `source_hash` (`:1080-1089`) and
+   rewrites V5 (`:1776-1781`). V5 rejects old V3/V4 (`:1080-1088`, `:1822`);
+   deletion/corruption of the cache demonstrably recreates V5. Verified with
+   `tests/v421_targeted_scaling.py` (58 checks), `v421_targeted_modes.py` (57),
+   `v421_portability.py` (30), `v421_delta_stress.py --builds 200` (24), plus a
+   manual V4->V5 migration check. Non-blocking residuals: the v2-upgrade path
+   re-reads the file between stamp checks (`:1442-1446`), and targeted does not
+   re-stat after its digest read (`:1838-1842`), leaving only a narrow
+   concurrent-edit race; a corrupted V5 header digest (offset 120) is ignored
+   by the full loader (`:1075-1089`) and rejected by targeted, causing
+   permanent full-loader fallback (correct, repair-limited) until source/cache
+   changes.
+
+2. **Corrupt page-cache payload with intact header — CLOSED.**
+   Full open validates the payload hash before mapping/loading metadata
+   (`src/ProjectInfo.cpp:900-926`), so corrupt payload leaves `compact_cache_`
+   null. In a targeted open, `packed_metadata_header_for_targets()` still checks
+   only header fields (`:761-806`), but no page records are trusted:
+   `authoritative_page_reasons()` immediately returns "missing or corrupt" when
+   `compact_cache_` is null (`:2944-2946`), forcing rebuilds of requested pages
+   and prerequisites. Manual sentinel-output reproduction confirmed targeted
+   build replaces stale output, appends delta, `status` reports 12/12 corrupt,
+   and full build repairs cache and removes delta (`:1401` winning path /
+   `:1161` incremental path). Delta base identity remains header-only
+   (`:401-430`), but delta is only loaded after base payload validation
+   (`:1013`, `:1121`) or after merging validates old payload (`:1116`), so
+   corrupt metadata cannot be resurrected; full repair discards the delta. The
+   new test at `tests/v421_targeted_scaling.py:239-253` checks correct
+   output/status but not rebuild-vs-skip (unchanged expected output); manual
+   sentinel test covered that gap, so the test is weak but behavior is correct.
+
+3. **Delta prefix/read-failure and index-block checks.** Read failure now marks
+   dirty (`src/ProjectInfo.cpp:443`) and triggers a full rewrite from the valid
+   prefix + new payloads (`:578-582`), fixing the prior append-behind-corrupt
+   regression; mid-corruption/header corruption only drops entries
+   conservatively (rebuild fallback, not wrong output). Restore on write failure
+   remains best-effort (`:627-643`). Index block checksum covers hashes+indices
+   (`src/ProjectRead.cpp:746-750`) consistently in writer (`:954`) and targeted
+   verification (`:1931-1953`); binary-search blocks and found slots are
+   verified (`:1969-1978`), and full payload checksum covers index blocks, with
+   no newly introduced edge bug found.
