@@ -1,0 +1,66 @@
+{
+  "version": "4.20.0",
+  "release_commit": "5e64ee87735c25f991770c3750d883ff372bbc40",
+  "tag_object": "0afbb87c304103e1cd89c460dec888421004e62c",
+  "release_url": "https://github.com/nift-dev/nift/releases/tag/v4.20.0",
+  "release_workflow": 51179814574,
+  "rehearsal_run": 51174600973,
+  "checksums": {
+    "nift-4.20.0-linux-x86_64.tar.gz": "8e553fcd559757a136ee124a912a464640cffc7d1957c2b208d8cd253b888f0e",
+    "nift-4.20.0-macos-arm64.tar.gz": "2f0e3504f1f0bff9cbf2737a97be74639e6f6571e913069dd5fc628874073068",
+    "nift-4.20.0-macos-x86_64.tar.gz": "86d2e1154350a3b65bd6b0ff094c095eb3cdf4921f22c6c785eb29c714e799c0",
+    "nift-4.20.0-windows-x86_64.zip": "9aca62489519542a73bb6ebd7475b9e52e207d758fd378d929040ef78698c6e6"
+  },
+  "local_cert": {
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0,
+    "binary_sha256": "1f9058efe7571089e8aaddd5907238dca3ed1c67fd5d692c6df4683624f24356"
+  },
+  "required_workflows": {
+    "Process hardening contracts": 51132883598,
+    "Init targets": 51132892766,
+    "Performance regression guards": 51132903509,
+    "Hosted certification diagnostic": 51132910857,
+    "Gate 6B bytes value semantics": 51132919008,
+    "Checkpoint 10 cross-platform equivalence": 51132929124,
+    "Stage-1B identity native certification": 51132939311,
+    "Gate 6A-R vendored libffi": 51132950188,
+    "v4.4/v4.5 cross-platform": 51132960739,
+    "packaging matrix (build-only, non-publishing)": 51132969467,
+    "Test integrity guards": 51133252232,
+    "FreeBSD": 51132804795,
+    "Homebrew": 51132978566,
+    "Snap": 51132987964,
+    "Deep guards": 51132997655
+  },
+  "distribution": {
+    "github_release": "complete, 5 assets, checksums verified",
+    "public_installer": "byte-identical; 3 smoke lanes success",
+    "chocolatey_run": 51189399667,
+    "chocolatey_status": "submitted; feed Submitted; public page pending automated review; distribution Chocolatey install success",
+    "homebrew_public_version": "4.19.0; automatic update pending",
+    "snap": "non-publishing validation success; edge 4.20.0 on arm64/ppc64el/s390x, amd64 edge 4.19.0; stable unchanged; promotion left to Nick",
+    "distribution_verification_run": 51189841171
+  },
+  "websites": {
+    "nift_dev_public": "ade2466ad6574568631e95c814459c38fb5f524e",
+    "nift_dev_stage": "0ed797864e8001d7c91f9c722db81994ddd56910",
+    "homepage_panel_removed": true,
+    "live_desktop_mobile_verified": true,
+    "lab_evidence_commit": "c91201894b7f20dca1d0dd9dd8d4efce68ffc616",
+    "lab_public": "0410258",
+    "lab_source": "f6713c7",
+    "benchmarks_rerun": false
+  },
+  "closure": {
+    "linodes_remaining": 0,
+    "diagnostic_probe_deleted": true,
+    "remaining_external": [
+      "Homebrew 4.20.0 propagation",
+      "Snap promotion",
+      "Chocolatey moderation",
+      "Snap edge remaining architectures"
+    ]
+  }
+}

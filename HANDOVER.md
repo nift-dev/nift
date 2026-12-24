@@ -20,14 +20,15 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.20.0` (corrective/stabilisation release
-  candidate; v4.19.0 is the preceding published large-scale optimisation and
+- Current executable identity: `Nift v4.20.0` (published corrective/stabilisation
+  release; v4.19.0 is the preceding published large-scale optimisation and
   consolidated-metadata release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main` (v4.19.0 published; v4.20.0 corrective release
-  prepared from its exact remote main commit).
-- Current project phase: **v4.20.0 corrective release preparation.** It carries
+- Current branch: `main` (v4.20.0 published at tag object
+  `0afbb87c304103e1cd89c460dec888421004e62c` targeting
+  `5e64ee87735c25f991770c3750d883ff372bbc40`).
+- Current project phase: **v4.20.0 corrective release published and verified.** It carries
   the post-v4.19 directory-fd-cache correctness fix, C++17 ownership check,
   CP03 recalibration and release-certification guard. The v4.19 performance
   campaign and its canonical lab benchmarks are closed; no new performance
