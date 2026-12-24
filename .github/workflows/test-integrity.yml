@@ -65,6 +65,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Build Nift
         run: make -j2
+      - name: v4.21 targeted metadata fast-path suite
+        run: make test-v421-targeted-metadata
       - name: Contract suite
         run: make test-contracts
       - name: Function-call semantic certification

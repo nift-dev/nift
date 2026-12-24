@@ -7,18 +7,25 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The current published release is **v4.20.0** at
+The current release candidate is **v4.21.0** on `v4.21-campaign`, adding the
+indexed V5 tracked metadata, full source digest, lazy targeted loading and
+delta overlay for fast targeted modified/hash/hybrid builds. Engineering is
+frozen for certification; the candidate must not be tagged until all
+applicable pre-release workflows and the non-publishing Release artifacts
+rehearsal pass on the exact frozen commit and the final NHM validation and
+website queue are complete.
+
+The preceding published release is **v4.20.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.20.0>: annotated tag object
 `0afbb87c304103e1cd89c460dec888421004e62c` targets release commit
 `5e64ee87735c25f991770c3750d883ff372bbc40` on `main`. It is the corrective/
 stabilisation release for the post-v4.19 directory-fd-cache correctness work,
 C++17 ownership check, exact-commit certification guard and test-harness
-portability fixes. The preceding published large-scale optimisation release is
-**v4.19.0** at
-<https://github.com/nift-dev/nift/releases/tag/v4.19.0> (tag target
-`c9a7a44dcc2501190d04f4b9511d7d1493cec00b`; immutable assets). The v4.19
+portability fixes. The v4.21 campaign adds no language features; the v4.19
 performance campaign, its eight canonical benchmark suites and the historical
-benchmark series are closed and are not re-run for v4.20.0.
+benchmark series remain closed and are not re-run. Local certification must
+use disk-backed `TMPDIR` (not the inode-constrained `/tmp` tmpfs), avoid
+concurrent test invocations, and run load-sensitive suites exclusively.
 
 Post-v4.19 lesson (2026-12-22): do not create a public release tag while any
 applicable pre-release certification workflow is queued, running, cancelled,

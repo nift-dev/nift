@@ -47,10 +47,19 @@ Use this compact shape for new entries:
 
 ## Open items
 
-None for v4.20.0. The v4.20.0 corrective release website preparation updates the
-current installation/changelog references and removes the version-specific
-homepage release promotion panel so release history lives in the changelog and
-release notes rather than the homepage.
+### v4.21.0 targeted-build and metadata update
+
+- Status: pending
+- Earliest release: 4.21.0
+- Website scope: changelog, installation/version references, performance and
+  benchmark pages, and lab.nift.dev tables
+- Required update: document the indexed V5 targeted-build fast path, full source
+  digest, metadata-size tradeoff and measured 10M/NHM results from
+  `docs/evidence/v421-targeted-scaling/`; link the v4.21.0 release notes and
+  update live version references. Build the website with the exact release
+  executable and verify generated examples before publication.
+- Timing: must not be published before v4.21.0 release; complete before tagging
+  or record an explicit deferral.
 
 ## Completed items
 
