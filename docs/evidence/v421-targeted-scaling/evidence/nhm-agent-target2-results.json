@@ -1,0 +1,41 @@
+{
+  "convert": {
+    "rc": 1,
+    "elapsed_s": 20.7678,
+    "max_rss_mib": 1986.46,
+    "stdout": "not tracking:\n __missing_for_open__\ntime taken: 20.569462 seconds\n",
+    "stderr": ""
+  },
+  "target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0236,
+    "max_rss_mib": 8.38,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.017121 seconds\n",
+    "stderr": ""
+  },
+  "target_10": {
+    "rc": 1,
+    "elapsed_s": 54.8561,
+    "max_rss_mib": 1989.72,
+    "stdout": "not tracking:\n specimens/19\n9 of 10 specified files built successfully\ntime taken: 54.03864 seconds\n",
+    "stderr": ""
+  },
+  "target_100": {
+    "rc": 1,
+    "elapsed_s": 18.9915,
+    "max_rss_mib": 1989.79,
+    "stdout": "\nnot tracking:\n specimens/19\nnot tracking:\n specimens/30\nnot tracking:\n specimens/56\nnot tracking:\n specimens/65\nnot tracking:\n specimens/67\nnot tracking:\n specimens/81\nnot tracking:\n specimens/84\nnot tracking:\n specimens/88\n91 of 100 specified files built successfully\ntime taken: 18.679113 seconds\n",
+    "stderr": ""
+  },
+  "target_1000": {
+    "rc": 0,
+    "elapsed_s": 3.6505,
+    "max_rss_mib": 14.0,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 3.641135 seconds\n",
+    "stderr": ""
+  },
+  "sizes": {
+    "v3": 383011668,
+    "delta": 428956
+  }
+}

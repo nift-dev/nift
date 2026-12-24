@@ -811,7 +811,11 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     const std::uint64_t record_checksums_offset = align8_tracked(record_offsets_offset + record_offsets_size);
     const std::uint64_t index_offset = align8_tracked(record_checksums_offset + static_cast<std::uint64_t>(count) * sizeof(std::uint64_t));
     const std::uint64_t index_hashes_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
-    const std::uint64_t index_indices_offset = index_offset + index_hashes_size;
+    constexpr std::uint32_t kIndexBlockRecords = 64;
+    const std::uint64_t index_block_count = (static_cast<std::uint64_t>(count) + kIndexBlockRecords - 1) / kIndexBlockRecords;
+    const std::uint64_t index_block_checksums_offset = index_offset + index_hashes_size;
+    const std::uint64_t index_block_checksums_size = index_block_count * sizeof(std::uint64_t);
+    const std::uint64_t index_indices_offset = index_block_checksums_offset + index_block_checksums_size;
     const std::uint64_t index_indices_size = static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
     const std::uint64_t total_size = index_indices_offset + index_indices_size;
 
@@ -835,18 +839,28 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     record_offsets.push_back(offset);
     std::sort(index_entries.begin(), index_entries.end());
 
-    std::vector<unsigned char> index_blob;
-    index_blob.reserve(static_cast<std::size_t>(index_hashes_size + index_indices_size));
+    std::vector<unsigned char> index_hashes_blob;
+    std::vector<unsigned char> index_indices_blob;
+    index_hashes_blob.reserve(static_cast<std::size_t>(index_hashes_size));
+    index_indices_blob.reserve(static_cast<std::size_t>(index_indices_size));
     for (const auto& entry : index_entries) {
         const unsigned char* p = reinterpret_cast<const unsigned char*>(&entry.first);
-        index_blob.insert(index_blob.end(), p, p + sizeof(entry.first));
+        index_hashes_blob.insert(index_hashes_blob.end(), p, p + sizeof(entry.first));
     }
     for (const auto& entry : index_entries) {
         const unsigned char* p = reinterpret_cast<const unsigned char*>(&entry.second);
-        index_blob.insert(index_blob.end(), p, p + sizeof(entry.second));
+        index_indices_blob.insert(index_indices_blob.end(), p, p + sizeof(entry.second));
+    }
+    std::vector<std::uint64_t> index_block_checksums(static_cast<std::size_t>(index_block_count));
+    for (std::uint64_t block = 0; block < index_block_count; ++block) {
+        const std::uint64_t start = block * kIndexBlockRecords;
+        const std::uint64_t records = std::min<std::uint64_t>(kIndexBlockRecords, count - start);
+        index_block_checksums[static_cast<std::size_t>(block)] = tracked_fast_hash(
+            reinterpret_cast<const char*>(index_hashes_blob.data()) + start * sizeof(std::uint64_t),
+            static_cast<std::size_t>(records * sizeof(std::uint64_t)));
     }
     const std::uint64_t index_checksum = tracked_fast_hash(
-        reinterpret_cast<const char*>(index_blob.data()), index_blob.size());
+        reinterpret_cast<const char*>(index_hashes_blob.data()), index_hashes_blob.size());
 
     const fs::path dir = root / ".nift/public";
     std::error_code ec; fs::create_directories(dir, ec);
@@ -904,7 +918,9 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     }
     if (ok) ok = write_at(record_offsets_offset, record_offsets.data(), record_offsets.size() * sizeof(std::uint32_t));
     if (ok) ok = write_at(record_checksums_offset, record_checksums.data(), record_checksums.size() * sizeof(std::uint64_t));
-    if (ok) ok = write_at(index_offset, index_blob.data(), index_blob.size());
+    if (ok) ok = write_at(index_offset, index_hashes_blob.data(), index_hashes_blob.size());
+    if (ok) ok = write_at(index_block_checksums_offset, index_block_checksums.data(), index_block_checksums.size() * sizeof(std::uint64_t));
+    if (ok) ok = write_at(index_indices_offset, index_indices_blob.data(), index_indices_blob.size());
     if (ok && total_size > static_cast<std::uint64_t>(std::ftell(out)))
         ok = std::fseek(out, static_cast<long>(total_size - 1), SEEK_SET) == 0 && std::fputc(0, out) != EOF;
     if (std::fclose(out) != 0) ok = false;
@@ -1053,7 +1069,11 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::uint32_t last = 0;
         std::memcpy(&last, data.data() + offsets_begin + static_cast<std::size_t>(count) * sizeof(std::uint32_t), 4);
         if (last != running_offset) return false;
-        const std::uint64_t index_bytes = static_cast<std::uint64_t>(count) * (sizeof(std::uint64_t) + sizeof(std::uint32_t));
+        const std::uint64_t index_hashes_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
+        const std::uint64_t index_block_count = (static_cast<std::uint64_t>(count) + 63) / 64;
+        const std::uint64_t index_block_checksums_size = index_block_count * sizeof(std::uint64_t);
+        const std::uint64_t index_indices_size = static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
+        const std::uint64_t index_bytes = index_hashes_size + index_block_checksums_size + index_indices_size;
         if (index_offset > data.size() || index_bytes != data.size() - index_offset) return false;
     } else if (pos != data.size()) return false;
     if (!sidecar_cache_all_empty_unchanged(root, loaded, config, fast_content_dir)) return false;
@@ -1730,12 +1750,16 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         record_checksums_offset + checksums_size > index_offset || index_offset > file_size) {
         ::close(fd); return false;
     }
+    constexpr std::uint32_t kIndexBlockRecords = 64;
     const std::uint64_t index_hashes_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
-    const std::uint64_t index_size = index_hashes_size + static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
+    const std::uint64_t index_block_count = (static_cast<std::uint64_t>(count) + kIndexBlockRecords - 1) / kIndexBlockRecords;
+    const std::uint64_t index_block_checksums_offset = index_offset + index_hashes_size;
+    const std::uint64_t index_block_checksums_size = index_block_count * sizeof(std::uint64_t);
+    const std::uint64_t index_indices_offset = index_block_checksums_offset + index_block_checksums_size;
+    const std::uint64_t index_size = index_hashes_size + index_block_checksums_size + static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
     if (index_size > file_size - index_offset || index_offset + index_size != file_size) {
         ::close(fd); return false;
     }
-    const std::uint64_t index_indices_offset = index_offset + index_hashes_size;
     void* mapped = ::mmap(nullptr, static_cast<std::size_t>(file_size), PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (mapped == MAP_FAILED) return false;
@@ -1792,12 +1816,28 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     auto index_at = [&](std::size_t i) -> std::uint32_t {
         std::uint32_t v = 0; std::memcpy(&v, indices_begin + i * sizeof(std::uint32_t), 4); return v;
     };
-    bool index_verified = false;
-    auto verify_index = [&]() -> bool {
-        if (index_verified) return true;
-        const std::uint64_t actual = tracked_fast_hash(data + index_offset, static_cast<std::size_t>(index_size));
-        if (actual != index_checksum) return false;
-        index_verified = true;
+    (void)index_checksum;
+    auto verify_hash_block = [&](std::size_t probe, std::uint32_t* seen, std::size_t& seen_count) -> bool {
+        const std::uint32_t block = static_cast<std::uint32_t>(probe / kIndexBlockRecords);
+        for (std::size_t i = 0; i < seen_count; ++i) if (seen[i] == block) return true;
+        if (seen_count < 64) seen[seen_count++] = block;
+        std::uint64_t stored = 0;
+        std::memcpy(&stored, data + index_block_checksums_offset + static_cast<std::size_t>(block) * sizeof(std::uint64_t), sizeof(std::uint64_t));
+        const std::size_t start = static_cast<std::size_t>(block) * kIndexBlockRecords;
+        const std::size_t records = std::min<std::size_t>(kIndexBlockRecords, static_cast<std::size_t>(count) - start);
+        const std::uint64_t actual = tracked_fast_hash(data + index_offset + start * sizeof(std::uint64_t),
+            records * sizeof(std::uint64_t));
+        return actual == stored;
+    };
+    auto verify_index_absent = [&](std::uint64_t wanted) -> bool {
+        std::uint32_t seen[64]; std::size_t seen_count = 0;
+        std::size_t lo = 0, hi = count;
+        while (lo < hi) {
+            const std::size_t mid = lo + (hi - lo) / 2;
+            if (!verify_hash_block(mid, seen, seen_count)) return false;
+            if (hash_at(mid) < wanted) lo = mid + 1;
+            else hi = mid;
+        }
         return true;
     };
     std::unordered_set<std::string> seen;
@@ -1821,7 +1861,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
                 break;
             }
         }
-        if (!found && !verify_index()) return false;
+        if (!found && !verify_index_absent(wanted)) return false;
     }
     total_count = count;
     return true;

@@ -1795,7 +1795,11 @@ TrackedInfo* ProjectInfo::find(const std::string& name) {
     ensure_tracked_index();
     auto it = tracked_index_.find(name);
     if (it != tracked_index_.end()) return &tracked[it->second];
-    if (partial_tracked_ && ensure_full_tracked_loaded()) {
+    if (partial_tracked_) {
+        const TrackedInfo* peek = lookup_tracked_no_materialize(name);
+        if (!peek) return nullptr;
+        if (!partial_tracked_) return const_cast<TrackedInfo*>(peek);
+        if (!ensure_full_tracked_loaded()) return nullptr;
         ensure_tracked_index();
         it = tracked_index_.find(name);
         if (it != tracked_index_.end()) return &tracked[it->second];
@@ -1807,7 +1811,11 @@ const TrackedInfo* ProjectInfo::find(const std::string& name) const {
     ensure_tracked_index();
     auto it = tracked_index_.find(name);
     if (it != tracked_index_.end()) return &tracked[it->second];
-    if (partial_tracked_ && ensure_full_tracked_loaded()) {
+    if (partial_tracked_) {
+        const TrackedInfo* peek = lookup_tracked_no_materialize(name);
+        if (!peek) return nullptr;
+        if (!partial_tracked_) return peek;
+        if (!ensure_full_tracked_loaded()) return nullptr;
         ensure_tracked_index();
         it = tracked_index_.find(name);
         if (it != tracked_index_.end()) return &tracked[it->second];

@@ -1,0 +1,52 @@
+{
+  "sample": [
+    "specimens/1",
+    "specimens/10"
+  ],
+  "target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0108,
+    "max_rss_mib": 8.53,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.004495 seconds\n",
+    "stderr": ""
+  },
+  "target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0166,
+    "max_rss_mib": 9.0,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.011019 seconds\n",
+    "stderr": ""
+  },
+  "target_100": {
+    "rc": 0,
+    "elapsed_s": 0.0801,
+    "max_rss_mib": 9.12,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.074913 seconds\n",
+    "stderr": ""
+  },
+  "target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.6688,
+    "max_rss_mib": 14.0,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.662409 seconds\n",
+    "stderr": ""
+  },
+  "target_mixed_missing": {
+    "rc": 1,
+    "elapsed_s": 0.0097,
+    "max_rss_mib": 8.46,
+    "stdout": "not tracking:\n specimens/__definitely_missing__\n1 of 2 specified files built successfully\ntime taken: 0.00472 seconds\n",
+    "stderr": ""
+  },
+  "target_index": {
+    "rc": 0,
+    "elapsed_s": 0.0089,
+    "max_rss_mib": 8.49,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.004127 seconds\n",
+    "stderr": ""
+  },
+  "sizes": {
+    "v3": 383011668,
+    "delta": 906202
+  }
+}

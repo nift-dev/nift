@@ -1,0 +1,150 @@
+{
+  "project": "/root/stages/nhm-agent",
+  "started": "2026-12-24T08:29:11Z",
+  "sample": {
+    "index": "index",
+    "first": [
+      "specimens/1",
+      "specimens/10"
+    ]
+  },
+  "before_hashes": {
+    "first": "294299cc00520aaa7392397575f306a2b2a2eeebe3499cef1f283c36d66f0cc8",
+    "second": "f96862dd1060a1dfeab0babf17bef57729d16382d4938439506355f8b6915632",
+    "index": "9fead5c27ee1e4dab5a296d3396736e18668be4637dde36587e3236c8ea95f63"
+  },
+  "base_status": {
+    "rc": 0,
+    "elapsed_s": 77.8941,
+    "max_rss_mib": 2486.17,
+    "stdout": "Nift status\n\u2713 all 7204807 tracked files are up to date\n",
+    "stderr": ""
+  },
+  "base_noop_build": {
+    "rc": 0,
+    "elapsed_s": 73.1918,
+    "max_rss_mib": 2052.59,
+    "stdout": "\u2713 7204807 tracked files are up to date\ntime taken: 73.032794 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1": {
+    "rc": 0,
+    "elapsed_s": 31.6647,
+    "max_rss_mib": 1988.81,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 31.471511 seconds\n",
+    "stderr": ""
+  },
+  "base_target_10": {
+    "rc": 0,
+    "elapsed_s": 16.9933,
+    "max_rss_mib": 1989.32,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 16.823454 seconds\n",
+    "stderr": ""
+  },
+  "base_target_100": {
+    "rc": 0,
+    "elapsed_s": 16.1207,
+    "max_rss_mib": 1989.45,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 15.964953 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1000": {
+    "rc": 0,
+    "elapsed_s": 15.1914,
+    "max_rss_mib": 1989.79,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 15.013612 seconds\n",
+    "stderr": ""
+  },
+  "cand_convert": {
+    "rc": 1,
+    "elapsed_s": 14.6675,
+    "max_rss_mib": 1986.89,
+    "stdout": "not tracking:\n __missing_for_open__\ntime taken: 14.477465 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0574,
+    "max_rss_mib": 90.08,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.052141 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0544,
+    "max_rss_mib": 90.03,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.048749 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_100": {
+    "rc": 0,
+    "elapsed_s": 0.1183,
+    "max_rss_mib": 90.21,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.112572 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.7048,
+    "max_rss_mib": 90.84,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.697849 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_index": {
+    "rc": 0,
+    "elapsed_s": 0.047,
+    "max_rss_mib": 90.18,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.041648 seconds\n",
+    "stderr": ""
+  },
+  "cand_status": {
+    "rc": 0,
+    "elapsed_s": 66.7771,
+    "max_rss_mib": 2487.68,
+    "stdout": "Nift status\n\u2713 all 7204807 tracked files are up to date\n",
+    "stderr": ""
+  },
+  "after_hashes": {
+    "first": "294299cc00520aaa7392397575f306a2b2a2eeebe3499cef1f283c36d66f0cc8",
+    "second": "f96862dd1060a1dfeab0babf17bef57729d16382d4938439506355f8b6915632",
+    "index": "9fead5c27ee1e4dab5a296d3396736e18668be4637dde36587e3236c8ea95f63"
+  },
+  "hashes_unchanged": true,
+  "cand_noop_build": {
+    "rc": 0,
+    "elapsed_s": 45.9784,
+    "max_rss_mib": 2054.28,
+    "stdout": "\u2713 7204807 tracked files are up to date\ntime taken: 45.889089 seconds\n",
+    "stderr": ""
+  },
+  "cand_renamed_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.2722,
+    "max_rss_mib": 90.18,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.263679 seconds\n",
+    "stderr": ""
+  },
+  "base_renamed_target_1": {
+    "rc": 0,
+    "elapsed_s": 64.5987,
+    "max_rss_mib": 2207.72,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 64.413619 seconds\n",
+    "stderr": ""
+  },
+  "sizes": {
+    "tracked_json": 547821326,
+    "v2_cache": 209195616,
+    "v3_cache": 209195616,
+    "page_cache": 1103309672,
+    "delta": 477302,
+    "nift_public_files": [
+      "tracked-cache.bin",
+      "page-cache-delta.bin",
+      "sidecar-cache.bin",
+      "page-cache.bin",
+      "dir-snapshot.bin",
+      "authoritative-metadata"
+    ]
+  },
+  "finished": "2026-12-24T08:36:16Z"
+}
