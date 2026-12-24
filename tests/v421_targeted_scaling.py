@@ -78,7 +78,7 @@ def run_case(scratch):
     run(root, "build", "--all")
     check("full: authoritative", (root / ".nift/public/authoritative-metadata").is_file())
     hdr = tracked_cache(root).read_bytes()[:128]
-    check("full: v3 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 4)
+    check("full: v3 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 5)
     original_cache = cache(root).read_bytes()
     out = run(root, "build", "p/1").stdout
     check("targeted: built", "specified files built successfully" in out, out)
@@ -217,7 +217,7 @@ def run_case(scratch):
     tracked_cache(r).unlink()
     run(r, "build", "p/1")
     check("nocache: output", page(r, "p/1") == "T:T1|body1")
-    check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (4).to_bytes(4, "little"))
+    check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (5).to_bytes(4, "little"))
 
     # Content-only tracked entries (omitted template) use the targeted fast path.
     co = scratch / "content-only"; co.mkdir(); setup(co)
@@ -235,6 +235,22 @@ def run_case(scratch):
     check("content-only: output", page(co, "p/1") == "body1\n")
     check("content-only: delta used", delta(co).is_file() and cache(co).read_bytes() == before_cache)
     status_clean(co, "content-only")
+
+    # Corrupted page-cache payload with an intact header: targeted build does
+    # not trust old page metadata and still produces correct output; a later
+    # full open detects the corruption and repairs metadata rather than
+    # accepting stale output as current.
+    pc = scratch / "pagecache-corrupt"; pc.mkdir(); setup(pc)
+    run(pc, "build", "--all")
+    raw_pc = bytearray(cache(pc).read_bytes())
+    raw_pc[len(raw_pc) // 2] ^= 0x5a
+    cache(pc).write_bytes(bytes(raw_pc))
+    run(pc, "build", "p/1")
+    check("pagecache corrupt: targeted output correct", page(pc, "p/1") == "T:T1|body1")
+    st = run(pc, "status").stdout
+    check("pagecache corrupt: detected by full open", "up to date" not in st and "corrupt" in st, st)
+    run(pc, "build")
+    status_clean(pc, "pagecache corrupt repaired")
 
     # Corrupted index-indices must fall back, never resolve an existing target
     # as "not tracking".
