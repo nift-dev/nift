@@ -70,7 +70,7 @@ jobs:
           mkdir -p .build/homebrew
           curl --fail --location --retry 3 "$archive_url" --output .build/homebrew/source.tar.gz
           checksum="$(shasum -a 256 .build/homebrew/source.tar.gz | awk '{print $1}')"
-          sed -e "s|@URL@|$archive_url|g" -e "s/@SHA256@/$checksum/g" \
+          sed -e "s|@URL@|$archive_url|g" -e "s/@SHA256@/$checksum/g" -e "s/@VERSION@/$version/g" \
             packaging/homebrew/nift.rb.in > .build/homebrew/nift.rb
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build and test formula

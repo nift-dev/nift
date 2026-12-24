@@ -4,6 +4,7 @@ class Nift < Formula
   url "@URL@"
   sha256 "@SHA256@"
   license "MIT"
+  version "@VERSION@"
 
   def install
     # Nift v4.14.0 cached compiler --version hashes by resolved path only.
