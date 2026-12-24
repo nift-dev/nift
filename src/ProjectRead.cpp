@@ -641,6 +641,27 @@ std::uint64_t tracked_record_checksum(std::uint32_t nl, std::uint32_t tl, std::u
     return h;
 }
 
+// Word-at-a-time 64-bit hash for large derived-cache payloads/indexes. The
+// full-file v2 checksum keeps its historical bytewise FNV; v3 derived files
+// use this faster hash so full opens and targeted index validation stay cheap.
+std::uint64_t tracked_fast_hash(const char* data, std::size_t size) {
+    std::uint64_t h = filesystem::kHashBytesSeed;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(data);
+    while (size >= 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, p, 8);
+        h ^= word + 0x9e3779b97f4a7c15ull;
+        h *= 0xbf58476d1ce4e5b9ull;
+        h = (h << 27) | (h >> 37);
+        p += 8; size -= 8;
+    }
+    while (size--) {
+        h ^= static_cast<std::uint64_t>(*p++);
+        h *= 0x100000001b3ull;
+    }
+    return h;
+}
+
 static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size, std::uint64_t source_hash,
                                 std::uint64_t config_hash, const std::vector<TrackedInfo>& tracked,
                                 const SourceStamp& stamp);
@@ -824,8 +845,8 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
         const unsigned char* p = reinterpret_cast<const unsigned char*>(&entry.second);
         index_blob.insert(index_blob.end(), p, p + sizeof(entry.second));
     }
-    const std::uint64_t index_checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-        index_blob.data(), index_blob.size());
+    const std::uint64_t index_checksum = tracked_fast_hash(
+        reinterpret_cast<const char*>(index_blob.data()), index_blob.size());
 
     const fs::path dir = root / ".nift/public";
     std::error_code ec; fs::create_directories(dir, ec);
@@ -899,7 +920,19 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
             const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
             const std::size_t got = std::fread(buffer.data(), 1, wanted, in);
             if (got != wanted) { read_ok = false; break; }
-            hash = filesystem::hash_bytes_update(hash, buffer.data(), got);
+            // Hash chunk-wise with the word-at-a-time v3 hash. Chunk sizes are
+            // always multiples of 8 except the final chunk, and the final
+            // buffer length is padded to 8 by the aligned payload layout.
+            std::size_t off = 0;
+            if (got % 8 != 0 && remaining > got) { read_ok = false; break; }
+            while (off + 8 <= got) {
+                std::uint64_t word = 0; std::memcpy(&word, buffer.data() + off, 8);
+                hash ^= word + 0x9e3779b97f4a7c15ull;
+                hash *= 0xbf58476d1ce4e5b9ull;
+                hash = (hash << 27) | (hash >> 37);
+                off += 8;
+            }
+            for (; off < got; ++off) { hash ^= static_cast<unsigned char>(buffer.data()[off]); hash *= 0x100000001b3ull; }
             remaining -= got;
         }
         std::fclose(in);
@@ -934,8 +967,10 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         stored_size != source_size || count < large_project_threshold() || count > (1u << 27) || template_count > (1u << 20)) return false;
     const std::size_t payload_start = version == kTrackedCacheVersionV3 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
     if (data.size() < payload_start) return false;
-    const std::uint64_t actual_checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-        data.data() + payload_start, data.size() - payload_start);
+    const std::uint64_t actual_checksum = version == kTrackedCacheVersionV3
+        ? tracked_fast_hash(data.data() + payload_start, data.size() - payload_start)
+        : filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+            data.data() + payload_start, data.size() - payload_start);
     if (stored_checksum != actual_checksum) return false;
     std::size_t pos = payload_start;
     std::vector<std::string_view> templates;
@@ -958,13 +993,23 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::memcpy(&record_offsets_offset, data.data()+104, 8);
         std::memcpy(&index_offset, data.data()+112, 8);
         const std::uint64_t record_offsets_size = (static_cast<std::uint64_t>(count) + 1) * sizeof(std::uint32_t);
-        const std::uint64_t record_checksums_offset = align8_tracked(record_offsets_offset + record_offsets_size);
-        if (record_offsets_offset > data.size() || index_offset > data.size() ||
+        const std::uint64_t data_size = data.size();
+        auto fits = [&](std::uint64_t offset, std::uint64_t length) {
+            return offset <= data_size && length <= data_size - offset;
+        };
+        if (!fits(record_offsets_offset, record_offsets_size) ||
             records_offset > record_offsets_offset || record_offsets_offset > index_offset ||
-            record_offsets_offset + record_offsets_size > data.size() ||
-            record_checksums_offset + static_cast<std::uint64_t>(count) * sizeof(std::uint64_t) > index_offset) return false;
+            index_offset > data_size) return false;
+        const std::uint64_t record_offsets_end = record_offsets_offset + record_offsets_size;
+        if (record_offsets_end > std::numeric_limits<std::uint64_t>::max() - 7) return false;
+        const std::uint64_t record_checksums_offset = align8_tracked(record_offsets_end);
+        const std::uint64_t checksums_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
+        if (!fits(record_checksums_offset, checksums_size) ||
+            record_checksums_offset + checksums_size > index_offset) return false;
         const std::uint64_t template_offsets_offset = payload_start;
-        const std::uint64_t template_blob_offset = template_offsets_offset + (static_cast<std::uint64_t>(template_count) + 1) * sizeof(std::uint32_t);
+        const std::uint64_t template_offsets_size = (static_cast<std::uint64_t>(template_count) + 1) * sizeof(std::uint32_t);
+        if (template_offsets_offset > records_offset || template_offsets_size > records_offset - template_offsets_offset) return false;
+        const std::uint64_t template_blob_offset = template_offsets_offset + template_offsets_size;
         if (template_blob_offset > records_offset) return false;
         std::vector<std::uint32_t> offsets(template_count + 1);
         std::memcpy(offsets.data(), data.data() + template_offsets_offset, offsets.size() * sizeof(std::uint32_t));
@@ -1007,9 +1052,8 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::uint32_t last = 0;
         std::memcpy(&last, data.data() + offsets_begin + static_cast<std::size_t>(count) * sizeof(std::uint32_t), 4);
         if (last != running_offset) return false;
-        const std::uint64_t index_end = static_cast<std::uint64_t>(index_offset) +
-            static_cast<std::uint64_t>(count) * (sizeof(std::uint64_t) + sizeof(std::uint32_t));
-        if (index_end != data.size()) return false;
+        const std::uint64_t index_bytes = static_cast<std::uint64_t>(count) * (sizeof(std::uint64_t) + sizeof(std::uint32_t));
+        if (index_offset > data.size() || index_bytes != data.size() - index_offset) return false;
     } else if (pos != data.size()) return false;
     if (!sidecar_cache_all_empty_unchanged(root, loaded, config, fast_content_dir)) return false;
     tracked = std::move(loaded);
@@ -1668,20 +1712,29 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     const std::uint64_t index_offset = get64(112);
     const std::uint64_t index_checksum = get64(120);
     const std::uint64_t template_offsets_offset = kTrackedCacheV3HeaderSize;
-    const std::uint64_t template_blob_offset = template_offsets_offset + (static_cast<std::uint64_t>(template_count) + 1) * sizeof(std::uint32_t);
-    const std::uint64_t record_offsets_size = (static_cast<std::uint64_t>(count) + 1) * sizeof(std::uint32_t);
-    const std::uint64_t record_checksums_offset = align8_tracked(record_offsets_offset + record_offsets_size);
-    const std::uint64_t checksums_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
-    const std::uint64_t index_hashes_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
-    const std::uint64_t index_indices_offset = index_offset + index_hashes_size;
-    const std::uint64_t index_size = index_hashes_size + static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
-    if (template_blob_offset > records_offset || records_offset > record_offsets_offset ||
-        record_offsets_offset + record_offsets_size > record_checksums_offset ||
-        record_checksums_offset + checksums_size > index_offset ||
-        index_offset > file_size || index_size > file_size - index_offset ||
-        index_offset + index_size != file_size) {
+    const std::uint64_t template_offsets_size = (static_cast<std::uint64_t>(template_count) + 1) * sizeof(std::uint32_t);
+    if (template_offsets_offset > file_size || template_offsets_size > file_size - template_offsets_offset ||
+        records_offset < template_offsets_offset + template_offsets_size ||
+        records_offset > record_offsets_offset || record_offsets_offset > file_size) {
         ::close(fd); return false;
     }
+    const std::uint64_t template_blob_offset = template_offsets_offset + template_offsets_size;
+    const std::uint64_t record_offsets_size = (static_cast<std::uint64_t>(count) + 1) * sizeof(std::uint32_t);
+    if (record_offsets_size > file_size - record_offsets_offset) { ::close(fd); return false; }
+    const std::uint64_t record_offsets_end = record_offsets_offset + record_offsets_size;
+    if (record_offsets_end > std::numeric_limits<std::uint64_t>::max() - 7) { ::close(fd); return false; }
+    const std::uint64_t record_checksums_offset = align8_tracked(record_offsets_end);
+    const std::uint64_t checksums_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
+    if (record_checksums_offset > file_size || checksums_size > file_size - record_checksums_offset ||
+        record_checksums_offset + checksums_size > index_offset || index_offset > file_size) {
+        ::close(fd); return false;
+    }
+    const std::uint64_t index_hashes_size = static_cast<std::uint64_t>(count) * sizeof(std::uint64_t);
+    const std::uint64_t index_size = index_hashes_size + static_cast<std::uint64_t>(count) * sizeof(std::uint32_t);
+    if (index_size > file_size - index_offset || index_offset + index_size != file_size) {
+        ::close(fd); return false;
+    }
+    const std::uint64_t index_indices_offset = index_offset + index_hashes_size;
     void* mapped = ::mmap(nullptr, static_cast<std::size_t>(file_size), PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (mapped == MAP_FAILED) return false;
@@ -1705,14 +1758,14 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         std::memcpy(&end, data + record_offsets_offset + static_cast<std::size_t>(index + 1) * 4, 4);
         if (begin > end || end > record_offsets_offset - records_offset) return false;
         const std::size_t pos = static_cast<std::size_t>(records_offset + begin);
-        if (pos + 12 > record_offsets_offset) return false;
+        if (pos > record_offsets_offset || record_offsets_offset - pos < 12) return false;
         std::uint32_t nl = 0, tl = 0, template_id = 0;
         std::memcpy(&nl, data + pos, 4);
         std::memcpy(&tl, data + pos + 4, 4);
         std::memcpy(&template_id, data + pos + 8, 4);
         if (nl == 0 || nl > (1u << 20) || tl > (1u << 22) || template_id >= template_count) return false;
         if (12 + static_cast<std::uint64_t>(nl) + tl != static_cast<std::uint64_t>(end - begin)) return false;
-        if (pos + 12 + static_cast<std::size_t>(nl) + tl > record_offsets_offset) return false;
+        if (static_cast<std::uint64_t>(nl) + tl > record_offsets_offset - pos - 12) return false;
         std::string name(data + pos + 12, nl);
         std::string title(data + pos + 12 + nl, tl);
         std::string templ;
@@ -1741,8 +1794,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     bool index_verified = false;
     auto verify_index = [&]() -> bool {
         if (index_verified) return true;
-        const std::uint64_t actual = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-            data + index_offset, static_cast<std::size_t>(index_size));
+        const std::uint64_t actual = tracked_fast_hash(data + index_offset, static_cast<std::size_t>(index_size));
         if (actual != index_checksum) return false;
         index_verified = true;
         return true;

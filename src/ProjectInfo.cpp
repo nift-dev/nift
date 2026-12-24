@@ -383,8 +383,14 @@ bool compact_parse_raw_header(const char* data, std::size_t size, std::size_t& p
 }
 }
 
-constexpr char kPackDeltaMagic[16] = {'N','I','F','T','P','D','E','L','1','\0','\0','\0','\0','\0','\0','\0'};
+constexpr char kPackDeltaMagic[16] = {'N','I','F','T','P','D','E','L','2','\0','\0','\0','\0','\0','\0','\0'};
+constexpr std::size_t kPackDeltaHeaderSize = 56;
+constexpr std::uint64_t kPackDeltaCompactThreshold = 1ull << 20;
 fs::path pack_delta_path(const fs::path& root) { return root / ".nift/public/page-cache-delta.bin"; }
+
+std::uint64_t pack_delta_header_hash(const unsigned char* header) {
+    return filesystem::hash_bytes_update(filesystem::kHashBytesSeed, header, 48);
+}
 
 // Base page-cache identity stored in the delta header. A page-cache rewrite
 // from another version/tool invalidates the overlay instead of letting an old
@@ -432,75 +438,193 @@ void read_pack_delta_entries(const fs::path& root, std::vector<std::string>& pay
     if (clean) *clean = true;
     auto bytes = filesystem::read_file_checked(pack_delta_path(root));
     if (!bytes) return;
-    if (bytes->size() < 32 || std::memcmp(bytes->data(), kPackDeltaMagic, 16) != 0) {
+    if (bytes->size() < kPackDeltaHeaderSize || std::memcmp(bytes->data(), kPackDeltaMagic, 16) != 0) {
         if (clean) *clean = false;
         return;
     }
-    std::uint64_t base_total = 0, base_hash = 0;
-    std::memcpy(&base_total, bytes->data() + 16, 8);
-    std::memcpy(&base_hash, bytes->data() + 24, 8);
+    const unsigned char* header = reinterpret_cast<const unsigned char*>(bytes->data());
+    std::uint64_t stored_header_hash = 0;
+    std::memcpy(&stored_header_hash, header + 48, 8);
+    if (stored_header_hash != pack_delta_header_hash(header)) {
+        if (clean) *clean = false;
+        return;
+    }
+    std::uint64_t base_total = 0, base_hash = 0, valid_size = 0, entry_count = 0;
+    std::memcpy(&base_total, header + 16, 8);
+    std::memcpy(&base_hash, header + 24, 8);
+    std::memcpy(&valid_size, header + 32, 8);
+    std::memcpy(&entry_count, header + 40, 8);
     if (expected_total != 0 || expected_hash != 0) {
         if (base_total != expected_total || base_hash != expected_hash) {
             if (clean) *clean = false;
             return;
         }
     }
+    if (valid_size < kPackDeltaHeaderSize) {
+        if (clean) *clean = false;
+        return;
+    }
+    std::uint64_t parse_limit = valid_size;
+    if (valid_size > bytes->size()) { parse_limit = bytes->size(); if (clean) *clean = false; }
+    if (valid_size != bytes->size() && clean) *clean = false;
     const std::string& data = *bytes;
-    std::size_t pos = 32;
-    while (pos < data.size()) {
-        if (pos + 12 > data.size()) { if (clean) *clean = false; break; }
+    std::size_t pos = kPackDeltaHeaderSize;
+    std::uint64_t parsed = 0;
+    while (pos < parse_limit) {
+        if (pos + 12 > parse_limit) { if (clean) *clean = false; break; }
         std::uint32_t length = 0; std::uint64_t checksum = 0;
         std::memcpy(&length, data.data() + pos, 4);
         std::memcpy(&checksum, data.data() + pos + 4, 8);
         pos += 12;
-        if (length > (1u << 24) || length > data.size() - pos) { if (clean) *clean = false; break; }
+        if (length > (1u << 24) || length > parse_limit - pos) { if (clean) *clean = false; break; }
         const std::uint64_t actual = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
             data.data() + pos, length);
         if (actual != checksum) { if (clean) *clean = false; break; }
         payloads.emplace_back(data.data() + pos, length);
         pos += length;
+        ++parsed;
     }
+    if (pos != parse_limit || parsed != entry_count) {
+        if (clean) *clean = false;
+    }
+}
+
+bool write_pack_delta_file(const fs::path& root, std::uint64_t base_total, std::uint64_t base_hash,
+                           const std::vector<std::string>& payloads) {
+    std::error_code ec;
+    fs::create_directories(root / ".nift/public", ec);
+    const fs::path path = pack_delta_path(root);
+    const fs::path temp = root / ".nift/public/.page-cache-delta.tmp";
+    const std::string temp_native = temp.string();
+    std::FILE* out = std::fopen(temp_native.c_str(), "wb");
+    if (!out) return false;
+    std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+    unsigned char header[kPackDeltaHeaderSize]{};
+    std::memcpy(header, kPackDeltaMagic, 16);
+    std::memcpy(header + 16, &base_total, 8);
+    std::memcpy(header + 24, &base_hash, 8);
+    bool ok = std::fwrite(header, 1, sizeof(header), out) == sizeof(header);
+    std::uint64_t size = kPackDeltaHeaderSize;
+    std::uint64_t count = 0;
+    for (const auto& payload : payloads) {
+        if (!ok) break;
+        if (payload.size() > (1u << 24)) { ok = false; break; }
+        const std::uint32_t length = static_cast<std::uint32_t>(payload.size());
+        const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+            payload.data(), payload.size());
+        ok = std::fwrite(&length, 1, 4, out) == 4 &&
+             std::fwrite(&checksum, 1, 8, out) == 8 &&
+             (payload.empty() || std::fwrite(payload.data(), 1, payload.size(), out) == payload.size());
+        size += 12 + payload.size();
+        ++count;
+    }
+    if (ok) {
+        std::memcpy(header + 32, &size, 8);
+        std::memcpy(header + 40, &count, 8);
+        const std::uint64_t header_hash = pack_delta_header_hash(header);
+        std::memcpy(header + 48, &header_hash, 8);
+        ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(header, 1, sizeof(header), out) == sizeof(header);
+    }
+    if (std::fclose(out) != 0) ok = false;
+    if (!ok) { fs::remove(temp, ec); return false; }
+    fs::rename(temp, path, ec);
+    if (ec) { fs::remove(temp, ec); return false; }
+    return true;
 }
 
 bool append_pack_delta_entries(const fs::path& root, const std::vector<std::string>& payloads) {
     if (payloads.empty()) return true;
-    std::error_code ec;
-    fs::create_directories(root / ".nift/public", ec);
+    std::uint64_t base_total = 0, base_hash = 0;
+    if (!pack_delta_base_identity(root, base_total, base_hash)) return false;
     const fs::path path = pack_delta_path(root);
     const std::string native = path.string();
-    std::uint64_t base_total = 0, base_hash = 0;
-    const bool have_identity = pack_delta_base_identity(root, base_total, base_hash);
+    std::error_code ec;
+    const std::uint64_t file_size = fs::exists(path, ec) ? static_cast<std::uint64_t>(fs::file_size(path, ec)) : 0;
+    bool header_valid = false;
+    std::uint64_t valid_size = 0, entry_count = 0;
+    if (!ec && file_size >= kPackDeltaHeaderSize) {
+        std::FILE* in = std::fopen(native.c_str(), "rb");
+        if (in) {
+            unsigned char header[kPackDeltaHeaderSize]{};
+            const bool read_ok = std::fread(header, 1, sizeof(header), in) == sizeof(header);
+            std::fclose(in);
+            if (read_ok && std::memcmp(header, kPackDeltaMagic, 16) == 0) {
+                std::uint64_t stored_hash = 0, stored_total = 0, stored_base = 0;
+                std::memcpy(&stored_hash, header + 48, 8);
+                std::memcpy(&stored_total, header + 16, 8);
+                std::memcpy(&stored_base, header + 24, 8);
+                std::memcpy(&valid_size, header + 32, 8);
+                std::memcpy(&entry_count, header + 40, 8);
+                header_valid = stored_hash == pack_delta_header_hash(header) &&
+                    stored_total == base_total && stored_base == base_hash &&
+                    valid_size >= kPackDeltaHeaderSize && valid_size <= file_size;
+            }
+        }
+    }
+    if (header_valid) {
+        if (valid_size < file_size) {
+            fs::resize_file(path, valid_size, ec);
+            if (ec) return false;
+        }
+        std::FILE* out = std::fopen(native.c_str(), "r+b");
+        if (!out) return false;
+        std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+        bool ok = std::fseek(out, static_cast<long>(valid_size), SEEK_SET) == 0;
+        std::uint64_t new_size = valid_size;
+        std::uint64_t added = 0;
+        for (const auto& payload : payloads) {
+            if (!ok) break;
+            if (payload.size() > (1u << 24)) { ok = false; break; }
+            const std::uint32_t length = static_cast<std::uint32_t>(payload.size());
+            const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+                payload.data(), payload.size());
+            ok = std::fwrite(&length, 1, 4, out) == 4 &&
+                 std::fwrite(&checksum, 1, 8, out) == 8 &&
+                 (payload.empty() || std::fwrite(payload.data(), 1, payload.size(), out) == payload.size());
+            new_size += 12 + payload.size();
+            ++added;
+        }
+        if (ok && std::fflush(out) == 0) {
+            unsigned char header[kPackDeltaHeaderSize]{};
+            std::memcpy(header, kPackDeltaMagic, 16);
+            std::memcpy(header + 16, &base_total, 8);
+            std::memcpy(header + 24, &base_hash, 8);
+            const std::uint64_t new_count = entry_count + added;
+            std::memcpy(header + 32, &new_size, 8);
+            std::memcpy(header + 40, &new_count, 8);
+            const std::uint64_t header_hash = pack_delta_header_hash(header);
+            std::memcpy(header + 48, &header_hash, 8);
+            ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(header, 1, sizeof(header), out) == sizeof(header);
+        } else ok = false;
+        if (std::fclose(out) != 0) ok = false;
+        if (!ok) { fs::remove(path, ec); return false; }
+        if (new_size <= kPackDeltaCompactThreshold) return true;
+        // Bounded growth: compact to the newest record per page name.
+        std::vector<std::string> all;
+        bool clean = true;
+        read_pack_delta_entries(root, all, &clean, base_total, base_hash);
+        if (!clean) { fs::remove(path, ec); return false; }
+        std::unordered_map<std::string, std::size_t> latest;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            std::size_t pos = 0;
+            RawRecordHeader raw{};
+            const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
+            if (!compact_parse_raw_header(all[i].data(), all[i].size(), pos, raw, name, deps, reqs, absent) ||
+                pos != all[i].size()) continue;
+            latest[std::string(name, raw.name_length)] = i;
+        }
+        std::vector<std::string> compacted;
+        compacted.reserve(latest.size());
+        for (const auto& entry : latest) compacted.push_back(std::move(all[entry.second]));
+        return write_pack_delta_file(root, base_total, base_hash, compacted);
+    }
+    // Header missing/invalid or base changed: salvage any valid prefix for the
+    // current base, then rewrite atomically with the new entries.
     std::vector<std::string> existing;
     bool clean = true;
-    read_pack_delta_entries(root, existing, &clean, have_identity ? base_total : 1, have_identity ? base_hash : 1);
-    const bool have_file = filesystem::path_exists(path);
-    const bool append = have_file && clean && have_identity;
-    std::FILE* out = std::fopen(native.c_str(), append ? "ab" : "wb");
-    if (!out) return false;
-    std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
-    bool ok = true;
-    auto write_payload = [&](const std::string& payload) -> bool {
-        if (payload.size() > (1u << 24)) return false;
-        const std::uint32_t length = static_cast<std::uint32_t>(payload.size());
-        const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-            payload.data(), payload.size());
-        return std::fwrite(&length, 1, 4, out) == 4 &&
-               std::fwrite(&checksum, 1, 8, out) == 8 &&
-               (payload.empty() || std::fwrite(payload.data(), 1, payload.size(), out) == payload.size());
-    };
-    if (!append) {
-        ok = std::fwrite(kPackDeltaMagic, 1, 16, out) == 16 &&
-             std::fwrite(&base_total, 1, 8, out) == 8 &&
-             std::fwrite(&base_hash, 1, 8, out) == 8;
-        for (const auto& payload : existing) if (ok) ok = write_payload(payload);
-    }
-    for (const auto& payload : payloads) {
-        if (!ok) break;
-        ok = write_payload(payload);
-    }
-    if (std::fclose(out) != 0) ok = false;
-    if (!ok) fs::remove(path, ec);
-    return ok;
+    read_pack_delta_entries(root, existing, &clean, base_total, base_hash);
+    existing.insert(existing.end(), payloads.begin(), payloads.end());
+    return write_pack_delta_file(root, base_total, base_hash, existing);
 }
 
 namespace {
@@ -1376,7 +1500,8 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
     if (target_names && !target_names->empty()) {
         if (!load_config()) return false;
         if (!watch_->load(root)) return false;
-        if (!config.strict_values && config.incremental_mode == "modified" && watch_->directories.empty()) {
+        if (!config.strict_values && watch_->directories.empty()) {
+            const bool modified_mode = config.incremental_mode == "modified";
             std::vector<TrackedInfo> entries;
             std::size_t count = 0;
             std::string error;
@@ -1384,9 +1509,13 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
             bool packed_authoritative = false;
             const bool loaded_targets = project_read::load_tracked_targets(root, config, *target_names, entries, count, error);
             const bool threshold_ok = count >= info_pack_threshold();
-            const bool packed_ok = packed_metadata_header_for_targets(packed_count, packed_authoritative);
+            bool metadata_ok = true;
+            if (modified_mode) {
+                const bool packed_ok = packed_metadata_header_for_targets(packed_count, packed_authoritative);
+                metadata_ok = packed_ok && packed_authoritative && packed_count == count;
+            }
             const bool hooks_ok = loaded_targets && project_read::discover_target_hooks(root, config, entries, error);
-            if (loaded_targets && threshold_ok && packed_ok && packed_authoritative && packed_count == count && hooks_ok) {
+            if (loaded_targets && threshold_ok && metadata_ok && hooks_ok) {
                 tracked = std::move(entries);
                 invalidate_tracked_indexes();
                 has_build_dependencies = false;
@@ -1396,7 +1525,7 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
                 if (!failed_pages_dirty_) {
                     partial_tracked_ = true;
                     total_tracked_count_ = count;
-                    authoritative_metadata_ = true;
+                    authoritative_metadata_ = modified_mode;
                     fresh_metadata_ = false;
                     converted_authoritative_ = false;
                     reload_identity_catalogue();
@@ -1474,6 +1603,8 @@ void ProjectInfo::retire_authoritative_metadata_if_disabled() {
     if (filesystem::path_exists(marker)) filesystem::remove_owned_file(marker);
     const fs::path db = root / ".nift/public/page-cache.bin";
     if (filesystem::path_exists(db)) filesystem::remove_owned_file(db);
+    const fs::path delta = pack_delta_path(root);
+    if (filesystem::path_exists(delta)) filesystem::remove_owned_file(delta);
     authoritative_metadata_ = false;
     fresh_metadata_ = false;
     converted_authoritative_ = false;
@@ -2774,7 +2905,7 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
     }
     const CompactCache& cc = *compact_cache_;
     CompactCache::Entry entry;
-    const auto appended = cc.append_entries.find(info.name);
+    const auto appended = cc.append_entries.empty() ? cc.append_entries.end() : cc.append_entries.find(info.name);
     if (appended != cc.append_entries.end()) {
         if ((appended->second.flags & CompactCache::kComplex) != 0) return std::nullopt;
         entry.raw = &appended->second;
@@ -2824,12 +2955,16 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
         reasons.push_back("page build metadata changed");
         return reasons;
     }
-    const fs::path normalized_root = root.lexically_normal();
+    std::optional<fs::path> normalized_root_holder;
+    auto normalized_root = [&]() -> const fs::path& {
+        if (!normalized_root_holder) normalized_root_holder = root.lexically_normal();
+        return *normalized_root_holder;
+    };
     cc.for_each_req(entry, [&](std::string_view value) {
         const auto requirement_status = cached_dependency_status(value, cache);
         if (!requirement_status.exists || requirement_status.error) {
             const fs::path requirement = (root / std::string(value)).lexically_normal();
-            if (!metadata_path_is_safe(requirement, normalized_root)) {
+            if (!metadata_path_is_safe(requirement, normalized_root())) {
                 reasons.push_back("page build metadata has an invalid requirement");
                 return;
             }
@@ -2878,7 +3013,9 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
     (void)cache;
 #ifndef _WIN32
-    if (simple_relative_path_view(path)) {
+    if (simple_relative_path_view(path) ||
+        (path.size() > 1 && path.back() == '/' &&
+         simple_relative_path_view(path.substr(0, path.size() - 1)))) {
         return cached_dependency_status(path, cache).exists;
     }
 #endif
@@ -2905,7 +3042,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
 #endif
         if (fast_paths_ready) {
             std::vector<std::string> reasons;
-            if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+            if (!failed_pages_.empty() && failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
             {
               const std::string_view output_parent_view = relative_parent_view(fast_output_rel);
               bool output_checked = false;
@@ -3245,7 +3382,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         if (content_rel.empty()) content_rel = relative(content_path(info));
         if (output_rel.empty()) output_rel = relative(output_path(info));
         if (auto authoritative_reasons = authoritative_page_reasons(info, content_rel, output_rel, cache)) {
-            if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+            if (!failed_pages_.empty() && failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
             if (!filesystem::path_exists(output_path(info))) reasons.push_back("generated output is missing");
             reasons.insert(reasons.end(), authoritative_reasons->begin(), authoritative_reasons->end());
             return reasons;
@@ -3942,7 +4079,7 @@ bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::s
     output += "\n}\n";
 
     // Certification metadata uses the existing atomic readonly replacement.
-    if (!filesystem::write_readonly_file(info_path(info), output)) return false;
+    if (!filesystem::write_readonly_file(info_path(info), output, fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read, !partial_tracked_)) return false;
     (void)append_pack_record(info, output, dependencies, reqs, content_name, output_name, effective_minify, observation, observed_pointer, site);
     test_crash_point("page-info", info.name);
     return true;
@@ -3984,13 +4121,14 @@ bool read_failed_list(const fs::path& path, std::unordered_set<std::string>& nam
 // THROUGH the link (the build's own write-through semantics, so the link and
 // its external target are both preserved); a regular one is atomically
 // renamed back.
-bool restore_output(const fs::path& backup, const fs::path& path) {
+bool restore_output(const fs::path& backup, const fs::path& path, bool recover_stale_temporaries) {
     std::error_code ec;
     if (fs::is_symlink(fs::symlink_status(path, ec)) && !ec) {
         const auto bytes = filesystem::read_file_checked(backup);
         const fs::perms mode = filesystem::file_permissions(backup);
         const bool ok = bytes && filesystem::write_direct_file(path, *bytes,
-            mode == fs::perms::unknown ? fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read : mode);
+            mode == fs::perms::unknown ? fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read : mode,
+            recover_stale_temporaries);
         filesystem::remove_owned_file(backup);
         return ok;
     }
@@ -4061,7 +4199,7 @@ void ProjectInfo::settle_failed_page(const TrackedInfo& info, const PageAttempt&
         // build writes). Page 1 with no last-good version is left as the
         // attempt wrote it (inspectable; the page stays dirty).
         for (const auto& [path, backup] : attempt.backups)
-            if (backup && !restore_output(*backup, path)) consistent = false;
+            if (backup && !restore_output(*backup, path, !partial_tracked_)) consistent = false;
     }
     // Pagination pages beyond the last-good set were created by this attempt
     // and never had a last-good version: remove them now, so no later build
@@ -4311,7 +4449,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         static const char* const crash = std::getenv("NIFT_TEST_CRASH_AT");
         if (crash && (std::string(crash) == "page-output-partial" || std::string(crash) == "page-output-partial:" + info.name)) {
             const std::string& first = result.pagination_outputs.empty() ? result.output : result.pagination_outputs.front();
-            filesystem::write_direct_file(output, first.substr(0, first.size() / 2), output_mode);
+            filesystem::write_direct_file(output, first.substr(0, first.size() / 2), output_mode, !partial_tracked_);
             test_crash_point("page-output-partial", info.name);
         }
     }
@@ -4323,12 +4461,12 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         page_files.reserve(result.pagination_outputs.size());
         for (std::size_t page = 1; page <= result.pagination_outputs.size(); ++page)
             page_files.emplace_back(pagination_output_path(info, page), result.pagination_outputs[page - 1]);
-        if (!filesystem::write_direct_files(page_files, output_mode)) {
+        if (!filesystem::write_direct_files(page_files, output_mode, !partial_tracked_)) {
             attempt.io_failure = true;
             report_build_error({info.name, output, 0, "failed to commit generated pagination outputs"}, out_error);
             return false;
         }
-    } else if (!filesystem::write_direct_file(output, result.output, output_mode)) {
+    } else if (!filesystem::write_direct_file(output, result.output, output_mode, !partial_tracked_)) {
         attempt.io_failure = true;
         report_build_error({info.name, output, 0, "failed to write generated output"}, out_error);
         return false;

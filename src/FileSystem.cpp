@@ -690,9 +690,9 @@ static bool is_readonly(const fs::path& path) {
 #endif
 }
 
-bool write_readonly_file(const fs::path& path, const std::string& contents, fs::perms mode) {
+bool write_readonly_file(const fs::path& path, const std::string& contents, fs::perms mode, bool recover_stale_temporaries) {
     ensure_parent_directory(path);
-    remove_stale_temporaries(path);
+    if (recover_stale_temporaries) remove_stale_temporaries(path);
     // A forced full build still renders and validates every page, but replacing
     // byte-identical files would pay an unnecessary temp-write + rename cost.
     // Refreshing the mtime preserves the build-current marker used by modified
@@ -716,7 +716,7 @@ bool write_readonly_file(const fs::path& path, const std::string& contents, fs::
     return replace_file_atomic(temp, path);
 }
 
-bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& files, fs::perms mode) {
+bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& files, fs::perms mode, bool recover_stale_temporaries) {
     if (files.empty()) return true;
     struct Staged { fs::path path; fs::path temp; fs::path backup; bool had_original = false; bool committed = false; };
     std::vector<Staged> staged;
@@ -735,7 +735,7 @@ bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& f
     // write/permission failures all-or-none across a pagination set.
     for (const auto& [path, contents] : files) {
         ensure_parent_directory(path);
-        remove_stale_temporaries(path);
+        if (recover_stale_temporaries) remove_stale_temporaries(path);
         Staged item;
         item.path = path;
         item.temp = temporary_sibling(path);
@@ -781,13 +781,16 @@ bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& f
 // retry). A crash mid-write can leave a truncated file; that is the documented
 // risk recovered by the .unfinished marker + repair protocol (run
 // automatically by the next build, D-020).
-bool write_direct_file(const fs::path& path, const std::string& contents, fs::perms mode) {
+bool write_direct_file(const fs::path& path, const std::string& contents, fs::perms mode, bool recover_stale_temporaries) {
     ensure_parent_directory(path);
     // Direct writes do not create temps, but crash-leftover .nift-tmp-* files
     // (from authoritative/atomic writes or older builds) must still be
     // recovered by a relevant build pass. The epoch cache makes this a single
     // directory scan per parent per build pass (never the historical O(N^2)).
-    remove_stale_temporaries(path);
+    // Targeted builds suppress the scan: a targeted write into a flat
+    // million-file output directory must not enumerate the whole directory;
+    // interrupted builds are recovered by the full repair epoch instead.
+    if (recover_stale_temporaries) remove_stale_temporaries(path);
     auto write_now = [&]() {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         if (!file) return false;
@@ -802,9 +805,9 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
     return apply_mode(path, mode);
 }
 
-bool write_direct_files(const std::vector<std::pair<fs::path, std::string>>& files, fs::perms mode) {
+bool write_direct_files(const std::vector<std::pair<fs::path, std::string>>& files, fs::perms mode, bool recover_stale_temporaries) {
     for (const auto& [path, contents] : files)
-        if (!write_direct_file(path, contents, mode)) return false;
+        if (!write_direct_file(path, contents, mode, recover_stale_temporaries)) return false;
     return true;
 }
 
