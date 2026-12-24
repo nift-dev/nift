@@ -13,7 +13,7 @@ AP.add_argument("--threshold", type=int, default=8)
 ARGS = AP.parse_args()
 if sys.platform == "win32":
     print("SKIP v421 targeted scaling on Windows (POSIX-only targeted fast path)")
-    sys.exit(0)
+    sys.exit(77)
 
 NIFT = str(pathlib.Path(ARGS.nift).resolve())
 THRESHOLD = str(ARGS.threshold)
