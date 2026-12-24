@@ -141,3 +141,31 @@ only to ~11.5 MiB. Single-target latency remains ~53x faster than v4.20 warm and
 ~9x faster cold even with correctness-complete source validation.
 
 Metadata sizes for this fixture: v2 cache 26,777,871 B -> v5 cache 50,902,952 B.
+
+## Final candidate on complete 10,000,000-page synthetic project (Linode)
+
+Instance `114693812` (`nift-v421-10m-final`), `g6-standard-6`, Sydney,
+created 16:22:32Z and deleted 16:37Z; cost ~US$0.03; cumulative campaign
+spend ~US$0.68. All campaign instances are deleted (GET confirmed HTTP 404).
+
+Project: 10,000,000 tracked pages and 10,000,000 generated outputs;
+`tracked.json` 777,777,795 B; page-cache 809,103,857 B; v2 cache 287,777,871 B
+→ v5 cache 529,027,952 B; delta 240,101 B.
+
+| Workload | v4.20.0 | Final v4.21 candidate |
+|---|---:|---:|
+| Generate project | — | 38.4 s |
+| Full baseline build | 624.8 s / 4.39 GiB | not measured |
+| Conversion probe (missing target) | — | 12.55 s |
+| Global status | not measured | 7.20 s / 2.28 GiB |
+| Global no-op build | not measured | 5.84 s / 1.91 GiB |
+| Single targeted page | 14.34 s / 2.10 GiB | **0.065 s / 11.4 MiB** |
+| 10 targeted pages | 13.05 s / 2.10 GiB | **0.064 s / 11.4 MiB** |
+| 100 targeted pages | 13.38 s / 2.10 GiB | **0.083 s / 11.5 MiB** |
+| 1,000 targeted pages | 12.99 s / 2.10 GiB | **0.242 s / 12.7 MiB** |
+| 1,000 random targets | 13.93 s / 2.10 GiB | **0.278 s / 257.9 MiB** |
+
+The final complete-digest candidate remains ~220x faster for a single target on
+a 10M-page project and uses ~99.5% less peak RSS; the full digest over the
+778 MB tracking document accounts for the increase from the earlier ~16 ms
+(non-final) result to ~65 ms.

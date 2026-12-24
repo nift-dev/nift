@@ -1,0 +1,115 @@
+{
+  "generate": {
+    "rc": 0,
+    "elapsed_s": 38.3733,
+    "max_rss_mib": 12.38,
+    "stdout": "generated 10000000 /root/stages/scale-10000000\n",
+    "stderr": ""
+  },
+  "base_full": {
+    "rc": 0,
+    "elapsed_s": 624.7792,
+    "max_rss_mib": 4491.45,
+    "stdout": "\ud83d\udce6 10000000 files built successfully\ntime taken: 624.54756 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1": {
+    "rc": 0,
+    "elapsed_s": 14.3354,
+    "max_rss_mib": 2149.9,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 14.241122 seconds\n",
+    "stderr": ""
+  },
+  "base_target_10": {
+    "rc": 0,
+    "elapsed_s": 13.053,
+    "max_rss_mib": 2149.92,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 12.960169 seconds\n",
+    "stderr": ""
+  },
+  "base_target_100": {
+    "rc": 0,
+    "elapsed_s": 13.3824,
+    "max_rss_mib": 2150.27,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 13.287156 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1000": {
+    "rc": 0,
+    "elapsed_s": 12.9898,
+    "max_rss_mib": 2150.18,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 12.901233 seconds\n",
+    "stderr": ""
+  },
+  "base_target_random_1000": {
+    "rc": 0,
+    "elapsed_s": 13.9284,
+    "max_rss_mib": 2150.49,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 13.832119 seconds\n",
+    "stderr": ""
+  },
+  "cand_convert": {
+    "rc": 1,
+    "elapsed_s": 12.5478,
+    "max_rss_mib": 2148.12,
+    "stdout": "not tracking:\n __missing_open__\ntime taken: 12.448199 seconds\n",
+    "stderr": ""
+  },
+  "cand_status": {
+    "rc": 0,
+    "elapsed_s": 7.2034,
+    "max_rss_mib": 2335.54,
+    "stdout": "Nift status\n\u2713 all 10000000 tracked files are up to date\n",
+    "stderr": ""
+  },
+  "cand_noop": {
+    "rc": 0,
+    "elapsed_s": 5.8377,
+    "max_rss_mib": 1959.62,
+    "stdout": "\u2713 10000000 tracked files are up to date\ntime taken: 5.804626 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.065,
+    "max_rss_mib": 11.38,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.059688 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0639,
+    "max_rss_mib": 11.38,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.059273 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_100": {
+    "rc": 0,
+    "elapsed_s": 0.083,
+    "max_rss_mib": 11.5,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.077697 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.2417,
+    "max_rss_mib": 12.67,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.236098 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_random_1000": {
+    "rc": 0,
+    "elapsed_s": 0.278,
+    "max_rss_mib": 257.92,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.27216 seconds\n",
+    "stderr": ""
+  },
+  "output_sample": "T:T1\n",
+  "sizes": {
+    "tracked_json": 777777795,
+    "v2_cache": 287777871,
+    "v3_cache": 529027952,
+    "page_cache": 809103857,
+    "delta": 240101
+  }
+}
