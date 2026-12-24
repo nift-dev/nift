@@ -22,7 +22,7 @@ REQUIRED = [
     "test-v410-filesystem-recipe-parity",
     "test-project-state", "test-project-host", "test-incremental-modified-immediate",
     "test-pagination-ordering", "test-contracts", "test-large-site-performance",
-    "test-v419-consolidated-metadata",
+    "test-v419-consolidated-metadata", "test-v421-targeted-metadata",
 ]
 
 # Mandatory suites above: a failure fails certification.

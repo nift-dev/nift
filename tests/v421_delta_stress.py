@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """v4.21 page-cache delta overlay stress, compaction and corruption contracts."""
-import argparse, json, os, pathlib, random, shutil, subprocess, tempfile, time
+import argparse, sys, json, os, pathlib, random, shutil, subprocess, tempfile, time
 
 AP = argparse.ArgumentParser()
 AP.add_argument("--nift", default=os.environ.get("NIFT_BIN", str(pathlib.Path(__file__).resolve().parents[1] / "nift")))
 AP.add_argument("--builds", type=int, default=1000)
 AP.add_argument("--threshold", type=int, default=8)
 ARGS = AP.parse_args()
+if sys.platform == "win32":
+    print("SKIP v421 delta stress on Windows (POSIX-only targeted fast path)")
+    sys.exit(0)
+
 NIFT = str(pathlib.Path(ARGS.nift).resolve())
 ENV = dict(os.environ, NIFT_INFO_PACK_THRESHOLD=str(ARGS.threshold))
 CHECKS = 0
@@ -119,6 +123,22 @@ def faults(scratch):
     build_pair(root, 4, "four-b\n")
     check("garbage header: output", page(root, 4) == "T:T4|four-b")
     check("garbage header: status clean", "up to date" in run(root, "status").stdout)
+    # Corrupted middle record followed by a new targeted update: the append
+    # validates the committed prefix, preserves valid records and rewrites a
+    # clean delta so the new update is immediately visible to status.
+    mid = scratch / "mid"; mid.mkdir(); setup(mid, count=12)
+    run(mid, "build", "--all")
+    run(mid, "build", "p/1")  # unchanged content; creates first delta entry
+    run(mid, "build", "p/2")
+    data = bytearray(delta(mid).read_bytes())
+    data[70] ^= 0x33  # inside first entry payload
+    delta(mid).write_bytes(bytes(data))
+    write(mid, "content/p/3.html", "mid-three\n")
+    out = run(mid, "build", "p/3").stdout
+    check("mid corrupt append: output", "specified files built successfully" in out and page(mid, 3) == "T:T3|mid-three", out)
+    st = run(mid, "status").stdout
+    check("mid corrupt append: new update visible", "up to date" in st, st)
+
     # Corrupted middle record followed by new targeted updates: full build
     # converges and never accepts stale output.
     build_pair(root, 5, "five-a\n")

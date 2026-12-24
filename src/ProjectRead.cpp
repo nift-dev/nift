@@ -619,6 +619,63 @@ bool same_source_stamp(const SourceStamp& a, const SourceStamp& b) {
         a.ctime_seconds == b.ctime_seconds && a.ctime_nanoseconds == b.ctime_nanoseconds;
 }
 
+std::uint64_t source_sample_hash(const fs::path& path, std::uint64_t size) {
+#ifndef _WIN32
+    int fd;
+    do fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0) return 0;
+    std::uint64_t h = filesystem::kHashBytesSeed;
+    const std::uint64_t chunk = 8192;
+    auto read_chunk = [&](std::uint64_t offset) -> bool {
+        char buffer[8192];
+        std::size_t got = 0;
+        const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(chunk, size > offset ? size - offset : 0));
+        while (got < want) {
+            const ssize_t n = ::pread(fd, buffer + got, want - got, static_cast<off_t>(offset + got));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            got += static_cast<std::size_t>(n);
+        }
+        if (got != want) return false;
+        const std::uint64_t length = got;
+        h = filesystem::hash_bytes_update(h, &offset, sizeof(offset));
+        h = filesystem::hash_bytes_update(h, &length, sizeof(length));
+        if (got) h = filesystem::hash_bytes_update(h, buffer, got);
+        return true;
+    };
+    bool ok = true;
+    if (size <= (16ull << 20)) {
+        std::uint64_t offset = 0;
+        while (ok && offset < size) {
+            const std::uint64_t want = std::min<std::uint64_t>(chunk, size - offset);
+            char buffer[8192];
+            std::size_t got = 0;
+            while (got < want) {
+                const ssize_t n = ::pread(fd, buffer + got, static_cast<std::size_t>(want) - got, static_cast<off_t>(offset + got));
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) { ok = false; break; }
+                got += static_cast<std::size_t>(n);
+            }
+            if (!ok) break;
+            const std::uint64_t length = got;
+            h = filesystem::hash_bytes_update(h, &offset, sizeof(offset));
+            h = filesystem::hash_bytes_update(h, &length, sizeof(length));
+            h = filesystem::hash_bytes_update(h, buffer, got);
+            offset += got;
+        }
+    } else {
+        const std::uint64_t offsets[] = {0, size / 8, size / 4, (size * 3) / 8, size / 2,
+                                         (size * 5) / 8, (size * 3) / 4, size > chunk ? size - chunk : 0};
+        for (const std::uint64_t offset : offsets) ok = ok && read_chunk(offset);
+    }
+    ::close(fd);
+    return ok ? h : 0;
+#else
+    (void)path; (void)size; return 0;
+#endif
+}
+
 std::uint64_t tracked_name_hash(std::string_view value) {
     std::uint64_t h = 1469598103934665603ull;
     for (const unsigned char c : value) { h ^= c; h *= 1099511628211ull; }
@@ -660,6 +717,21 @@ std::uint64_t tracked_fast_hash(const char* data, std::size_t size) {
         h *= 0x100000001b3ull;
     }
     return h;
+}
+
+std::uint64_t tracked_index_block_checksum(const char* hashes, const char* indices, std::size_t records) {
+    const std::uint64_t h = tracked_fast_hash(hashes, records * sizeof(std::uint64_t));
+    const std::uint64_t ih = tracked_fast_hash(indices, records * sizeof(std::uint32_t));
+    return h ^ (ih + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
+}
+
+
+static unsigned long long current_process_id_for_temp() {
+#ifdef _WIN32
+    return static_cast<unsigned long long>(GetCurrentProcessId());
+#else
+    return static_cast<unsigned long long>(::getpid());
+#endif
 }
 
 static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size, std::uint64_t source_hash,
@@ -855,17 +927,18 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     for (std::uint64_t block = 0; block < index_block_count; ++block) {
         const std::uint64_t start = block * kIndexBlockRecords;
         const std::uint64_t records = std::min<std::uint64_t>(kIndexBlockRecords, count - start);
-        index_block_checksums[static_cast<std::size_t>(block)] = tracked_fast_hash(
+        index_block_checksums[static_cast<std::size_t>(block)] = tracked_index_block_checksum(
             reinterpret_cast<const char*>(index_hashes_blob.data()) + start * sizeof(std::uint64_t),
-            static_cast<std::size_t>(records * sizeof(std::uint64_t)));
+            reinterpret_cast<const char*>(index_indices_blob.data()) + start * sizeof(std::uint32_t),
+            static_cast<std::size_t>(records));
     }
-    const std::uint64_t index_checksum = tracked_fast_hash(
-        reinterpret_cast<const char*>(index_hashes_blob.data()), index_hashes_blob.size());
+    const std::uint64_t source_digest = source_sample_hash(root / ".nift/tracked.json", source_size);
 
     const fs::path dir = root / ".nift/public";
     std::error_code ec; fs::create_directories(dir, ec);
-    const fs::path temp_path = dir / ".tracked-cache.tmp";
     const fs::path final_path = dir / "tracked-cache.bin";
+    static std::atomic<unsigned long long> temp_counter{0};
+    const fs::path temp_path = dir / ("tracked-cache.bin.nift-tmp-" + std::to_string(current_process_id_for_temp()) + "-" + std::to_string(temp_counter.fetch_add(1)));
     const std::string temp_native = temp_path.string();
     std::FILE* out = std::fopen(temp_native.c_str(), "wb");
     if (!out) return false;
@@ -892,7 +965,7 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     put64(96, records_offset);
     put64(104, record_offsets_offset);
     put64(112, index_offset);
-    put64(120, index_checksum);
+    put64(120, source_digest);
     bool ok = std::fwrite(header.data(), 1, header.size(), out) == header.size();
     auto write_at = [&](std::uint64_t at, const void* data, std::size_t length) -> bool {
         if (at == static_cast<std::uint64_t>(std::ftell(out))) return length == 0 || std::fwrite(data, 1, length, out) == length;
@@ -960,8 +1033,10 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
         if (std::fclose(header_out) != 0) header_ok = false;
         if (!header_ok) { fs::remove(temp_path, ec); return false; }
     }
-    fs::rename(temp_path, final_path, ec);
-    if (ec) { fs::remove(temp_path, ec); return false; }
+    if (!filesystem::replace_file_atomic(temp_path, final_path)) {
+        fs::remove(temp_path, ec);
+        return false;
+    }
     return true;
 }
 
@@ -1720,18 +1795,23 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     const std::uint64_t stored_size = get64(40);
     const std::uint32_t count = get32(48);
     const std::uint32_t template_count = get32(52);
+    const std::uint64_t stored_source_digest = get64(120);
     (void)stored_source_hash;
     if (stored_config_hash != tracked_config_hash(config) ||
         stored_size != stamp.size || count < large_project_threshold() || count > (1u << 27) ||
         template_count > (1u << 20) ||
         geti64(64) != stamp.mtime_seconds || get32(72) != stamp.mtime_nanoseconds ||
-        geti64(80) != stamp.ctime_seconds || get32(88) != stamp.ctime_nanoseconds) {
+        geti64(80) != stamp.ctime_seconds || get32(88) != stamp.ctime_nanoseconds ||
+        (stamp.mtime_nanoseconds == 0 && stamp.ctime_nanoseconds == 0)) {
         ::close(fd); return false;
+    }
+    if (stored_source_digest != 0) {
+        const std::uint64_t actual_digest = source_sample_hash(source_path, stamp.size);
+        if (actual_digest != stored_source_digest) { ::close(fd); return false; }
     }
     const std::uint64_t records_offset = get64(96);
     const std::uint64_t record_offsets_offset = get64(104);
     const std::uint64_t index_offset = get64(112);
-    const std::uint64_t index_checksum = get64(120);
     const std::uint64_t template_offsets_offset = kTrackedCacheV3HeaderSize;
     const std::uint64_t template_offsets_size = (static_cast<std::uint64_t>(template_count) + 1) * sizeof(std::uint32_t);
     if (template_offsets_offset > file_size || template_offsets_size > file_size - template_offsets_offset ||
@@ -1798,7 +1878,8 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         std::uint64_t stored_checksum = 0;
         std::memcpy(&stored_checksum, data + record_checksums_offset + static_cast<std::size_t>(index) * sizeof(std::uint64_t), sizeof(std::uint64_t));
         if (stored_checksum != tracked_record_checksum(nl, tl, template_id, name.data(), title.data(), templ)) return false;
-        if (!valid_tracked_name(name) || !simple_tracked_name(name) || !simple_relative_string(templ)) return false;
+        if (!valid_tracked_name(name) || !simple_tracked_name(name) ||
+            (!templ.empty() && !simple_relative_string(templ))) return false;
         if (!templ.empty()) {
             const std::string mapped = mapped_name(TrackedInfo{name, std::string{}, std::string{}, {}});
             if (fast_content_dir + mapped + config.content_ext == templ ||
@@ -1816,7 +1897,6 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     auto index_at = [&](std::size_t i) -> std::uint32_t {
         std::uint32_t v = 0; std::memcpy(&v, indices_begin + i * sizeof(std::uint32_t), 4); return v;
     };
-    (void)index_checksum;
     auto verify_hash_block = [&](std::size_t probe, std::uint32_t* seen, std::size_t& seen_count) -> bool {
         const std::uint32_t block = static_cast<std::uint32_t>(probe / kIndexBlockRecords);
         for (std::size_t i = 0; i < seen_count; ++i) if (seen[i] == block) return true;
@@ -1825,8 +1905,9 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         std::memcpy(&stored, data + index_block_checksums_offset + static_cast<std::size_t>(block) * sizeof(std::uint64_t), sizeof(std::uint64_t));
         const std::size_t start = static_cast<std::size_t>(block) * kIndexBlockRecords;
         const std::size_t records = std::min<std::size_t>(kIndexBlockRecords, static_cast<std::size_t>(count) - start);
-        const std::uint64_t actual = tracked_fast_hash(data + index_offset + start * sizeof(std::uint64_t),
-            records * sizeof(std::uint64_t));
+        const std::uint64_t actual = tracked_index_block_checksum(
+            data + index_offset + start * sizeof(std::uint64_t),
+            data + index_indices_offset + start * sizeof(std::uint32_t), records);
         return actual == stored;
     };
     auto verify_index_absent = [&](std::uint64_t wanted) -> bool {
@@ -1843,7 +1924,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     std::unordered_set<std::string> seen;
     for (const auto& requested : requested_names) {
         if (!seen.insert(requested).second) continue;
-        if (!valid_tracked_name(requested) || !simple_tracked_name(requested)) return false;
+        if (!valid_tracked_name(requested) || !simple_tracked_name(requested)) continue;
         const std::uint64_t wanted = tracked_name_hash(requested);
         std::size_t lo = 0, hi = count;
         while (lo < hi) {
@@ -1852,7 +1933,9 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
             else hi = mid;
         }
         bool found = false;
+        std::uint32_t verify_seen[64]; std::size_t verify_seen_count = 0;
         for (std::size_t pos = lo; pos < count && hash_at(pos) == wanted; ++pos) {
+            if (!verify_hash_block(pos, verify_seen, verify_seen_count)) return false;
             TrackedInfo info;
             if (!read_record(index_at(pos), info)) return false;
             if (info.name == requested) {

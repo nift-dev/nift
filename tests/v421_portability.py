@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """v4.21 cache portability and documented incremental-mode guarantees."""
-import argparse, json, os, pathlib, shutil, subprocess, tempfile, time
+import argparse, sys, json, os, pathlib, shutil, subprocess, tempfile, time
 
 AP = argparse.ArgumentParser()
 AP.add_argument("--nift", default=os.environ.get("NIFT_BIN", str(pathlib.Path(__file__).resolve().parents[1] / "nift")))
 AP.add_argument("--threshold", type=int, default=8)
 ARGS = AP.parse_args()
+if sys.platform == "win32":
+    print("SKIP v421 portability on Windows (POSIX-only targeted fast path)")
+    sys.exit(0)
+
 NIFT = str(pathlib.Path(ARGS.nift).resolve())
 ENV = dict(os.environ, NIFT_INFO_PACK_THRESHOLD=str(ARGS.threshold))
 CHECKS = 0

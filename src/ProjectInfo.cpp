@@ -21,6 +21,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#ifdef _WIN32
+#include <process.h>
+#endif
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -494,7 +497,14 @@ bool write_pack_delta_file(const fs::path& root, std::uint64_t base_total, std::
     std::error_code ec;
     fs::create_directories(root / ".nift/public", ec);
     const fs::path path = pack_delta_path(root);
-    const fs::path temp = root / ".nift/public/.page-cache-delta.tmp";
+    static std::atomic<unsigned long long> delta_temp_counter{0};
+#ifdef _WIN32
+    const unsigned long long pid = static_cast<unsigned long long>(::_getpid());
+#else
+    const unsigned long long pid = static_cast<unsigned long long>(::getpid());
+#endif
+    const fs::path temp = path.parent_path() /
+        ("page-cache-delta.bin.nift-tmp-" + std::to_string(pid) + "-" + std::to_string(delta_temp_counter.fetch_add(1)));
     const std::string temp_native = temp.string();
     std::FILE* out = std::fopen(temp_native.c_str(), "wb");
     if (!out) return false;
@@ -527,9 +537,33 @@ bool write_pack_delta_file(const fs::path& root, std::uint64_t base_total, std::
     }
     if (std::fclose(out) != 0) ok = false;
     if (!ok) { fs::remove(temp, ec); return false; }
-    fs::rename(temp, path, ec);
-    if (ec) { fs::remove(temp, ec); return false; }
+    if (!filesystem::replace_file_atomic(temp, path)) { fs::remove(temp, ec); return false; }
     return true;
+}
+
+std::vector<std::string> compact_pack_delta_payloads(std::vector<std::string>&& payloads) {
+    std::unordered_map<std::string, std::size_t> latest;
+    latest.reserve(payloads.size());
+    for (std::size_t i = 0; i < payloads.size(); ++i) {
+        std::size_t pos = 0;
+        RawRecordHeader raw{};
+        const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
+        if (!compact_parse_raw_header(payloads[i].data(), payloads[i].size(), pos, raw, name, deps, reqs, absent) ||
+            pos != payloads[i].size()) continue;
+        latest[std::string(name, raw.name_length)] = i;
+    }
+    std::vector<std::string> out;
+    out.reserve(latest.size());
+    for (std::size_t i = 0; i < payloads.size(); ++i) {
+        std::size_t pos = 0;
+        RawRecordHeader raw{};
+        const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
+        if (!compact_parse_raw_header(payloads[i].data(), payloads[i].size(), pos, raw, name, deps, reqs, absent) ||
+            pos != payloads[i].size()) continue;
+        const auto found = latest.find(std::string(name, raw.name_length));
+        if (found != latest.end() && found->second == i) out.push_back(std::move(payloads[i]));
+    }
+    return out;
 }
 
 bool append_pack_delta_entries(const fs::path& root, const std::vector<std::string>& payloads) {
@@ -537,94 +571,84 @@ bool append_pack_delta_entries(const fs::path& root, const std::vector<std::stri
     std::uint64_t base_total = 0, base_hash = 0;
     if (!pack_delta_base_identity(root, base_total, base_hash)) return false;
     const fs::path path = pack_delta_path(root);
-    const std::string native = path.string();
     std::error_code ec;
-    const std::uint64_t file_size = fs::exists(path, ec) ? static_cast<std::uint64_t>(fs::file_size(path, ec)) : 0;
-    bool header_valid = false;
-    std::uint64_t valid_size = 0, entry_count = 0;
-    if (!ec && file_size >= kPackDeltaHeaderSize) {
-        std::FILE* in = std::fopen(native.c_str(), "rb");
-        if (in) {
-            unsigned char header[kPackDeltaHeaderSize]{};
-            const bool read_ok = std::fread(header, 1, sizeof(header), in) == sizeof(header);
-            std::fclose(in);
-            if (read_ok && std::memcmp(header, kPackDeltaMagic, 16) == 0) {
-                std::uint64_t stored_hash = 0, stored_total = 0, stored_base = 0;
-                std::memcpy(&stored_hash, header + 48, 8);
-                std::memcpy(&stored_total, header + 16, 8);
-                std::memcpy(&stored_base, header + 24, 8);
-                std::memcpy(&valid_size, header + 32, 8);
-                std::memcpy(&entry_count, header + 40, 8);
-                header_valid = stored_hash == pack_delta_header_hash(header) &&
-                    stored_total == base_total && stored_base == base_hash &&
-                    valid_size >= kPackDeltaHeaderSize && valid_size <= file_size;
-            }
-        }
-    }
-    if (header_valid) {
-        if (valid_size < file_size) {
-            fs::resize_file(path, valid_size, ec);
-            if (ec) return false;
-        }
-        std::FILE* out = std::fopen(native.c_str(), "r+b");
-        if (!out) return false;
-        std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
-        bool ok = std::fseek(out, static_cast<long>(valid_size), SEEK_SET) == 0;
-        std::uint64_t new_size = valid_size;
-        std::uint64_t added = 0;
-        for (const auto& payload : payloads) {
-            if (!ok) break;
-            if (payload.size() > (1u << 24)) { ok = false; break; }
-            const std::uint32_t length = static_cast<std::uint32_t>(payload.size());
-            const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-                payload.data(), payload.size());
-            ok = std::fwrite(&length, 1, 4, out) == 4 &&
-                 std::fwrite(&checksum, 1, 8, out) == 8 &&
-                 (payload.empty() || std::fwrite(payload.data(), 1, payload.size(), out) == payload.size());
-            new_size += 12 + payload.size();
-            ++added;
-        }
-        if (ok && std::fflush(out) == 0) {
-            unsigned char header[kPackDeltaHeaderSize]{};
-            std::memcpy(header, kPackDeltaMagic, 16);
-            std::memcpy(header + 16, &base_total, 8);
-            std::memcpy(header + 24, &base_hash, 8);
-            const std::uint64_t new_count = entry_count + added;
-            std::memcpy(header + 32, &new_size, 8);
-            std::memcpy(header + 40, &new_count, 8);
-            const std::uint64_t header_hash = pack_delta_header_hash(header);
-            std::memcpy(header + 48, &header_hash, 8);
-            ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(header, 1, sizeof(header), out) == sizeof(header);
-        } else ok = false;
-        if (std::fclose(out) != 0) ok = false;
-        if (!ok) { fs::remove(path, ec); return false; }
-        if (new_size <= kPackDeltaCompactThreshold) return true;
-        // Bounded growth: compact to the newest record per page name.
-        std::vector<std::string> all;
-        bool clean = true;
-        read_pack_delta_entries(root, all, &clean, base_total, base_hash);
-        if (!clean) { fs::remove(path, ec); return false; }
-        std::unordered_map<std::string, std::size_t> latest;
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            std::size_t pos = 0;
-            RawRecordHeader raw{};
-            const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
-            if (!compact_parse_raw_header(all[i].data(), all[i].size(), pos, raw, name, deps, reqs, absent) ||
-                pos != all[i].size()) continue;
-            latest[std::string(name, raw.name_length)] = i;
-        }
-        std::vector<std::string> compacted;
-        compacted.reserve(latest.size());
-        for (const auto& entry : latest) compacted.push_back(std::move(all[entry.second]));
-        return write_pack_delta_file(root, base_total, base_hash, compacted);
-    }
-    // Header missing/invalid or base changed: salvage any valid prefix for the
-    // current base, then rewrite atomically with the new entries.
+    const bool exists = fs::exists(path, ec) && !ec;
     std::vector<std::string> existing;
     bool clean = true;
-    read_pack_delta_entries(root, existing, &clean, base_total, base_hash);
+    if (exists) read_pack_delta_entries(root, existing, &clean, base_total, base_hash);
+    if (!exists || !clean) {
+        existing.insert(existing.end(), payloads.begin(), payloads.end());
+        auto compacted = compact_pack_delta_payloads(std::move(existing));
+        return write_pack_delta_file(root, base_total, base_hash, compacted);
+    }
+    // The committed delta is fully valid. Append in place; the existing file
+    // is bounded by compaction (<=1 MiB), so validation above is cheap.
+    const std::uint64_t old_size = static_cast<std::uint64_t>(fs::file_size(path, ec));
+    if (ec) return false;
+    const std::string native = path.string();
+    std::FILE* in = std::fopen(native.c_str(), "rb");
+    if (!in) return false;
+    unsigned char old_header[kPackDeltaHeaderSize]{};
+    const bool old_header_ok = std::fread(old_header, 1, sizeof(old_header), in) == sizeof(old_header);
+    std::fclose(in);
+    if (!old_header_ok) return false;
+    std::FILE* out = std::fopen(native.c_str(), "r+b");
+    if (!out) return false;
+    std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+    bool ok = std::fseek(out, static_cast<long>(old_size), SEEK_SET) == 0;
+    std::uint64_t new_size = old_size;
+    std::uint64_t added = 0;
+    for (const auto& payload : payloads) {
+        if (!ok) break;
+        if (payload.size() > (1u << 24)) { ok = false; break; }
+        const std::uint32_t length = static_cast<std::uint32_t>(payload.size());
+        const std::uint64_t checksum = filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+            payload.data(), payload.size());
+        ok = std::fwrite(&length, 1, 4, out) == 4 &&
+             std::fwrite(&checksum, 1, 8, out) == 8 &&
+             (payload.empty() || std::fwrite(payload.data(), 1, payload.size(), out) == payload.size());
+        new_size += 12 + payload.size();
+        ++added;
+    }
+    if (ok && std::fflush(out) == 0) {
+        unsigned char header[kPackDeltaHeaderSize]{};
+        std::memcpy(header, kPackDeltaMagic, 16);
+        std::memcpy(header + 16, &base_total, 8);
+        std::memcpy(header + 24, &base_hash, 8);
+        const std::uint64_t new_count = existing.size() + added;
+        std::memcpy(header + 32, &new_size, 8);
+        std::memcpy(header + 40, &new_count, 8);
+        const std::uint64_t header_hash = pack_delta_header_hash(header);
+        std::memcpy(header + 48, &header_hash, 8);
+        ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(header, 1, sizeof(header), out) == sizeof(header);
+    } else ok = false;
+    if (std::fclose(out) != 0) ok = false;
+    if (!ok) {
+        // Preserve the previous committed prefix rather than deleting all
+        // valid metadata when only the new append failed.
+        std::FILE* restore = std::fopen(native.c_str(), "r+b");
+        if (restore) {
+            std::fseek(restore, static_cast<long>(old_size), SEEK_SET);
+            // truncate via resize after header restore
+            std::fclose(restore);
+        }
+        fs::resize_file(path, old_size, ec);
+        std::FILE* h = std::fopen(native.c_str(), "r+b");
+        if (h) {
+            std::fseek(h, 0, SEEK_SET);
+            std::fwrite(old_header, 1, sizeof(old_header), h);
+            std::fclose(h);
+        } else {
+            fs::remove(path, ec);
+        }
+        return false;
+    }
+    if (new_size <= kPackDeltaCompactThreshold) return true;
     existing.insert(existing.end(), payloads.begin(), payloads.end());
-    return write_pack_delta_file(root, base_total, base_hash, existing);
+    // If the in-place append wrote the records, reloading is unnecessary:
+    // compact from the validated prefix + new payloads.
+    auto compacted = compact_pack_delta_payloads(std::move(existing));
+    return write_pack_delta_file(root, base_total, base_hash, compacted);
 }
 
 namespace {
@@ -1495,8 +1519,12 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
     }
     std::error_code public_ec;
     const bool had_public = fs::is_directory(root / ".nift/public", public_ec);
-    partial_tracked_ = false;
+    partial_tracked_.store(false, std::memory_order_release);
     total_tracked_count_ = 0;
+    {
+        std::lock_guard<std::mutex> lock(lazy_lookup_mutex_);
+        lazy_lookup_cache_.clear();
+    }
     if (target_names && !target_names->empty()) {
         if (!load_config()) return false;
         if (!watch_->load(root)) return false;
@@ -1565,9 +1593,9 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
 }
 
 bool ProjectInfo::ensure_full_tracked_loaded() const {
-    if (!partial_tracked_) return true;
-    std::lock_guard<std::mutex> lock(materialize_mutex_);
-    if (!partial_tracked_) return true;
+    if (!partial_tracked_.load(std::memory_order_acquire)) return true;
+    std::lock_guard<std::recursive_mutex> lock(materialize_mutex_);
+    if (!partial_tracked_.load(std::memory_order_acquire)) return true;
     auto* self = const_cast<ProjectInfo*>(this);
     self->retired_tracked_storage_.push_back(std::make_unique<std::vector<TrackedInfo>>(std::move(self->tracked)));
     self->tracked = std::vector<TrackedInfo>{};
@@ -1792,39 +1820,45 @@ bool ProjectInfo::is_tracked_output(const fs::path& path) const {
 }
 
 TrackedInfo* ProjectInfo::find(const std::string& name) {
-    ensure_tracked_index();
-    auto it = tracked_index_.find(name);
-    if (it != tracked_index_.end()) return &tracked[it->second];
-    if (partial_tracked_) {
-        const TrackedInfo* peek = lookup_tracked_no_materialize(name);
-        if (!peek) return nullptr;
-        if (!partial_tracked_) return const_cast<TrackedInfo*>(peek);
-        if (!ensure_full_tracked_loaded()) return nullptr;
-        ensure_tracked_index();
-        it = tracked_index_.find(name);
-        if (it != tracked_index_.end()) return &tracked[it->second];
+    if (partial_tracked_.load(std::memory_order_acquire)) {
+        std::lock_guard<std::recursive_mutex> lock(materialize_mutex_);
+        if (partial_tracked_.load(std::memory_order_acquire)) {
+            ensure_tracked_index();
+            auto partial_it = tracked_index_.find(name);
+            if (partial_it != tracked_index_.end()) return &tracked[partial_it->second];
+            const TrackedInfo* peek = lookup_tracked_no_materialize(name);
+            if (!peek) return nullptr;
+            if (!partial_tracked_.load(std::memory_order_acquire)) return const_cast<TrackedInfo*>(peek);
+            if (!ensure_full_tracked_loaded()) return nullptr;
+        }
     }
-    return nullptr;
+    ensure_tracked_index();
+    const auto it = tracked_index_.find(name);
+    return it == tracked_index_.end() ? nullptr : &tracked[it->second];
 }
 
 const TrackedInfo* ProjectInfo::find(const std::string& name) const {
-    ensure_tracked_index();
-    auto it = tracked_index_.find(name);
-    if (it != tracked_index_.end()) return &tracked[it->second];
-    if (partial_tracked_) {
-        const TrackedInfo* peek = lookup_tracked_no_materialize(name);
-        if (!peek) return nullptr;
-        if (!partial_tracked_) return peek;
-        if (!ensure_full_tracked_loaded()) return nullptr;
-        ensure_tracked_index();
-        it = tracked_index_.find(name);
-        if (it != tracked_index_.end()) return &tracked[it->second];
+    if (partial_tracked_.load(std::memory_order_acquire)) {
+        std::lock_guard<std::recursive_mutex> lock(materialize_mutex_);
+        if (partial_tracked_.load(std::memory_order_acquire)) {
+            ensure_tracked_index();
+            auto partial_it = tracked_index_.find(name);
+            if (partial_it != tracked_index_.end()) return &tracked[partial_it->second];
+            const TrackedInfo* peek = lookup_tracked_no_materialize(name);
+            if (!peek) return nullptr;
+            if (!partial_tracked_.load(std::memory_order_acquire)) return peek;
+            if (!ensure_full_tracked_loaded()) return nullptr;
+        }
     }
-    return nullptr;
+    ensure_tracked_index();
+    const auto it = tracked_index_.find(name);
+    return it == tracked_index_.end() ? nullptr : &tracked[it->second];
 }
 
 const TrackedInfo* ProjectInfo::lookup_tracked_no_materialize(const std::string& name) const {
-    if (!partial_tracked_) return find(name);
+    if (!partial_tracked_.load(std::memory_order_acquire)) return find(name);
+    std::lock_guard<std::recursive_mutex> lock(materialize_mutex_);
+    if (!partial_tracked_.load(std::memory_order_acquire)) return find(name);
     ensure_tracked_index();
     {
         const auto it = tracked_index_.find(name);

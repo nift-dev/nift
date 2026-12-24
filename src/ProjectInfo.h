@@ -370,9 +370,9 @@ private:
                             const ReadObservations* observed, const PageSiteRecord* site,
                             const filesystem::DependencyStatus* mtime_status = nullptr) const;
     bool open_impl(const std::vector<std::string>* target_names);
-    bool partial_tracked_ = false;
+    std::atomic<bool> partial_tracked_{false};
     std::size_t total_tracked_count_ = 0;
-    mutable std::mutex materialize_mutex_;
+    mutable std::recursive_mutex materialize_mutex_;
     std::vector<std::unique_ptr<std::vector<TrackedInfo>>> retired_tracked_storage_;
     mutable std::mutex lazy_lookup_mutex_;
     mutable std::unordered_map<std::string, std::optional<TrackedInfo>> lazy_lookup_cache_;

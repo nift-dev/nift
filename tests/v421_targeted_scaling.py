@@ -11,6 +11,10 @@ AP = argparse.ArgumentParser()
 AP.add_argument("--nift", default=os.environ.get("NIFT_BIN", str(pathlib.Path(__file__).resolve().parents[1] / "nift")))
 AP.add_argument("--threshold", type=int, default=8)
 ARGS = AP.parse_args()
+if sys.platform == "win32":
+    print("SKIP v421 targeted scaling on Windows (POSIX-only targeted fast path)")
+    sys.exit(0)
+
 NIFT = str(pathlib.Path(ARGS.nift).resolve())
 THRESHOLD = str(ARGS.threshold)
 ENV = dict(os.environ, NIFT_INFO_PACK_THRESHOLD=THRESHOLD)
@@ -96,6 +100,11 @@ def run_case(scratch):
     # Duplicate requested names keep the explicit error.
     dup = run(root, "build", "p/1", "p/1", ok=False)
     check("duplicate: error", "duplicate tracked name" in dup.stderr, dup.stderr)
+    # Mixed existing + missing targets keep the fast path and report the miss.
+    mixed = run(root, "build", "p/1", "p/missing-mixed", ok=False)
+    check("mixed missing: reports missing", "not tracking" in mixed.stdout and "p/missing-mixed" in mixed.stdout, mixed.stdout)
+    check("mixed missing: built existing", "1 of 2 specified files built successfully" in mixed.stdout, mixed.stdout)
+    status_clean(root, "after mixed missing")
     # Full incremental build folds the delta and keeps parity.
     write(root, "content/p/3.html", "edited3\n")
     run(root, "build")
@@ -209,6 +218,49 @@ def run_case(scratch):
     run(r, "build", "p/1")
     check("nocache: output", page(r, "p/1") == "T:T1|body1")
     check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (3).to_bytes(4, "little"))
+
+    # Content-only tracked entries (omitted template) use the targeted fast path.
+    co = scratch / "content-only"; co.mkdir(); setup(co)
+    data = json.loads((co/".nift/tracked.json").read_text())
+    for entry in data["tracked"]:
+        entry.pop("template", None)
+    write(co, ".nift/tracked.json", json.dumps(data))
+    write(co, ".nift/config.json", json.dumps({"config": {
+        "content-dir": "content/", "content-ext": ".html", "output-dir": "public/",
+        "output-ext": ".html", "default-template": "templates/template.html",
+        "build-threads": 2, "incremental-mode": "modified"}}))
+    run(co, "build", "--all")
+    before_cache = cache(co).read_bytes()
+    run(co, "build", "p/1")
+    check("content-only: output", page(co, "p/1") == "body1\n")
+    check("content-only: delta used", delta(co).is_file() and cache(co).read_bytes() == before_cache)
+    status_clean(co, "content-only")
+
+    # Corrupted index-indices must fall back, never resolve an existing target
+    # as "not tracking".
+    import struct
+    idxd = scratch / "index-indices"; idxd.mkdir(); setup(idxd)
+    run(idxd, "build", "--all")
+    raw = bytearray(tracked_cache(idxd).read_bytes())
+    count = struct.unpack_from("<I", raw, 48)[0]
+    index_offset = struct.unpack_from("<Q", raw, 112)[0]
+    block_count = (count + 63) // 64
+    indices_offset = index_offset + count * 8 + block_count * 8
+    wanted = 1469598103934665603
+    for ch in b"p/1":
+        wanted ^= ch; wanted = (wanted * 1099511628211) & ((1 << 64) - 1)
+    lo, hi = 0, count
+    while lo < hi:
+        mid = (lo + hi) // 2
+        hval = struct.unpack_from("<Q", raw, index_offset + mid * 8)[0]
+        if hval < wanted: lo = mid + 1
+        else: hi = mid
+    check("index-indices: found slot", lo < count and struct.unpack_from("<Q", raw, index_offset + lo * 8)[0] == wanted)
+    struct.pack_into("<I", raw, indices_offset + lo * 4, 0)
+    tracked_cache(idxd).write_bytes(bytes(raw))
+    out = run(idxd, "build", "p/1", ok=True).stdout
+    check("index-indices corrupt: not treated as missing", "not tracking" not in out and page(idxd, "p/1") == "T:T1|body1", out)
+    status_clean(idxd, "index-indices corrupt")
 
 for name in ("run_case",):
     with tempfile.TemporaryDirectory(prefix="nift-v421-targeted-") as td:
