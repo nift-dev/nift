@@ -145,7 +145,44 @@ def test_features(scratch):
         check(f"{mode} pagination: output", page(pag, "p/1") == f"T:T1|pag-{mode}", out)
         status_clean(pag, f"{mode} pagination")
 
-for fn in (test_modes, test_features):
+def test_switch_and_optional(scratch):
+    # Switching an authoritative project to hash/hybrid via a targeted build
+    # retires consolidated metadata safely and writes per-page metadata.
+    for mode in ("hash", "hybrid"):
+        root = scratch / f"switch-{mode}"; root.mkdir(); setup(root, mode="modified")
+        run(root, "build", "--all")
+        pub = root / ".nift/public"
+        check("switch: authoritative initial", (pub/"authoritative-metadata").exists() and (pub/"page-cache.bin").exists())
+        cfg = json.loads((root/".nift/config.json").read_text()); cfg["config"]["incremental-mode"]=mode
+        write(root, ".nift/config.json", json.dumps(cfg))
+        write(root, "content/p/1.html", f"sw-{mode}\n")
+        out = run(root, "build", "p/1").stdout
+        check(f"switch {mode}: targeted output", page(root,"p/1")==f"T:T1|sw-{mode}", out)
+        check(f"switch {mode}: authoritative retired", not (pub/"authoritative-metadata").exists() and not (pub/"page-cache.bin").exists())
+        check(f"switch {mode}: target info written", (pub/"p/1.info.json").is_file())
+        out = run(root, "build").stdout
+        check(f"switch {mode}: full converts", (root/"public/p/1.html").read_text()==f"T:T1|sw-{mode}", out)
+        status_clean(root, f"switch {mode}")
+    # Optional content root appearing/disappearing is still detected after the
+    # fast shared-absent-path cache.
+    opt = scratch / "optional"; opt.mkdir(); setup(opt)
+    cfg = json.loads((opt/".nift/config.json").read_text()); cfg["config"]["optional-content"]=True
+    write(opt, ".nift/config.json", json.dumps(cfg))
+    (opt/"content").rename(opt/"content-saved")
+    run(opt, "build", "--all")
+    status_clean(opt, "optional absent")
+    (opt/"content-saved").rename(opt/"content")
+    write(opt, "content/p/3.html", "appeared\n")
+    st = run(opt, "status").stdout
+    check("optional appear: detected", "need rebuilding" in st or "needs rebuilding" in st, st)
+    out = run(opt, "build").stdout
+    check("optional appear: output includes content", page(opt,"p/3")=="T:T3|appeared", out)
+    status_clean(opt, "optional present")
+    (opt/"content").rename(opt/"content-gone")
+    st = run(opt, "status").stdout
+    check("optional disappear: detected", "dependency removed" in st, st)
+
+for fn in (test_modes, test_features, test_switch_and_optional):
     with tempfile.TemporaryDirectory(prefix="nift-v421-modes-") as td:
         fn(pathlib.Path(td))
 print(f"PASS v421 targeted modes ({CHECKS} checks)")

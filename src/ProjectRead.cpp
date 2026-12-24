@@ -994,6 +994,7 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::memcpy(&index_offset, data.data()+112, 8);
         const std::uint64_t record_offsets_size = (static_cast<std::uint64_t>(count) + 1) * sizeof(std::uint32_t);
         const std::uint64_t data_size = data.size();
+        if (record_offsets_offset - records_offset > std::numeric_limits<std::uint32_t>::max()) return false;
         auto fits = [&](std::uint64_t offset, std::uint64_t length) {
             return offset <= data_size && length <= data_size - offset;
         };
@@ -1026,7 +1027,7 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
     for (std::uint32_t i = 0; i < count; ++i) {
         if (version == kTrackedCacheVersionV3) {
             const std::size_t offsets_begin = static_cast<std::size_t>(record_offsets_offset);
-            if (offsets_begin + static_cast<std::size_t>(i + 1) * 8 > data.size()) return false;
+            if (offsets_begin + static_cast<std::size_t>(i + 1) * sizeof(std::uint32_t) > data.size()) return false;
             std::uint32_t stored = 0;
             std::memcpy(&stored, data.data() + offsets_begin + static_cast<std::size_t>(i) * sizeof(std::uint32_t), 4);
             if (stored != running_offset) return false;
