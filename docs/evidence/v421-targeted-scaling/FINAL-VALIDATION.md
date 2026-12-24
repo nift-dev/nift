@@ -203,3 +203,14 @@ tagged `NIFT_TEST_PROC_TAG=cp16-*`; it was experiment interference, not a
 regression. Standalone `make test-rt-host` passes (1,469 + 10,002 checks).
 The definitive full-suite run uses disk-backed `TMPDIR` and conservative
 concurrency with no concurrent test invocations.
+
+### Definitive persistent run (in progress at handover)
+
+A disk-backed `TMPDIR` persistent `make -j8 NIFT_DEFER_LOAD_SENSITIVE=1 test`
+run was started under `systemd --user` unit `nift-v421-test3`
+(log `/tmp/v421-maketest3.log`, exit status `/tmp/v421-maketest3.rc`). At
+handover it had passed all completed suites including the full
+`test-rt-value` (~22 minutes), `test-large-site-performance` was deferred per
+the CI procedure and passes standalone, and the Runtime 2.0 VM `async-memory`
+mutant suite was still running. The full exit-0 result is therefore still
+pending; no failing test had been reported in this run.
