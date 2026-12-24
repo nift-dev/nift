@@ -44,6 +44,7 @@ public:
     ~ProjectInfo();
 
     bool open();
+    bool open_targeted(const std::vector<std::string>& names);
     bool load_config();
     bool load_tracking();
     bool save_tracking() const;
@@ -74,6 +75,8 @@ public:
     // existing lexical-normalisation path remains the fallback.
     std::string content_relative_fast(const TrackedInfo& info) const;
     std::string output_relative_fast(const TrackedInfo& info) const;
+    bool content_relative_fast_into(const TrackedInfo& info, std::string& out) const;
+    bool output_relative_fast_into(const TrackedInfo& info, std::string& out) const;
     std::string content_path_fast(const TrackedInfo& info) const;
     std::string output_path_fast(const TrackedInfo& info) const;
     std::string info_path_fast(const TrackedInfo& info) const;
@@ -97,6 +100,12 @@ public:
         std::vector<Entry> slots;
         std::size_t count = 0;
         std::vector<std::uint64_t> seen;
+        std::string last_content_parent;
+        bool last_content_parent_valid = false;
+        bool last_content_skip = false;
+        std::string last_output_parent;
+        bool last_output_parent_valid = false;
+        bool last_output_checked = false;
         static std::uint64_t hash_key(std::string_view key) {
             std::uint64_t h = 1469598103934665603ull;
             for (unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
@@ -136,7 +145,7 @@ public:
             }
             slots[pos].occupied = true; slots[pos].hash = h; slots[pos].key.assign(key); slots[pos].status = status; ++count;
         }
-        void clear() { slots.clear(); count = 0; seen.clear(); }
+        void clear() { slots.clear(); count = 0; seen.clear(); last_content_parent.clear(); last_content_parent_valid = false; last_content_skip = false; last_output_parent.clear(); last_output_parent_valid = false; last_output_checked = false; }
     };
     std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr) const;
     std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const;
@@ -144,6 +153,14 @@ public:
     bool build_one(TrackedInfo& info, std::optional<BuildError>* out_error = nullptr, std::vector<std::string>* identities = nullptr);
     int build_all(bool force, bool explain = false, bool repair = false);
     int build_names(const std::vector<std::string>& names, bool force, bool explain = false);
+    // True while the project was opened by the lightweight targeted path and
+    // only the requested tracked entries are materialised. Any operation that
+    // needs the complete tracking model materialises it on demand.
+    bool partial_tracked() const { return partial_tracked_; }
+    bool ensure_full_tracked_loaded() const;
+    // Look up a tracked entry without forcing full materialisation in targeted
+    // partial mode. Pointers are stable for the lifetime of the ProjectInfo.
+    const TrackedInfo* lookup_tracked_no_materialize(const std::string& name) const;
 
     // Build-mode hint for v4.4 build hooks. The CLI sets "auto" for the watch
     // loop; other modes are derived from the build entry point itself.
@@ -265,7 +282,7 @@ private:
     // workers; full successful rebuilds replace the database atomically.
     struct CompactCache;
     mutable std::mutex info_pack_mutex_;
-    mutable std::shared_ptr<const CompactCache> compact_cache_;
+    mutable std::shared_ptr<CompactCache> compact_cache_;
     mutable bool info_pack_checked_ = false;
     // Large modified-mode projects may store page metadata only in the
     // consolidated page-cache database. The marker/header bit makes that mode
@@ -294,6 +311,8 @@ private:
     mutable std::unordered_map<std::string, std::shared_ptr<const std::unordered_set<std::string>>> output_dir_listings_;
     void ensure_dir_snapshot_loaded() const;
     void refresh_dir_snapshot(bool refresh_all, const std::vector<std::string>& extra_dirs = {});
+    bool content_parent_skip_user_dependencies(std::string_view parent, DependencyStatusCache* cache) const;
+    bool output_parent_checked(std::string_view parent, DependencyStatusCache* cache) const;
     void collect_dir_parents(const TrackedInfo& info, std::unordered_set<std::string>& dirs) const;
     void ensure_info_pack_loaded() const;
     void reset_info_pack() const;
@@ -350,6 +369,15 @@ private:
                             bool effective_minify, const SidecarObservation* observation,
                             const ReadObservations* observed, const PageSiteRecord* site,
                             const filesystem::DependencyStatus* mtime_status = nullptr) const;
+    bool open_impl(const std::vector<std::string>* target_names);
+    bool partial_tracked_ = false;
+    std::size_t total_tracked_count_ = 0;
+    mutable std::mutex materialize_mutex_;
+    std::vector<std::unique_ptr<std::vector<TrackedInfo>>> retired_tracked_storage_;
+    mutable std::mutex lazy_lookup_mutex_;
+    mutable std::unordered_map<std::string, std::optional<TrackedInfo>> lazy_lookup_cache_;
+    void load_pack_delta_entries() const;
+    bool packed_metadata_header_for_targets(std::size_t& tracked_count, bool& authoritative) const;
     bool activate_authoritative_metadata(bool cleanup_required);
     bool finalize_authoritative_metadata();
     void retire_authoritative_metadata_if_disabled();

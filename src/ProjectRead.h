@@ -44,5 +44,18 @@ bool load_config(const std::filesystem::path& root, Config& config, std::string&
 bool load_tracking(const std::filesystem::path& root, const Config& config,
                    std::vector<TrackedInfo>& tracked, std::string& error,
                    std::string* pending_sidecar_cache = nullptr);
+// Fast targeted lookup for large projects with a validated v3 tracked cache.
+// Returns false when the cache cannot be trusted or does not apply, in which
+// case the caller falls back to load_tracking(). On success `entries` holds
+// the requested tracked entries that exist (missing names are simply absent)
+// and `total_count` is the complete project tracked count.
+bool load_tracked_targets(const std::filesystem::path& root, const Config& config,
+                          const std::vector<std::string>& requested_names,
+                          std::vector<TrackedInfo>& entries,
+                          std::size_t& total_count, std::string& error);
+// Discover per-page build sidecars for a partial tracked-entry set, matching
+// the full loader's discovery rules for only those entries' content parents.
+bool discover_target_hooks(const std::filesystem::path& root, const Config& config,
+                           std::vector<TrackedInfo>& tracked, std::string& error);
 
 } // namespace project_read

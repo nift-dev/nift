@@ -36,7 +36,7 @@ public:
 
     bool has_output_context() const override { return true; }
     std::optional<TrackedOutput> tracked_output_path(const std::string& name) const override {
-        if (const TrackedInfo* target = project_.find(name)) {
+        if (const TrackedInfo* target = project_.lookup_tracked_no_materialize(name)) {
             TrackedOutput out;
             out.path = project_.output_path(*target);
             out.index_page = target->name == "/" || (!target->name.empty() && target->name.back() == '/');
@@ -86,7 +86,7 @@ public:
         // template that uses page.name (the ordinary per-page data lookup)
         // becomes a hierarchy consumer and an unrelated add/remove invalidates
         // the entire site.
-        const TrackedInfo* intrinsic_info = project_.find(page_name);
+        const TrackedInfo* intrinsic_info = project_.lookup_tracked_no_materialize(page_name);
         if (!intrinsic_info) return false;
         if (member == "name" || member == "title" || member == "path" || member == "output_path" ||
             member == "url" || member == "type" || member == "metadata" || member == "content") {

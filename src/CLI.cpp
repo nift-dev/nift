@@ -3657,7 +3657,20 @@ int run_cli(int argc, char** argv) {
     CommandTimer command_timer(timed_command);
 
     ProjectInfo project;
-    if (!project.open()) return 1;
+    std::vector<std::string> early_target_names;
+    bool early_targeted = false;
+    if (command == "build") {
+        bool mode_flag = false, strict_requested = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--all" || arg == "--auto" || arg == "--repair") mode_flag = true;
+            else if (arg == "--strict") strict_requested = true;
+            else if (!arg.empty() && arg[0] == '-') continue;
+            else early_target_names.push_back(arg);
+        }
+        early_targeted = !mode_flag && !strict_requested && !early_target_names.empty();
+    }
+    if (!(early_targeted ? project.open_targeted(early_target_names) : project.open())) return 1;
 
     if (command == "build") {
         // Modes are mutually exclusive: positional names, --all, --auto,
