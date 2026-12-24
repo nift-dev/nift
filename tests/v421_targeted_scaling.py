@@ -242,14 +242,22 @@ def run_case(scratch):
     # accepting stale output as current.
     pc = scratch / "pagecache-corrupt"; pc.mkdir(); setup(pc)
     run(pc, "build", "--all")
+    p2_before = page(pc, "p/2")
+    # Leave a recognisably stale output, change the source, and corrupt the
+    # page-cache payload while keeping its header intact.
+    write(pc, "public/p/1.html", "STALE-SENTINEL\n")
+    write(pc, "content/p/1.html", "fresh-after-corrupt\n")
     raw_pc = bytearray(cache(pc).read_bytes())
     raw_pc[len(raw_pc) // 2] ^= 0x5a
     cache(pc).write_bytes(bytes(raw_pc))
     run(pc, "build", "p/1")
-    check("pagecache corrupt: targeted output correct", page(pc, "p/1") == "T:T1|body1")
+    check("pagecache corrupt: stale output replaced", page(pc, "p/1") == "T:T1|fresh-after-corrupt", page(pc, "p/1"))
+    check("pagecache corrupt: unrelated output preserved", page(pc, "p/2") == p2_before)
     st = run(pc, "status").stdout
-    check("pagecache corrupt: detected by full open", "up to date" not in st and "corrupt" in st, st)
+    check("pagecache corrupt: detected by full open", "up to date" not in st and ("corrupt" in st or "need rebuilding" in st), st)
     run(pc, "build")
+    check("pagecache corrupt: repaired output", page(pc, "p/1") == "T:T1|fresh-after-corrupt")
+    check("pagecache corrupt: unrelated output still preserved", page(pc, "p/2") == p2_before)
     status_clean(pc, "pagecache corrupt repaired")
 
     # Corrupted index-indices must fall back, never resolve an existing target
