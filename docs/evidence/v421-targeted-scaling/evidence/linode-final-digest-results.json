@@ -1,0 +1,114 @@
+{
+  "generate": {
+    "rc": 0,
+    "elapsed_s": 3.9395,
+    "max_rss_mib": 12.38,
+    "stdout": "generated 1000000 /root/stages/scale-1m\n",
+    "stderr": ""
+  },
+  "tracked_size": 547821326,
+  "base_full": {
+    "rc": 0,
+    "elapsed_s": 54.7407,
+    "max_rss_mib": 703.5,
+    "stdout": "\ud83d\udce6 1000000 files built successfully\ntime taken: 54.713343 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1": {
+    "rc": 0,
+    "elapsed_s": 2.1068,
+    "max_rss_mib": 264.58,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 2.088789 seconds\n",
+    "stderr": ""
+  },
+  "prev_convert": {
+    "rc": 1,
+    "elapsed_s": 2.0277,
+    "max_rss_mib": 264.82,
+    "stdout": "not tracking:\n __missing_open__\ntime taken: 2.010173 seconds\n",
+    "stderr": ""
+  },
+  "prev_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0086,
+    "max_rss_mib": 8.08,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.003149 seconds\n",
+    "stderr": ""
+  },
+  "prev_target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0087,
+    "max_rss_mib": 7.88,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.004193 seconds\n",
+    "stderr": ""
+  },
+  "prev_target_100": {
+    "rc": 0,
+    "elapsed_s": 0.0227,
+    "max_rss_mib": 8.08,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.019163 seconds\n",
+    "stderr": ""
+  },
+  "prev_target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.1857,
+    "max_rss_mib": 9.5,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.18086 seconds\n",
+    "stderr": ""
+  },
+  "final_convert": {
+    "rc": 1,
+    "elapsed_s": 4.8595,
+    "max_rss_mib": 703.5,
+    "stdout": "not tracking:\n __missing_open__\ntime taken: 4.84257 seconds\n",
+    "stderr": ""
+  },
+  "final_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0396,
+    "max_rss_mib": 11.5,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.035192 seconds\n",
+    "stderr": ""
+  },
+  "final_target_1b": {
+    "rc": 0,
+    "elapsed_s": 0.0401,
+    "max_rss_mib": 11.25,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.035831 seconds\n",
+    "stderr": ""
+  },
+  "final_target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0416,
+    "max_rss_mib": 11.38,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.037046 seconds\n",
+    "stderr": ""
+  },
+  "final_target_100": {
+    "rc": 0,
+    "elapsed_s": 0.0565,
+    "max_rss_mib": 11.38,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.05195 seconds\n",
+    "stderr": ""
+  },
+  "final_target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.2144,
+    "max_rss_mib": 11.75,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.208869 seconds\n",
+    "stderr": ""
+  },
+  "final_target_1_cold": {
+    "rc": 0,
+    "elapsed_s": 0.2304,
+    "max_rss_mib": 11.38,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.205886 seconds\n",
+    "stderr": ""
+  },
+  "sizes": {
+    "tracked_json": 547821326,
+    "v2": 26777871,
+    "final_v5": 50902952,
+    "page_cache": 79889242
+  }
+}

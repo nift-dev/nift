@@ -111,3 +111,33 @@ separate-machine portability run, release notes/version bump, publication,
 Chocolatey/Homebrew/Snap updates, Nift Labs/nift.dev updates.
 
 **v4.21.0 is not released. v4.20.0 remains the released version.**
+
+## Final full-digest performance validation (Linode, 2026-12-24T15:52Z)
+
+Instance `114691884` (`nift-v421-finalperf`), `g6-standard-6`, Sydney; deleted
+after measurement (DELETE 200, GET 404). Cost ~US$0.02; campaign total ~US$0.65.
+
+Fixture: synthetic 1,000,000-page optional-content project with `tracked.json`
+padded with valid JSON whitespace to the Natural History Museum agent size
+`547,821,326` bytes, forcing the final full-source digest over NHM-scale
+tracking input while keeping output scale at 1M. Three binaries compared on the
+same project: v4.20.0, previous high-performance candidate `075ac7d9` (V4
+sampled source validation), final candidate `36613284`/`4e945fa9` (V5 full
+source digest).
+
+| Workload | v4.20.0 | Previous 075ac7d9 | Final 36613284 |
+|---|---:|---:|---:|
+| Baseline full build | 54.74 s / 703.5 MiB | — | — |
+| Convert metadata | — | 2.03 s | 4.86 s |
+| Target 1 (warm) | 2.107 s / 264.6 MiB | **8.6 ms / 8.1 MiB** | **39.6 ms / 11.5 MiB** |
+| Target 10 | not measured | 8.7 ms / 7.9 MiB | 41.6 ms / 11.4 MiB |
+| Target 100 | not measured | 22.7 ms / 8.1 MiB | 56.5 ms / 11.4 MiB |
+| Target 1000 | not measured | 185.7 ms / 9.5 MiB | 214.4 ms / 11.8 MiB |
+| Target 1 after drop-caches | — | — | 230.4 ms / 11.4 MiB |
+
+The full source digest adds ~31 ms warm on a 548 MB tracking document (and is
+amortised across batch targets: +29 ms at 1,000 targets), while peak RSS rises
+only to ~11.5 MiB. Single-target latency remains ~53x faster than v4.20 warm and
+~9x faster cold even with correctness-complete source validation.
+
+Metadata sizes for this fixture: v2 cache 26,777,871 B -> v5 cache 50,902,952 B.
