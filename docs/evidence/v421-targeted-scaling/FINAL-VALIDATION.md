@@ -1,0 +1,113 @@
+# v4.21 final validation campaign (2026-12-24)
+
+Branch `v4.21-campaign`, final candidate commit `075ac7d9` (plus evidence
+commit). Baseline v4.20.0 source `5e64ee87` and preserved v4.20 binary.
+
+## Independent review
+
+Two independent review passes were performed; reports are in
+`INDEPENDENT-REVIEW.md` and `INDEPENDENT-REVIEW-ADDENDUM.md`.
+
+Fixes applied after review:
+
+- Index block checksums now cover both hash and index-entry arrays; hits and
+  misses validate the covering block, preventing corrupted `index_indices` from
+  resolving an existing target as missing.
+- Delta append validates the full committed prefix before appending, heals
+  corrupt prefixes from the last valid record, preserves the prior prefix on
+  normal append failure, marks read failures unclean, and bounds growth at 1 MiB.
+- Tracked-cache format bumped to v4 (old v3 caches are cleanly rejected and
+  regenerated from source; v2 caches upgrade on first full open).
+- Targeted loader accepts content-only entries with empty/omitted templates.
+- Targeted source validation includes a source digest (full hash for <=16 MiB;
+  8x8 KiB sample windows for larger tracked.json) and rejects zero-digest or
+  coarse zero-nanosecond caches, with full-loader fallback on mismatch.
+- Lazy materialization uses an atomic partial flag and recursive mutex; lazy
+  lookup cache clears on reopen; invalid names no longer trigger full loading.
+- Cache/delta temp files use PID+counter `.nift-tmp-*` names and atomic replace.
+- Windows test scripts skip the POSIX-only fast-path artifact assertions;
+  `test-v421-targeted-metadata` is included in release_certify.py.
+
+Remaining documented minor risks: base page-cache payload hash is not rehashed
+on targeted open (full open detects corruption; append only targets the named
+page and full build repairs); partial/dependency prerequisite reasons are not
+reachable under current cacheability rules; sampled source digest is not a full
+hash for >16 MiB tracked.json.
+
+## Final NHM agent migration (Linode, monolithic, final candidate binary)
+
+- Raw archive SHA-256 verified: `d48dee82...e40db`.
+- Prepare: 10m12s, 1.06 GiB RSS.
+- Baseline v4.20 full build `build --all`: 35m56s, 4.68 GiB RSS.
+- Candidate conversion (v2 -> v4 cache): 14.06 s.
+
+| Workload | v4.20.0 | Final candidate |
+|---|---:|---:|
+| Status | 93.14 s / 2.43 GiB | 71.17 s / 2.43 GiB |
+| Global no-op build | 72.92 s / 2.00 GiB | 52.08 s / 2.00 GiB |
+| Target single unchanged | 28.77 s / 1.94 GiB | 0.024 s / 9.07 MiB |
+| Target 10 unchanged | 13.96 s / 1.94 GiB | 0.020 s / 9.38 MiB |
+| Target 100 unchanged | 15.56 s / 1.94 GiB | 0.130 s / 9.38 MiB |
+| Target 1,000 unchanged | 15.72 s / 1.94 GiB | 0.939 s / 14.5 MiB |
+| Homepage (`index`) | 11.50 s / 1.94 GiB | 0.016 s / 9.01 MiB |
+| Random 1,000 targets | 14.87 s / 1.94 GiB | 1.251 s / 193.5 MiB |
+| Genuine edit 1 / revert | 14.93 / 16.07 s | 0.014 / 0.014 s, marker+hash OK |
+| Genuine edit 10 / revert | 14.87 / 14.16 s | 0.022 / 0.021 s, 10/10 markers+hashes OK |
+| Genuine edit 100 / revert | not paired | 0.080 / 0.079 s, 100/100 OK |
+| Genuine edit 1,000 / revert | not paired | 0.653 / 0.654 s, 1,000/1,000 OK |
+| Mixed existing + missing | not paired | 0.020 s / 9.9 MiB (correct rc=1) |
+| Global single-record edit | not paired | 40.35 s, marker OK |
+| Global revert | not paired | 35.94 s, hash restored |
+| Shared template status | not paired | 19.65 s, 7,204,791 stale detected |
+| Shared template targeted 1 / revert | not paired | 0.016 / 0.010 s, marker+hash OK |
+
+All 1,000 sampled page hashes and homepage matched after edits/reverts.
+
+Metadata: tracked.json 547,821,326 B; page-cache 1,104,566,949 B; tracked cache
+v2 209,195,616 B -> v4 383,011,668 B (+173,816,052 B = 24.1 B/page; +165.8 MiB).
+
+## Ten-million-page synthetic project (Linode)
+
+Simple optional-content project: 10,000,000 tracked pages, 10,000,000 generated
+outputs, tracked.json 777,777,795 B, page-cache 809,103,857 B; hardware 6 vCPU /
+16 GiB / 320 GiB instance, filesystem inode limit 20,775,168; build threads 4.
+
+- Generator: 38.9 s, 12.4 MiB RSS.
+- Baseline full build (`build --all`): 900.7 s (15m01s), 4.39 GiB RSS.
+- Candidate conversion (v2 -> v4 cache): 15.8 s.
+- Sizes: v2 cache 287,777,871 B -> v4 529,027,952 B; delta ~240 KiB.
+
+| Workload | v4.20.0 | Candidate |
+|---|---:|---:|
+| Single targeted page | 19.08 s / 2.10 GiB | **0.0156 s / 8.0 MiB** |
+| 10 targeted pages | 15.21 s / 2.10 GiB | **0.0097 s / 7.7 MiB** |
+| 100 targeted pages | 14.59 s / 2.10 GiB | **0.0253 s / 7.9 MiB** |
+| 1,000 targeted pages | 16.20 s / 2.10 GiB | **0.224 s / 12.4 MiB** |
+| Random 1,000 targeted pages | 17.26 s / 2.10 GiB | 0.241 s / 257 MiB |
+| Global status | not measured | 7.92 s / 2.28 GiB |
+| Global no-op build | not measured | 8.01 s / 1.91 GiB |
+
+Random-target RSS is higher because 1,000 independent binary searches fault many
+index pages; single/contiguous-target RSS remains <15 MiB.
+
+## Infrastructure
+
+- Second Linode `114672174` (`nift-v421-cert`), `g6-standard-6`, Sydney,
+  Ubuntu 24.04, created 2026-12-24T10:52:13Z and deleted ~13:38Z (~2.77 h,
+  ~US$0.37). DELETE returned 200; GET confirmed 404. Other campaign instances
+  were untouched.
+- Combined two-instance campaign infrastructure spend ~US$0.63.
+
+## Certification and release status
+
+Completed: final NHM agent targeted/genuine-edit/global benchmarks, 10M
+feasibility run, two independent review passes with fixes, local correctness
+suites, ASan/UBSan targeted suites, test integrity audit.
+
+Not completed (release blockers): full local `make test` / runtime2 / packaging
+matrix on the final commit, required cross-platform GitHub Actions (Linux,
+macOS, Windows, FreeBSD), NHM faithful rerun, other real migration reruns,
+separate-machine portability run, release notes/version bump, publication,
+Chocolatey/Homebrew/Snap updates, Nift Labs/nift.dev updates.
+
+**v4.21.0 is not released. v4.20.0 remains the released version.**
