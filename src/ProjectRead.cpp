@@ -575,7 +575,7 @@ static bool tracked_entry_cacheable(const TrackedInfo& info) {
 static constexpr char kTrackedCacheMagic[16] = {'N','I','F','T','T','R','K','2','\0','\0','\0','\0','\0','\0','\0','\0'};
 
 constexpr std::uint32_t kTrackedCacheVersionV2 = 2;
-constexpr std::uint32_t kTrackedCacheVersionV3 = 3;
+constexpr std::uint32_t kTrackedCacheVersionV4 = 4;
 constexpr std::size_t kTrackedCacheV2HeaderSize = 64;
 constexpr std::size_t kTrackedCacheV3HeaderSize = 128;
 
@@ -933,6 +933,7 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
             static_cast<std::size_t>(records));
     }
     const std::uint64_t source_digest = source_sample_hash(root / ".nift/tracked.json", source_size);
+    if (source_digest == 0) return false;
 
     const fs::path dir = root / ".nift/public";
     std::error_code ec; fs::create_directories(dir, ec);
@@ -948,7 +949,7 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     auto put64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(header.data() + at, &v, 8); };
     auto puti64 = [&](std::size_t at, std::int64_t v) { std::memcpy(header.data() + at, &v, 8); };
     std::memcpy(header.data(), kTrackedCacheMagic, 16);
-    put32(16, kTrackedCacheVersionV3);
+    put32(16, kTrackedCacheVersionV4);
     put32(20, 0);
     put64(24, source_hash);
     put64(32, config_hash);
@@ -1053,12 +1054,12 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
     std::memcpy(&stored_source_hash, data.data()+24, 8); std::memcpy(&stored_config_hash, data.data()+32, 8);
     std::memcpy(&stored_size, data.data()+40, 8); std::memcpy(&count, data.data()+48, 4); std::memcpy(&template_count, data.data()+52, 4);
     std::memcpy(&stored_checksum, data.data()+56, 8);
-    if ((version != kTrackedCacheVersionV2 && version != kTrackedCacheVersionV3) ||
+    if ((version != kTrackedCacheVersionV2 && version != kTrackedCacheVersionV4) ||
         stored_source_hash != source_hash || stored_config_hash != config_hash ||
         stored_size != source_size || count < large_project_threshold() || count > (1u << 27) || template_count > (1u << 20)) return false;
-    const std::size_t payload_start = version == kTrackedCacheVersionV3 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
+    const std::size_t payload_start = version == kTrackedCacheVersionV4 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
     if (data.size() < payload_start) return false;
-    const std::uint64_t actual_checksum = version == kTrackedCacheVersionV3
+    const std::uint64_t actual_checksum = version == kTrackedCacheVersionV4
         ? tracked_fast_hash(data.data() + payload_start, data.size() - payload_start)
         : filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
             data.data() + payload_start, data.size() - payload_start);
@@ -1116,7 +1117,7 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
     std::vector<TrackedInfo> loaded; loaded.reserve(count);
     std::uint32_t running_offset = 0;
     for (std::uint32_t i = 0; i < count; ++i) {
-        if (version == kTrackedCacheVersionV3) {
+        if (version == kTrackedCacheVersionV4) {
             const std::size_t offsets_begin = static_cast<std::size_t>(record_offsets_offset);
             if (offsets_begin + static_cast<std::size_t>(i + 1) * sizeof(std::uint32_t) > data.size()) return false;
             std::uint32_t stored = 0;
@@ -1129,14 +1130,14 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::memcpy(&template_id, data.data()+pos+8, 4); pos += 12;
         if (nl == 0 || nl > (1u << 20) || tl > (1u << 22) || template_id >= template_count) return false;
         if (static_cast<std::size_t>(nl) + tl > data.size() - pos) return false;
-        if (version == kTrackedCacheVersionV3 && pos + static_cast<std::size_t>(nl) + tl > record_offsets_offset) return false;
+        if (version == kTrackedCacheVersionV4 && pos + static_cast<std::size_t>(nl) + tl > record_offsets_offset) return false;
         TrackedInfo info{std::string(data.data()+pos, nl), std::string(data.data()+pos+nl, tl),
                          std::string(templates[template_id]), {}};
         pos += static_cast<std::size_t>(nl) + tl;
         running_offset += 12 + nl + tl;
         loaded.emplace_back(std::move(info));
     }
-    if (version == kTrackedCacheVersionV3) {
+    if (version == kTrackedCacheVersionV4) {
         if (pos > record_offsets_offset || record_offsets_offset - pos >= 8) return false;
         if (static_cast<std::uint64_t>(pos - records_offset) != running_offset) return false;
         const std::size_t offsets_begin = static_cast<std::size_t>(record_offsets_offset);
@@ -1789,7 +1790,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     auto get32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, header.data() + at, 4); return v; };
     auto get64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, header.data() + at, 8); return v; };
     auto geti64 = [&](std::size_t at) { std::int64_t v = 0; std::memcpy(&v, header.data() + at, 8); return v; };
-    if (get32(16) != kTrackedCacheVersionV3) { ::close(fd); return false; }
+    if (get32(16) != kTrackedCacheVersionV4) { ::close(fd); return false; }
     const std::uint64_t stored_source_hash = get64(24);
     const std::uint64_t stored_config_hash = get64(32);
     const std::uint64_t stored_size = get64(40);
@@ -1805,9 +1806,10 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         (stamp.mtime_nanoseconds == 0 && stamp.ctime_nanoseconds == 0)) {
         ::close(fd); return false;
     }
-    if (stored_source_digest != 0) {
+    if (stored_source_digest == 0) { ::close(fd); return false; }
+    {
         const std::uint64_t actual_digest = source_sample_hash(source_path, stamp.size);
-        if (actual_digest != stored_source_digest) { ::close(fd); return false; }
+        if (actual_digest == 0 || actual_digest != stored_source_digest) { ::close(fd); return false; }
     }
     const std::uint64_t records_offset = get64(96);
     const std::uint64_t record_offsets_offset = get64(104);

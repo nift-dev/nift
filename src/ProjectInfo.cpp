@@ -440,7 +440,7 @@ void read_pack_delta_entries(const fs::path& root, std::vector<std::string>& pay
     payloads.clear();
     if (clean) *clean = true;
     auto bytes = filesystem::read_file_checked(pack_delta_path(root));
-    if (!bytes) return;
+    if (!bytes) { if (clean) *clean = false; return; }
     if (bytes->size() < kPackDeltaHeaderSize || std::memcmp(bytes->data(), kPackDeltaMagic, 16) != 0) {
         if (clean) *clean = false;
         return;

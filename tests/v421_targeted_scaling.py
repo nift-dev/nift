@@ -78,7 +78,7 @@ def run_case(scratch):
     run(root, "build", "--all")
     check("full: authoritative", (root / ".nift/public/authoritative-metadata").is_file())
     hdr = tracked_cache(root).read_bytes()[:128]
-    check("full: v3 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 3)
+    check("full: v3 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 4)
     original_cache = cache(root).read_bytes()
     out = run(root, "build", "p/1").stdout
     check("targeted: built", "specified files built successfully" in out, out)
@@ -217,7 +217,7 @@ def run_case(scratch):
     tracked_cache(r).unlink()
     run(r, "build", "p/1")
     check("nocache: output", page(r, "p/1") == "T:T1|body1")
-    check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (3).to_bytes(4, "little"))
+    check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (4).to_bytes(4, "little"))
 
     # Content-only tracked entries (omitted template) use the targeted fast path.
     co = scratch / "content-only"; co.mkdir(); setup(co)
