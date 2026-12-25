@@ -52,6 +52,7 @@
 #ifdef NIFT_TEST_FS_RECIPE_STATS
 #include <cstdio>
 #endif
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>

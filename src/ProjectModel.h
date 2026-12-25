@@ -4,6 +4,7 @@
 #include "ProjectRead.h"
 #include "FrontMatter.h"
 #include "ContentModel.h"
+#include <cctype>
 #include <filesystem>
 #include <memory>
 #include <map>

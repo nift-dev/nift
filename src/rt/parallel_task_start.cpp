@@ -3,6 +3,7 @@
 #include "rt/isolate_snapshot.h"
 #include "rt/aggregate.h"
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <new>
 #include <string_view>
