@@ -154,3 +154,12 @@ Full raw JSON, harnesses and teardown record are in
   green after the skip-phrase fix, but this is not a completed full-suite
   certification. Cross-platform CI, independent review and release remain
   outstanding.
+
+## Second implementation round (superseding status)
+
+The CP24 bytecode-template prototype was integrated opt-in at `1b2bfb3a`;
+see `round2-status.md` for the first three commits and Phase 2 global
+validation optimisations. The historical sections above describe the
+previous round only. Current limits: realistic compound `page.*` expressions
+and insertion/`inject` composition remain refused conservatively; no new
+Linode full-scale or complete certification run has been performed yet.

@@ -1,0 +1,71 @@
+# v4.22 engineering campaign — second implementation round (in progress)
+
+Worktree: `/home/nick/Repositories/nift/v422-work/nift`, branch `v4.22-campaign`.
+Baseline released v4.21.0 (`adce4c27`); previous evidence HEAD `e1fe3bb7`.
+
+## Committed checkpoints
+
+| Commit | Scope |
+|---|---|
+| `1b2bfb3a` | Runtime 2.0 opt-in bytecode template prototype (`NIFT_VM_TEMPLATES=1|require`), CP24 graph/admission/runtime integration, VM template tests and skip inventory. |
+| `fd41f42a` | Global status/no-op hot path optimisation: fast internal dependency-cache hash, pointer alias verification, per-open `NIFT_FS_ROOT` capture, single-pass path validation, fast internal directory-cache hash, exact-output 8-byte FNV unroll. |
+| `428b6d59` | Reuse observed-path status via interned-path pointer aliases while verifying content on every alias hit. |
+| `04a2ac2d` | Per-record generic metadata/hook hash flag for new page-cache records; legacy FNV records remain readable and validated with the old algorithm. |
+| `dec38cea` | Generic sequence fingerprint in new page-cache headers with header bit; legacy caches retain old sequence validation; append updates preserve the bit. |
+
+## Local profiling evidence (synthetic NHM-shaped fixture)
+
+Fixture: `/home/nick/Repositories/nift/v422-work/tmp/nhm5k` (5,000 tracked pages,
+`NIFT_INFO_PACK_THRESHOLD=1000`), NHM-shaped nested output paths, shared
+templates/partials, absent probes and one shared requirement. Measurements are
+local shared-host observations, not Linode certification.
+
+- Callgrind Ir, global `nift build` no-op/status: `82,182,955` baseline
+  (pre-round HEAD) → `55,176,579` after pointer/path/dir-cache/observed
+  optimisations → `49,786,517` after generic per-record and sequence hashing
+  on a freshly rewritten page cache (`-39.4%` instructions).
+- Warm wall observations (`nift status`, 27 samples after 3 warmups):
+  baseline ~19.1 ms → ~10.2 ms median after generic cache rebuild; no-op
+  `nift build` ~11.3 ms median (previously measured ~12.9 ms before generic
+  hashing; `build --all` is forced full rebuild, not a no-op).
+- Remaining local hotspots in the latest profile include
+  `compact_hash_bytes_fast` (~3.68M Ir), `find_or_remember` (~2.98M),
+  dependency-status lookup/path work, and whole-payload page-cache checksum
+  verification (~1.8M for 1.4 MB cache payload, scaling with project size).
+
+## Validation run for this round
+
+Passed locally: `tests/v419_consolidated_metadata.py` (153 checks),
+`tests/v421_targeted_modes.py` (57), `tests/v421_targeted_scaling.py` (61),
+`tests/v422_targeted_validation.py` (39), `tests/v422_tracking_registry.py`
+(9), `tests/v422_template_vm.py` (67), `tests/hybrid_exp.py` (67),
+`tests/v421_portability.py` (30), `tests/runtime2/cp03_restricted.py`
+(restricted policy probes). Existing legacy page-cache records and generic
+records were both exercised during the transition.
+
+Not yet certified: post-change ASan/UBSan run, Clang warning gate
+(`make test-warnings` timed out at 300 s locally), complete test suite,
+cross-platform CI, independent review, new Linode full-scale runs.
+
+## Open engineering tasks
+
+1. Reduce whole-payload cache validation and remaining dependency traversal
+   cost at 3M–7.2M scale (measure on Linode before changing cache durability
+   contracts); evaluate parallel checksum validation only with bounded RSS.
+2. Hybrid reconciliation write amplification: metadata refresh still rewrites
+   many per-page info files; implement/benchmark consolidated or overlay
+   metadata without weakening recovery checks.
+3. Transactional tracking add/delete: avoid full registry load/rewrite for
+   single changes while preserving external `tracked.json` stamp/digest
+   validation and interrupted-transaction recovery.
+4. Realistic bytecode template admission: support `page.*` metadata inside
+   compound expressions and observation-order-safe composition with
+   `inject`/placeholders; currently these refuse conservatively. Retain
+   tiny-template overhead optimisation and benchmark against legacy +
+   lightweight plans.
+5. Run ASan/UBSan and targeted regressions for the new VM and cache paths;
+   profile cold random-target and hybrid-refresh regressions with enough
+   repetitions.
+6. Provision a new Linode (previous campaign instance deleted) using the
+   existing harness pattern after updating its state handling; run real NHM
+   7.2M and other available migrations, then update evidence before cleanup.
