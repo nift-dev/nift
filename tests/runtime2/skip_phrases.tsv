@@ -197,3 +197,5 @@ tests/v421_delta_stress.py	detected	-	print("SKIP v421 delta stress on Windows (
 tests/v421_portability.py	detected	-	print("SKIP v421 portability on Windows (POSIX-only targeted fast path)")
 tests/v421_targeted_modes.py	detected	-	print("SKIP v421 targeted modes on Windows (POSIX-only targeted fast path)")
 tests/v421_targeted_scaling.py	detected	-	print("SKIP v421 targeted scaling on Windows (POSIX-only targeted fast path)")
+tests/hybrid_exp.py	detected	-	print("SKIP hybrid-exp on Windows (POSIX metadata contracts)")
+tests/v422_targeted_validation.py	detected	-	print("SKIP v422 targeted validation on Windows (POSIX targeted fast path)")
