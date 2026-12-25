@@ -149,3 +149,24 @@ rewriting every page-info file:
   0 page-info files rewritten; subsequent no-op performed 0 dependency hashes and
   0 metadata refreshes. `tests/hybrid_exp.py` extended to 70 checks (immutable
   page-info files, compact bytes, overlay presence).
+
+## Bytecode template compound metadata expressions
+
+Added `TemplateBindingValue` and template-lowered metadata variables so
+`page.name`, `page.title`, `page.path` and `page.output_path` work inside
+compound expressions, `@if(...)` conditions and `@for(...)` collections while
+preserving template source length/origin mapping. Whole-slot metadata bindings
+remain direct output slots. Scope: compound metadata expressions; host-observing
+`inject`/insertion composition ordering remains refused conservatively and is
+still outstanding. `tests/v422_template_vm.py` now 72 checks; CP24 website
+adapter still passes 71 process cases; template emission 20 checks.
+
+## Local 1,000,000-entry tracking mutation check
+
+Synthetic 1M tracked entry registry (67.8 MB JSON, 50.9 MB V5 cache, no content
+files): initial status/cache build ~3.44 s; lightweight `nift track` warm
+4.5-84.7 ms; `nift untrack` 3.9-5.7 ms; base tracked cache mtime unchanged and
+overlay 0.3 KB after mixed operations. Full overlay status survival for that
+synthetic fixture falls back when the base sidecar-cache file is absent
+(status-only fixture never flushes it); real built projects with sidecar cache
+preserve overlay. Linode/real-migration provenance benchmarks remain pending.
