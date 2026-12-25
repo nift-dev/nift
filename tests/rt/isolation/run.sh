@@ -165,6 +165,31 @@ printf '#pragma once\n' > "$work/outside.h"; ln -sf "$work/outside.h" src/rt/nat
 n4 n4-symlink-outside rt/natives/probe_n.h 'outside the repository'
 rm -f src/rt/natives/probe_n.h
 n4 n4-absolute-outside "$work/outside.h" 'outside the repository'
+# Darwin's driver records the SDK's SDKSettings.json, the deployment target it
+# reads, in the dependency list: compiler configuration at the root of an SDK
+# with a system include directory, not a header. Accepted only there.
+mkdir -p "$work/sdk/usr/include" "$work/not-sdk/usr/include"
+: > "$work/sdk/SDKSettings.json"
+: > "$work/not-sdk/SDKSettings.json"
+cat > "$work/sdk-cc" <<EOF
+#!/bin/sh
+{
+  printf '#include <...> search starts here:\n'
+  printf ' $work/sdk/usr/include\n'
+  printf 'End of search list.\n'
+} >&2
+EOF
+chmod +x "$work/sdk-cc"
+printf '%s: src/rt/atom.cpp %s/SDKSettings.json\n' "$work/sdk.o" "$work/sdk" > "$work/sdk.d"
+printf '%s: src/rt/atom.cpp %s/SDKSettings.json\n' "$work/sdk.o" "$work/not-sdk" > "$work/not-sdk.d"
+if out=$(python3 scripts/build/check-production-tu.py "$work/sdk.o" "$work/sdk.d" "$work/sdk-cc" c++ 2>&1); then
+  echo "PASS isolation n4-sdk-settings: the SDK settings file is accepted"
+else echo "FAIL isolation n4-sdk-settings: $out"; fail=1; fi
+if out=$(python3 scripts/build/check-production-tu.py "$work/sdk.o" "$work/not-sdk.d" "$work/sdk-cc" c++ 2>&1); then
+  echo "FAIL isolation n4-sdk-settings-outside: built"; fail=1
+elif printf '%s\n' "$out" | grep -q 'outside the repository'; then
+  echo "PASS isolation n4-sdk-settings-outside: another SDKSettings.json is refused"
+else echo "FAIL isolation n4-sdk-settings-outside: $out"; fail=1; fi
 printf '#pragma once\n#include "../../../tests/rt/rt_test.h"\n' > "src/rt/natives/probe'q.h"
 n4 n6-quote-in-path "rt/natives/probe'q.h" 'depends on the test tree'
 # check C1: a dependency whose name ends in ':' (ck/plants.diff, first hunk)
