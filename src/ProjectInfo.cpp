@@ -56,6 +56,7 @@ namespace { std::string simple_relative_directory(const std::string& directory);
 #endif
 struct ProjectInfo::CompactCache {
     static constexpr std::uint32_t kComplex = 1;
+    static constexpr std::uint32_t kGenericHash = 2;
     struct Header {
         char magic[16];
         std::uint32_t version = 1;
@@ -341,21 +342,62 @@ std::uint64_t compact_hash_string(std::uint64_t h, std::string_view value) {
     if (!value.empty()) h = filesystem::hash_bytes_update(h, value.data(), value.size());
     return h;
 }
+std::uint64_t compact_hash_bytes_fast(std::uint64_t h, const void* data, std::size_t size) {
+    const auto* p = static_cast<const unsigned char*>(data);
+    while (size >= 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, p, sizeof(word));
+        h ^= word + 0x9e3779b97f4a7c15ull;
+        h *= 0xbf58476d1ce4e5b9ull;
+        h = (h << 27) | (h >> 37);
+        p += 8;
+        size -= 8;
+    }
+    if (size) {
+        std::uint64_t tail = 0;
+        std::memcpy(&tail, p, size);
+        h ^= tail + 0x9e3779b97f4a7c15ull;
+        h *= 0xbf58476d1ce4e5b9ull;
+        h = (h << 27) | (h >> 37);
+    }
+    return h;
+}
+std::uint64_t compact_hash_string_fast(std::uint64_t h, std::string_view value) {
+    const std::uint64_t length = value.size();
+    h = compact_hash_bytes_fast(h, &length, sizeof(length));
+    if (!value.empty()) h = compact_hash_bytes_fast(h, value.data(), value.size());
+    return h;
+}
 std::uint64_t compact_tracked_hash(const Config& config, const TrackedInfo& info,
                                    std::string_view content_rel, std::string_view output_rel,
-                                   bool effective_minify) {
+                                   bool effective_minify, bool generic_hash = false) {
     std::uint64_t h = filesystem::kHashBytesSeed;
-    h = compact_hash_string(h, info.name);
-    h = compact_hash_string(h, info.title);
-    h = compact_hash_string(h, info.template_path);
-    h = compact_hash_string(h, content_rel);
-    h = compact_hash_string(h, output_rel);
+    auto hash_string = [&](std::string_view value) {
+        h = generic_hash ? compact_hash_string_fast(h, value) : compact_hash_string(h, value);
+    };
+    hash_string(info.name);
+    hash_string(info.title);
+    hash_string(info.template_path);
+    hash_string(content_rel);
+    hash_string(output_rel);
     const std::uint64_t flags = (effective_minify ? 1u : 0u) | (info.paginate_value().has_value() ? 2u : 0u);
-    h = filesystem::hash_bytes_update(h, &flags, sizeof(flags));
     const std::int32_t minify_version = effective_minify ? minify::format_version : 0;
-    h = filesystem::hash_bytes_update(h, &minify_version, sizeof(minify_version));
+    if (generic_hash) {
+        h = compact_hash_bytes_fast(h, &flags, sizeof(flags));
+        h = compact_hash_bytes_fast(h, &minify_version, sizeof(minify_version));
+        h ^= h >> 33;
+        h *= 0xff51afd7ed558ccdull;
+        h ^= h >> 33;
+    } else {
+        h = filesystem::hash_bytes_update(h, &flags, sizeof(flags));
+        h = filesystem::hash_bytes_update(h, &minify_version, sizeof(minify_version));
+    }
     (void)config;
     return h;
+}
+std::uint64_t compact_hooks_hash(std::string_view hooks_signature, bool generic_hash) {
+    return generic_hash ? compact_hash_string_fast(filesystem::kHashBytesSeed, hooks_signature)
+                        : compact_hash_string(filesystem::kHashBytesSeed, hooks_signature);
 }
 std::uint64_t compact_sequence_hash(const std::vector<TrackedInfo>& tracked) {
     std::uint64_t h = filesystem::kHashBytesSeed;
@@ -368,7 +410,8 @@ bool compact_parse_raw_header(const char* data, std::size_t size, std::size_t& p
     if (pos > size || size - pos < sizeof(RawRecordHeader)) return false;
     std::memcpy(&header, data + pos, sizeof(header));
     pos += sizeof(header);
-    if ((header.flags & ~1u) != 0 || header.mtime_nanoseconds >= 1000000000u || header.reserved != 0 ||
+    if ((header.flags & ~3u) != 0 ||
+        header.mtime_nanoseconds >= 1000000000u || header.reserved != 0 ||
         header.name_length == 0 || header.name_length > (1u << 20) ||
         header.dep_count > (1u << 24) || header.req_count > (1u << 24) ||
         header.absent_count > (1u << 24)) return false;
@@ -957,7 +1000,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     if (h.tracked_count && h.string_count <= (1ull << 28)) name_ids_seen.assign(static_cast<std::size_t>((h.string_count + 7) / 8), 0);
     for (std::uint64_t i = 0; i < h.tracked_count; ++i) {
         const auto& rec = cache->records[i];
-        if ((rec.flags & ~CompactCache::kComplex) != 0 ||
+        if ((rec.flags & ~(CompactCache::kComplex | CompactCache::kGenericHash)) != 0 ||
             rec.name_id >= h.string_count || rec.reqs_list >= h.list_count || rec.absent_list >= h.list_count) return;
         if (rec.deps_offset > h.dep_count || rec.deps_count > h.dep_count - rec.deps_offset) return;
         if (rec.mtime_nanoseconds >= 1000000000u || rec.reserved != 0 || rec.reserved2 != 0) return;
@@ -3119,13 +3162,13 @@ bool ProjectInfo::append_pack_record(const TrackedInfo& info, const std::string&
     if (info.name.empty() || info.name.size() > (1u << 20) || bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) return true;
     RawRecordHeader header{};
     header.name_length = static_cast<std::uint32_t>(info.name.size());
-    header.flags = eligible ? 0 : CompactCache::kComplex;
+    header.flags = eligible ? CompactCache::kGenericHash : CompactCache::kComplex;
     header.mtime_seconds = status.mtime.seconds;
     header.mtime_nanoseconds = status.mtime.nanoseconds;
     header.info_size = static_cast<std::uint32_t>(bytes.size());
     if (eligible) {
-        header.tracked_hash = compact_tracked_hash(config, info, content_rel, output_rel, effective_minify);
-        header.hooks_hash = compact_hash_string(filesystem::kHashBytesSeed, hooks_signature);
+        header.tracked_hash = compact_tracked_hash(config, info, content_rel, output_rel, effective_minify, true);
+        header.hooks_hash = compact_hooks_hash(hooks_signature, true);
         header.dep_count = static_cast<std::uint32_t>(dependencies.size());
         header.req_count = static_cast<std::uint32_t>(reqs.size());
         header.absent_count = static_cast<std::uint32_t>(absent_values ? absent_values->size() : 0);
@@ -3227,8 +3270,9 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
     const bool current_minify = info.minify_value().has_value()
         ? *info.minify_value()
         : config.minify_exts.count(current_output_extension) != 0;
-    const std::uint64_t tracked_hash = compact_tracked_hash(config, info, content_rel, output_rel, current_minify);
-    const std::uint64_t hooks_hash = compact_hash_string(filesystem::kHashBytesSeed, build_script_signature(info));
+    const bool generic_hash = (entry.flags() & CompactCache::kGenericHash) != 0;
+    const std::uint64_t tracked_hash = compact_tracked_hash(config, info, content_rel, output_rel, current_minify, generic_hash);
+    const std::uint64_t hooks_hash = compact_hooks_hash(build_script_signature(info), generic_hash);
     if (tracked_hash != entry.tracked_hash() || hooks_hash != entry.hooks_hash()) {
         reasons.push_back("page build metadata changed");
         return reasons;
@@ -3436,8 +3480,9 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         const bool current_minify = info.minify_value().has_value()
                             ? *info.minify_value()
                             : config.minify_exts.count(current_output_extension) != 0;
-                        const std::uint64_t tracked_hash = compact_tracked_hash(config, info, fast_content_rel, fast_output_rel, current_minify);
-                        const std::uint64_t hooks_hash = compact_hash_string(filesystem::kHashBytesSeed, build_script_signature(info));
+                        const bool generic_hash = (entry.flags() & CompactCache::kGenericHash) != 0;
+                        const std::uint64_t tracked_hash = compact_tracked_hash(config, info, fast_content_rel, fast_output_rel, current_minify, generic_hash);
+                        const std::uint64_t hooks_hash = compact_hooks_hash(build_script_signature(info), generic_hash);
                         if (tracked_hash == entry.tracked_hash() && hooks_hash == entry.hooks_hash()) {
                             std::vector<std::string> compact_reasons;
                             bool fallback = false;
