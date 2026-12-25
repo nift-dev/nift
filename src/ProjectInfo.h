@@ -31,6 +31,13 @@ struct PageSiteRecord {
     std::vector<std::string> warnings;       // "file:line:col: message [kind]"
 };
 
+struct HybridRefreshRecord {
+    std::uint64_t page_size = 0;
+    std::int64_t mtime_sec = 0; std::uint32_t mtime_ns = 0;
+    std::int64_t ctime_sec = 0; std::uint32_t ctime_ns = 0;
+    std::string stamps;
+};
+
 class ProjectInfo {
 public:
     // Runtime 2.0 CP02: listing fingerprints computed at most once per build
@@ -319,6 +326,15 @@ private:
     mutable std::shared_ptr<const content_model::Model> content_model_value_;
     mutable std::mutex hierarchy_mutex_;
     mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
+    void apply_hybrid_refresh_overlay(const std::string& name, const filesystem::DependencyStatus& status,
+                                      json::Document& document) const;
+    void queue_hybrid_refresh(const std::string& name, const filesystem::DependencyStatus& status,
+                              const json::Document& document) const;
+    void flush_hybrid_refresh_overlay() const;
+    mutable std::mutex hybrid_refresh_mutex_;
+    mutable bool hybrid_refresh_loaded_ = false;
+    mutable std::unordered_map<std::string, HybridRefreshRecord> hybrid_refresh_records_;
+    mutable std::vector<std::pair<std::string, HybridRefreshRecord>> hybrid_refresh_pending_;
     mutable std::mutex pending_sidecar_cache_mutex_;
     mutable std::string pending_sidecar_cache_;
     mutable std::vector<project_read::TrackingMutation> pending_tracking_mutations_;

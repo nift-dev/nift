@@ -128,3 +128,24 @@ Local 200,000-entry synthetic registry (no page outputs):
 - Large-scale multi-million/real migration benchmarking, Windows native
   fast-path implementation (correctness fallback remains), and full-suite
   certification are still outstanding.
+
+## Hybrid-exp reconciliation overlay checkpoint
+
+Hybrid-exp metadata-only refreshes now persist compact dependency stamps to a
+consolidated append-only `.nift/public/hybrid-refresh.bin` overlay instead of
+rewriting every page-info file:
+
+- Records are keyed by tracked name and bound to the current page-info file
+  identity (size/mtime/ctime), so a real page rebuild or external metadata
+  change invalidates stale overlay entries safely; original page-info files
+  remain immutable.
+- Refreshes are buffered per process and appended/flushed at stats/destruction;
+  append logs compact atomically to one latest record per page name when the
+  configured bound is reached (`NIFT_HYBRID_OVERLAY_MAX_BYTES`, default 4 MiB).
+- Legacy non-compact stamp metadata follows the existing one-time page-info
+  rewrite upgrade path; compact refreshes use the overlay.
+- 10,000-page local touch-identical measurement: 10,000 metadata refreshes wrote
+  1,028,890 overlay bytes (vs 7.6 MB page-info rewrite baseline, ~86.5% less);
+  0 page-info files rewritten; subsequent no-op performed 0 dependency hashes and
+  0 metadata refreshes. `tests/hybrid_exp.py` extended to 70 checks (immutable
+  page-info files, compact bytes, overlay presence).

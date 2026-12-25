@@ -89,6 +89,7 @@ def local_matrix(scratch):
             check("hybrid-exp: compact 16-char stamp tokens",
                   len(tokens) == 2 and all(len(t) == 16 and all(c.isalnum() or c in "-_" for c in t) for t in tokens), tokens)
         # Touch newer, identical content.
+        info_before = info(root, "p/0").stat().st_mtime_ns if mode == "hybrid-exp" else 0
         f = root / "content/p/0.html"; os.utime(f, None); time.sleep(0.01)
         out = run(root, "build", env={"NIFT_HYBRID_STATS": "1"})
         if mode == "hybrid-exp":
@@ -96,6 +97,9 @@ def local_matrix(scratch):
             st = stats(out.stderr)
             check("hybrid-exp: touch hashes changed dependency", st and st[0] >= 1 and st[2] == 1, st)
             before = info(root, "p/0").stat().st_mtime_ns
+            check("hybrid-exp: refresh keeps page-info files immutable", before == info_before)
+            check("hybrid-exp: refresh uses compact consolidated bytes", st and st[3] < 400, st)
+            check("hybrid-exp: consolidated overlay exists", (root / ".nift/public/hybrid-refresh.bin").is_file())
             out2 = run(root, "build", env={"NIFT_HYBRID_STATS": "1"})
             st2 = stats(out2.stderr)
             check("hybrid-exp: subsequent no-op hashes zero", st2 and st2[0] == 0 and st2[2] == 0, st2)
