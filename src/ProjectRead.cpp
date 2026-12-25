@@ -1435,9 +1435,16 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     // avoids retaining the whole (often 100+ MB) tracked.json buffer. Small
     // projects keep the historical single read and hash in memory.
     if (fast_dirs && source_size >= compact_min_size) {
+        // Reject a cache whose source changed before or during validation: the
+        // source stamp must be stable across the whole cache load so tracked
+        // state cannot mix two source versions.
+        const bool stable_before = same_source_stamp(stamp_before, source_stamp_of(path));
         source_hash = filesystem::hash_path_streamed(path);
-        if (try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir, &loaded_cache_version))
-            cache_used = true;
+        if (stable_before && same_source_stamp(stamp_before, source_stamp_of(path)) &&
+            try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir, &loaded_cache_version)) {
+            if (same_source_stamp(stamp_before, source_stamp_of(path))) cache_used = true;
+            else tracked.clear();
+        }
     }
 #endif
     if (!cache_used) {
@@ -2202,6 +2209,14 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
             }
         }
         if (!found && !verify_index_absent(wanted)) return false;
+    }
+    // The selected records are only authoritative for the source snapshot the
+    // cache validation was bound to. A concurrent source modification during
+    // validation rejects the indexed path so the caller falls back to a full
+    // load instead of building from mixed tracking state.
+    if (!same_source_stamp(stamp, source_stamp_of(source_path))) {
+        entries.clear();
+        return false;
     }
     total_count = count;
     return true;
