@@ -547,12 +547,31 @@ std::size_t loop_emission_plan_size(const std::string& key,
     }
     return bytes;
 }
+struct TemplateEmissionPlanCacheEntry {
+    std::string source;
+    std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>> operations;
+    bool admitted = false;
+};
 struct TemplateEmissionPlanCache {
-    std::unordered_map<std::string, std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>>> plans;
+    std::unordered_map<std::uint64_t, std::vector<TemplateEmissionPlanCacheEntry>> buckets;
+    std::size_t entries = 0;
     std::size_t bytes = 0;
 };
 TemplateEmissionPlanCache& template_emission_plan_cache() {
     return nift::tls::owned<TemplateEmissionPlanCache>();
+}
+std::uint64_t template_emission_key(const std::string& source) {
+    std::uint64_t h = 1469598103934665603ull ^ static_cast<std::uint64_t>(source.size());
+    const std::size_t n = source.size();
+    auto add = [&](std::size_t i) {
+        h ^= static_cast<unsigned char>(source[i]);
+        h *= 1099511628211ull;
+    };
+    for (std::size_t i = 0; i < std::min<std::size_t>(n, 32); ++i) add(i);
+    for (std::size_t i = (n > 64 ? n - 32 : 0); i < n; ++i) add(i);
+    if (n > 64)
+        for (std::size_t k = 0; k < 16; ++k) add(((k + 1) * n) / 17);
+    return h;
 }
 bool parse_simple_emission_path(const std::string& expression, Parser::LoopEmissionOperation& op) {
     const auto identifier = [](unsigned char c, bool first) {
@@ -852,14 +871,37 @@ RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
 }
 
 std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(const std::string& source) const {
-    if (source.size() > (1u << 20)) return std::nullopt;
-    if (source.find('\\') != std::string::npos) return std::nullopt;
-    for (const char* token : {"<pre", "</pre", "<code", "</code", "<!--", "-->"}) {
-        if (source.find(token) != std::string::npos) return std::nullopt;
-    }
     auto& cache = template_emission_plan_cache();
-    const auto found = cache.plans.find(source);
-    if (found != cache.plans.end()) return TemplateEmissionPlan{&source, {}, found->second};
+    const std::uint64_t key = template_emission_key(source);
+    const auto bucket = cache.buckets.find(key);
+    if (bucket != cache.buckets.end()) {
+        for (const auto& entry : bucket->second) {
+            if (entry.source.size() == source.size() &&
+                std::memcmp(entry.source.data(), source.data(), source.size()) == 0) {
+                if (!entry.admitted) return std::nullopt;
+                return TemplateEmissionPlan{&source, {}, entry.operations};
+            }
+        }
+    }
+    const auto store = [&](std::shared_ptr<const std::vector<LoopEmissionOperation>> operations,
+                           bool admitted, std::size_t operation_bytes) {
+        const std::size_t total = operation_bytes + source.capacity() +
+            sizeof(TemplateEmissionPlanCacheEntry) + sizeof(TemplateEmissionPlan) + 32;
+        if (cache.entries < 96 && cache.bytes + total <= 4 * 1024 * 1024) {
+            cache.buckets[key].push_back(TemplateEmissionPlanCacheEntry{source, std::move(operations), admitted});
+            ++cache.entries;
+            cache.bytes += total;
+        }
+    };
+    const auto reject = [&]() -> std::optional<TemplateEmissionPlan> {
+        store({}, false, 0);
+        return std::nullopt;
+    };
+    if (source.size() > (1u << 20)) return reject();
+    if (source.find('\\') != std::string::npos) return reject();
+    for (const char* token : {"<pre", "</pre", "<code", "</code", "<!--", "-->"}) {
+        if (source.find(token) != std::string::npos) return reject();
+    }
     const auto exception_boundary = [&](std::size_t position) {
         auto matches = [&](const char* word, std::size_t length) {
             if (position + length > source.size() || source.compare(position, length, word) != 0) return false;
@@ -869,7 +911,7 @@ std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(co
         };
         return matches("break", 5) || matches("continue", 8);
     };
-    if (exception_boundary(0)) return std::nullopt;
+    if (exception_boundary(0)) return reject();
     std::vector<LoopEmissionOperation> operations;
     const auto emit_literal = [&](std::size_t begin, std::size_t end) {
         if (end <= begin) return;
@@ -883,14 +925,14 @@ std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(co
     while (position < source.size()) {
         if (source[position] == '@') {
             const bool is_content = source.compare(position, 8, "@content") == 0;
-            if (!is_content) return std::nullopt;
+            if (!is_content) return reject();
             std::size_t after = position + 8;
             if (after < source.size() &&
                 (std::isalnum(static_cast<unsigned char>(source[after])) || source[after] == '_' || source[after] == '['))
-                return std::nullopt;
+                return reject();
             std::size_t length = 8;
             if (after < source.size() && source[after] == '(') {
-                if (source.compare(after, 2, "()") != 0) return std::nullopt;
+                if (source.compare(after, 2, "()") != 0) return reject();
                 length = 10;
             }
             emit_literal(literal_start, position);
@@ -901,7 +943,7 @@ std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(co
             operations.push_back(std::move(op));
             position += length;
             literal_start = position;
-            if (exception_boundary(position)) return std::nullopt;
+            if (exception_boundary(position)) return reject();
             continue;
         }
         if (source[position] == '$' && position + 1 < source.size() && source[position + 1] == '[') {
@@ -918,35 +960,33 @@ std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(co
                 if (c == '[') ++nested;
                 else if (c == ']') { if (nested == 0) break; --nested; }
             }
-            if (end >= source.size()) return std::nullopt;
+            if (end >= source.size()) return reject();
             LoopEmissionOperation op;
             op.kind = LoopEmissionOperation::Kind::Path;
             op.begin = position;
             op.length = end - position + 1;
             op.key = source.substr(position + 2, end - position - 2);
             op.expression = trim_copy(op.key);
-            if (!parse_simple_emission_path(op.expression, op)) return std::nullopt;
+            if (!parse_simple_emission_path(op.expression, op)) return reject();
             emit_literal(literal_start, position);
             operations.push_back(std::move(op));
             position = end + 1;
             literal_start = position;
-            if (exception_boundary(position)) return std::nullopt;
+            if (exception_boundary(position)) return reject();
             continue;
         }
         if ((source[position] == '<' || source[position] == '$') && exception_boundary(position + 1))
-            return std::nullopt;
+            return reject();
         ++position;
     }
     emit_literal(literal_start, source.size());
     auto shared = std::make_shared<const std::vector<LoopEmissionOperation>>(std::move(operations));
     const std::size_t bytes = loop_emission_plan_size(source, *shared);
-    if (cache.plans.size() < 64 && bytes <= 4 * 1024 * 1024 &&
-        cache.bytes + bytes <= 4 * 1024 * 1024) {
-        cache.plans.emplace(source, shared);
-        cache.bytes += bytes;
-        return TemplateEmissionPlan{&source, {}, std::move(shared)};
-    }
-    return std::nullopt;
+    if (bytes > 2 * 1024 * 1024) return reject();
+    const std::size_t before = cache.entries;
+    store(shared, true, bytes);
+    if (cache.entries == before) return std::nullopt;
+    return TemplateEmissionPlan{&source, {}, std::move(shared)};
 }
 
 RenderResult Parser::execute_template_emission(const TemplateEmissionPlan& plan,
