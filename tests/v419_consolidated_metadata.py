@@ -339,6 +339,26 @@ def test_structural_corruption(scratch):
     check("duplicate record recovery settles", "up to date" in run(root, "build").stdout)
     same_as_clean(root, "structural-corruption", scratch)
 
+def test_page_cache_witness(scratch):
+    root = scratch / "witness"; root.mkdir(); setup(root, 10)
+    run(root, "build", "--all")
+    original = this_tree(root)
+    time.sleep(2.2)
+    run(root, "build")
+    witness = root / ".nift/public/page-cache-validation.bin"
+    check("page-cache witness created once settled", witness.is_file())
+    # Timestamp-preserving corruption: witness must be invalidated by ctime and
+    # the full payload checksum must reject the cache.
+    data = bytearray(cache(root).read_bytes())
+    st = cache(root).stat()
+    data[len(data) // 2] ^= 0x5a
+    cache(root).write_bytes(data)
+    os.utime(cache(root), ns=(st.st_atime_ns, st.st_mtime_ns))
+    out = run(root, "build").stdout
+    check("witness tamper detected", "consolidated page build metadata is missing or corrupt" in out and built(out), out)
+    check("witness tamper rebuilt outputs", this_tree(root) == original)
+    check("witness tamper settles", "up to date" in run(root, "build").stdout)
+
 def test_conversion_interrupt(scratch):
     # Build an old-style project (below threshold first, then enable authoritative
     # conversion) and interrupt/fail the conversion.
@@ -477,6 +497,7 @@ def main():
             ("thresholds", test_thresholds), ("mixed/features", test_mixed_and_features),
             ("modes", test_modes), ("corruption/markers", test_corruption_and_markers),
             ("structural corruption", test_structural_corruption),
+            ("page-cache witness", test_page_cache_witness),
             ("conversion interruptions", test_conversion_interrupt), ("crash recovery", test_crash_recovery),
             ("optional/hooks", test_optional_and_hooks), ("random differential", test_random_differential),
         ]:
