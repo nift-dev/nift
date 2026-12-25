@@ -1520,6 +1520,10 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
         return false;
     }
     hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
+    if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root)
+        fs_root_boundary_.assign(configured_root);
+    else
+        fs_root_boundary_.clear();
     std::error_code public_ec;
     const bool had_public = fs::is_directory(root / ".nift/public", public_ec);
     partial_tracked_.store(false, std::memory_order_release);
@@ -2108,20 +2112,26 @@ std::string simple_relative_directory(const std::string& directory) {
     return result;
 }
 
-bool simple_relative_path_view(std::string_view path) {
-    if (path.empty() || path.front() == '/' || path.find('\\') != std::string_view::npos) return false;
-    std::size_t start = 0;
-    while (start <= path.size()) {
-        const std::size_t slash = path.find('/', start);
-        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
-        const std::string_view segment(path.data() + start, end - start);
-        if (segment.empty() || segment == "." || segment == "..") return false;
-        if (slash == std::string_view::npos) break;
-        start = slash + 1;
+bool simple_relative_path_view(std::string_view path, bool allow_trailing_slash = false) {
+    if (path.empty() || path.front() == '/') return false;
+    const char* const data = path.data();
+    const char* const end = data + path.size();
+    if (std::memchr(data, '\\', path.size()) != nullptr) return false;
+    const char* p = data;
+    while (p < end) {
+        const char* slash = static_cast<const char*>(
+            std::memchr(p, '/', static_cast<std::size_t>(end - p)));
+        const char* segment_end = slash ? slash : end;
+        const std::size_t length = static_cast<std::size_t>(segment_end - p);
+        if (length == 0) return false;
+        if (length == 1 && p[0] == '.') return false;
+        if (length == 2 && p[0] == '.' && p[1] == '.') return false;
+        if (!slash) return true;
+        if (allow_trailing_slash && slash + 1 == end) return true;
+        p = slash + 1;
     }
-    return true;
+    return false;
 }
-
 
 std::string join_root_native(const fs::path& root, const std::string& relative) {
     std::string result = root.native();
@@ -3260,9 +3270,9 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
                 return;
             }
         }
-        if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root) {
+        if (!fs_root_boundary_.empty()) {
             const fs::path requirement = (root / std::string(value)).lexically_normal();
-            if (!filesystem::path_within(fs::path(configured_root), requirement))
+            if (!filesystem::path_within(fs::path(fs_root_boundary_), requirement))
                 reasons.push_back("required path escapes configured filesystem root: " + std::string(value));
         }
     });
@@ -3300,9 +3310,7 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
     (void)cache;
 #ifndef _WIN32
-    if (simple_relative_path_view(path) ||
-        (path.size() > 1 && path.back() == '/' &&
-         simple_relative_path_view(path.substr(0, path.size() - 1)))) {
+    if (simple_relative_path_view(path, true)) {
         return cached_dependency_status(path, cache).exists;
     }
 #endif
@@ -3454,9 +3462,9 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                                             return;
                                         }
                                     }
-                                    if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root) {
+                                    if (!fs_root_boundary_.empty()) {
                                         const fs::path requirement = (root / std::string(value)).lexically_normal();
-                                        if (!filesystem::path_within(fs::path(configured_root), requirement))
+                                        if (!filesystem::path_within(fs::path(fs_root_boundary_), requirement))
                                             compact_reasons.push_back("required path escapes configured filesystem root: " + std::string(value));
                                     }
                                 });
@@ -3609,9 +3617,9 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                                 continue;
                             }
                         }
-                        if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root) {
+                        if (!fs_root_boundary_.empty()) {
                             const fs::path requirement = (root / std::string(value)).lexically_normal();
-                            if (!filesystem::path_within(fs::path(configured_root), requirement))
+                            if (!filesystem::path_within(fs::path(fs_root_boundary_), requirement))
                                 reasons.push_back("required path escapes configured filesystem root: " + std::string(value));
                         }
                     } }
@@ -3926,8 +3934,8 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         }
         // CP03 B1: only an explicit filesystem-root policy revalidates cached
         // requirements. Unrestricted builds pay nothing for this check.
-        if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root &&
-            !filesystem::path_within(fs::path(configured_root), requirement)) {
+        if (!fs_root_boundary_.empty() &&
+            !filesystem::path_within(fs::path(fs_root_boundary_), requirement)) {
             reasons.push_back("required path escapes configured filesystem root: " + value.string);
         }
     }

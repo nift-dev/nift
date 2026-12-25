@@ -61,8 +61,33 @@ struct DirFdLookup {
     const char* base = nullptr;
 };
 static inline std::uint64_t dir_hash(std::string_view s) {
-    std::uint64_t h = 1469598103934665603ull;
-    for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; }
+    const char* data = s.data();
+    const std::size_t size = s.size();
+    std::uint64_t h = 0x243f6a8885a308d3ull ^
+        (static_cast<std::uint64_t>(size) * 0x9e3779b97f4a7c15ull);
+    std::size_t i = 0;
+    while (i + 8 <= size) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, data + i, sizeof(word));
+        word ^= word >> 33;
+        word *= 0xff51afd7ed558ccdull;
+        word ^= word >> 33;
+        h ^= word;
+        h = (h << 27) | (h >> 37);
+        h = h * 5 + 0x52dce729ull;
+        i += 8;
+    }
+    if (i < size) {
+        std::uint64_t tail = 0;
+        std::memcpy(&tail, data + i, size - i);
+        tail ^= tail >> 33;
+        tail *= 0xc4ceb9fe1a85ec53ull;
+        tail ^= tail >> 33;
+        h ^= tail;
+    }
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdull;
+    h ^= h >> 33;
     return h;
 }
 // Process-wide generation bumped whenever a project/open/render lifecycle
@@ -1111,7 +1136,20 @@ fs::file_time_type modified_time(const fs::path& path) {
 
 std::uint64_t hash_bytes_update(std::uint64_t hash, const void* data, std::size_t size) {
     const auto* bytes = static_cast<const unsigned char*>(data);
-    for (std::size_t i = 0; i < size; ++i) { hash ^= bytes[i]; hash *= 1099511628211ull; }
+    constexpr std::uint64_t prime = 1099511628211ull;
+    while (size >= 8) {
+        hash = (hash ^ bytes[0]) * prime;
+        hash = (hash ^ bytes[1]) * prime;
+        hash = (hash ^ bytes[2]) * prime;
+        hash = (hash ^ bytes[3]) * prime;
+        hash = (hash ^ bytes[4]) * prime;
+        hash = (hash ^ bytes[5]) * prime;
+        hash = (hash ^ bytes[6]) * prime;
+        hash = (hash ^ bytes[7]) * prime;
+        bytes += 8;
+        size -= 8;
+    }
+    while (size--) hash = (hash ^ *bytes++) * prime;
     return hash;
 }
 

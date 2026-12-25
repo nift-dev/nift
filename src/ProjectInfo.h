@@ -5,6 +5,7 @@
 #include "FileSystem.h"
 #include <array>
 #include <atomic>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <memory>
@@ -97,7 +98,15 @@ public:
             filesystem::DependencyStatus status;
             bool occupied = false;
         };
+        struct PointerEntry {
+            const char* data = nullptr;
+            std::uint32_t size = 0;
+            bool occupied = false;
+            std::string key;
+            filesystem::DependencyStatus status;
+        };
         std::vector<Entry> slots;
+        std::vector<PointerEntry> pointer_slots;
         std::size_t count = 0;
         std::vector<std::uint64_t> seen;
         std::string last_content_parent;
@@ -107,11 +116,59 @@ public:
         bool last_output_parent_valid = false;
         bool last_output_checked = false;
         static std::uint64_t hash_key(std::string_view key) {
-            std::uint64_t h = 1469598103934665603ull;
-            for (unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
+            const char* data = key.data();
+            const std::size_t size = key.size();
+            std::uint64_t h = 0x243f6a8885a308d3ull ^
+                (static_cast<std::uint64_t>(size) * 0x9e3779b97f4a7c15ull);
+            std::size_t i = 0;
+            while (i + 8 <= size) {
+                std::uint64_t word = 0;
+                std::memcpy(&word, data + i, sizeof(word));
+                h ^= word + 0x9e3779b97f4a7c15ull;
+                h *= 0xbf58476d1ce4e5b9ull;
+                h = (h << 27) | (h >> 37);
+                i += 8;
+            }
+            if (i < size) {
+                std::uint64_t tail = 0;
+                std::memcpy(&tail, data + i, size - i);
+                tail ^= tail >> 33;
+                tail *= 0xc4ceb9fe1a85ec53ull;
+                tail ^= tail >> 33;
+                h ^= tail;
+            }
+            h ^= h >> 33;
+            h *= 0xff51afd7ed558ccdull;
+            h ^= h >> 33;
             return h;
         }
+        static std::size_t pointer_slot_index(const char* data, std::size_t size) {
+            std::uint64_t v = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(data)) ^
+                (static_cast<std::uint64_t>(size) * 0x9e3779b97f4a7c15ull);
+            v ^= v >> 33;
+            v *= 0xff51afd7ed558ccdull;
+            v ^= v >> 33;
+            return static_cast<std::size_t>(v) & 255u;
+        }
+        void remember_pointer(std::string_view key, const filesystem::DependencyStatus& status) {
+            if (pointer_slots.empty()) pointer_slots.resize(256);
+            PointerEntry& entry = pointer_slots[pointer_slot_index(key.data(), key.size())];
+            entry.data = key.data();
+            entry.size = static_cast<std::uint32_t>(key.size());
+            entry.occupied = true;
+            entry.key.assign(key);
+            entry.status = status;
+        }
         const filesystem::DependencyStatus* find_or_remember(std::string_view key, std::uint64_t& h, bool& should_cache) {
+            if (!pointer_slots.empty()) {
+                const PointerEntry& entry = pointer_slots[pointer_slot_index(key.data(), key.size())];
+                if (entry.occupied && entry.data == key.data() && entry.size == key.size() &&
+                    entry.key == key) {
+                    h = 0;
+                    should_cache = false;
+                    return &entry.status;
+                }
+            }
             h = hash_key(key);
             if (!slots.empty()) {
                 std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
@@ -140,12 +197,17 @@ public:
             }
             std::size_t pos = static_cast<std::size_t>(h) & (slots.size() - 1);
             while (slots[pos].occupied) {
-                if (slots[pos].hash == h && slots[pos].key == key) { slots[pos].status = status; return; }
+                if (slots[pos].hash == h && slots[pos].key == key) {
+                    slots[pos].status = status;
+                    remember_pointer(key, status);
+                    return;
+                }
                 pos = (pos + 1) & (slots.size() - 1);
             }
             slots[pos].occupied = true; slots[pos].hash = h; slots[pos].key.assign(key); slots[pos].status = status; ++count;
+            remember_pointer(key, status);
         }
-        void clear() { slots.clear(); count = 0; seen.clear(); last_content_parent.clear(); last_content_parent_valid = false; last_content_skip = false; last_output_parent.clear(); last_output_parent_valid = false; last_output_checked = false; }
+        void clear() { slots.clear(); pointer_slots.clear(); count = 0; seen.clear(); last_content_parent.clear(); last_content_parent_valid = false; last_content_skip = false; last_output_parent.clear(); last_output_parent_valid = false; last_output_checked = false; }
     };
     std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr,
                                            bool record_hybrid_refresh = false) const;
@@ -295,6 +357,7 @@ private:
     bool content_root_absent_ = false;
     std::string content_root_prefix_;
     std::string content_root_relative_;
+    std::string fs_root_boundary_;
     mutable std::mutex pack_shards_mutex_;
     mutable std::vector<std::string> pack_shard_paths_;
     // Directory-mtime snapshots for generated output and content parents.
