@@ -2292,6 +2292,22 @@ static bool reset_to_canonical_json(const fs::path& root, const Config& config, 
     fs::remove(root / ".nift/public/tracked-cache.bin", ec);
     fs::remove(root / ".nift/public/tracking-index.bin", ec);
     clear_tracking_overlay(root);
+    // Rebuild the indexed base cache and layout index for the compacted JSON so
+    // subsequent mutations stay on the lightweight path instead of hitting a
+    // full-registry rewrite cliff after compaction.
+    const SourceStamp new_stamp = source_stamp_of(json_path);
+    std::error_code size_ec;
+    const auto raw_size = fs::file_size(json_path, size_ec);
+    if (!size_ec && new_stamp.valid) {
+        const std::uint64_t source_size = static_cast<std::uint64_t>(raw_size);
+        const std::uint64_t source_hash = filesystem::hash_path_streamed(json_path);
+        const std::uint64_t source_digest = source_digest_from_file(json_path, source_size);
+        if (source_hash != 0 && source_digest != 0 &&
+            write_tracked_cache(root, source_size, source_hash, tracked_config_hash(config),
+                                tracked, new_stamp, source_digest)) {
+            (void)ensure_tracking_index(root, config, tracked);
+        }
+    }
     return true;
 }
 

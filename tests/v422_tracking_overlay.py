@@ -120,6 +120,12 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     check("compaction: valid json", len(json.loads((r/".nift/tracked.json").read_text())["tracked"]) == 36)
     run(r, "build")
     run(r, "status")
+    check("compaction: base cache rebuilt for next mutations", cache(r).is_file() and index(r).is_file())
+    run(r, "track", "b/post1", "P1", "templates/t.html", env=cenv)
+    run(r, "track", "b/post2", "P2", "templates/t.html", env=cenv)
+    check("compaction: overlay resumes after compaction", overlay(r).is_file() and "b/post2" in names(r))
+    run(r, "build", "b/post2")
+    check("compaction: post-compaction targeted build", (r/"public/b/post2.html").is_file())
     # add-remove-readd keeps one live entry and stable ordering
     r = scratch/"readd"; r.mkdir(); setup(r); run(r, "build", "--all")
     run(r, "track", "z/re", "First", "templates/t.html")
