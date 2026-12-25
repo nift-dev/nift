@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-registry-") as td:
         {"name": "b", "title": "B", "template": "templates/template.html"},
     ]
     write(root, ".nift/tracked.json", json.dumps({"tracked": entries}))
+    write(root, "content/a.txt", "a")
+    write(root, "content/b.html", "b")
     # Any tracking mutation must preserve every optional field.
     run(root, "track", "c", "C", "templates/template.html")
     raw = (root / ".nift/tracked.json").read_text()
