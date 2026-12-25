@@ -184,6 +184,18 @@ def tracked_cache_reuse(scratch):
     run(root, "status")
     check("reuse: rewritten cache reused", cache_path.stat().st_ino == stable.st_ino)
     check("reuse: edited title reflected", page(root, "p/0") == "T:REUSED|body0")
+    # Full open must validate source content, not just metadata: a same-size
+    # timestamp-preserving edit invalidates the cache and reports the page.
+    src = root / ".nift/tracked.json"
+    st = src.stat()
+    text = src.read_text().replace('"title": "T1"', '"title": "U1"')
+    check("reuse: same-size edit", len(text.encode()) == st.st_size)
+    src.write_text(text)
+    os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns))
+    status = run(root, "status").stdout
+    check("reuse: full open digest detects edit", "p/1" in status and "up to date" not in status, status)
+    out = run(root, "build")
+    check("reuse: edit rebuilt", "built p/1" in out.stdout and page(root, "p/1") == "T:U1|body1", out.stdout)
 
 def relocation_and_modes(scratch):
     root = scratch / "reloc"; root.mkdir(); setup(root); settle_source(root)
