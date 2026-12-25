@@ -60,3 +60,16 @@ or permanent replacement of existing hybrid semantics.
   findings and design constraints in the engineering report.
 - Cross-platform certification, full regression suite, independent review and
   Linode teardown.
+
+## Template lightweight plan increment (added after commit 09d149cc)
+
+- Added a bounded thread-local cache for P0 syntax-only `@for` loop emission
+  plans (`LoopEmissionPlan` operations), keyed by immutable body text; plans
+  contain no page values, source views, bindings or observations.
+- Local 1,000-page loop-template parity check against official v4.21.0:
+  byte-identical output, 54.6 ms baseline vs 40.3 ms candidate (~26% faster on
+  that local diagnostic; not an official Linode measurement).
+- Test: `tests/v422_template_plan.py`.
+- Full lightweight template AST plan and CP24 VM template comparison remain
+  pending; this is an incremental proof of concept, not the completed template
+  architecture.

@@ -1,6 +1,7 @@
 #include "HostTrace.h"
 #include "P4Plan.h"
 #include "RuntimeJson.h"
+#include "rt/thread_owned.h"
 #include "Parser.h"
 #include "FeatureFlags.h"
 #include "ParserHelpers.h"
@@ -509,8 +510,36 @@ struct Parser::LoopEmissionOperation {
 struct Parser::LoopEmissionPlan {
     std::string text;
     nift::detail::SourceView view;
-    std::vector<LoopEmissionOperation> operations;
+    std::shared_ptr<const std::vector<LoopEmissionOperation>> operations;
 };
+
+// Thread-local bounded cache of syntax-only loop emission plans. Plans contain
+// no page values, bindings, source views or dependency observations; each page
+// still binds its own SourceView and evaluates live values for every operation.
+namespace {
+struct LoopEmissionPlanCache {
+    std::unordered_map<std::string, std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>>> plans;
+    std::size_t bytes = 0;
+};
+std::unordered_map<std::string, std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>>>&
+loop_emission_plan_cache() {
+    return nift::tls::owned<LoopEmissionPlanCache>().plans;
+}
+std::size_t& loop_emission_plan_cache_bytes() {
+    return nift::tls::owned<LoopEmissionPlanCache>().bytes;
+}
+std::size_t loop_emission_plan_size(const std::string& key,
+    const std::vector<Parser::LoopEmissionOperation>& ops) {
+    std::size_t bytes = key.capacity() + sizeof(std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>>) + 32;
+    for (const auto& op : ops) {
+        bytes += sizeof(op) + op.key.capacity() + op.expression.capacity() + op.root.capacity() +
+                 op.members.capacity() * sizeof(std::string);
+        for (const auto& m : op.members) bytes += m.capacity();
+    }
+    return bytes;
+}
+} // namespace
+
 std::optional<Parser::LoopEmissionPlan> Parser::prepare_loop_emission(
     const nift::detail::ControlBlockBody& body) const {
     if (strict_script_mode_ || standalone_script_host_ ||
@@ -524,22 +553,25 @@ std::optional<Parser::LoopEmissionPlan> Parser::prepare_loop_emission(
         body.text.find("</pre") != std::string::npos ||
         body.text.find("<code") != std::string::npos ||
         body.text.find("</code") != std::string::npos) return std::nullopt;
-    LoopEmissionPlan plan{body.text, body.view, {}};
+    auto& cache = loop_emission_plan_cache();
+    auto found = cache.find(body.text);
+    if (found != cache.end()) return LoopEmissionPlan{body.text, body.view, found->second};
+    std::vector<LoopEmissionOperation> operations;
     const auto identifier = [](unsigned char c, bool first) {
         return c == '_' || (c >= 'a' && c <= 'z') ||
             (c >= 'A' && c <= 'Z') || (!first && c >= '0' && c <= '9');
     };
-    for (std::size_t pos = 0; pos < plan.text.size();) {
+    for (std::size_t pos = 0; pos < body.text.size();) {
         LoopEmissionOperation op;
         op.begin = pos;
-        if (plan.text[pos] == '$') {
-            if (pos + 1 == plan.text.size() || plan.text[pos + 1] != '[')
+        if (body.text[pos] == '$') {
+            if (pos + 1 == body.text.size() || body.text[pos + 1] != '[')
                 return std::nullopt;
-            const auto close = plan.text.find(']', pos + 2);
+            const auto close = body.text.find(']', pos + 2);
             if (close == std::string::npos) return std::nullopt;
             op.kind = LoopEmissionOperation::Kind::Path;
             op.length = close - pos + 1;
-            op.key = plan.text.substr(pos + 2, close - pos - 2);
+            op.key = body.text.substr(pos + 2, close - pos - 2);
             op.expression = trim_copy(op.key);
             std::size_t part = 0;
             while (part < op.expression.size()) {
@@ -558,19 +590,26 @@ std::optional<Parser::LoopEmissionPlan> Parser::prepare_loop_emission(
             if (op.root.empty() || op.root == "true" || op.root == "false" ||
                 op.root == "null" || op.root == "nan" || op.root == "inf") return std::nullopt;
             pos = close + 1;
-        } else if (plan.text[pos] == '<') {
+        } else if (body.text[pos] == '<') {
             op.kind = LoopEmissionOperation::Kind::Less;
             op.length = 1;
             ++pos;
         } else {
             op.kind = LoopEmissionOperation::Kind::Literal;
-            const auto next = plan.text.find_first_of("<$", pos);
-            pos = next == std::string::npos ? plan.text.size() : next;
+            const auto next = body.text.find_first_of("<$", pos);
+            pos = next == std::string::npos ? body.text.size() : next;
             op.length = pos - op.begin;
         }
-        plan.operations.push_back(std::move(op));
+        operations.push_back(std::move(op));
     }
-    return plan;
+    auto shared = std::make_shared<const std::vector<LoopEmissionOperation>>(std::move(operations));
+    const std::size_t bytes = loop_emission_plan_size(body.text, *shared);
+    if (body.text.size() <= 4096 && bytes <= 1024 * 1024 && cache.size() < 64 &&
+        loop_emission_plan_cache_bytes() + bytes <= 1024 * 1024) {
+        cache.emplace(body.text, shared);
+        loop_emission_plan_cache_bytes() += bytes;
+    }
+    return LoopEmissionPlan{body.text, body.view, std::move(shared)};
 }
 
 RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
@@ -589,7 +628,7 @@ RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
     } emission_context_guard{source_context_stack_, source_path_stack_};
     std::string output;
     output.reserve(source.size() + 64); // Same body buffer policy as parse().
-    for (const auto& op : plan.operations) {
+    for (const auto& op : *plan.operations) {
         if (!result_.ok || pending_control_.kind != ControlFlow::None) break;
         expression_failure_view_ = {};
         if (op.kind == LoopEmissionOperation::Kind::Literal) {

@@ -134,6 +134,8 @@ public:
     RenderResult render_composed(const RenderSource& template_source,
                                  const std::optional<RenderSource>& page_source,
                                  bool require_exactly_one_content);
+    struct LoopEmissionOperation;
+    struct LoopEmissionPlan;
 
     // feature-site-dx: template build warnings (unknown-directive,
     // path-outside-output, unknown-value) collected during render(), in
@@ -673,8 +675,6 @@ private:
     std::string pagination_items_text_;
     std::filesystem::path pagination_current_output_;
 
-    struct LoopEmissionOperation;
-    struct LoopEmissionPlan;
     std::optional<LoopEmissionPlan> prepare_loop_emission(const nift::detail::ControlBlockBody& body) const;
     RenderResult execute_loop_emission(const LoopEmissionPlan& plan,
         const std::filesystem::path& source_path, int depth, SourceProvenance source_provenance);
