@@ -1253,7 +1253,8 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
 
 static bool try_load_tracked_cache(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
                                    std::uint64_t source_hash, std::uint64_t config_hash, std::uint64_t source_size,
-                                   const std::string& fast_content_dir, std::uint32_t* loaded_version = nullptr) {
+                                   const std::string& fast_content_dir, std::uint32_t* loaded_version = nullptr,
+                                   const fs::path* digest_source_path = nullptr) {
     auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
     if (!bytes || bytes->size() < kTrackedCacheV2HeaderSize) return false;
     const std::string& data = *bytes;
@@ -1265,8 +1266,18 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
     std::memcpy(&stored_size, data.data()+40, 8); std::memcpy(&count, data.data()+48, 4); std::memcpy(&template_count, data.data()+52, 4);
     std::memcpy(&stored_checksum, data.data()+56, 8);
     if ((version != kTrackedCacheVersionV2 && version != kTrackedCacheVersionV5) ||
-        stored_source_hash != source_hash || stored_config_hash != config_hash ||
+        stored_config_hash != config_hash ||
         stored_size != source_size || count < large_project_threshold() || count > (1u << 27) || template_count > (1u << 20)) return false;
+    if (source_hash == 0 && digest_source_path) {
+        // V5 caches store a full-content source digest. Validate the source
+        // with the fast multi-lane digest driver instead of a bytewise stream.
+        if (version != kTrackedCacheVersionV5 || data.size() < kTrackedCacheV3HeaderSize) return false;
+        std::uint64_t stored_source_digest = 0;
+        std::memcpy(&stored_source_digest, data.data() + 120, 8);
+        if (stored_source_digest == 0) return false;
+        const std::uint64_t actual_digest = source_digest_from_file(*digest_source_path, source_size);
+        if (actual_digest == 0 || actual_digest != stored_source_digest) return false;
+    } else if (stored_source_hash != source_hash) return false;
     const std::size_t payload_start = version == kTrackedCacheVersionV5 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
     if (data.size() < payload_start) return false;
     const std::uint64_t actual_checksum = version == kTrackedCacheVersionV5
@@ -1439,11 +1450,21 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         // source stamp must be stable across the whole cache load so tracked
         // state cannot mix two source versions.
         const bool stable_before = same_source_stamp(stamp_before, source_stamp_of(path));
-        source_hash = filesystem::hash_path_streamed(path);
-        if (stable_before && same_source_stamp(stamp_before, source_stamp_of(path)) &&
-            try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir, &loaded_cache_version)) {
+        // V5 caches validate the source with the fast full-content digest.
+        if (stable_before &&
+            try_load_tracked_cache(root, config, tracked, 0, config_hash, source_size, fast_content_dir, &loaded_cache_version, &path)) {
             if (same_source_stamp(stamp_before, source_stamp_of(path))) cache_used = true;
             else tracked.clear();
+        }
+        if (!cache_used) {
+            // V2 caches (and legacy upgrade path) still match the historical
+            // source hash.
+            source_hash = filesystem::hash_path_streamed(path);
+            if (stable_before && same_source_stamp(stamp_before, source_stamp_of(path)) &&
+                try_load_tracked_cache(root, config, tracked, source_hash, config_hash, source_size, fast_content_dir, &loaded_cache_version)) {
+                if (same_source_stamp(stamp_before, source_stamp_of(path))) cache_used = true;
+                else tracked.clear();
+            }
         }
     }
 #endif
