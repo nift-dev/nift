@@ -111,6 +111,18 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     run(r, "status")
     check("torn wal: discarded", not wal.exists() and "w/new" in names(r))
     run(r, "build")
+    # crash during a mutation over an existing overlay preserves the prior overlay
+    r = scratch/"overlay-crash"; r.mkdir(); setup(r); run(r, "build", "--all")
+    run(r, "track", "z/one", "One", "templates/t.html")
+    check("overlay crash: first overlay", overlay(r).is_file() and "z/one" in names(r))
+    p = subprocess.run([NIFT,"track","z/two","Two","templates/t.html"], cwd=r,
+                       env=dict(ENV, NIFT_TEST_TRACKING_CRASH_AT="after-json"), text=True, capture_output=True)
+    check("overlay crash: interrupted", p.returncode != 0)
+    run(r, "status")
+    check("overlay crash: prior entry preserved", "z/one" in names(r) and "z/two" not in names(r), names(r))
+    check("overlay crash: prior overlay refreshed", overlay(r).is_file())
+    run(r, "build", "z/one")
+    check("overlay crash: prior entry builds", (r/"public/z/one.html").read_text() == "T:One|")
     # compaction via bounded limit
     r = scratch/"compact"; r.mkdir(); setup(r); run(r, "build", "--all")
     cenv = {"NIFT_TRACKING_OVERLAY_MAX_OPS": "8"}

@@ -2024,8 +2024,43 @@ static bool recover_tracking_transaction(const fs::path& root) {
             // a consistent state that was never restored.
             return false;
         }
-        std::error_code ec; fs::remove(overlay_path, ec);
-        if (ec) return false;
+        // The JSON was rolled back to its pre-mutation contents. If a valid
+        // overlay existed for that pre-mutation state (the mutated operation
+        // crashed before publishing its replacement overlay), keep it usable
+        // by refreshing its head stamp to the restored file identity instead
+        // of forcing a full registry parse.
+        auto existing_overlay = filesystem::read_file_checked(overlay_path);
+        if (existing_overlay) {
+            OverlayHeader oh; std::string_view payload;
+            bool kept = false;
+            const SourceStamp restored = source_stamp_of(json_path);
+            if (parse_overlay_header(*existing_overlay, oh, payload) && restored.valid &&
+                oh.head_size == old_size && static_cast<std::uint64_t>(restored.size) == old_size) {
+                oh.head_size = restored.size;
+                oh.head_mtime_sec = restored.mtime_seconds;
+                oh.head_mtime_ns = restored.mtime_nanoseconds;
+                oh.head_ctime_sec = restored.ctime_seconds;
+                oh.head_ctime_ns = restored.ctime_nanoseconds;
+                std::string refreshed(kOverlayHeaderSize, '\0');
+                put_header(refreshed, oh);
+                refreshed.append(payload.data(), payload.size());
+                const fs::path temp = root / ".nift/public/tracked-overlay.bin.tmp";
+                if (filesystem::write_file(temp, refreshed)) {
+                    std::error_code rename_ec;
+                    fs::rename(temp, overlay_path, rename_ec);
+                    if (!rename_ec) {
+                        kept = true;
+#ifndef _WIN32
+                        (void)sync_file_durable(overlay_path);
+                        (void)sync_parent_directory(overlay_path);
+#endif
+                    } else fs::remove(temp, rename_ec);
+                }
+            }
+            if (!kept) {
+                std::error_code remove_ec; fs::remove(overlay_path, remove_ec);
+            }
+        }
     }
     std::error_code ec; fs::remove(wal_path, ec);
     if (ec) return false;
