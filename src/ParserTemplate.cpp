@@ -502,7 +502,7 @@ std::string Parser::path_to(const std::string& argument, const std::string& dire
 // must be eligible before any iteration executes. Statements/directives,
 // calls, escapes and markup that changes parser state use the old path.
 struct Parser::LoopEmissionOperation {
-    enum class Kind { Literal, Less, Path } kind;
+    enum class Kind { Literal, Less, Path, Content } kind;
     std::size_t begin = 0, length = 0;
     std::string key, expression, root;
     std::vector<std::string> members;
@@ -512,8 +512,17 @@ struct Parser::LoopEmissionPlan {
     nift::detail::SourceView view;
     std::shared_ptr<const std::vector<LoopEmissionOperation>> operations;
 };
+// Whole-template compiled emission plan. Like the loop plan it caches only
+// immutable syntax (no page values, bindings, source owners or observations);
+// each page binds its own view and evaluates live values. Constructs outside
+// the admitted subset fall back to the canonical parser.
+struct Parser::TemplateEmissionPlan {
+    const std::string* text = nullptr;
+    nift::detail::SourceView view;
+    std::shared_ptr<const std::vector<LoopEmissionOperation>> operations;
+};
 
-// Thread-local bounded cache of syntax-only loop emission plans. Plans contain
+// Thread-local bounded caches of syntax-only emission plans. Plans contain
 // no page values, bindings, source views or dependency observations; each page
 // still binds its own SourceView and evaluates live values for every operation.
 namespace {
@@ -537,6 +546,34 @@ std::size_t loop_emission_plan_size(const std::string& key,
         for (const auto& m : op.members) bytes += m.capacity();
     }
     return bytes;
+}
+struct TemplateEmissionPlanCache {
+    std::unordered_map<std::string, std::shared_ptr<const std::vector<Parser::LoopEmissionOperation>>> plans;
+    std::size_t bytes = 0;
+};
+TemplateEmissionPlanCache& template_emission_plan_cache() {
+    return nift::tls::owned<TemplateEmissionPlanCache>();
+}
+bool parse_simple_emission_path(const std::string& expression, Parser::LoopEmissionOperation& op) {
+    const auto identifier = [](unsigned char c, bool first) {
+        return c == '_' || (c >= 'a' && c <= 'z') ||
+            (c >= 'A' && c <= 'Z') || (!first && c >= '0' && c <= '9');
+    };
+    if (expression.empty()) return false;
+    std::size_t part = 0;
+    while (part < expression.size()) {
+        if (!identifier(static_cast<unsigned char>(expression[part]), true)) return false;
+        const auto start = part++;
+        while (part < expression.size() &&
+               identifier(static_cast<unsigned char>(expression[part]), false)) ++part;
+        auto name = expression.substr(start, part - start);
+        if (op.root.empty()) op.root = std::move(name);
+        else op.members.push_back(std::move(name));
+        if (part == expression.size()) break;
+        if (expression[part++] != '.' || part == expression.size()) return false;
+    }
+    return !op.root.empty() && op.root != "true" && op.root != "false" &&
+           op.root != "null" && op.root != "nan" && op.root != "inf";
 }
 } // namespace
 
@@ -612,6 +649,174 @@ std::optional<Parser::LoopEmissionPlan> Parser::prepare_loop_emission(
     return LoopEmissionPlan{body.text, body.view, std::move(shared)};
 }
 
+bool Parser::emit_emission_path(const LoopEmissionOperation& op, const std::string& plan_text,
+    const nift::detail::SourceText& source, const fs::path& source_path, std::string& output) {
+    expression_failure_view_ = {};
+    // Resolve live logical locations every time. Only ordinary local
+    // values and unshadowed loop metadata take this direct path.
+    // Exceptional/host/receiver values retain the canonical expression
+    // oracle at this operation; no body replay or parser fallback.
+    const nift::RuntimeValue* current = nullptr;
+    bool local_found = false;
+    if (!op.members.empty()) for (auto scope = variable_scopes_.rbegin(); scope != variable_scopes_.rend(); ++scope) {
+        const auto found = scope->find(op.root);
+        if (found == scope->end()) continue;
+        local_found = true;
+        found->second.sync();
+        current = found->second.value.get();
+        break;
+    }
+    if (!local_found && receiver_stack_.empty() && op.root == "loop" && !host_.binding(op.root)) {
+        const auto found = json_bindings_.find(op.root);
+        if (found != json_bindings_.end()) current = found->second.get();
+    }
+    for (const auto& member : op.members) {
+        if (!current || !current->is_object()) { current = nullptr; break; }
+        current = current->find_member(member);
+    }
+    nift::RuntimeValue expression_value;
+    std::string expression_error;
+    // Bare bindings retain named-callable/literal precedence in the
+    // existing cheap bare-name path. Full named paths do likewise.
+    bool resolved = current != nullptr && !op.members.empty() &&
+        callables_.find(op.expression) == callables_.end() &&
+        (!active_module_env_ || active_module_env_->callables.find(op.expression) == active_module_env_->callables.end());
+    last_expression_mutation_ = false;
+    if (resolved) expression_value = *current;
+    else resolved = evaluate_expression(op.expression, expression_value, expression_error);
+    const std::string& key = op.key;
+    const auto i = op.begin;
+    if (!resolved) {
+        // Canonical lookup/error timing for exceptional dynamic values.
+        // Unknown legacy names require the ordinary parser's fallback
+        // resolution ladder, without parsing or replaying this body.
+        if (!strict_script_mode_ && (expression_error.empty() ||
+            expression_error.rfind("unknown value or malformed expression:", 0) == 0)) {
+            std::shared_ptr<const nift::RuntimeValue> pagination_value;
+            if (resolve_pagination_value(op.expression, pagination_value)) {
+                if (pagination_value->is_timer()) {
+                    fail(source_path, source, i, "timer values cannot be rendered as text in $[" + key + "]");
+                    return false;
+                }
+                output += pagination_value->is_string() ? pagination_value->string : pagination_value->dump(0);
+                return true;
+            }
+            if (built_in_metadata_name(key)) { output += metadata(key); return true; }
+            std::string rendered, error;
+            if (json_value(key, rendered, error)) {
+                if (!error.empty()) { fail(source_path, source, i, error); return false; }
+                output += rendered;
+                return true;
+            }
+            // Unknown $[...] is emitted literally by the canonical parser.
+            if (!check_unknown_value(source_path, source, i, key)) return false;
+            output.append(plan_text, op.begin, op.length);
+            return true;
+        }
+        if (expression_error.empty()) expression_error = "unknown value or malformed expression: " + op.expression;
+        fail(source_path, source, i, expression_error);
+        return false;
+    }
+    // Keep the exact scalar renderability checks and canonical renderer.
+    if (expression_value.is_array()) {
+        // Script land: a bare call statement that returns a
+        // non-renderable collection is fire-and-forget.
+        const std::string ck=trim_copy(key);
+        if (standalone_script_host_ && !ck.empty() && ck.back()==')') return true;
+        fail(source_path, source, i, "cannot render JSON array $[" + key + "]; select an element first");
+        return false;
+    }
+    if (expression_value.is_object()) {
+        const std::string ck=trim_copy(key);
+        if (standalone_script_host_ && !ck.empty() && ck.back()==')') return true;
+        fail(source_path, source, i, "cannot render JSON object $[" + key + "]; select a member first");
+        return false;
+    }
+    if (expression_value.is_bytes()) {
+        fail(source_path, source, i, "bytes values cannot be rendered as text in $[" + key + "]; decode as UTF-8 first");
+        return false;
+    }
+    if (expression_value.is_timer()) {
+        fail(source_path, source, i, "timer values cannot be rendered as text in $[" + key + "]");
+        return false;
+    }
+    if (expression_value.is_error()) {
+        fail(source_path, source, i, "Error values cannot be rendered as text in $[" + key + "]");
+        return false;
+    }
+    if (function_call_depth_ == 0 &&
+        expression_value.is_string() &&
+        (expression_value.string.rfind("\x1fnift:struct:", 0) == 0 ||
+         expression_value.string.rfind("\x1fnift:callable:", 0) == 0 ||
+         expression_value.string.rfind("\x1fnift:collection:", 0) == 0 ||
+         expression_value.string.rfind("\x1fnift:file:", 0) == 0 ||
+         expression_value.string.rfind("\x1fnift:stream:", 0) == 0)) {
+        fail(source_path, source, i, "cannot render a struct, callable or collection instance $[" + key + "]; select a member or a value-returning call first");
+        return false;
+    }
+    output += render_expression_value(expression_value);
+    return true;
+}
+
+bool Parser::emit_content_directive(const fs::path& source_path,
+    const nift::detail::SourceText& source, std::size_t directive_offset,
+    std::string& output, int depth, SourceProvenance source_provenance) {
+    (void)source_provenance;
+    const auto previous_newline = output.find_last_of('\n');
+    const std::string current_line = previous_newline == std::string::npos ? output : output.substr(previous_newline + 1);
+    std::string indent = current_line;
+    for (char c : current_line) if (c != ' ' && c != '\t') { indent.assign(current_line.size(), ' '); break; }
+    if (!page_source_.has_value()) {
+        fail(source_path, source, directive_offset, "@content requires a page source; render with a page and template, or use @input for a partial");
+        return false;
+    }
+    if (++result_.content_count > 1) {
+        fail(source_path, source, directive_offset, "@content may be executed exactly once for a templated tracked item");
+        return false;
+    }
+
+    std::string content_source;
+    fs::path content_identity;
+    if (!page_source_->path.empty()) {
+        const fs::path content_path = fs::absolute(page_source_->path).lexically_normal();
+        if (std::find(input_stack_.begin(), input_stack_.end(), content_path) != input_stack_.end()) {
+            fail(source_path, source, directive_offset, "@content would result in an input loop through " + content_path.generic_string());
+            return false;
+        }
+        content_identity = content_path;
+        // The read is the authority: missing/unreadable content
+        // yields nullptr -> the typed content error, with no
+        // separate readability probe (performance-regression repair).
+        const auto cached = host_.read_shared_source(content_path);
+        if (nift::trace::enabled()) trace_host("read-source", content_path, cached.status == nift::HostStatus::Error ? "error" : cached.content ? "ok" : "missing");
+        if (cached.status == nift::HostStatus::Error) { fail(source_path, source, directive_offset, cached.error); return false; }
+        if (!cached.content) {
+            if (!host_.optional_content()) { fail(source_path, source, directive_offset, "content file is not readable"); return false; }
+            content_source.clear();
+        } else {
+            content_source = frontmatter::parse_inline(*cached.content).body;
+            result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
+        }
+    } else {
+        content_identity = fs::path(page_source_->logical_name);
+        if (!content_identity.empty() &&
+            std::find(input_stack_.begin(), input_stack_.end(), content_identity) != input_stack_.end()) {
+            fail(source_path, source, directive_offset, "@content would result in an input loop through " + content_identity.generic_string());
+            return false;
+        }
+        content_source = page_source_->text;
+    }
+    input_stack_.push_back(content_identity);
+    const int insertion_code_block_depth = code_block_depth_;
+    const auto content_provenance=page_source_->path.empty()?SourceProvenance::InMemory:SourceProvenance::FileBacked;
+    const auto nested = parse(content_source, content_identity, depth + 1, content_provenance);
+    input_stack_.pop_back();
+    if (!nested.ok) return false;
+    append_indented(output, nested.output, indent, insertion_code_block_depth);
+    result_.content_used = true;
+    return true;
+}
+
 RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
     const fs::path& source_path, int depth, SourceProvenance source_provenance) {
     const nift::detail::SourceText source(plan.text, plan.view);
@@ -630,7 +835,6 @@ RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
     output.reserve(source.size() + 64); // Same body buffer policy as parse().
     for (const auto& op : *plan.operations) {
         if (!result_.ok || pending_control_.kind != ControlFlow::None) break;
-        expression_failure_view_ = {};
         if (op.kind == LoopEmissionOperation::Kind::Literal) {
             output.append(plan.text, op.begin, op.length);
             continue;
@@ -640,108 +844,143 @@ RenderResult Parser::execute_loop_emission(const LoopEmissionPlan& plan,
             else output.push_back('<');
             continue;
         }
-        // Resolve live logical locations every time. Only ordinary local
-        // values and unshadowed loop metadata take this direct path.
-        // Exceptional/host/receiver values retain the canonical expression
-        // oracle at this operation; no body replay or parser fallback.
-        const nift::RuntimeValue* current = nullptr;
-        bool local_found = false;
-        if (!op.members.empty()) for (auto scope = variable_scopes_.rbegin(); scope != variable_scopes_.rend(); ++scope) {
-            const auto found = scope->find(op.root);
-            if (found == scope->end()) continue;
-            local_found = true;
-            found->second.sync();
-            current = found->second.value.get();
-            break;
-        }
-        if (!local_found && receiver_stack_.empty() && op.root == "loop" && !host_.binding(op.root)) {
-            const auto found = json_bindings_.find(op.root);
-            if (found != json_bindings_.end()) current = found->second.get();
-        }
-        for (const auto& member : op.members) {
-            if (!current || !current->is_object()) { current = nullptr; break; }
-            current = current->find_member(member);
-        }
-        nift::RuntimeValue expression_value;
-        std::string expression_error;
-        // Bare bindings retain named-callable/literal precedence in the
-        // existing cheap bare-name path. Full named paths do likewise.
-        bool resolved = current != nullptr && !op.members.empty() &&
-            callables_.find(op.expression) == callables_.end() &&
-            (!active_module_env_ || active_module_env_->callables.find(op.expression) == active_module_env_->callables.end());
-        last_expression_mutation_ = false;
-        if (resolved) expression_value = *current;
-        else resolved = evaluate_expression(op.expression, expression_value, expression_error);
-        const std::string& key = op.key;
-        const auto i = op.begin;
-        if (!resolved) {
-            // Canonical lookup/error timing for exceptional dynamic values.
-            // Unknown legacy names require the ordinary parser's fallback
-            // resolution ladder, without parsing or replaying this body.
-            if (!strict_script_mode_ && (expression_error.empty() ||
-                expression_error.rfind("unknown value or malformed expression:", 0) == 0)) {
-                std::shared_ptr<const nift::RuntimeValue> pagination_value;
-                if (resolve_pagination_value(op.expression, pagination_value)) {
-                    if (pagination_value->is_timer()) { fail(source_path, source, i, "timer values cannot be rendered as text in $[" + key + "]"); break; }
-                    output += pagination_value->is_string() ? pagination_value->string : pagination_value->dump(0);
-                    continue;
-                }
-                if (built_in_metadata_name(key)) { output += metadata(key); continue; }
-                std::string rendered, error;
-                if (json_value(key, rendered, error)) {
-                    if (!error.empty()) { fail(source_path, source, i, error); break; }
-                    output += rendered;
-                    continue;
-                }
-                // Unknown $[...] is emitted literally by the canonical parser.
-                if (!check_unknown_value(source_path, source, i, key)) break;
-                output.append(plan.text, op.begin, op.length);
-                continue;
-            }
-            if (expression_error.empty()) expression_error = "unknown value or malformed expression: " + op.expression;
-            fail(source_path, source, i, expression_error);
-            break;
-        }
-        // Keep the exact scalar renderability checks and canonical renderer.
-            if (expression_value.is_array()) {
-                // Script land: a bare call statement that returns a
-                // non-renderable collection is fire-and-forget.
-                const std::string ck=trim_copy(key);
-                if (standalone_script_host_ && !ck.empty() && ck.back()==')') { continue; }
-                fail(source_path, source, i, "cannot render JSON array $[" + key + "]; select an element first");
-                break;
-            }
-            if (expression_value.is_object()) {
-                const std::string ck=trim_copy(key);
-                if (standalone_script_host_ && !ck.empty() && ck.back()==')') { continue; }
-                fail(source_path, source, i, "cannot render JSON object $[" + key + "]; select a member first");
-                break;
-            }
-            if (expression_value.is_bytes()) {
-                fail(source_path, source, i, "bytes values cannot be rendered as text in $[" + key + "]; decode as UTF-8 first");
-                break;
-            }
-            if (expression_value.is_timer()) {
-                fail(source_path, source, i, "timer values cannot be rendered as text in $[" + key + "]");
-                break;
-            }
-            if (expression_value.is_error()) {
-                fail(source_path, source, i, "Error values cannot be rendered as text in $[" + key + "]");
-                break;
-            }
-            if (function_call_depth_ == 0 &&
-                expression_value.is_string() &&
-                (expression_value.string.rfind("\x1fnift:struct:", 0) == 0 ||
-                 expression_value.string.rfind("\x1fnift:callable:", 0) == 0 ||
-                 expression_value.string.rfind("\x1fnift:collection:", 0) == 0 ||
-                 expression_value.string.rfind("\x1fnift:file:", 0) == 0 ||
-                 expression_value.string.rfind("\x1fnift:stream:", 0) == 0)) {
-                fail(source_path, source, i, "cannot render a struct, callable or collection instance $[" + key + "]; select a member or a value-returning call first");
-                break;
-            }
-        output += render_expression_value(expression_value);
+        if (op.kind != LoopEmissionOperation::Kind::Path) break;
+        if (!emit_emission_path(op, plan.text, source, source_path, output)) break;
     }
     result_.output = output;
+    return result_;
+}
+
+std::optional<Parser::TemplateEmissionPlan> Parser::prepare_template_emission(const std::string& source) const {
+    if (source.size() > (1u << 20)) return std::nullopt;
+    if (source.find('\\') != std::string::npos) return std::nullopt;
+    for (const char* token : {"<pre", "</pre", "<code", "</code", "<!--", "-->"}) {
+        if (source.find(token) != std::string::npos) return std::nullopt;
+    }
+    auto& cache = template_emission_plan_cache();
+    const auto found = cache.plans.find(source);
+    if (found != cache.plans.end()) return TemplateEmissionPlan{&source, {}, found->second};
+    const auto exception_boundary = [&](std::size_t position) {
+        auto matches = [&](const char* word, std::size_t length) {
+            if (position + length > source.size() || source.compare(position, length, word) != 0) return false;
+            if (position + length == source.size()) return true;
+            const char next = source[position + length];
+            return next == ';' || next == '\n' || next == '\r';
+        };
+        return matches("break", 5) || matches("continue", 8);
+    };
+    if (exception_boundary(0)) return std::nullopt;
+    std::vector<LoopEmissionOperation> operations;
+    const auto emit_literal = [&](std::size_t begin, std::size_t end) {
+        if (end <= begin) return;
+        LoopEmissionOperation op;
+        op.kind = LoopEmissionOperation::Kind::Literal;
+        op.begin = begin;
+        op.length = end - begin;
+        operations.push_back(std::move(op));
+    };
+    std::size_t literal_start = 0, position = 0;
+    while (position < source.size()) {
+        if (source[position] == '@') {
+            const bool is_content = source.compare(position, 8, "@content") == 0;
+            if (!is_content) return std::nullopt;
+            std::size_t after = position + 8;
+            if (after < source.size() &&
+                (std::isalnum(static_cast<unsigned char>(source[after])) || source[after] == '_' || source[after] == '['))
+                return std::nullopt;
+            std::size_t length = 8;
+            if (after < source.size() && source[after] == '(') {
+                if (source.compare(after, 2, "()") != 0) return std::nullopt;
+                length = 10;
+            }
+            emit_literal(literal_start, position);
+            LoopEmissionOperation op;
+            op.kind = LoopEmissionOperation::Kind::Content;
+            op.begin = position;
+            op.length = length;
+            operations.push_back(std::move(op));
+            position += length;
+            literal_start = position;
+            if (exception_boundary(position)) return std::nullopt;
+            continue;
+        }
+        if (source[position] == '$' && position + 1 < source.size() && source[position + 1] == '[') {
+            std::size_t end = position + 2, nested = 0;
+            bool quoted = false; char quote = 0;
+            for (; end < source.size(); ++end) {
+                const char c = source[end];
+                if (quoted) {
+                    if (c == '\\' && end + 1 < source.size()) ++end;
+                    else if (c == quote) quoted = false;
+                    continue;
+                }
+                if (c == '\'' || c == '"') { quoted = true; quote = c; continue; }
+                if (c == '[') ++nested;
+                else if (c == ']') { if (nested == 0) break; --nested; }
+            }
+            if (end >= source.size()) return std::nullopt;
+            LoopEmissionOperation op;
+            op.kind = LoopEmissionOperation::Kind::Path;
+            op.begin = position;
+            op.length = end - position + 1;
+            op.key = source.substr(position + 2, end - position - 2);
+            op.expression = trim_copy(op.key);
+            if (!parse_simple_emission_path(op.expression, op)) return std::nullopt;
+            emit_literal(literal_start, position);
+            operations.push_back(std::move(op));
+            position = end + 1;
+            literal_start = position;
+            if (exception_boundary(position)) return std::nullopt;
+            continue;
+        }
+        if ((source[position] == '<' || source[position] == '$') && exception_boundary(position + 1))
+            return std::nullopt;
+        ++position;
+    }
+    emit_literal(literal_start, source.size());
+    auto shared = std::make_shared<const std::vector<LoopEmissionOperation>>(std::move(operations));
+    const std::size_t bytes = loop_emission_plan_size(source, *shared);
+    if (cache.plans.size() < 64 && bytes <= 4 * 1024 * 1024 &&
+        cache.bytes + bytes <= 4 * 1024 * 1024) {
+        cache.plans.emplace(source, shared);
+        cache.bytes += bytes;
+        return TemplateEmissionPlan{&source, {}, std::move(shared)};
+    }
+    return std::nullopt;
+}
+
+RenderResult Parser::execute_template_emission(const TemplateEmissionPlan& plan,
+    const fs::path& source_path, int depth, SourceProvenance source_provenance,
+    nift::detail::SourceView view) {
+    const std::string& text = *plan.text;
+    if (!view) view = nift::detail::SourceView::identity(source_path, text);
+    const nift::detail::SourceText source(text, view);
+    source_context_stack_.push_back(SourceContext{source_path, source_provenance, view});
+    source_path_stack_.push_back(source_path);
+    struct SourceContextGuard {
+        std::vector<SourceContext>& stack;
+        std::vector<fs::path>& paths;
+        ~SourceContextGuard() { stack.pop_back(); paths.pop_back(); }
+    } emission_context_guard{source_context_stack_, source_path_stack_};
+    std::string output;
+    output.reserve(text.size() + 64);
+    for (const auto& op : *plan.operations) {
+        if (!result_.ok || pending_control_.kind != ControlFlow::None) break;
+        if (op.kind == LoopEmissionOperation::Kind::Literal) {
+            output.append(text, op.begin, op.length);
+            continue;
+        }
+        if (op.kind == LoopEmissionOperation::Kind::Content) {
+            if (!emit_content_directive(source_path, source, op.begin, output, depth, source_provenance)) break;
+            continue;
+        }
+        if (op.kind == LoopEmissionOperation::Kind::Path) {
+            if (!emit_emission_path(op, text, source, source_path, output)) break;
+            continue;
+        }
+        break;
+    }
+    result_.output = std::move(output);
     return result_;
 }
 
@@ -769,6 +1008,12 @@ RenderResult Parser::parse(const std::string& input, const fs::path& source_path
     if (depth > 64) {
         fail(source_path, source, 0, "maximum template parse depth exceeded (possible recursion)");
         return result_;
+    }
+    if (result_.ok && pending_control_.kind == ControlFlow::None && !strict_script_mode_ &&
+        !standalone_script_host_ && !in_fragment_body_ && code_block_depth_ == 0 && html_comment_depth_ == 0) {
+        if (auto plan = prepare_template_emission(input); plan.has_value()) {
+            return execute_template_emission(*plan, source_path, depth, source_provenance, view);
+        }
     }
     source_context_stack_.push_back(SourceContext{source_path,source_provenance,view});
     source_path_stack_.push_back(source_path);
@@ -2699,55 +2944,7 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
 
             if (function == "content") {
                 if (has_parameters && !parameters.empty()) { fail(source_path, source, i, "content: expected 0 parameters"); break; }
-                if (!page_source_.has_value()) {
-                    fail(source_path, source, i, "@content requires a page source; render with a page and template, or use @input for a partial");
-                    break;
-                }
-                if (++result_.content_count > 1) {
-                    fail(source_path, source, i, "@content may be executed exactly once for a templated tracked item");
-                    break;
-                }
-
-                std::string content_source;
-                fs::path content_identity;
-                if (!page_source_->path.empty()) {
-                    const fs::path content_path = fs::absolute(page_source_->path).lexically_normal();
-                    if (std::find(input_stack_.begin(), input_stack_.end(), content_path) != input_stack_.end()) {
-                        fail(source_path, source, i, "@content would result in an input loop through " + content_path.generic_string());
-                        break;
-                    }
-                    content_identity = content_path;
-                    // The read is the authority: missing/unreadable content
-                    // yields nullptr -> the typed content error, with no
-                    // separate readability probe (performance-regression repair).
-                    const auto cached = host_.read_shared_source(content_path);if(nift::trace::enabled())trace_host("read-source",content_path,cached.status==nift::HostStatus::Error?"error":cached.content?"ok":"missing");
-                    if (cached.status == nift::HostStatus::Error) { fail(source_path, source, i, cached.error); break; }
-                    if (!cached.content) {
-                        if (!host_.optional_content()) { fail(source_path, source, i, "content file is not readable"); break; }
-                        content_source.clear();
-                    } else {
-                        content_source = frontmatter::parse_inline(*cached.content).body;
-                        result_.dependencies.insert(page_source_->dependency.empty() ? host_.relative(content_path) : page_source_->dependency);
-                    }
-                } else {
-                    content_identity = fs::path(page_source_->logical_name);
-                    if (!content_identity.empty() &&
-                        std::find(input_stack_.begin(), input_stack_.end(), content_identity) != input_stack_.end()) {
-                        fail(source_path, source, i, "@content would result in an input loop through " + content_identity.generic_string());
-                        break;
-                    }
-                    content_source = page_source_->text;
-                }
-                input_stack_.push_back(content_identity);
-                const int insertion_code_block_depth = code_block_depth_;
-                const auto content_provenance=page_source_->path.empty()?SourceProvenance::InMemory:SourceProvenance::FileBacked;
-                const auto nested = parse(content_source, content_identity, depth + 1, content_provenance);
-                input_stack_.pop_back();
-
-                if (!nested.ok) break;
-
-                append_indented(output, nested.output, indent, insertion_code_block_depth);
-                result_.content_used = true;
+                if (!emit_content_directive(source_path, source, i, output, depth, source_provenance)) break;
                 i = end;
                 continue;
             }

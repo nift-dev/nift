@@ -136,6 +136,7 @@ public:
                                  bool require_exactly_one_content);
     struct LoopEmissionOperation;
     struct LoopEmissionPlan;
+    struct TemplateEmissionPlan;
 
     // feature-site-dx: template build warnings (unknown-directive,
     // path-outside-output, unknown-value) collected during render(), in
@@ -678,6 +679,16 @@ private:
     std::optional<LoopEmissionPlan> prepare_loop_emission(const nift::detail::ControlBlockBody& body) const;
     RenderResult execute_loop_emission(const LoopEmissionPlan& plan,
         const std::filesystem::path& source_path, int depth, SourceProvenance source_provenance);
+    bool emit_emission_path(const LoopEmissionOperation& operation, const std::string& plan_text,
+        const nift::detail::SourceText& source, const std::filesystem::path& source_path,
+        std::string& output);
+    bool emit_content_directive(const std::filesystem::path& source_path,
+        const nift::detail::SourceText& source, std::size_t directive_offset,
+        std::string& output, int depth, SourceProvenance source_provenance);
+    std::optional<TemplateEmissionPlan> prepare_template_emission(const std::string& source) const;
+    RenderResult execute_template_emission(const TemplateEmissionPlan& plan,
+        const std::filesystem::path& source_path, int depth, SourceProvenance source_provenance,
+        nift::detail::SourceView view);
     RenderResult parse(const std::string& source, const std::filesystem::path& source_path, int depth,
                        SourceProvenance source_provenance, nift::detail::SourceView view = {});
     RenderResult parse(const std::string& source, const std::filesystem::path& source_path, int depth);
