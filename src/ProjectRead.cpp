@@ -1379,10 +1379,36 @@ static bool try_load_tracking_index(const fs::path& root, const Config& config, 
     if (payload_size) std::memcpy(out.checkpoints.data(), p + kTrackIndexHeaderSize, payload_size);
     return true;
 }
-static bool read_tracked_cache_identity(const fs::path& root, const Config& config, TrackingIndex& out) {
+// Prefer a bounded header pread: large tracked caches are hundreds of MB and
+// tracking availability/mutation checks only need the fixed header fields.
+static bool read_tracked_cache_header_prefix(const fs::path& root, char out[128]) {
+#ifndef _WIN32
+    const fs::path path = root / ".nift/public/tracked-cache.bin";
+    int fd;
+    do fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0) return false;
+    std::size_t got = 0;
+    while (got < 128) {
+        const ssize_t n = ::pread(fd, out + got, 128 - got, static_cast<off_t>(got));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ::close(fd); return false; }
+        got += static_cast<std::size_t>(n);
+    }
+    ::close(fd);
+    return true;
+#else
     auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
-    if (!bytes || bytes->size() < 128 || std::memcmp(bytes->data(), kTrackedCacheMagic, 16) != 0) return false;
-    const char* p = bytes->data();
+    if (!bytes || bytes->size() < 128) return false;
+    std::memcpy(out, bytes->data(), 128);
+    return true;
+#endif
+}
+static bool read_tracked_cache_identity(const fs::path& root, const Config& config, TrackingIndex& out) {
+    char prefix[128];
+    if (!read_tracked_cache_header_prefix(root, prefix)) return false;
+    if (std::memcmp(prefix, kTrackedCacheMagic, 16) != 0) return false;
+    const char* p = prefix;
     auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, p + at, 4); return v; };
     auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, p + at, 8); return v; };
     if (g32(16) != kTrackedCacheVersionV5 || g64(32) != tracked_config_hash(config)) return false;
@@ -1649,18 +1675,18 @@ static constexpr char kCacheMagic[16] = {'N','I','F','T','T','R','K','2','\0','\
 
 static bool read_base_cache_header(const fs::path& root, const Config& config, const SourceStamp& stamp,
                                    std::uint64_t file_size, OverlayHeader& h) {
-    auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
-    if (!bytes || bytes->size() < 128) return false;
-    const std::string& b = *bytes;
-    if (std::memcmp(b.data(), kCacheMagic, 16) != 0 || get32(b.data(), 16) != 5) return false;
-    h.base_source_hash = get64(b.data(), 24);
-    if (get64(b.data(), 32) != tracked_config_hash(config) || get64(b.data(), 40) != file_size) return false;
+    char prefix[128];
+    if (!read_tracked_cache_header_prefix(root, prefix)) return false;
+    const char* b = prefix;
+    if (std::memcmp(b, kCacheMagic, 16) != 0 || get32(b, 16) != 5) return false;
+    h.base_source_hash = get64(b, 24);
+    if (get64(b, 32) != tracked_config_hash(config) || get64(b, 40) != file_size) return false;
     h.base_source_size = file_size;
-    h.base_count = get32(b.data(), 48);
-    h.base_mtime_sec = get64(b.data(), 64);
-    h.base_mtime_ns = get32(b.data(), 72);
-    h.base_ctime_sec = get64(b.data(), 80);
-    h.base_ctime_ns = get32(b.data(), 88);
+    h.base_count = get32(b, 48);
+    h.base_mtime_sec = get64(b, 64);
+    h.base_mtime_ns = get32(b, 72);
+    h.base_ctime_sec = get64(b, 80);
+    h.base_ctime_ns = get32(b, 88);
     return h.base_source_hash != 0 && h.base_count >= large_project_threshold() &&
         h.base_mtime_sec == static_cast<std::uint64_t>(stamp.mtime_seconds) &&
         h.base_mtime_ns == stamp.mtime_nanoseconds &&
