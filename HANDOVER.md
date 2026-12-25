@@ -39,9 +39,14 @@ whether it is a regression.
   `docs/evidence/release-4.21.0/release-verification.md` and
   `docs/evidence/v421-targeted-scaling/EXACT-FINAL-ADCE4C27.md`. The GitHub
   release was published from the exact-commit rehearsal artifacts after the
-  tag workflow's macOS Intel runner hung; manual release-only distribution
-  follow-up remains. No new optimisation, language or architecture campaign is
-  authorized.
+  tag workflow's macOS Intel runner hung. The manual Chocolatey v4.21.0 package
+  was built from the official Windows release artifact (SHA-256 `dcfa0bea...`
+  verified), submitted in workflow run `51773970433` on `db362c81`, and is
+  **submitted/pending automated review**, not yet approved; the downloadable
+  package (`nift.4.21.0.nupkg`) embeds the matching v4.21.0 URL and checksum.
+  See `docs/evidence/release-4.21.0/chocolatey-submission.md`. Homebrew and
+  Snap propagation remain untouched follow-up; no new optimisation, language
+  or architecture campaign is authorized.
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.

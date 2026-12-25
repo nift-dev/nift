@@ -105,8 +105,18 @@ test changed between them.
   the account Linode list was verified empty after deletion. All generated
   smokes used the verified public artifact; no test fixture or raw archive was
   committed.
-- Manual release-only distribution channels remain follow-up work: Chocolatey
-  package submission for 4.21.0, Homebrew formula/version propagation,
-  Snap Store edge/stable promotion and post-publication distribution
-  verification. The release workflow intentionally stops after the GitHub
-  release; do not infer package-manager availability from this publication.
+- Manual Chocolatey v4.21.0 submission completed on 2026-12-25: workflow run
+  `51773970433` on `main` `db362c81` used the official Windows release archive
+  (SHA-256 `dcfa0bea...` verified), packed `nift.4.21.0.nupkg`, and pushed it
+  to `https://push.chocolatey.org/`. The community package page is HTTP 200 at
+  **Pending automated review** (validation, verification and scan pending;
+  not approved). The downloadable package SHA-256 is
+  `435881f2d77cfca6eead92ca5a28d748f66b4b8c3aaaee211bfa382dd8d06dc3` and
+  embeds the matching v4.21.0 URL and checksum. See
+  [`chocolatey-submission.md`](chocolatey-submission.md). This is submitted,
+  not approved/publicly installable.
+- Remaining release-only distribution follow-up: Homebrew formula/version
+  propagation, Snap Store edge/stable promotion and post-publication channel
+  verification (left untouched here). The release workflow intentionally stops
+  after the GitHub release; do not infer package-manager availability from this
+  publication.

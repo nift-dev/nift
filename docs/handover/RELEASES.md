@@ -29,11 +29,16 @@ The preceding published release is **v4.20.0** at
 `5e64ee87735c25f991770c3750d883ff372bbc40` on `main`. The v4.21 campaign adds
 no language features; the v4.19 performance campaign, its eight canonical
 benchmark suites and the historical benchmark series remain closed and are
-not re-run. Manual release-only distribution follow-up remains: Chocolatey
-submission, Homebrew formula/version propagation, Snap Store promotion and
-post-publication channel verification. Local certification must use
-disk-backed `TMPDIR` (not the inode-constrained `/tmp` tmpfs), avoid concurrent
-test invocations, and run load-sensitive suites exclusively.
+not re-run. Chocolatey v4.21.0 was submitted on 2026-12-25 in run
+`51773970433` on `main` `db362c81`; the official Windows release archive
+SHA-256 was verified, the package contains the matching release URL/checksum,
+and the public package page is HTTP 200 at **Pending automated review** (not
+approved or yet publicly installable). See
+`docs/evidence/release-4.21.0/chocolatey-submission.md`. Homebrew formula/version
+propagation, Snap Store promotion and post-publication channel verification
+remain untouched follow-up. Local certification must use disk-backed `TMPDIR`
+(not the inode-constrained `/tmp` tmpfs), avoid concurrent test invocations,
+and run load-sensitive suites exclusively.
 
 Post-v4.19 lesson (2026-12-22): do not create a public release tag while any
 applicable pre-release certification workflow is queued, running, cancelled,
