@@ -860,6 +860,87 @@ std::uint64_t tracked_fast_hash(const char* data, std::size_t size) {
     return h;
 }
 
+// Streaming form of tracked_fast_hash. Produces the exact same value for any
+// chunking of the same byte stream and total size; used by the tracked-cache
+// writer so its payload checksum agrees with the full-file reader.
+struct TrackedFastHasher {
+    static constexpr std::uint64_t p1 = 11400714785074694791ull;
+    static constexpr std::uint64_t p2 = 14029467366897019727ull;
+    static constexpr std::uint64_t p3 = 1609587929392839161ull;
+    static constexpr std::uint64_t p4 = 9650029242287828579ull;
+    static constexpr std::uint64_t p5 = 2870177450012600261ull;
+    static std::uint64_t rotl(std::uint64_t v, unsigned n) { return (v << n) | (v >> (64 - n)); }
+    static std::uint64_t round(std::uint64_t acc, std::uint64_t input) {
+        return rotl(acc + input * p2, 31) * p1;
+    }
+    explicit TrackedFastHasher(std::uint64_t size) : total(size), big(size >= 32) {
+        const std::uint64_t seed = filesystem::kHashBytesSeed;
+        if (big) {
+            v1 = seed + p1 + p2; v2 = seed + p2; v3 = seed; v4 = seed - p1;
+        } else {
+            h = seed + p5;
+        }
+    }
+    void feed(const char* data, std::size_t size) {
+        const auto* p = reinterpret_cast<const unsigned char*>(data);
+        if (!big) {
+            if (size) { std::memcpy(buffer + buffered, p, size); buffered += size; }
+            return;
+        }
+        while (size) {
+            const std::size_t take = std::min<std::size_t>(size, 32 - buffered);
+            std::memcpy(buffer + buffered, p, take);
+            buffered += take; p += take; size -= take;
+            if (buffered == 32) {
+                auto word = [](const unsigned char* q) { std::uint64_t v = 0; std::memcpy(&v, q, 8); return v; };
+                v1 = round(v1, word(buffer)); v2 = round(v2, word(buffer + 8));
+                v3 = round(v3, word(buffer + 16)); v4 = round(v4, word(buffer +24));
+                buffered = 0;
+            }
+        }
+    }
+    std::uint64_t finish() const {
+        std::uint64_t out;
+        if (big) {
+            out = rotl(v1, 1) + rotl(v2, 7) + rotl(v3, 12) + rotl(v4, 18);
+            out = (out ^ round(0, v1)) * p1 + p4;
+            out = (out ^ round(0, v2)) * p1 + p4;
+            out = (out ^ round(0, v3)) * p1 + p4;
+            out = (out ^ round(0, v4)) * p1 + p4;
+        } else {
+            out = h;
+        }
+        out += total;
+        const unsigned char* p = buffer;
+        const unsigned char* const end = buffer + buffered;
+        while (p + 8 <= end) {
+            std::uint64_t word = 0; std::memcpy(&word, p, 8);
+            out ^= round(0, word);
+            out = rotl(out, 27) * p1 + p4;
+            p += 8;
+        }
+        if (p + 4 <= end) {
+            std::uint32_t v = 0; std::memcpy(&v, p, 4);
+            out ^= static_cast<std::uint64_t>(v) * p1;
+            out = rotl(out, 23) * p2 + p3;
+            p += 4;
+        }
+        while (p < end) {
+            out ^= static_cast<std::uint64_t>(*p++) * p5;
+            out = rotl(out, 11) * p1;
+        }
+        out ^= out >> 33; out *= p2;
+        out ^= out >> 29; out *= p3;
+        out ^= out >> 32;
+        return out;
+    }
+    std::uint64_t total = 0;
+    bool big = false;
+    std::uint64_t v1 = 0, v2 = 0, v3 = 0, v4 = 0, h = 0;
+    unsigned char buffer[32]{};
+    std::size_t buffered = 0;
+};
+
 std::uint64_t tracked_index_block_checksum(const char* hashes, const char* indices, std::size_t records) {
     const std::uint64_t h = tracked_fast_hash(hashes, records * sizeof(std::uint64_t));
     const std::uint64_t ih = tracked_fast_hash(indices, records * sizeof(std::uint32_t));
@@ -1144,31 +1225,19 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
         std::FILE* in = std::fopen(temp_native.c_str(), "rb");
         if (!in) { fs::remove(temp_path, ec); return false; }
         std::uint64_t remaining = total_size - payload_start;
-        std::uint64_t hash = filesystem::kHashBytesSeed;
+        TrackedFastHasher hasher(remaining);
         std::vector<char> buffer(1u << 20);
         bool read_ok = std::fseek(in, static_cast<long>(payload_start), SEEK_SET) == 0;
         while (read_ok && remaining) {
             const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
             const std::size_t got = std::fread(buffer.data(), 1, wanted, in);
             if (got != wanted) { read_ok = false; break; }
-            // Hash chunk-wise with the word-at-a-time v3 hash. Chunk sizes are
-            // always multiples of 8 except the final chunk, and the final
-            // buffer length is padded to 8 by the aligned payload layout.
-            std::size_t off = 0;
-            if (got % 8 != 0 && remaining > got) { read_ok = false; break; }
-            while (off + 8 <= got) {
-                std::uint64_t word = 0; std::memcpy(&word, buffer.data() + off, 8);
-                hash ^= word + 0x9e3779b97f4a7c15ull;
-                hash *= 0xbf58476d1ce4e5b9ull;
-                hash = (hash << 27) | (hash >> 37);
-                off += 8;
-            }
-            for (; off < got; ++off) { hash ^= static_cast<unsigned char>(buffer.data()[off]); hash *= 0x100000001b3ull; }
+            hasher.feed(buffer.data(), got);
             remaining -= got;
         }
         std::fclose(in);
         if (!read_ok) { fs::remove(temp_path, ec); return false; }
-        put64(56, hash);
+        put64(56, hasher.finish());
         std::FILE* header_out = std::fopen(temp_native.c_str(), "r+b");
         if (!header_out) { fs::remove(temp_path, ec); return false; }
         bool header_ok = std::fwrite(header.data(), 1, header.size(), header_out) == header.size();

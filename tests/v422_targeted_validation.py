@@ -155,6 +155,36 @@ def graph_and_recovery(scratch):
     out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1"})
     check("witness corrupt: still validates", page(root, "p/1") == "T:T1|body1")
 
+def tracked_cache_reuse(scratch):
+    # Full opens must actually reuse the V5 tracked cache: the write-side
+    # payload checksum must agree with the full-file reader. A rejected cache
+    # re-parses tracked.json and atomically replaces the cache on every run.
+    root = scratch / "reuse"; root.mkdir(); setup(root, count=40); settle_source(root)
+    run(root, "build", "--all")
+    cache_path = cache(root)
+    check("reuse: cache exists", cache_path.is_file())
+    before = cache_path.stat()
+    run(root, "status")
+    after_status = cache_path.stat()
+    check("reuse: status reuses cache inode", after_status.st_ino == before.st_ino, (before.st_ino, after_status.st_ino))
+    check("reuse: status leaves cache untouched", after_status.st_mtime_ns == before.st_mtime_ns, (before.st_mtime_ns, after_status.st_mtime_ns))
+    run(root, "build")
+    after_build = cache_path.stat()
+    check("reuse: no-op build reuses cache inode", after_build.st_ino == before.st_ino, (before.st_ino, after_build.st_ino))
+    check("reuse: no-op build leaves cache untouched", after_build.st_mtime_ns == before.st_mtime_ns)
+    # A changed source still invalidates the cache and rebuilds it once.
+    src = root / ".nift/tracked.json"
+    data = json.loads(src.read_text())
+    data["tracked"][0]["title"] = "REUSED"
+    write(root, ".nift/tracked.json", json.dumps(data))
+    run(root, "build")
+    changed = cache_path.stat()
+    check("reuse: source edit rewrites cache", changed.st_ino != before.st_ino or changed.st_mtime_ns != before.st_mtime_ns)
+    stable = cache_path.stat()
+    run(root, "status")
+    check("reuse: rewritten cache reused", cache_path.stat().st_ino == stable.st_ino)
+    check("reuse: edited title reflected", page(root, "p/0") == "T:REUSED|body0")
+
 def relocation_and_modes(scratch):
     root = scratch / "reloc"; root.mkdir(); setup(root); settle_source(root)
     run(root, "build", "--all")
@@ -182,5 +212,6 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-targeted-") as td:
     fast_and_full(scratch)
     outside_sampled(scratch)
     graph_and_recovery(scratch)
+    tracked_cache_reuse(scratch)
     relocation_and_modes(scratch)
 print(f"PASS v422 targeted validation ({CHECKS} checks)")
