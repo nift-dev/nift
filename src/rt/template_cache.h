@@ -26,6 +26,13 @@ struct TemplateLookup {
     std::uint32_t offset = 0;
     bool reused = false;
 };
+struct RejectedTemplateUnit {
+    std::string path;
+    std::string source;
+    std::string reason;
+    std::uint32_t offset = 0;
+    bool website = false;
+};
 
 // A cache must remain on its owning isolate/thread: rt constants use non-atomic
 // reference counts. Returned units must obey the same ownership restriction.
@@ -39,7 +46,9 @@ public:
     std::size_t source_bytes() const { return bytes_; }
 private:
     std::size_t max_entries_, max_bytes_, bytes_ = 0;
+    std::size_t rejected_bytes_ = 0;
     std::list<std::shared_ptr<const TemplateUnit>> units_;
+    std::list<RejectedTemplateUnit> rejected_;
 };
 
 } // namespace nift::rt

@@ -77,7 +77,8 @@ void present_failure(RenderResult& result, const TrackedInfo& tracked, const Fai
     if (failure.vm) result.diagnostic->catchable = failure.vm->catchable;
 }
 
-void report(const Statistics& stats, const std::string& page, bool ok, const std::string& message) {
+void report(const Statistics& stats, const std::string& page, bool ok, const std::string& message,
+            bool fallback) {
     const char* destination = std::getenv("NIFT_TEMPLATE_STATS");
     if (!destination || !*destination || std::string_view(destination) == "0") return;
     // Reporting cannot change an execution's result (including allocation
@@ -88,7 +89,9 @@ void report(const Statistics& stats, const std::string& page, bool ok, const std
              << ",\"compiles\":" << stats.compiles << ",\"cache_hits\":" << stats.hits
              << ",\"vm_executions\":" << stats.executions << ",\"compile_us\":" << stats.compile_us
              << ",\"lookup_us\":" << stats.lookup_us << ",\"setup_us\":" << stats.setup_us
-             << ",\"execute_us\":" << stats.execute_us << ",\"message\":" << quoted(message) << "}\n";
+             << ",\"execute_us\":" << stats.execute_us
+             << ",\"fallback\":" << (fallback ? "true" : "false")
+             << ",\"message\":" << quoted(message) << "}\n";
         static std::mutex mutex;
         std::lock_guard<std::mutex> lock(mutex);
         if (std::string_view(destination) == "1") std::cerr << line.str();
@@ -100,35 +103,61 @@ void report(const Statistics& stats, const std::string& page, bool ok, const std
 
 namespace nift::detail {
 
-void render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult& result,
+bool render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult& result,
                            std::string_view source, const std::filesystem::path& identity,
                            const RenderSource* page, bool require_content, bool observing,
-                           bool restricted_paths, bool source_is_page) {
+                           bool restricted_paths, bool source_is_page, bool* fallback) {
     using namespace template_vm;
+    if (fallback) *fallback = false;
     Statistics statistics;
-    const auto refuse = [&](const std::string& message) {
+    bool allow_fallback = false;
+    const auto fallback_reason = [&](const std::string& message) -> bool {
+        if (fallback) *fallback = true;
+        report(statistics, tracked.name, false, "fallback: " + message, true);
+        return false;
+    };
+    const auto refuse = [&](const std::string& message) -> bool {
         present_failure(result, tracked, {identity, std::string(source), message, 0, std::nullopt});
         report(statistics, tracked.name, false, message);
+        return false;
     };
     try {
         const char* mode = std::getenv("NIFT_VM_TEMPLATES");
-        if (!mode || (std::string_view(mode) != "1" && std::string_view(mode) != "require"))
+        allow_fallback = mode && std::string_view(mode) == "fallback";
+        if (!mode || (std::string_view(mode) != "1" && std::string_view(mode) != "require" &&
+                      std::string_view(mode) != "fallback"))
             return refuse("NIFT_VM_TEMPLATES requires 1 or require");
-        if (host.root().empty() || restricted_paths)
-            return refuse("NIFT_VM_TEMPLATES refused: template-host-policy-context");
+        if (host.root().empty() || restricted_paths) {
+            const std::string message = "NIFT_VM_TEMPLATES refused: template-host-policy-context";
+            return allow_fallback ? fallback_reason(message) : refuse(message);
+        }
         // Initialisation is behind explicit opt-in. The cache belongs to this
         // worker's isolate, and contains no pointers into Invocation or Parser.
         thread_local rt::TemplateCache cache;
         Invocation invocation(host, tracked, result, page, observing, cache, statistics);
         const bool ok = invocation.prepare(source, identity, require_content, source_is_page) && invocation.execute();
-        if (!ok) present_failure(result, tracked, invocation.failure);
+        if (!ok) {
+            // Admission refusals before any VM bytecode executes can fall back
+            // to the legacy renderer in explicit fallback mode. Runtime errors
+            // after execution has begun are never retried.
+            const bool admission_refusal = statistics.executions == 0 &&
+                invocation.failure.message.rfind("NIFT_VM_TEMPLATES refused:", 0) == 0;
+            if (allow_fallback && admission_refusal) {
+                if (fallback) *fallback = true;
+                report(invocation.statistics, tracked.name, false,
+                       "fallback: " + invocation.failure.message, true);
+                return false;
+            }
+            present_failure(result, tracked, invocation.failure);
+        }
         report(invocation.statistics, tracked.name, ok, ok ? std::string() : invocation.failure.message);
+        return ok;
     } catch (const std::bad_alloc&) {
-        refuse("NIFT_VM_TEMPLATES internal failure: allocation failed");
+        return refuse("NIFT_VM_TEMPLATES internal failure: allocation failed");
     } catch (const std::exception& error) {
-        refuse("NIFT_VM_TEMPLATES internal failure: " + std::string(error.what()));
+        return refuse("NIFT_VM_TEMPLATES internal failure: " + std::string(error.what()));
     } catch (...) {
-        refuse("NIFT_VM_TEMPLATES internal failure: unknown exception");
+        return refuse("NIFT_VM_TEMPLATES internal failure: unknown exception");
     }
 }
 

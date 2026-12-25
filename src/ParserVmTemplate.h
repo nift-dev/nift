@@ -7,8 +7,9 @@ struct TrackedInfo;
 struct RenderResult;
 struct RenderSource;
 namespace nift::detail {
-void render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult& result,
+bool render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult& result,
                            std::string_view source, const std::filesystem::path& identity,
                            const RenderSource* page, bool require_content, bool observing,
-                           bool restricted_paths, bool source_is_page = false);
+                           bool restricted_paths, bool source_is_page = false,
+                           bool* fallback = nullptr);
 }

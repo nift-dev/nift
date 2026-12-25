@@ -84,6 +84,7 @@ private:
 };
 
 void present_failure(RenderResult& result, const TrackedInfo& tracked, const Failure& failure);
-void report(const Statistics& statistics, const std::string& page, bool ok, const std::string& message);
+void report(const Statistics& statistics, const std::string& page, bool ok, const std::string& message,
+            bool fallback = false);
 
 } // namespace nift::detail::template_vm

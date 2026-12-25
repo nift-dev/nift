@@ -42,7 +42,7 @@ def run(root, engine="legacy", *args, env=None, ok=True):
     stats = root / "stats.jsonl"
     if stats.exists(): stats.unlink()
     e = dict(BASE_ENV)
-    e["NIFT_VM_TEMPLATES"] = "0" if engine == "legacy" else "1"
+    e["NIFT_VM_TEMPLATES"] = "0" if engine == "legacy" else ("fallback" if engine == "fallback" else "1")
     e["NIFT_TEMPLATE_STATS"] = str(stats)
     if env: e.update(env)
     p = subprocess.run([NIFT, *args], cwd=root, env=e, capture_output=True, text=True)
@@ -160,6 +160,28 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
         check(f"composition {label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
         check(f"composition {label}: observations equal", observations(vm) == observations(legacy),
               (observations(vm), observations(legacy)))
+    # Fallback mode uses the legacy renderer for admission refusals and reports
+    # the reason, while admitted pages still run on the VM.
+    fb_legacy, fb_vm = base / "fallback-legacy", base / "fallback-vm"
+    fb_template = "$[d := inject('data/injected.json')]@input('parts/p.html')@content"
+    for root in (fb_legacy, fb_vm):
+        setup(root, fb_template, content="body-PAGE\n")
+        write(root, "data/injected.json", '{"k":"YES"}')
+        write(root, "templates/parts/p.html", "@if(d.k){PART}")
+    run(fb_legacy, "legacy", "build", "--all")
+    _, fb_ev = run(fb_vm, "fallback", "build", "--all")
+    check("fallback: legacy outputs match", outputs(fb_vm) == outputs(fb_legacy))
+    check("fallback: observations match", observations(fb_vm) == observations(fb_legacy))
+    check("fallback: reported before execution", len(fb_ev) == 2 and
+          all(e["fallback"] and e["vm_executions"] == 0 and "template-condition-unadmitted" in e["message"]
+              for e in fb_ev), fb_ev)
+    # Admitted pages still use the VM in fallback mode.
+    adm = base / "fallback-admitted"
+    setup(adm, '<b>$[page.title]</b>@content')
+    _, adm_ev = run(adm, "fallback", "build", "--all")
+    check("fallback: admitted page runs on VM", len(adm_ev) == 2 and
+          all(e["vm_executions"] >= 1 and not e["fallback"] for e in adm_ev), adm_ev)
+
     # Runtime error ordering matches legacy when both a host expression and an
     # input directive would fail in different orders.
     err_l, err_v = base / "order-err-legacy", base / "order-err-vm"
