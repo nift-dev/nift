@@ -73,3 +73,84 @@ or permanent replacement of existing hybrid semantics.
 - Full lightweight template AST plan and CP24 VM template comparison remain
   pending; this is an incremental proof of concept, not the completed template
   architecture.
+
+---
+
+# v4.22 campaign continuation (2026-12-26)
+
+Branch `v4.22-campaign`, continued from `da463916`. No release or merge.
+
+## Implemented and verified checkpoints
+
+| Commit | Change |
+|---|---|
+| `135aca87` | Fix tracked-cache V5 payload checksum mismatch (streaming 4-lane hasher); add cache-inode reuse regression. Previously every full open rejected and rewrote its own cache. |
+| `6d9af595` | Compact hybrid-exp dependency fingerprints (96-bit base64url): overhead 137 -> 39 B/page (1 dep) / 56 B (2 deps); legacy stamps reconcile by hash without rebuild. |
+| `defe5811` | Reject mixed tracked state on concurrent source modification (source stamp stable across full and targeted validation). |
+| `f9c18c24` | Whole-template compiled emission plan (literals, simple `$[path]`, `@content`) cached per thread with canonical fallback; shared value/content helpers. |
+| `54d903f4` | Initial bounded random-access mmap page release (later superseded by `65f189c0`). |
+| `cd5f31c5`/`3f0113ba` | Streaming compact `save_tracking`: 200k-page track mutation 1.09 s / 215 MiB -> 0.68 s / 74 MiB; tracked.json 21.6 -> 14.8 MB. |
+| `d553539e` | V5 full cache loader validates source with fast full-content digest instead of bytewise streaming hash (still full-content validation). |
+| `be0f3c12` | Regression test: full-open digest detects same-size timestamp-preserving source edits. |
+| `65f189c0` | Replace mmap random access with bounded `pread` lookups + verified-block cache. |
+| `728a984d` | Cache rejected template-plan decisions with sampled bucket key + exact source comparison. |
+| `906eed93` | Register v4.22 Windows skip phrases for the certification guard. |
+
+New/expanded tests: `tests/v422_template_emission.py` (20 checks),
+`tests/v422_tracking_registry.py` (9), `tests/v422_targeted_validation.py`
+(39), `tests/v422_template_plan.py`, `tests/hybrid_exp.py` (67). GCC and
+Clang warning gates pass. ASan/UBSan/LSan pass new and affected suites
+(template emission, tracking registry, targeted validation, hybrid-exp,
+v421 targeted scaling, v410 build pipeline).
+
+## Linode official results
+
+Full raw JSON, harnesses and teardown record are in
+`docs/evidence/v422-campaign/linode-20261226/`. Key paired results:
+
+- 1M synthetic: single targeted 8.95 ms / 8.1 MiB vs 19.08 ms / 11.5 MiB
+  (v4.21); 10 targets 11.6 vs 23.1 ms; 100 targets 37.3 vs 47.7 ms; random
+  1,000 parity time with RSS 8.75 vs 52.9 MiB; status -11%; noop -16%.
+- 3M synthetic: single targeted 8.88 ms / 8.0 MiB vs 36.95 ms / 11.4 MiB;
+  10 targets 11.95 vs 38.56 ms; 100 targets 43.67 vs 58.33 ms; random 1,000
+  warm rerun parity (262.4 vs 261.2 ms) with RSS 10.1 vs 120.5 MiB; status
+  -13.6%; noop -15.2%; full build ~neutral/slightly faster.
+- 50k NHM-shaped agent project: targeted single 9.62 vs 17.17 ms; genuine
+  per-page JSON edit targeted 11.41 vs 17.28 ms; full build parity.
+- Template plans (1,500-page full builds): static -20.5%, simple paths
+  -13.3%, loop plan -6.2% vs v4.21.
+- Hybrid-exp matrix (10k): compact metadata +39 B/page (1 dep); hash/hybrid
+  metadata unchanged. Metadata-only refresh still rewrites full page-info
+  files (7.6 MB per 10k-page touch) and remains an open write-amplification
+  item.
+
+## Rejected / corrected approaches
+
+- Mmap + `MADV_DONTNEED` page release regressed random-target time (1M:
+  335 vs 227 ms) and was replaced by bounded `pread` (parity time, -92% RSS
+  at 3M).
+- Re-scanning rejected templates on every page regressed NHM-shaped full
+  build by 8.2%; negative plan caching restored parity.
+
+## Remaining work and limits
+
+- Runtime 2.0 CP24 bytecode template execution was not integrated or
+  benchmarked against legacy in this session; lightweight plans are retained
+  provisionally and the CP24 archive remains preserved. Legacy renderer is
+  not removed.
+- Hybrid-exp remains experimental metadata-based detection; no claim of
+  equivalence to unconditional content hashing. Shared-dependency
+  deduplication and consolidated/overlay metadata to eliminate page-info
+  write amplification are not implemented.
+- Reverse dependency indexing was assessed but not introduced: global
+  incremental builds still validate every potentially output-affecting
+  dependency (correctness-preserving), and no measured workload justified a
+  new persistent index with deletion/rename/dynamic-dependency coverage.
+- `tracked.json` mutations still load and rewrite the full registry and
+  invalidate the full cache; targeted additions/deletions only gained the
+  streaming compact serializer.
+- The full local `make test` run reached the long Runtime 2 suite after 40
+  minutes and was terminated by the session timeout; all executed suites were
+  green after the skip-phrase fix, but this is not a completed full-suite
+  certification. Cross-platform CI, independent review and release remain
+  outstanding.

@@ -1,0 +1,228 @@
+{
+  "hybrid_matrix": {
+    "pages": 10000,
+    "modes": {
+      "modified": {
+        "base": {
+          "full_build_ms": 1075.7653989999199,
+          "full_rss_kib": 11552,
+          "after_touch_ms": 746.1830540000847,
+          "after_touch_stderr_tail": "",
+          "noop_ms": 91.36552499990103,
+          "noop_rss_kib": 11812,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 670
+          }
+        },
+        "cand": {
+          "full_build_ms": 1080.4564339998706,
+          "full_rss_kib": 11680,
+          "after_touch_ms": 706.0044150000522,
+          "after_touch_stderr_tail": "NIFT_HYBRID_STATS hashes=0 bytes=0 metadata-refreshes=0 metadata-bytes=0",
+          "noop_ms": 93.7672970001131,
+          "noop_rss_kib": 11684,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 670
+          }
+        }
+      },
+      "hash": {
+        "base": {
+          "full_build_ms": 1120.8643449999727,
+          "full_rss_kib": 11680,
+          "after_touch_ms": 148.2395999998971,
+          "after_touch_stderr_tail": "",
+          "noop_ms": 129.8431719999371,
+          "noop_rss_kib": 11172,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 722
+          }
+        },
+        "cand": {
+          "full_build_ms": 1176.9901140000911,
+          "full_rss_kib": 11812,
+          "after_touch_ms": 147.9343290000088,
+          "after_touch_stderr_tail": "NIFT_HYBRID_STATS hashes=1 bytes=44 metadata-refreshes=0 metadata-bytes=0",
+          "noop_ms": 138.43928899996172,
+          "noop_rss_kib": 11044,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 722
+          }
+        }
+      },
+      "hybrid": {
+        "base": {
+          "full_build_ms": 1140.6954779999978,
+          "full_rss_kib": 11936,
+          "after_touch_ms": 828.1703880002169,
+          "after_touch_stderr_tail": "",
+          "noop_ms": 144.07270100014102,
+          "noop_rss_kib": 11044,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 722
+          }
+        },
+        "cand": {
+          "full_build_ms": 1108.9266320000206,
+          "full_rss_kib": 11556,
+          "after_touch_ms": 795.5684739999924,
+          "after_touch_stderr_tail": "NIFT_HYBRID_STATS hashes=0 bytes=0 metadata-refreshes=0 metadata-bytes=0",
+          "noop_ms": 122.91758499986827,
+          "noop_rss_kib": 11044,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 722
+          }
+        }
+      },
+      "hybrid-exp": {
+        "cand": {
+          "full_build_ms": 1152.4106249999022,
+          "full_rss_kib": 11936,
+          "after_touch_ms": 1177.3206549999031,
+          "after_touch_stderr_tail": "NIFT_HYBRID_STATS hashes=1 bytes=44 metadata-refreshes=10000 metadata-bytes=7605560",
+          "noop_ms": 118.93794899992827,
+          "noop_rss_kib": 11168,
+          "sizes": {
+            ".nift/tracked.json": 707794,
+            ".nift/public/tracked-cache.bin": 0,
+            ".nift/public/page-cache.bin": 0,
+            ".nift/public/page-cache-delta.bin": 0,
+            "info_files": 10000,
+            "info_size_sample": 761
+          }
+        }
+      }
+    },
+    "hybrid_exp_info_size": 761,
+    "hash_info_size": 722,
+    "hybrid_exp_overhead_bytes": 39
+  },
+  "template_matrix": {
+    "static": {
+      "base": {
+        "median_ms": 194.25907949994325,
+        "samples_ms": [
+          190.18612999980178,
+          193.5593319999498,
+          190.7373199999256,
+          192.31633799995507,
+          194.95882699993672,
+          191.88960799988308,
+          200.93538600008287,
+          196.40157300000283,
+          208.82224699994367,
+          205.75641599998562
+        ]
+      },
+      "cand": {
+        "median_ms": 154.46682800006784,
+        "samples_ms": [
+          152.46990499986168,
+          152.83013999987816,
+          157.7751080001235,
+          155.41327599999022,
+          153.52038000014545,
+          152.52384300015365,
+          161.08670799985703,
+          148.9681529999416,
+          157.94815799995376,
+          167.9746930001329
+        ]
+      }
+    },
+    "paths": {
+      "base": {
+        "median_ms": 223.60262349991444,
+        "samples_ms": [
+          213.54251000002478,
+          235.7975150000584,
+          233.26955700008511,
+          223.4214239999801,
+          223.11588000002303,
+          219.57181399989167,
+          229.2134439999245,
+          223.78382299984878,
+          217.90095300002577,
+          231.33274599990727
+        ]
+      },
+      "cand": {
+        "median_ms": 193.9712445000623,
+        "samples_ms": [
+          181.57430500014016,
+          200.50439800002096,
+          193.60454899992874,
+          193.6400990000493,
+          208.1161990001874,
+          194.30239000007532,
+          188.1436369999392,
+          196.51839999983167,
+          196.18003400000816,
+          193.4004659999573
+        ]
+      }
+    },
+    "loop": {
+      "base": {
+        "median_ms": 240.86110250004822,
+        "samples_ms": [
+          228.8809819999642,
+          229.39014899998256,
+          231.1639520000881,
+          237.35741099994812,
+          242.40182600010485,
+          244.05883800000083,
+          242.56342900002892,
+          239.3203789999916,
+          248.43598200004635,
+          248.37871199997608
+        ]
+      },
+      "cand": {
+        "median_ms": 226.0104010000532,
+        "samples_ms": [
+          217.67835800005741,
+          221.5209109999705,
+          220.30140499987283,
+          220.78159600005165,
+          232.37321100009467,
+          223.65688100012449,
+          243.38945799991052,
+          229.9169200000506,
+          228.36392099998193,
+          228.73081800003092
+        ]
+      }
+    }
+  }
+}
