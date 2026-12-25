@@ -14,7 +14,19 @@
 
 namespace nift::rt {
 
-enum class NativeId : std::uint16_t { Print };
+enum class NativeId : std::uint16_t {
+    Print,
+    // CP24 compiler-only output sites; deliberately outside the built-in range.
+    // No script name and no renumbering of existing native/built-in IDs.
+    TemplateAppend = 0xffff,
+    TemplateBinding = 0xfffe,
+    TemplateInsert = 0xfffd,
+    TemplateBlockBegin = 0xfffc,
+    TemplateBlockEnd = 0xfffb,
+    TemplateLoopInit = 0xfffa,
+    TemplateLoopIter = 0xfff9,
+    TemplateLoopDone = 0xfff8
+};
 // CallNative operand b: a NativeId below kFirstBuiltin, a CP14 built-in
 // (natives::BuiltinId = b - kFirstBuiltin, rt/builtin_bind.h) from there on.
 inline constexpr std::uint16_t kFirstBuiltin = 1;

@@ -37,11 +37,19 @@ namespace {
 
 inline bool both_int(const Value& a, const Value& b) { return a.is(Kind::Int) && b.is(Kind::Int); }
 inline bool truth(const Value& v) { return v.is(Kind::Bool) ? v.as_bool() : truthy(v); }
+// Template executions admit no handle/parallel operations: one empty table per
+// worker thread avoids per-page handle-table and transfer-map construction.
+handles::HandleTable& template_handle_table() {
+    thread_local handles::HandleTable table;
+    return table;
+}
 } // namespace
 Vm::Vm(const Program& program, VmOptions options)
     : program_(program), options_(options),
-      handle_table_owner_(std::make_shared<handles::HandleTable>(handles::table_options_from_environment())),
-      handle_table_(*handle_table_owner_) {
+      handle_table_owner_(options_.template_output ? nullptr
+          : std::make_shared<handles::HandleTable>(handles::table_options_from_environment())),
+      handle_table_(options_.template_output ? template_handle_table() : *handle_table_owner_) {
+    const bool template_mode = options_.template_output != nullptr;
     session_globals_ = options_.session_globals;
     reset_collection_tag_serial();
     if (!options_.cooperative_tasks && !options_.parallel) {
@@ -49,22 +57,31 @@ Vm::Vm(const Program& program, VmOptions options)
         if (cooperative != nullptr && cooperative[0] == '1' && cooperative[1] == '\0')
             options_.cooperative_tasks = true;
     }
-    if (program.has_coroutines && !options_.cooperative_tasks && !options_.parallel)
+    if (!template_mode && program.has_coroutines && !options_.cooperative_tasks && !options_.parallel)
         options_.parallel = ParallelRuntime::from_environment(options_.heap_budget);
     if (options_.parallel && !options_.current_task && !options_.parallel_output)
         options_.parallel_output = std::make_shared<ParallelOutput>();
     program_has_collection_boundaries_ = program.has_collection_boundaries;
-    open_handle_runtime();
+    if (!template_mode) open_handle_runtime();
     for (const auto& proto : program_.protos) protos_.push_back(proto.get());
     named_functions_.resize(protos_.size());
     seed_registered_structs();
-    stack_.resize(256);
-    global_ready_.resize(256);
-    frames_.reserve(64);
+    if (template_mode) {
+        std::size_t initial = 64;
+        if (!program_.protos.empty() && program_.protos.front())
+            initial = std::max<std::size_t>(initial, program_.protos.front()->nregs + 1);
+        stack_.resize(initial);
+        global_ready_.resize(initial);
+        frames_.reserve(8);
+    } else {
+        stack_.resize(256);
+        global_ready_.resize(256);
+        frames_.reserve(64);
+    }
     if (next_frame_check_ > options_.max_frames) next_frame_check_ = options_.max_frames;
     update_heap_limit();
     if (program.has_coroutines) coro_init();  // CP22 (vm_coro.cpp)
-    if (transfer_map_ == nullptr) {
+    if (!template_mode && transfer_map_ == nullptr) {
         transfer_map_owner_ = std::make_shared<ProgramTransferMap>(program_);
         transfer_map_ = transfer_map_owner_.get();
     }

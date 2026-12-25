@@ -11,7 +11,7 @@ namespace nift::rt {
 Vm::~Vm() {
     release_sort_protection();  // B2 (owner E): no protected receiver outlives its VM
     coro_abort_parallel();
-    handle_table_.shutdown_noexcept();
+    if (!options_.template_output) handle_table_.shutdown_noexcept();
 }
 // CP23 x CP19 (item 2): tasks finish and their output drains first; the Script
 // context then closes through CP19's complete_run, which keeps a persistent

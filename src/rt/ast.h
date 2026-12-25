@@ -30,7 +30,10 @@ enum class NodeKind : std::uint8_t {
     // claim to reproduce (run-time-detected errors, irregular legacy parses).
     // A compilation unit that contains one falls back to the legacy engine
     // as a whole (D-001).
-    Opaque
+    Opaque,
+    // CP24 generated leaf only: flags is a per-invocation string-slot index.
+    // The script parser never produces this node; it has no children.
+    TemplateSlot
 };
 
 enum class Op : std::uint8_t {

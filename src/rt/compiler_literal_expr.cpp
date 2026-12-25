@@ -65,6 +65,7 @@ bool UnitCompiler::constant_of(const Node& node, Value& value, bool& is_constant
             return true;
         case NodeKind::True: case NodeKind::False: value = Value::boolean(node.kind == NodeKind::True); return true;
         case NodeKind::Null: value = Value::null(); return true;
+        case NodeKind::TemplateSlot: value = Value::integer(node.flags); return true;
         case NodeKind::Unary: {
             const Node& operand = ast_.at(node.a);
             if (node.op != Op::Neg || operand.kind != NodeKind::Number) break;

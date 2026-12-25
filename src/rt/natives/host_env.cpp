@@ -52,6 +52,23 @@ Status host_getenv(const Context& context, const Value* args, std::uint32_t argc
     host::HostCall call(context.host, host::HostOp::Getenv, "getenv");
     call.set_arg(name);
     if (call.begin() != host::HostStatus::Ok) return fail_host(call, call.status(), call.error(), error);
+    if (context.environment && context.environment->lookup) {
+        auto value = context.environment->lookup(context.environment->context, name);
+        if (value.status == nift::HostStatus::Error)
+            return fail_host(call, host::HostStatus::Fatal,
+                             host_error("host.service_failed", "getenv: " + value.error), error);
+        host::Observation observation;
+        if (value.status == nift::HostStatus::Found) {
+            if (!reserve_result(context, value.value.size()))
+                return fail_host(call, host::HostStatus::Limit,
+                                 host_error("limit.exceeded", "getenv: value exceeds the memory budget"), error);
+            observation.env_value = value.value;
+        }
+        if (finish_host(call, value.status == nift::HostStatus::Found ? "found" : "unset", observation, error)
+            != Status::Ok) return Status::Error;
+        out = value.status == nift::HostStatus::Found ? make_string(std::move(value.value)) : Value::null();
+        return Status::Ok;
+    }
     const char* value = std::getenv(name.c_str());
     std::optional<std::string> configured;
     if (context.host.environment_overrides) {

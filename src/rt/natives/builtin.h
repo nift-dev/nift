@@ -29,6 +29,7 @@
 //     stays exact (heap_account.h).
 #include "rt/handles/native_access.h"
 #include "rt/host/host_call.h"
+#include "rt/host/environment.h"
 #include "rt/value.h"
 
 #include <cstddef>
@@ -77,6 +78,7 @@ struct Context {
     // N1: the code of the failing HostCall in this call (empty when the native
     // has no HostCall, e.g. validate's schema.rejected).
     std::string host_error_code;
+    const host::Environment* environment = nullptr;  // borrowed invocation service
     // Output-order repair (D-072 #1, D-073 #3): the VM's output sink for natives that write program output (cat),
     // publication of the VM's pending output before an operation on the process's own stdout or stderr, and whether
     // the call runs in a worker (a thread() or async() task), which may not open a std-stream handle.

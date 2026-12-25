@@ -44,7 +44,7 @@ const char* node_kind_name(NodeKind kind) {
         "Throw", "Break", "Continue", "Try", "Command", "TemplateStmt", "Comment", "Pattern",
         "Number", "String", "StringPart", "True", "False", "Null", "Ident", "Unary", "Binary", "Logical",
         "Coalesce", "Ternary", "Call", "Member", "SafeMember", "Index", "SafeIndex", "Array", "Object",
-        "Property", "Lambda", "Spread", "Await", "Opaque"};
+        "Property", "Lambda", "Spread", "Await", "Opaque", "TemplateSlot"};
     return names[static_cast<int>(kind)];
 }
 

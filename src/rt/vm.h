@@ -50,7 +50,15 @@ struct ParallelTaskRecord;
 struct ParallelWait;
 class ProgramTransferMap;
 class TransferProtoMap;
-namespace host { struct HostCallEnv; }
+namespace host { struct HostCallEnv; struct Environment; }
+// Per-invocation output state for compiled template control blocks. Holds only
+// output offsets and indentation strings; destroyed with the invocation.
+struct TemplateOutputState {
+    struct BlockFrame { std::size_t offset = 0; std::string indent; };
+    struct LoopFrame { std::string indent; bool first = true; };
+    std::vector<BlockFrame> blocks;
+    std::vector<LoopFrame> loops;
+};
 inline constexpr std::size_t kMaxEvidenceLines = 4096;
 // Legacy limit of nested user-callable frames (ParserHelpers.cpp kMaxCallableDepth).
 inline constexpr std::size_t kLegacyMaxDepth = 64;
@@ -88,6 +96,11 @@ struct VmOptions {
     // CP23: canonical wire map of the clone (root proto indices at every depth).
     std::shared_ptr<const TransferProtoMap> transfer_map;
     const host::HostCallEnv* host_env = nullptr;
+    // CP24: immutable invocation strings, never code/cache state. Borrowed
+    // until the VM (including its stack/unwind state) has been destroyed.
+    const std::vector<std::string>* template_values = nullptr;
+    const host::Environment* environment = nullptr;
+    TemplateOutputState* template_output = nullptr;
     const std::vector<std::uint8_t>* global_ready_seed = nullptr;
     std::vector<std::uint64_t> registered_struct_versions;  // R8: schemas at task spawn time
     const std::vector<const void*>* unsafe_callable_codes = nullptr;

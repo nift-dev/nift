@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <string_view>
 
 namespace nift::flags {
 inline std::atomic<std::uint64_t>& environment_generation() { static std::atomic<std::uint64_t> g{1}; return g; }
@@ -26,4 +27,15 @@ inline bool p4_disable() { static std::atomic<std::uint64_t> s{0}; return cached
 inline bool p4_trace()   { static std::atomic<std::uint64_t> s{0}; return cached_flag("NIFT_P4_TRACE", s); }
 inline bool p4_shape()   { static std::atomic<std::uint64_t> s{0}; return cached_flag("NIFT_P4_SHAPE", s); }
 inline bool p4_bridge()  { static std::atomic<std::uint64_t> s{0}; return cached_flag("NIFT_P4_BRIDGE", s); }
+// Only admission/routing checks this; no VM object is constructed while off.
+inline bool vm_templates() {
+    static std::atomic<std::uint64_t> slot{0};
+    const auto generation = environment_generation().load(std::memory_order_relaxed);
+    const auto cached = slot.load(std::memory_order_relaxed);
+    if ((cached >> 1) == generation) return (cached & 1u) != 0;
+    const char* value = std::getenv("NIFT_VM_TEMPLATES");
+    const bool enabled = value && *value && std::string_view(value) != "0";
+    slot.store((generation << 1) | (enabled ? 1u : 0u), std::memory_order_relaxed);
+    return enabled;
+}
 } // namespace nift::flags

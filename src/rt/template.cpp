@@ -1,0 +1,166 @@
+#include "rt/template.h"
+#include "rt/template_lexer.h"
+
+#include "rt/compiler.h"
+#include "rt/native.h"
+#include "rt/parser.h"
+#include "rt/unit_check.h"
+
+#include <utility>
+
+// rt-lint: cold-file template compilation; never entered by legacy routing
+namespace nift::rt {
+namespace template_detail {
+
+void Lowered::append(std::string_view text, std::size_t origin) {
+    script.append(text.data(), text.size());
+    offsets.insert(offsets.end(), text.size(), static_cast<std::uint32_t>(origin));
+}
+
+void Lowered::mapped(std::string_view text, std::size_t origin) {
+    for (std::size_t k = 0; k < text.size(); ++k) append(text.substr(k, 1), origin + k);
+}
+
+void Lowered::expression(std::string_view text, std::size_t origin) {
+    append("print(", origin);
+    mapped(text, origin);
+    append(");\n", origin);
+}
+
+void Lowered::statement(std::string_view text, std::size_t origin) {
+    mapped(text, origin);
+    append(";\n", origin + text.size());
+}
+
+void Lowered::marker(TemplateMarkerKind kind, std::size_t origin) {
+    const auto call = static_cast<std::uint32_t>(script.size());
+    append("print(", origin);
+    const auto argument = static_cast<std::uint32_t>(script.size());
+    append("0);\n", origin);
+    markers.push_back({call, argument, kind});
+}
+
+void Lowered::literal(std::string_view text, std::size_t origin) {
+    if (text.empty()) return;
+    append("print(\"", origin);
+    for (char c : text) {
+        switch (c) {
+            case '\\': append("\\\\", origin); break;
+            case '"': append("\\\"", origin); break;
+            case '\n': append("\\n", origin); break;
+            case '\r': append("\\r", origin); break;
+            case '\t': append("\\t", origin); break;
+            // Generated literals must not trigger script interpolation.
+            case '$': append("\");print(\"$\");print(\"", origin); break;
+            default: append(std::string_view(&c, 1), origin); break;
+        }
+    }
+    append("\");\n", origin);
+}
+
+bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origin) {
+    if (slots.size() >= 65535) return refuse("template-slot-limit", origin);
+    const auto index = static_cast<std::uint16_t>(slots.size());
+    slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin)});
+    const auto call = static_cast<std::uint32_t>(script.size());
+    append("print(", origin);
+    sites.push_back({call, static_cast<std::uint32_t>(script.size()), index});
+    append("0);\n", origin);
+    return true;
+}
+
+bool Lowered::refuse(std::string why, std::size_t at) {
+    reason = std::move(why);
+    offset = static_cast<std::uint32_t>(at);
+    return false;
+}
+
+} // namespace template_detail
+
+TemplateCompileResult compile_template(std::string_view source, bool website) {
+    TemplateCompileResult result;
+#if defined(NIFT_TEMPLATE_MUTANT) && NIFT_TEMPLATE_MUTANT == 3
+    result.reason = "template-entry-trap";
+    return result;
+#endif
+    if (source.size() > 16 * 1024 * 1024) {
+        result.reason = "template-source-limit";
+        return result;
+    }
+    auto lowered = template_detail::lower(source, website);
+    if (!lowered.reason.empty()) {
+        result.reason = std::move(lowered.reason);
+        result.offset = lowered.offset;
+        return result;
+    }
+    Ast ast(lowered.script);
+    const auto parsed = parse_script(ast);
+    const auto origin = [&](std::uint32_t offset) {
+        return offset < lowered.offsets.size() ? lowered.offsets[offset] : 0u;
+    };
+    if (!parsed.ok) {
+        result.reason = "template-expression-syntax";
+        result.offset = origin(parsed.error.offset);
+        return result;
+    }
+    const auto shape = check_unit_depth(ast, parsed.root);
+    if (!shape.ok || first_opaque_node(ast, parsed.root) != kNoNode) {
+        result.reason = "template-expression-opaque";
+        result.offset = origin(shape.offset);
+        return result;
+    }
+    for (std::size_t k = 0; k < ast.size(); ++k) {
+        auto& node = ast.at(static_cast<NodeId>(k));
+        if (node.kind != NodeKind::Number) continue;
+        for (const auto& site : lowered.sites) {
+            if (node.begin != site.argument) continue;
+            node.kind = NodeKind::TemplateSlot;
+            node.flags = site.slot;
+            break;
+        }
+    }
+    auto compiled = compile_unit(ast, parsed.root);
+    if (!compiled.program) {
+        result.reason = "template-expression:" + compiled.reason;
+        result.offset = origin(compiled.offset);
+        return result;
+    }
+    // Generated print sites are the ONLY print calls admitted by lower().
+    // Rebind before publishing immutable code; never reinterpret public print.
+    for (auto& proto : compiled.program->protos) {
+        for (std::size_t k = 0; k < proto->code.size(); ++k) {
+            auto& instruction = proto->code[k];
+            if (instruction.op != OpCode::CallNative || instruction.b != 0) continue;
+            NativeId native = NativeId::TemplateAppend;
+            bool bound = false;
+            for (const auto& site : lowered.sites) {
+                if (proto->offsets[k] != site.call) continue;
+                native = lowered.slots[site.slot].kind == TemplateSlotKind::Metadata
+                    ? NativeId::TemplateBinding : NativeId::TemplateInsert;
+                bound = true;
+                break;
+            }
+            if (!bound) for (const auto& marker : lowered.markers) {
+                if (proto->offsets[k] != marker.call) continue;
+                switch (marker.kind) {
+                    case template_detail::TemplateMarkerKind::BlockBegin: native = NativeId::TemplateBlockBegin; break;
+                    case template_detail::TemplateMarkerKind::BlockEnd: native = NativeId::TemplateBlockEnd; break;
+                    case template_detail::TemplateMarkerKind::LoopInit: native = NativeId::TemplateLoopInit; break;
+                    case template_detail::TemplateMarkerKind::LoopIter: native = NativeId::TemplateLoopIter; break;
+                    case template_detail::TemplateMarkerKind::LoopDone: native = NativeId::TemplateLoopDone; break;
+                }
+                bound = true;
+                break;
+            }
+            (void)bound;
+            instruction.b = static_cast<std::uint16_t>(native);
+        }
+        for (auto& offset : proto->offsets) offset = origin(offset);
+    }
+    result.program = std::move(compiled.program);
+    result.slots = std::move(lowered.slots);
+    result.display = std::move(lowered.display);
+    return result;
+}
+
+} // namespace nift::rt

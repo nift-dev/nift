@@ -22,6 +22,10 @@
 
 namespace nift::rt {
 
+static_assert(kFirstBuiltin + static_cast<std::uint16_t>(natives::BuiltinId::Count) <=
+                  static_cast<std::uint16_t>(NativeId::TemplateInsert),
+              "built-in IDs overlap compiler-only template natives");
+
 namespace {
 // B1: the opt-in NIFT_FS_ROOT policy for standalone scripts, built once
 // from the same canonical invocation setting legacy's Parser reads. A
@@ -132,6 +136,7 @@ bool Vm::builtin(const Instr& in, const Proto* proto, Value* R, Fault& fault) {
         context.host.paths = &vm_path_policy();
     }
     context.host.error_code = &context.host_error_code;  // N1: per-call Host code
+    context.environment = options_.environment;
     context.handles =
         handles::HandleAccess{&handle_table_, handle_context_open_ ? handle_context_ : handles::kDetached};
     context.vm = this; context.emit = &Vm::native_emit; context.publish = &Vm::native_publish;  // output order

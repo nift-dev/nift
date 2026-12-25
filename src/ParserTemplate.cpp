@@ -4,6 +4,7 @@
 #include "rt/thread_owned.h"
 #include "Parser.h"
 #include "FeatureFlags.h"
+#include "ParserVmTemplate.h"
 #include "ParserHelpers.h"
 #include "FrontMatter.h"
 #include "FileSystem.h"
@@ -3633,6 +3634,13 @@ RenderResult Parser::render_composed(const RenderSource& template_source,
         template_content = template_source.text;
     }
 
+    if (nift::flags::vm_templates()) {
+        if (!template_source.dependency.empty()) result_.dependencies.insert(template_source.dependency);
+        nift::detail::render_template_on_vm(host_, tracked_info_, result_, template_content, template_identity,
+            page_source ? &*page_source : nullptr, require_exactly_one_content, observing(),
+            resource_path_authority_.enforce_project_root || resource_path_authority_.enforce_filesystem_root);
+        return result_;
+    }
     page_source_ = page_source;
     input_stack_.push_back(template_identity);
     if (!template_source.dependency.empty()) result_.dependencies.insert(template_source.dependency);
@@ -3675,7 +3683,13 @@ RenderResult Parser::render_unsettled() {
         auto fm = frontmatter::parse_inline(content_source.content ? *content_source.content : std::string{});
         if (!fm.error.empty()) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,fm.error}; return result_; }
         if (tracked_info_.frontmatter_value() && fm.present) { result_.ok=false; result_.error={tracked_info_.name,content_path,0,"multiple front matter sources are not allowed"}; return result_; }
-        auto result = parse(fm.body, content_path, 0, SourceProvenance::FileBacked);
+        RenderResult result;
+        if (nift::flags::vm_templates()) {
+            nift::detail::render_template_on_vm(host_, tracked_info_, result_, fm.body, content_path,
+                nullptr, false, observing(), resource_path_authority_.enforce_project_root ||
+                resource_path_authority_.enforce_filesystem_root, true);
+            result = result_;
+        } else result = parse(fm.body, content_path, 0, SourceProvenance::FileBacked);
         result.content_used = true;
         if (content_source.content) result.dependencies.insert(host_.relative(content_path));
         return result;

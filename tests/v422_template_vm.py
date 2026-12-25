@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""v4.22 opt-in Runtime 2.0 bytecode template execution contracts.
+
+Compares legacy and compiled-template output bytes, observations, diagnostics,
+cache witnesses, incremental equivalence, composition boundaries and refusal
+before Host effects. Production default remains the legacy renderer.
+"""
+import argparse, json, os, pathlib, shutil, subprocess, sys, tempfile
+AP = argparse.ArgumentParser()
+AP.add_argument("--nift", default=os.environ.get("NIFT_BIN", str(pathlib.Path(__file__).resolve().parents[1] / "nift")))
+A = AP.parse_args()
+if sys.platform == "win32":
+    print("SKIP v4.22 template VM on Windows (POSIX fixture paths)")
+    sys.exit(77)
+NIFT = str(pathlib.Path(A.nift).resolve())
+BASE_ENV = dict(os.environ, NIFT_VM="0")
+CHECKS = 0
+
+def check(label, cond, detail=""):
+    global CHECKS
+    CHECKS += 1
+    if not cond:
+        raise AssertionError(f"{label}: {detail}")
+
+def write(root, rel, text):
+    p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+
+def setup(root, template, pages=2, content="body\n"):
+    for d in (".nift", "templates/parts", "content/p", "public", "data"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    write(root, ".nift/config.json", json.dumps({"config": {
+        "content-dir": "content/", "content-ext": ".html", "output-dir": "public/", "output-ext": ".html",
+        "default-template": "templates/template.html", "build-threads": 1, "incremental-mode": "modified"}}))
+    write(root, "templates/template.html", template)
+    tracked = []
+    for i in range(pages):
+        tracked.append({"name": f"p{i}", "title": f"Title {i}", "template": "templates/template.html"})
+        write(root, f"content/p{i}.html", content.replace("PAGE", str(i)))
+    write(root, ".nift/tracked.json", json.dumps({"tracked": tracked}))
+
+def run(root, engine="legacy", *args, env=None, ok=True):
+    stats = root / "stats.jsonl"
+    if stats.exists(): stats.unlink()
+    e = dict(BASE_ENV)
+    e["NIFT_VM_TEMPLATES"] = "0" if engine == "legacy" else "1"
+    e["NIFT_TEMPLATE_STATS"] = str(stats)
+    if env: e.update(env)
+    p = subprocess.run([NIFT, *args], cwd=root, env=e, capture_output=True, text=True)
+    if ok and p.returncode != 0:
+        raise AssertionError(f"{' '.join(args)} ({engine}) rc={p.returncode}\n{p.stdout}\n{p.stderr}")
+    if not ok and p.returncode == 0:
+        raise AssertionError(f"{' '.join(args)} unexpectedly succeeded")
+    evidence = [json.loads(line) for line in stats.read_text().splitlines()] if stats.exists() else []
+    return p, evidence
+
+def outputs(root):
+    return {str(p.relative_to(root / "public")): p.read_bytes()
+            for p in sorted((root / "public").rglob("*")) if p.is_file()}
+
+def observations(root):
+    fields = ("dependencies", "absent", "reqs", "dependency-hashes", "environment", "environment-snapshot")
+    result = {}
+    for info in sorted((root / ".nift/public").glob("*.info.json")):
+        data = json.loads(info.read_text())
+        result[info.name] = {k: data[k] for k in fields if k in data}
+    return result
+
+cases = [
+    ("metadata", '<div>$[page.title]|$[title]|$[page.name]|$[name]|@content</div>', None),
+    ("values", '$[1 + 2 * 3]|$[html_escape("<b>")]|@content', None),
+    ("variables", '$[x := 2]$[y := x * 3]$[x]|$[y]|@content', None),
+    ("loop", '<ul>@for(x : [1,2,3]){<li>$[x]</li>}</ul>@content', None),
+    ("loop-multiline", '<ul>\n@for(x : [1,2]){\n<li>$[x]</li>\n}\n</ul>@content', None),
+    ("if", '@if(true){Y}else{N}@content', None),
+    ("if-variable", '$[v := 2]@if(v == 2){EQ}else{NE}@content', None),
+    ("if-chain", '@if(false){A}else if(true){B}else{C}@content', None),
+    ("if-multiline", '<div>\n@if(true){\n<p>Hi</p>\n}\n</div>@content', None),
+    ("include", '@input("parts/p.html")@content', ("PART:$[title]\n",)),
+    ("host-leaf", "@content", ("", None, "host")),
+]
+
+with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
+    base = pathlib.Path(td)
+    for label, template, extra in cases:
+        legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
+        for root in (legacy, vm):
+            setup(root, template, content="body-PAGE\n")
+            write(root, "data/one.txt", "ONE")
+            if extra is not None and label == "include":
+                write(root, "templates/parts/p.html", extra[0])
+            if label == "host-leaf":
+                write(root, "content/p0.html", "$[getenv('V422_TVM_ENV')]|$[exists('data/opt.txt')]|$[open('data/one.txt')]")
+                write(root, "content/p1.html", "$[getenv('V422_TVM_ENV')]|$[exists('data/opt.txt')]|$[open('data/one.txt')]")
+                write(root, "data/one.txt", "ONE")
+                write(root, "data/opt.txt", "now-present")
+        env = {"V422_TVM_ENV": "env-value"}
+        lp, legend = run(legacy, "legacy", "build", "--all", env=env)
+        vp, vev = run(vm, "vm", "build", "--all", env=env)
+        check(f"{label}: legacy did not enter VM adapter", legend == [], legend)
+        check(f"{label}: vm executed", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+        check(f"{label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+        check(f"{label}: observations equal", observations(vm) == observations(legacy),
+              (observations(vm), observations(legacy)))
+        if label == "include":
+            check("include: shared cache reused", sum(e["cache_hits"] for e in vev) >= 1, vev)
+        # No-op never enters the template adapter.
+        _, noop = run(vm, "vm", "build", env=env)
+        check(f"{label}: no-op did not enter adapter", noop == [], noop)
+
+    # Genuine template/content edits keep incremental and clean outputs equal.
+    legacy, vm = base / "inc-legacy", base / "inc-vm"
+    for root in (legacy, vm):
+        setup(root, '<ul>@for(x : [1,2,3]){<li>$[x]-$[title]</li>}</ul>@content', pages=3, content="body-PAGE\n")
+    run(legacy, "legacy", "build", "--all"); run(vm, "vm", "build", "--all")
+    for label, edit in (("content", lambda r: write(r, "content/p1.html", "changed\n")),
+                        ("template", lambda r: write(r, "templates/template.html", '<b>$[title]</b>@content'))):
+        for root in (legacy, vm): edit(root)
+        run(legacy, "legacy", "build"); _, ev = run(vm, "vm", "build")
+        check(f"incremental {label}: vm ran", len(ev) >= 1, ev)
+        check(f"incremental {label}: parity", outputs(vm) == outputs(legacy))
+        clean = base / f"clean-{label}"; shutil.copytree(vm, clean)
+        for generated in (clean / ".nift/public").glob("*.info.json"): generated.unlink()
+        for generated in (clean / "public").rglob("*"):
+            if generated.is_file(): generated.unlink()
+        run(clean, "vm", "build", "--all")
+        check(f"incremental {label}: equals clean", outputs(vm) == outputs(clean))
+
+    # Refusal happens before Host side effects or output publication.
+    refusal = base / "refusal"
+    setup(refusal, "@input('parts/early.html')@input('parts/late.html')@content")
+    write(refusal, "templates/parts/early.html", "$[open('data/one.txt')]")
+    write(refusal, "templates/parts/late.html", "@script { return 1 }")
+    write(refusal, "data/one.txt", "ONE")
+    p, ev = run(refusal, "vm", "build", "--all", ok=False)
+    check("refusal: explicit diagnostic", "template-directive-unadmitted" in p.stderr, p.stderr)
+    check("refusal: no VM execution", ev and all(e["vm_executions"] == 0 for e in ev), ev)
+    check("refusal: no output", not (refusal / "public/p0.html").exists())
+
+    # Host-observing parent expressions with insertions stay refused for order safety.
+    order = base / "order"
+    setup(order, "$[getenv('V422_TVM_ENV')]|@content")
+    p, _ = run(order, "vm", "build", "--all", env={"V422_TVM_ENV": "x"}, ok=False)
+    check("composition order refused", "template-composition-order-unadmitted" in p.stderr, p.stderr)
+
+    # Diagnostic parity on an admitted expression error.
+    diag_l, diag_v = base / "diag-legacy", base / "diag-vm"
+    for root in (diag_l, diag_v):
+        setup(root, "line1\n$[1/0]@content\n", pages=1)
+    lp, _ = run(diag_l, "legacy", "build", "--all", ok=False)
+    vp, _ = run(diag_v, "vm", "build", "--all", ok=False)
+    check("diagnostic: legacy/vm stderr parity", lp.stderr == vp.stderr, (lp.stderr, vp.stderr))
+
+print(f"PASS v422 template VM ({CHECKS} checks)")

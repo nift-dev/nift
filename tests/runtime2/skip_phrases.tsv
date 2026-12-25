@@ -199,3 +199,4 @@ tests/v421_targeted_modes.py	detected	-	print("SKIP v421 targeted modes on Windo
 tests/v421_targeted_scaling.py	detected	-	print("SKIP v421 targeted scaling on Windows (POSIX-only targeted fast path)")
 tests/hybrid_exp.py	detected	-	print("SKIP hybrid-exp on Windows (POSIX metadata contracts)")
 tests/v422_targeted_validation.py	detected	-	print("SKIP v422 targeted validation on Windows (POSIX targeted fast path)")
+tests/v422_template_vm.py	detected	-	print("SKIP v4.22 template VM on Windows (POSIX fixture paths)")
