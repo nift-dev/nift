@@ -31,6 +31,6 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-plan-") as td:
     if p.returncode != 0:
         raise SystemExit(p.stdout + p.stderr)
     got = (root / "public/p/7.html").read_text()
-    if got not in ("<ul><li>1</li><li>2</li><li>3</li></ul>\nchanged7", "<ul><li>1</li><li>2</li><li>3</li></ul>\nchanged7\n"):
+    if got != "<ul><li>1</li><li>2</li><li>3</li></ul>\nchanged7":
         raise SystemExit(f"incremental plan output mismatch: {got!r}")
 print("PASS v422 template plan")
