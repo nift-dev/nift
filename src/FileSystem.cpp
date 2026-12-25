@@ -101,6 +101,8 @@ public:
     void clear() {
         for (auto& entry : entries_) if (entry.second.fd >= 0) { ::close(entry.second.fd); entry.second.fd = -1; }
         entries_.clear();
+        last_valid_ = false;
+        last_fd_ = -1;
     }
     void invalidate(const char* path) {
         if (!path) return;
@@ -110,19 +112,36 @@ public:
         auto it = entries_.find(dir_hash(parent));
         if (it != entries_.end() && it->second.parent.size() == parent.size() &&
             std::memcmp(it->second.parent.data(), parent.data(), parent.size()) == 0) {
+            if (it->second.fd == last_fd_) { last_valid_ = false; last_fd_ = -1; }
             if (it->second.fd >= 0) { ::close(it->second.fd); it->second.fd = -1; }
             entries_.erase(it);
         }
     }
     DirFdLookup lookup(const char* path) {
+        if (!path) return {};
+        return lookup(path, std::strlen(path));
+    }
+    DirFdLookup lookup(const char* path, std::size_t length) {
         const std::uint64_t generation = dir_fd_generation.load(std::memory_order_relaxed);
         if (generation != generation_) {
             clear();
             generation_ = generation;
         }
-        if (!path) return {};
-        const char* slash = std::strrchr(path, '/');
-        if (!slash || slash == path || !slash[1]) return {};
+        if (!path || length == 0) return {};
+        const char* const end = path + length;
+        if (last_valid_ && last_parent_.size() < length && last_parent_.size() + 1 < length &&
+            path[last_parent_.size()] == '/' &&
+            std::memcmp(path, last_parent_.data(), last_parent_.size()) == 0 &&
+            std::memchr(path + last_parent_.size() + 1, '/',
+                        length - last_parent_.size() - 1) == nullptr) {
+            return {last_fd_, path + last_parent_.size() + 1};
+        }
+        const char* slash = end;
+        while (slash > path) {
+            --slash;
+            if (*slash == '/') break;
+        }
+        if (slash == end || slash == path || slash + 1 == end) return {};
         const std::string_view parent(path, static_cast<std::size_t>(slash - path));
         const std::uint64_t h = dir_hash(parent);
         auto found = entries_.find(h);
@@ -130,6 +149,7 @@ public:
             if (found->second.parent.size() == parent.size() &&
                 std::memcmp(found->second.parent.data(), parent.data(), parent.size()) == 0) {
                 found->second.last_used = ++clock_;
+                remember_last(found->second.parent, found->second.fd);
                 return {found->second.fd, slash + 1};
             }
             return {};
@@ -147,20 +167,31 @@ public:
         if (fd < 0) return {};
         if (entries_.size() >= 64) evict_one();
         entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_});
+        remember_last(std::string(parent), fd);
         return {fd, slash + 1};
     }
 private:
+    void remember_last(std::string_view parent, int fd) {
+        if (last_valid_ && last_fd_ == fd && last_parent_.size() == parent.size()) return;
+        last_parent_.assign(parent.data(), parent.size());
+        last_fd_ = fd;
+        last_valid_ = true;
+    }
     void evict_one() {
         auto victim = entries_.end();
         for (auto it = entries_.begin(); it != entries_.end(); ++it)
             if (victim == entries_.end() || it->second.last_used < victim->second.last_used) victim = it;
         if (victim != entries_.end()) {
+            if (victim->second.fd == last_fd_) { last_valid_ = false; last_fd_ = -1; }
             if (victim->second.fd >= 0) { ::close(victim->second.fd); victim->second.fd = -1; }
             entries_.erase(victim);
         }
     }
     std::unordered_map<std::uint64_t, CachedDirFd> entries_;
     std::unordered_map<std::uint64_t, unsigned char> seen_;
+    std::string last_parent_;
+    int last_fd_ = -1;
+    bool last_valid_ = false;
     std::uint64_t clock_ = 0;
     std::uint64_t generation_ = 0;
 };
@@ -1094,6 +1125,37 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
 #endif
     result.exists = true;
     return result;
+}
+
+DependencyStatus dependency_status_native(const char* path, std::size_t length) {
+#ifdef _WIN32
+    (void)length;
+    return dependency_status_native(path);
+#else
+    DependencyStatus result;
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, length);
+    struct stat info{};
+    if (stat_cached_or_path(path, dir, info) != 0) {
+        result.error = std::error_code(errno, std::generic_category());
+        return result;
+    }
+#ifdef __APPLE__
+    result.mtime.seconds = info.st_mtimespec.tv_sec;
+    result.mtime.nanoseconds = static_cast<std::uint32_t>(info.st_mtimespec.tv_nsec);
+    result.ctime.seconds = info.st_ctimespec.tv_sec;
+    result.ctime.nanoseconds = static_cast<std::uint32_t>(info.st_ctimespec.tv_nsec);
+#else
+    result.mtime.seconds = info.st_mtim.tv_sec;
+    result.mtime.nanoseconds = static_cast<std::uint32_t>(info.st_mtim.tv_nsec);
+    result.ctime.seconds = info.st_ctim.tv_sec;
+    result.ctime.nanoseconds = static_cast<std::uint32_t>(info.st_ctim.tv_nsec);
+#endif
+    result.size = info.st_size > 0 ? static_cast<std::uint64_t>(info.st_size) : 0;
+    result.device = static_cast<std::uint64_t>(info.st_dev);
+    result.inode = static_cast<std::uint64_t>(info.st_ino);
+    result.exists = true;
+    return result;
+#endif
 }
 
 DependencyStatus dependency_status(const fs::path& path) {

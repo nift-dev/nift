@@ -120,6 +120,7 @@ public:
             std::uint32_t size = 0;
             bool occupied = false;
             bool observed_simple = false;
+            bool stable = false;
             std::string key;
             filesystem::DependencyStatus status;
         };
@@ -169,28 +170,34 @@ public:
             return static_cast<std::size_t>(v) & 255u;
         }
         void remember_pointer(std::string_view key, const filesystem::DependencyStatus& status,
-                              bool observed_simple) {
+                              bool observed_simple, bool stable = false) {
             if (pointer_slots.empty()) pointer_slots.resize(256);
             PointerEntry& entry = pointer_slots[pointer_slot_index(key.data(), key.size())];
             entry.data = key.data();
             entry.size = static_cast<std::uint32_t>(key.size());
             entry.occupied = true;
             entry.observed_simple = observed_simple;
-            entry.key.assign(key);
+            entry.stable = stable;
+            if (!stable) entry.key.assign(key);
+            else entry.key.clear();
             entry.status = status;
         }
-        const filesystem::DependencyStatus* pointer_alias(std::string_view key) const {
+        const filesystem::DependencyStatus* pointer_alias(std::string_view key, bool stable = false) const {
             if (pointer_slots.empty()) return nullptr;
             const PointerEntry& entry = pointer_slots[pointer_slot_index(key.data(), key.size())];
-            if (entry.occupied && entry.observed_simple && entry.data == key.data() &&
-                entry.size == key.size() && entry.key == key) return &entry.status;
+            if (!entry.occupied || !entry.observed_simple || entry.data != key.data() ||
+                entry.size != key.size()) return nullptr;
+            if (stable && entry.stable) return &entry.status;
+            if (entry.stable) return nullptr;
+            if (!entry.key.empty() && entry.key == key) return &entry.status;
             return nullptr;
         }
-        const filesystem::DependencyStatus* find_or_remember(std::string_view key, std::uint64_t& h, bool& should_cache) {
+        const filesystem::DependencyStatus* find_or_remember(std::string_view key, std::uint64_t& h, bool& should_cache,
+                                                             bool stable = false) {
             if (!pointer_slots.empty()) {
                 const PointerEntry& entry = pointer_slots[pointer_slot_index(key.data(), key.size())];
                 if (entry.occupied && entry.data == key.data() && entry.size == key.size() &&
-                    entry.key == key) {
+                    ((stable && entry.stable) || entry.key == key)) {
                     h = 0;
                     should_cache = false;
                     return &entry.status;
@@ -212,7 +219,7 @@ public:
             return nullptr;
         }
         void emplace_hashed(std::string_view key, const filesystem::DependencyStatus& status, std::uint64_t h,
-                            bool observed_simple = false) {
+                            bool observed_simple = false, bool stable = false) {
             if (count >= 8192) return;
             if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
                 std::vector<Entry> next(std::max<std::size_t>(16, slots.empty() ? 16 : slots.size() * 2));
@@ -227,13 +234,13 @@ public:
             while (slots[pos].occupied) {
                 if (slots[pos].hash == h && slots[pos].key == key) {
                     slots[pos].status = status;
-                    remember_pointer(key, status, observed_simple);
+                    remember_pointer(key, status, observed_simple, stable);
                     return;
                 }
                 pos = (pos + 1) & (slots.size() - 1);
             }
             slots[pos].occupied = true; slots[pos].hash = h; slots[pos].key.assign(key); slots[pos].status = status; ++count;
-            remember_pointer(key, status, observed_simple);
+            remember_pointer(key, status, observed_simple, stable);
         }
         void clear() { slots.clear(); pointer_slots.clear(); count = 0; seen.clear(); last_content_parent.clear(); last_content_parent_valid = false; last_content_skip = false; last_output_parent.clear(); last_output_parent_valid = false; last_output_checked = false; }
     };
@@ -342,8 +349,9 @@ private:
     mutable std::string pending_sidecar_cache_;
     mutable std::vector<project_read::TrackingMutation> pending_tracking_mutations_;
     void flush_pending_sidecar_cache();
-    filesystem::DependencyStatus cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const;
-    bool observed_path_exists(std::string_view path, DependencyStatusCache* cache) const;
+    filesystem::DependencyStatus cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache,
+                                                          bool stable_key = false) const;
+    bool observed_path_exists(std::string_view path, DependencyStatusCache* cache, bool stable_key = false) const;
     std::atomic<bool> mutation_started_{false};
     std::atomic<bool> unresolved_mutation_{false};
     // True once build_many processed every job (each one succeeded, failed

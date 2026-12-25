@@ -48,6 +48,9 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <dirent.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #endif
 
 namespace fs = std::filesystem;
@@ -345,14 +348,30 @@ std::uint64_t compact_hash_string(std::uint64_t h, std::string_view value) {
     if (!value.empty()) h = filesystem::hash_bytes_update(h, value.data(), value.size());
     return h;
 }
-std::uint64_t compact_hash_bytes_fast(std::uint64_t h, const void* data, std::size_t size) {
+#if defined(__GNUC__)
+#define NIFT_TEMPLATE_INLINE inline __attribute__((always_inline))
+#else
+#define NIFT_TEMPLATE_INLINE inline
+#endif
+NIFT_TEMPLATE_INLINE std::uint64_t compact_hash_word(std::uint64_t h, const unsigned char* p) {
+    std::uint64_t word = 0;
+    std::memcpy(&word, p, sizeof(word));
+    h ^= word + 0x9e3779b97f4a7c15ull;
+    h *= 0xbf58476d1ce4e5b9ull;
+    return (h << 27) | (h >> 37);
+}
+NIFT_TEMPLATE_INLINE std::uint64_t compact_hash_bytes_fast(std::uint64_t h, const void* data, std::size_t size) {
     const auto* p = static_cast<const unsigned char*>(data);
+    while (size >= 32) {
+        h = compact_hash_word(h, p);
+        h = compact_hash_word(h, p + 8);
+        h = compact_hash_word(h, p + 16);
+        h = compact_hash_word(h, p + 24);
+        p += 32;
+        size -= 32;
+    }
     while (size >= 8) {
-        std::uint64_t word = 0;
-        std::memcpy(&word, p, sizeof(word));
-        h ^= word + 0x9e3779b97f4a7c15ull;
-        h *= 0xbf58476d1ce4e5b9ull;
-        h = (h << 27) | (h >> 37);
+        h = compact_hash_word(h, p);
         p += 8;
         size -= 8;
     }
@@ -365,7 +384,7 @@ std::uint64_t compact_hash_bytes_fast(std::uint64_t h, const void* data, std::si
     }
     return h;
 }
-std::uint64_t compact_hash_string_fast(std::uint64_t h, std::string_view value) {
+NIFT_TEMPLATE_INLINE std::uint64_t compact_hash_string_fast(std::uint64_t h, std::string_view value) {
     const std::uint64_t length = value.size();
     h = compact_hash_bytes_fast(h, &length, sizeof(length));
     if (!value.empty()) h = compact_hash_bytes_fast(h, value.data(), value.size());
@@ -860,6 +879,74 @@ bool ProjectInfo::packed_metadata_header_for_targets(std::size_t& tracked_count,
 #endif
 }
 
+namespace {
+constexpr char kPageCacheWitnessMagic[16] = {'N','I','F','T','P','C','V','A','L','1','\0','\0','\0','\0','\0','\0'};
+constexpr std::size_t kPageCacheWitnessSize = 112;
+constexpr std::int64_t kPageCacheValidationRaceWindowNs = 2'000'000'000ll;
+#ifndef _WIN32
+std::int64_t page_cache_stat_latest_ns(const struct stat& st) {
+    auto to_ns = [](std::int64_t sec, std::int64_t nsec) {
+        return sec * 1000000000ll + nsec;
+    };
+    const std::int64_t mtime = to_ns(static_cast<std::int64_t>(st.st_mtim.tv_sec), st.st_mtim.tv_nsec);
+    const std::int64_t ctime = to_ns(static_cast<std::int64_t>(st.st_ctim.tv_sec), st.st_ctim.tv_nsec);
+    return std::max(mtime, ctime);
+}
+std::int64_t page_cache_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
+bool same_page_cache_stat(const struct stat& a, const struct stat& b) {
+    return a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size &&
+           a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec == b.st_mtim.tv_nsec &&
+           a.st_ctim.tv_sec == b.st_ctim.tv_sec && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
+}
+std::uint64_t page_cache_witness_checksum(const unsigned char* data) {
+    return filesystem::hash_bytes_update(filesystem::kHashBytesSeed, data, kPageCacheWitnessSize - 8);
+}
+bool read_page_cache_witness(const fs::path& root, const struct stat& st,
+                             std::uint64_t header_hash, std::uint64_t payload_hash) {
+    auto bytes = filesystem::read_file_checked(root / ".nift/public/page-cache-validation.bin");
+    if (!bytes || bytes->size() != kPageCacheWitnessSize) return false;
+    const auto* b = reinterpret_cast<const unsigned char*>(bytes->data());
+    if (std::memcmp(b, kPageCacheWitnessMagic, 16) != 0) return false;
+    auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, b + at, 4); return v; };
+    auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, b + at, 8); return v; };
+    if (g32(16) != 1 || g64(24) != st.st_dev || g64(32) != st.st_ino ||
+        g64(40) != static_cast<std::uint64_t>(st.st_size) ||
+        static_cast<std::int64_t>(g64(48)) != static_cast<std::int64_t>(st.st_mtim.tv_sec) ||
+        g32(56) != static_cast<std::uint32_t>(st.st_mtim.tv_nsec) ||
+        static_cast<std::int64_t>(g64(64)) != static_cast<std::int64_t>(st.st_ctim.tv_sec) ||
+        g32(72) != static_cast<std::uint32_t>(st.st_ctim.tv_nsec) ||
+        g64(80) != header_hash || g64(88) != payload_hash) return false;
+    if (g64(104) != page_cache_witness_checksum(b)) return false;
+    const std::int64_t validated_at = static_cast<std::int64_t>(g64(96));
+    const std::int64_t latest = page_cache_stat_latest_ns(st);
+    return validated_at > latest && validated_at - latest > kPageCacheValidationRaceWindowNs;
+}
+void write_page_cache_witness(const fs::path& root, const struct stat& st,
+                              std::uint64_t header_hash, std::uint64_t payload_hash) {
+    std::int64_t validated_at = page_cache_now_ns();
+    const std::int64_t latest = page_cache_stat_latest_ns(st);
+    if (validated_at <= latest || validated_at - latest <= kPageCacheValidationRaceWindowNs) return;
+    std::string out(kPageCacheWitnessSize, '\0');
+    auto p32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(out.data() + at, &v, 4); };
+    auto p64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(out.data() + at, &v, 8); };
+    std::memcpy(out.data(), kPageCacheWitnessMagic, 16);
+    p32(16, 1);
+    p64(24, st.st_dev); p64(32, st.st_ino); p64(40, static_cast<std::uint64_t>(st.st_size));
+    p64(48, static_cast<std::uint64_t>(static_cast<std::int64_t>(st.st_mtim.tv_sec)));
+    p32(56, static_cast<std::uint32_t>(st.st_mtim.tv_nsec));
+    p64(64, static_cast<std::uint64_t>(static_cast<std::int64_t>(st.st_ctim.tv_sec)));
+    p32(72, static_cast<std::uint32_t>(st.st_ctim.tv_nsec));
+    p64(80, header_hash); p64(88, payload_hash);
+    p64(96, static_cast<std::uint64_t>(validated_at));
+    p64(104, page_cache_witness_checksum(reinterpret_cast<const unsigned char*>(out.data())));
+    (void)filesystem::write_file(root / ".nift/public/page-cache-validation.bin", out);
+}
+#endif
+} // namespace
+
 void ProjectInfo::ensure_info_pack_loaded() const {
     std::lock_guard<std::mutex> lock(info_pack_mutex_);
     if (info_pack_checked_) return;
@@ -936,36 +1023,47 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         return;
     }
 #ifndef _WIN32
-    // Hash the payload through a bounded read buffer before mapping. Hashing a
-    // large mmap directly faults every page into RSS on every invocation, even
-    // for a no-op build that only needs a small part of the record table.
-    std::uint64_t payload_hash = 0;
-    {
-        bool ok = true;
-        CompactCache::PayloadHasher v2;
-        std::uint64_t v1 = filesystem::kHashBytesSeed;
-        std::vector<char> buffer(1u << 20);
-        std::uint64_t remaining = total - sizeof(CompactCache::Header);
-        std::uint64_t offset = sizeof(CompactCache::Header);
-        while (remaining) {
-            const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            std::size_t got = 0;
-            while (got < wanted) {
-                const ssize_t n = ::pread(fd, buffer.data() + got, wanted - got, static_cast<off_t>(offset + got));
-                if (n < 0 && errno == EINTR) continue;
-                if (n <= 0) { ok = false; break; }
-                got += static_cast<std::size_t>(n);
+    // Validate the payload through a bounded read buffer. A small stat-bound
+    // witness records a completed validation once the cache has settled, so
+    // repeated no-op invocations avoid re-reading the entire large payload.
+    // Any size/timestamp/ctime/inode change (including timestamp-preserving
+    // edits) invalidates the witness and forces the full checksum again.
+    const bool witness_valid = read_page_cache_witness(root, st, h.header_hash, h.payload_hash);
+    if (!witness_valid) {
+        std::uint64_t payload_hash = 0;
+        {
+            bool ok = true;
+            CompactCache::PayloadHasher v2;
+            std::uint64_t v1 = filesystem::kHashBytesSeed;
+            std::vector<char> buffer(1u << 20);
+            std::uint64_t remaining = total - sizeof(CompactCache::Header);
+            std::uint64_t offset = sizeof(CompactCache::Header);
+            while (remaining) {
+                const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+                std::size_t got = 0;
+                while (got < wanted) {
+                    const ssize_t n = ::pread(fd, buffer.data() + got, wanted - got, static_cast<off_t>(offset + got));
+                    if (n < 0 && errno == EINTR) continue;
+                    if (n <= 0) { ok = false; break; }
+                    got += static_cast<std::size_t>(n);
+                }
+                if (!ok) break;
+                if (h.version == 1) v1 = filesystem::hash_bytes_update(v1, buffer.data(), got);
+                else v2.update(buffer.data(), got);
+                offset += got;
+                remaining -= got;
             }
-            if (!ok) break;
-            if (h.version == 1) v1 = filesystem::hash_bytes_update(v1, buffer.data(), got);
-            else v2.update(buffer.data(), got);
-            offset += got;
-            remaining -= got;
+            if (!ok) { ::close(fd); return; }
+            payload_hash = h.version == 1 ? v1 : v2.finish();
         }
-        if (!ok) { ::close(fd); return; }
-        payload_hash = h.version == 1 ? v1 : v2.finish();
+        if (payload_hash != h.payload_hash) { ::close(fd); return; }
+        struct stat after_hash{};
+        if (::fstat(fd, &after_hash) != 0 || !same_page_cache_stat(st, after_hash)) { ::close(fd); return; }
+        write_page_cache_witness(root, st, h.header_hash, h.payload_hash);
+    } else {
+        struct stat after_witness{};
+        if (::fstat(fd, &after_witness) != 0 || !same_page_cache_stat(st, after_witness)) { ::close(fd); return; }
     }
-    if (payload_hash != h.payload_hash) { ::close(fd); return; }
     void* mapped = ::mmap(nullptr, static_cast<std::size_t>(file_size), PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (mapped == MAP_FAILED) return;
@@ -2253,8 +2351,52 @@ std::string simple_relative_directory(const std::string& directory) {
 bool simple_relative_path_view(std::string_view path, bool allow_trailing_slash = false) {
     if (path.empty() || path.front() == '/') return false;
     const char* const data = path.data();
-    const char* const end = data + path.size();
-    if (std::memchr(data, '\\', path.size()) != nullptr) return false;
+    const std::size_t size = path.size();
+#if defined(__SSE2__)
+    const __m128i slash = _mm_set1_epi8('/');
+    const __m128i backslash = _mm_set1_epi8('\\');
+    std::size_t segment_start = 0;
+    auto process_slashes = [&](unsigned mask, std::size_t base) -> bool {
+        while (mask) {
+            const unsigned bit = static_cast<unsigned>(__builtin_ctz(mask));
+            mask &= mask - 1;
+            const std::size_t at = base + bit;
+            const std::size_t length = at - segment_start;
+            if (length == 0) return false;
+            if (length == 1 && data[segment_start] == '.') return false;
+            if (length == 2 && data[segment_start] == '.' && data[segment_start + 1] == '.') return false;
+            if (at + 1 == size) { if (!allow_trailing_slash) return false; segment_start = size; return true; }
+            segment_start = at + 1;
+        }
+        return true;
+    };
+    std::size_t pos = 0;
+    for (; pos + 16 <= size; pos += 16) {
+        const __m128i bytes = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + pos));
+        const unsigned back = static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi8(bytes, backslash)));
+        if (back) return false;
+        const unsigned slashes = static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi8(bytes, slash)));
+        if (slashes && !process_slashes(slashes, pos)) return false;
+    }
+    if (pos < size) {
+        alignas(16) unsigned char tail[16]{};
+        std::memcpy(tail, data + pos, size - pos);
+        const __m128i bytes = _mm_loadu_si128(reinterpret_cast<const __m128i*>(tail));
+        const unsigned back = static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi8(bytes, backslash)));
+        if (back) return false;
+        unsigned slashes = static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi8(bytes, slash)));
+        slashes &= (1u << (size - pos)) - 1u;
+        if (slashes && !process_slashes(slashes, pos)) return false;
+    }
+    if (segment_start == size) return allow_trailing_slash;
+    const std::size_t length = size - segment_start;
+    if (length == 0) return false;
+    if (length == 1 && data[segment_start] == '.') return false;
+    if (length == 2 && data[segment_start] == '.' && data[segment_start + 1] == '.') return false;
+    return true;
+#else
+    const char* const end = data + size;
+    if (std::memchr(data, '\\', size) != nullptr) return false;
     const char* p = data;
     while (p < end) {
         const char* slash = static_cast<const char*>(
@@ -2269,6 +2411,7 @@ bool simple_relative_path_view(std::string_view path, bool allow_trailing_slash 
         p = slash + 1;
     }
     return false;
+#endif
 }
 
 std::string join_root_native(const fs::path& root, const std::string& relative) {
@@ -2670,11 +2813,12 @@ void ProjectInfo::reset_build_caches() {
     invalidate_content_model();
 }
 
-filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const {
+filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache,
+                                                                     bool stable_key) const {
     std::uint64_t cache_hash = 0;
     bool cache_it = false;
     if (cache) {
-        if (const auto* found = cache->find_or_remember(relative_path, cache_hash, cache_it)) return *found;
+        if (const auto* found = cache->find_or_remember(relative_path, cache_hash, cache_it, stable_key)) return *found;
     }
     filesystem::DependencyStatus status;
     bool observed_simple = false;
@@ -2687,19 +2831,19 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
         full.reserve(root_native.size() + 1 + relative_path.size());
         full += root_native;
         if (full.empty() || full.back() != '/') full.push_back('/');
-        full.append(relative_path);
-        status = filesystem::dependency_status_native(full.c_str());
+        full.append(relative_path.data(), relative_path.size());
+        status = filesystem::dependency_status_native(full.c_str(), full.size());
     } else if (!relative_path.empty() && relative_path.front() == '/' &&
                relative_path.find("//") == std::string_view::npos) {
         std::string absolute(relative_path);
-        status = filesystem::dependency_status_native(absolute.c_str());
+        status = filesystem::dependency_status_native(absolute.c_str(), absolute.size());
     } else
 #endif
     {
         const fs::path path = (root / std::string(relative_path)).lexically_normal();
         status = filesystem::dependency_status(path);
     }
-    if (cache && cache_it) cache->emplace_hashed(relative_path, status, cache_hash, observed_simple);
+    if (cache && cache_it) cache->emplace_hashed(relative_path, status, cache_hash, observed_simple, stable_key);
     return status;
 }
 
@@ -3695,13 +3839,13 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
                (status.mtime.seconds == stamp_seconds && status.mtime.nanoseconds >= stamp_nanoseconds);
     };
     cc.for_each_absent(entry, [&](std::string_view path) {
-        if (observed_path_exists(path, cache)) reasons.push_back("path that was absent now exists: " + std::string(path));
+        if (observed_path_exists(path, cache, true)) reasons.push_back("path that was absent now exists: " + std::string(path));
     });
     bool fallback = false;
     cc.for_each_dep(entry, [&](std::string_view value) {
         if (fallback) return;
         if (value == ".nift/project.fingerprint" || value == ".nift/hierarchy.fingerprint") { fallback = true; return; }
-        const auto status = cached_dependency_status(value, cache);
+        const auto status = cached_dependency_status(value, cache, true);
         if (!status.exists || status.error) reasons.push_back("dependency removed: " + std::string(value));
         else if (newer(status)) reasons.push_back("dependency changed: " + std::string(value));
     });
@@ -3715,7 +3859,7 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
         return *normalized_root_holder;
     };
     cc.for_each_req(entry, [&](std::string_view value) {
-        const auto requirement_status = cached_dependency_status(value, cache);
+        const auto requirement_status = cached_dependency_status(value, cache, true);
         if (!requirement_status.exists || requirement_status.error) {
             const fs::path requirement = (root / std::string(value)).lexically_normal();
             if (!metadata_path_is_safe(requirement, normalized_root())) {
@@ -3764,13 +3908,13 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
     return reasons;
 }
 
-bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
+bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache, bool stable_key) const {
 #ifndef _WIN32
     if (cache) {
-        if (const auto* alias = cache->pointer_alias(path)) return alias->exists;
+        if (const auto* alias = cache->pointer_alias(path, stable_key)) return alias->exists;
     }
     if (simple_relative_path_view(path, true)) {
-        return cached_dependency_status(path, cache).exists;
+        return cached_dependency_status(path, cache, stable_key).exists;
     }
 #endif
     std::error_code error;
@@ -3898,19 +4042,19 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                             std::vector<std::string> compact_reasons;
                             bool fallback = false;
                             cache_ref.for_each_absent(entry, [&](std::string_view path) {
-                                if (observed_path_exists(path, cache)) compact_reasons.push_back("path that was absent now exists: " + std::string(path));
+                                if (observed_path_exists(path, cache, true)) compact_reasons.push_back("path that was absent now exists: " + std::string(path));
                             });
                             cache_ref.for_each_dep(entry, [&](std::string_view value) {
                                 if (fallback) return;
                                 if (value == ".nift/project.fingerprint" || value == ".nift/hierarchy.fingerprint") { fallback = true; return; }
-                                const auto status = cached_dependency_status(value, cache);
+                                const auto status = cached_dependency_status(value, cache, true);
                                 if (!status.exists || status.error) compact_reasons.push_back("dependency removed: " + std::string(value));
                                 else if (status.mtime >= page_info_status.mtime) compact_reasons.push_back("dependency changed: " + std::string(value));
                             });
                             if (!fallback) {
                                 const fs::path normalized_root = root.lexically_normal();
                                 cache_ref.for_each_req(entry, [&](std::string_view value) {
-                                    const auto requirement_status = cached_dependency_status(value, cache);
+                                    const auto requirement_status = cached_dependency_status(value, cache, true);
                                     if (!requirement_status.exists || requirement_status.error) {
                                         const fs::path requirement = (root / std::string(value)).lexically_normal();
                                         if (!metadata_path_is_safe(requirement, normalized_root)) {

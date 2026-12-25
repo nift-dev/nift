@@ -89,6 +89,7 @@ struct DependencyStatus {
     std::uint64_t inode = 0;
 };
 DependencyStatus dependency_status_native(const std::filesystem::path::value_type* path);
+DependencyStatus dependency_status_native(const char* path, std::size_t length);
 bool path_exists_native(const std::filesystem::path::value_type* path);
 std::optional<std::string> read_file_checked_native(const std::filesystem::path::value_type* path);
 enum class NativeLeafState { Plain, Missing, Symlink, Reparse, Error };
