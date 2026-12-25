@@ -137,11 +137,38 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
     check("refusal: no VM execution", ev and all(e["vm_executions"] == 0 for e in ev), ev)
     check("refusal: no output", not (refusal / "public/p0.html").exists())
 
-    # Host-observing parent expressions with insertions stay refused for order safety.
-    order = base / "order"
-    setup(order, "$[getenv('V422_TVM_ENV')]|@content")
-    p, _ = run(order, "vm", "build", "--all", env={"V422_TVM_ENV": "x"}, ok=False)
-    check("composition order refused", "template-composition-order-unadmitted" in p.stderr, p.stderr)
+    # Host-observing expressions compose with @content/@input in lexical order.
+    composition_cases = [
+        ("host-order", "$[getenv('V422_TVM_ENV')]|@content", "body-PAGE\n", {}),
+        ("inject-before", "$[inject('data/injected.json').v]|@content", "body-PAGE\n", {}),
+        ("inject-after", "@content|$[inject('data/injected.json').v]", "$[inject('data/injected.json').v]-body-PAGE\n", {}),
+        ("inject-in-content", "@input('parts/p.html')|@content", "$[inject('data/injected.json').v]/body-PAGE\n", {}),
+        ("conditional-missing-input", "@if(false){@input('parts/missing.html')}OK@content", "body-PAGE\n", {}),
+        ("loop-shared-input", "@for(x : [1,2]){@input('parts/p.html')}@content", "body-PAGE\n", {}),
+    ]
+    for label, template, content, env in composition_cases:
+        legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
+        for root in (legacy, vm):
+            setup(root, template, content=content)
+            write(root, "data/injected.json", '{"v":"INJECTED"}')
+            write(root, "templates/parts/p.html", "P:$[inject('data/injected.json').v];")
+        env = dict(env, V422_TVM_ENV="env-value")
+        _, legend = run(legacy, "legacy", "build", "--all", env=env)
+        vp, vev = run(vm, "vm", "build", "--all", env=env)
+        check(f"composition {label}: legacy did not enter VM", legend == [], legend)
+        check(f"composition {label}: vm executed", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+        check(f"composition {label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+        check(f"composition {label}: observations equal", observations(vm) == observations(legacy),
+              (observations(vm), observations(legacy)))
+    # Runtime error ordering matches legacy when both a host expression and an
+    # input directive would fail in different orders.
+    err_l, err_v = base / "order-err-legacy", base / "order-err-vm"
+    for root in (err_l, err_v):
+        setup(root, "$[inject('data/missing.json')]@input('parts/missing.html')@content")
+    lp, _ = run(err_l, "legacy", "build", "--all", ok=False)
+    vp, _ = run(err_v, "vm", "build", "--all", ok=False)
+    check("composition error order parity", lp.stderr == vp.stderr, (lp.stderr, vp.stderr))
+    check("composition error order message", "inject: source is not readable" in vp.stderr, vp.stderr)
 
     # Diagnostic parity on an admitted expression error.
     diag_l, diag_v = base / "diag-legacy", base / "diag-vm"

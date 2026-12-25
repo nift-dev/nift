@@ -25,12 +25,19 @@ struct Node {
     std::shared_ptr<const rt::TemplateUnit> code;
     std::vector<std::string> values;
     std::vector<std::size_t> children;
+    // Slot runtime state: 0 metadata/none, 1 child node, 2 deferred error,
+    // 3 optional missing @content (empty output, still counts as content).
+    std::vector<std::uint8_t> slot_state;
+    std::vector<std::string> slot_error;
+    std::vector<std::string> slot_dependency;
+    std::vector<std::vector<std::filesystem::path>> slot_absent;
     std::string dependency, output;
 };
 
-// Destruction/lifetime contract: VM objects are local to execute(), and die
-// before their borrowed values/HostCallEnv/PathPolicy/PageObserver. No cached
-// unit owns any invocation pointer. No async, handles or callbacks are admitted.
+// Destruction/lifetime contract: VM objects are local to execute_node(), and
+// die before their borrowed values/HostCallEnv/PathPolicy/PageObserver. No
+// cached unit owns any invocation pointer. No async, handles or callbacks are
+// admitted.
 class Invocation {
 public:
     Invocation(RenderHost& host, TrackedInfo& tracked, RenderResult& result,
@@ -58,15 +65,20 @@ private:
     rt::host::HostCallEnv services_;
     rt::host::Environment environment_;
     std::vector<Node> nodes_;
-    std::vector<std::size_t> order_, active_;
-    std::vector<std::filesystem::path> absent_;
-    rt::TemplateOutputState output_state_;
-    std::size_t contents_ = 0;
+    std::vector<std::size_t> active_;
+    std::size_t static_contents_ = 0;
+    std::size_t executed_contents_ = 0;
+    bool require_content_ = false;
+    std::size_t current_node_ = none;
+    bool slot_failed_ = false;
     bool reject(const std::filesystem::path& path, std::string_view source, std::uint32_t offset,
                 std::string message);
     std::size_t add(std::string_view source, const std::filesystem::path& path,
                     std::string dependency, bool page_body);
-    std::size_t child(std::size_t parent, const rt::TemplateSlot& slot);
+    bool prepare_slot(std::size_t parent, std::size_t slot_index);
+    bool execute_node(std::size_t index);
+    bool insert_slot(std::uint16_t slot_index, std::string& text);
+    static const char* insert_thunk(void* context, std::uint16_t slot, std::string* text);
     std::string metadata(const std::string& key) const;
     bool binding(const std::string& key, std::string& value);
 };

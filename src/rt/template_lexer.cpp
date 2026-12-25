@@ -539,13 +539,6 @@ struct Scanner {
             append_text(at, source.substr(at, 1));
             ++at;
         }
-        if (out->reason.empty() && out->host_expressions) {
-            for (const auto& slot : out->slots)
-                if (slot.kind != TemplateSlotKind::Metadata) {
-                    out->refuse("template-composition-order-unadmitted", slot.offset);
-                    break;
-                }
-        }
         if (out->reason.empty() && pre > 0) out->refuse("template-pre-open", origin_of(open_pre));
         if (out->reason.empty()) flush_text();
     }

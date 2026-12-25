@@ -1,5 +1,6 @@
 #include "ParserVmTemplateGraph.h"
 #include "HostTrace.h"
+#include "FrontMatter.h"
 
 #include <algorithm>
 #include <chrono>
@@ -79,9 +80,14 @@ std::size_t Invocation::add(std::string_view source, const fs::path& path,
     Node node;
     node.code = std::move(found.unit);
     node.dependency = std::move(dependency);
-    node.values.resize(node.code->slots.size());
-    node.children.resize(node.code->slots.size(), none);
-    for (std::size_t k = 0; k < node.code->slots.size(); ++k) {
+    const auto slots = node.code->slots.size();
+    node.values.resize(slots);
+    node.children.resize(slots, none);
+    node.slot_state.assign(slots, 0);
+    node.slot_error.resize(slots);
+    node.slot_dependency.resize(slots);
+    node.slot_absent.resize(slots);
+    for (std::size_t k = 0; k < slots; ++k) {
         const auto& slot = node.code->slots[k];
         if (slot.kind != rt::TemplateSlotKind::Metadata) continue;
         if (!binding(slot.name, node.values[k])) {
@@ -96,20 +102,53 @@ std::size_t Invocation::add(std::string_view source, const fs::path& path,
     return nodes_.size() - 1;
 }
 
-std::size_t Invocation::child(std::size_t parent, const rt::TemplateSlot& slot) {
-    const auto code = nodes_[parent].code;
+bool Invocation::prepare_slot(std::size_t parent, std::size_t slot_index) {
+    const auto parent_code = nodes_[parent].code;
+    const auto slot = parent_code->slots[slot_index];
+    const auto defer_error = [&](std::string message, std::string dependency) {
+        nodes_[parent].slot_state[slot_index] = 2;
+        nodes_[parent].slot_error[slot_index] = std::move(message);
+        nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
+        return true;
+    };
+    const auto defer_optional_content = [&]() {
+        nodes_[parent].slot_state[slot_index] = 3;
+        nodes_[parent].slot_dependency[slot_index].clear();
+        return true;
+    };
+    const auto fail = [&](std::string message) {
+        reject(parent_code->path, parent_code->source, slot.offset, std::move(message));
+        return false;
+    };
     fs::path path;
     std::string dependency;
+    std::string source;
+    bool have_source = false;
     const bool content = slot.kind == rt::TemplateSlotKind::Content;
-    const auto fail = [&](std::string message) {
-        reject(code->path, code->source, slot.offset, std::move(message)); return none;
-    };
     if (content) {
+        if (++static_contents_ > 1)
+            return fail("@content may be executed exactly once for a templated tracked item");
         if (!page_) return fail("@content requires a page source; render with a page and template, or use @input for a partial");
-        if (++contents_ > 1) return fail("@content may be executed exactly once for a templated tracked item");
-        if (page_->path.empty()) return fail("NIFT_VM_TEMPLATES refused: template-memory-page");
-        path = fs::absolute(page_->path).lexically_normal();
-        dependency = page_->dependency.empty() ? host_.relative(path) : page_->dependency;
+        if (page_->path.empty()) {
+            path = fs::path(page_->logical_name);
+            source = page_->text;
+            have_source = true;
+        } else {
+            path = fs::absolute(page_->path).lexically_normal();
+            dependency = page_->dependency.empty() ? host_.relative(path) : page_->dependency;
+            const auto input = host_.read_shared_source(path);
+            if (trace::enabled()) trace::emit("read-source", path.generic_string(),
+                input.status == nift::HostStatus::Error ? "error" : input.content ? "ok" : "missing");
+            if (input.status == nift::HostStatus::Error)
+                return defer_error(input.error, {});
+            if (!input.content) {
+                if (host_.optional_content()) return defer_optional_content();
+                return defer_error("content file is not readable", {});
+            }
+            const auto fm = frontmatter::parse_inline(*input.content);
+            source = fm.body;
+            have_source = true;
+        }
     } else {
         // Resolve only pre-admitted scalar metadata, once, without evaluating
         // script or recursively interpolating the resulting value.
@@ -128,22 +167,32 @@ std::size_t Invocation::child(std::size_t parent, const rt::TemplateSlot& slot) 
         }
         path = selected;
         if (path.is_relative()) {
-            const auto directory = fs::path(code->path).parent_path();
+            const auto directory = fs::path(parent_code->path).parent_path();
             const auto relative = directory / path;
             const bool shadowed = !directory.empty() && host_.source_exists(relative);
-            if (!shadowed && !directory.empty()) absent_.push_back(relative);
+            if (!shadowed && !directory.empty()) nodes_[parent].slot_absent[slot_index].push_back(relative);
             path = shadowed ? relative : host_.root() / path;
         }
-        if (!host_.source_exists(path)) return fail("@input path does not exist: " + selected);
+        if (!host_.source_exists(path))
+            return defer_error("@input path does not exist: " + selected, {});
         path = fs::absolute(path).lexically_normal();
         dependency = host_.relative(path);
+        const auto input = host_.read_shared_source(path);
+        if (trace::enabled()) trace::emit("read-source", path.generic_string(),
+            input.status == nift::HostStatus::Error ? "error" : input.content ? "ok" : "missing");
+        if (input.status == nift::HostStatus::Error)
+            return defer_error(input.error, dependency);
+        if (!input.content) return defer_error("input file is not readable", dependency);
+        source = *input.content;
+        have_source = true;
     }
-    const auto input = host_.read_shared_source(path);
-    if (trace::enabled()) trace::emit("read-source", path.generic_string(),
-        input.status == nift::HostStatus::Error ? "error" : input.content ? "ok" : "missing");
-    if (input.status == nift::HostStatus::Error) return fail(input.error);
-    if (!input.content) return fail(content ? "content file is not readable" : "input file is not readable");
-    return add(*input.content, path, std::move(dependency), content);
+    if (!have_source) return fail("NIFT_VM_TEMPLATES internal failure: missing child source");
+    const auto child = add(source, path, dependency, false);
+    if (child == none) return false;
+    nodes_[parent].slot_state[slot_index] = 1;
+    nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
+    nodes_[parent].children[slot_index] = child;
+    return true;
 }
 
 bool Invocation::prepare(std::string_view source, const fs::path& path,
@@ -154,61 +203,104 @@ bool Invocation::prepare(std::string_view source, const fs::path& path,
     active_.push_back(0);
     while (!stack.empty()) {
         if (stack.size() > 65) return reject(path, source, 0, "maximum template parse depth exceeded (possible recursion)");
-        auto& cursor = stack.back();
+        const Cursor cursor = stack.back();
         const auto unit = nodes_[cursor.node].code;
         if (cursor.slot == unit->slots.size()) {
-            order_.push_back(cursor.node);
             stack.pop_back(); active_.pop_back();
             continue;
         }
-        const auto parent = cursor.node, index = cursor.slot++;
-        const auto slot = unit->slots[index];
+        stack.back().slot = cursor.slot + 1;
+        const auto slot = unit->slots[cursor.slot];
         if (slot.kind == rt::TemplateSlotKind::Metadata) continue;
-        const auto next = child(parent, slot);
-        if (next == none) return false;
-        nodes_[parent].children[index] = next;
+        if (!prepare_slot(cursor.node, cursor.slot)) return false;
+        if (nodes_[cursor.node].slot_state[cursor.slot] != 1) continue;
+        const auto next = nodes_[cursor.node].children[cursor.slot];
         stack.push_back({next, 0}); active_.push_back(next);
     }
-    if (require_content && contents_ != 1)
+    require_content_ = require_content;
+    if (require_content && static_contents_ != 1)
         return reject(path, source, 0, "templated tracked items must execute exactly one @content; add @content through the template/input graph or omit the tracked template field");
     return true;
 }
 
-bool Invocation::execute() {
-    // Admission is complete before page attribution or any VM/Host expression.
-    for (const auto& path : absent_) observer_.presence(path, false, {});
-    for (const auto& node : nodes_)
-        if (!node.dependency.empty()) result_.dependencies.insert(node.dependency);
-    for (auto index : order_) {
-        auto& node = nodes_[index];
-        for (std::size_t k = 0; k < node.children.size(); ++k)
-            if (node.children[k] != none) node.values[k] = std::move(nodes_[node.children[k]].output);
-        rt::VmOptions options;
-        options.host_env = &services_;
-        options.environment = &environment_;
-        options.source_map = &node.code->source_map;
-        options.template_values = &node.values;
-        options.template_output = &output_state_;
-        output_state_.blocks.clear();
-        output_state_.loops.clear();
-        rt::VmResult run;
-        {
-            const auto setup = Clock::now();
-            rt::Vm vm(*node.code->program, options);
-            statistics.setup_us += elapsed(setup);
-            const auto start = Clock::now();
-            ++statistics.executions;
-            run = vm.run(node.output);
-            statistics.execute_us += elapsed(start);
-        } // VM and its unwind/stack values die while borrowed services live.
-        if (run.reason == rt::StopReason::None) continue;
-        reject(node.code->path, node.code->source, node.code->display_offset(run.offset),
-               run.reason == rt::StopReason::Internal ? "NIFT_VM_TEMPLATES internal failure: " + run.message : run.message);
-        failure.vm = std::move(run);
-        return false;
+const char* Invocation::insert_thunk(void* context, std::uint16_t slot, std::string* text) {
+    auto* self = static_cast<Invocation*>(context);
+    if (self->insert_slot(slot, *text)) return nullptr;
+    self->slot_failed_ = true;
+    return "template-slot-failure";
+}
+
+bool Invocation::insert_slot(std::uint16_t slot_index, std::string& text) {
+    if (current_node_ >= nodes_.size()) return false;
+    auto& parent = nodes_[current_node_];
+    if (slot_index >= parent.code->slots.size()) return false;
+    const auto& slot = parent.code->slots[slot_index];
+    for (const auto& path : parent.slot_absent[slot_index]) observer_.presence(path, false, {});
+    if (slot.kind == rt::TemplateSlotKind::Content) {
+        ++executed_contents_;
+        if (executed_contents_ > 1)
+            return reject(parent.code->path, parent.code->source, slot.offset,
+                          "@content may be executed exactly once for a templated tracked item");
     }
-    result_.content_count = contents_;
-    result_.content_used = contents_ != 0;
+    if (!parent.slot_dependency[slot_index].empty())
+        result_.dependencies.insert(parent.slot_dependency[slot_index]);
+    const auto state = parent.slot_state[slot_index];
+    if (state == 2)
+        return reject(parent.code->path, parent.code->source, slot.offset,
+                      parent.slot_error[slot_index]);
+    if (state == 3) { text.clear(); return true; }
+    if (state != 1) return false;
+    const auto child = parent.children[slot_index];
+    const auto child_index = child;
+    if (!execute_node(child_index)) return false;
+    text = nodes_[child_index].output;
+    return true;
+}
+
+bool Invocation::execute_node(std::size_t index) {
+    slot_failed_ = false;
+    auto& node = nodes_[index];
+    node.output.clear();
+    rt::TemplateOutputState output_state;
+    rt::VmOptions options;
+    options.host_env = &services_;
+    options.environment = &environment_;
+    options.source_map = &node.code->source_map;
+    options.template_values = &node.values;
+    options.template_output = &output_state;
+    options.template_insert = &Invocation::insert_thunk;
+    options.template_insert_context = this;
+    const auto previous_node = current_node_;
+    current_node_ = index;
+    rt::VmResult run;
+    {
+        const auto setup = Clock::now();
+        rt::Vm vm(*node.code->program, options);
+        statistics.setup_us += elapsed(setup);
+        const auto start = Clock::now();
+        ++statistics.executions;
+        run = vm.run(node.output);
+        statistics.execute_us += elapsed(start);
+    } // VM and its unwind/stack values die while borrowed services live.
+    current_node_ = previous_node;
+    if (run.reason == rt::StopReason::None) return true;
+    if (slot_failed_) return false;
+    reject(node.code->path, node.code->source, node.code->display_offset(run.offset),
+           run.reason == rt::StopReason::Internal ? "NIFT_VM_TEMPLATES internal failure: " + run.message : run.message);
+    failure.vm = std::move(run);
+    return false;
+}
+
+bool Invocation::execute() {
+    // Admission is complete before page attribution or any VM/Host expression;
+    // child templates execute at their lexical @content/@input site so
+    // host-observation and error ordering match the legacy renderer.
+    if (!execute_node(0)) return false;
+    if (require_content_ && executed_contents_ != 1)
+        return reject(nodes_[0].code->path, nodes_[0].code->source, 0,
+                      "templated tracked items must execute exactly one @content; add @content through the template/input graph or omit the tracked template field");
+    result_.content_count = executed_contents_;
+    result_.content_used = executed_contents_ != 0;
     result_.output = std::move(nodes_.front().output);
     return true;
 }

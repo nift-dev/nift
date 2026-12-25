@@ -223,7 +223,17 @@ bool Vm::native(const Instr& in, const Proto* proto, Value* R, std::string& outp
             if (!values || !R[in.a].is(Kind::Int) || R[in.a].as_int() < 0 ||
                 static_cast<std::uint64_t>(R[in.a].as_int()) >= values->size())
                 return internal(fault, "missing template invocation slot");
-            const auto& text = (*values)[static_cast<std::size_t>(R[in.a].as_int())];
+            const auto slot = static_cast<std::size_t>(R[in.a].as_int());
+            if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert && options_.template_insert) {
+                std::string resolved;
+                const char* error = options_.template_insert(
+                    options_.template_insert_context, static_cast<std::uint16_t>(slot), &resolved);
+                if (error) return raise(fault, StopReason::Internal, error);
+                template_insert(output, resolved);
+                R[in.a] = Value();
+                return true;
+            }
+            const auto& text = (*values)[slot];
             if (static_cast<NativeId>(in.b) == NativeId::TemplateBindingValue) R[in.a] = make_string(std::string_view(text));
             else {
                 if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert) template_insert(output, text);

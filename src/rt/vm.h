@@ -101,6 +101,10 @@ struct VmOptions {
     const std::vector<std::string>* template_values = nullptr;
     const host::Environment* environment = nullptr;
     TemplateOutputState* template_output = nullptr;
+    // CP24 lazy child-template insertion: when set, TemplateInsert resolves
+    // the slot at execution time (preserving lexical host-observation order).
+    const char* (*template_insert)(void* context, std::uint16_t slot, std::string* text) = nullptr;
+    void* template_insert_context = nullptr;
     const std::vector<std::uint8_t>* global_ready_seed = nullptr;
     std::vector<std::uint64_t> registered_struct_versions;  // R8: schemas at task spawn time
     const std::vector<const void*>* unsafe_callable_codes = nullptr;
