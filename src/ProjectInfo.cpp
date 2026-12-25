@@ -2539,8 +2539,10 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
         if (const auto* found = cache->find_or_remember(relative_path, cache_hash, cache_it)) return *found;
     }
     filesystem::DependencyStatus status;
+    bool observed_simple = false;
 #ifndef _WIN32
-    if (simple_relative_path_view(relative_path)) {
+    observed_simple = simple_relative_path_view(relative_path, true);
+    if (observed_simple && relative_path.back() != '/') {
         std::string& full = nift::tls::owned<std::string>();
         full.clear();
         const std::string& root_native = root.native();
@@ -2559,7 +2561,7 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
         const fs::path path = (root / std::string(relative_path)).lexically_normal();
         status = filesystem::dependency_status(path);
     }
-    if (cache && cache_it) cache->emplace_hashed(relative_path, status, cache_hash);
+    if (cache && cache_it) cache->emplace_hashed(relative_path, status, cache_hash, observed_simple);
     return status;
 }
 
@@ -3308,8 +3310,10 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
 }
 
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache) const {
-    (void)cache;
 #ifndef _WIN32
+    if (cache) {
+        if (const auto* alias = cache->pointer_alias(path)) return alias->exists;
+    }
     if (simple_relative_path_view(path, true)) {
         return cached_dependency_status(path, cache).exists;
     }
