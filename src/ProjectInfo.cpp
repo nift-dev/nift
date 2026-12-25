@@ -20,6 +20,7 @@
 #include "WatchList.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #ifdef _WIN32
 #include <process.h>
@@ -2514,65 +2515,68 @@ namespace {
 // Experimental hybrid-exp dependency metadata. Keep this separate from the
 // established dependency-hashes format so hash/hybrid metadata and mode
 // switches remain byte-compatible. Stamps follow the sorted dependencies array.
-struct HybridDependencyStamp {
-    std::int64_t mtime_seconds = 0;
-    std::uint32_t mtime_nanoseconds = 0;
-    std::uint64_t size = 0;
-    std::int64_t ctime_seconds = 0;
-    std::uint32_t ctime_nanoseconds = 0;
-    std::uint64_t device = 0;
-    std::uint64_t inode = 0;
-};
+//
+// Each stamp is a compact 96-bit fingerprint (16 base64url characters) of the
+// dependency's metadata fields (mtime, size, ctime, device, inode). Compared
+// with the original decimal text form this cuts per-page metadata overhead by
+// roughly half and avoids per-dependency decimal parsing. A legacy text stamp
+// never equals a 16-character token, so it is reconciled by content hash on the
+// first hybrid-exp build after an upgrade (no spurious page regeneration).
+constexpr std::size_t kHybridStampChars = 16;
+using HybridStampText = std::array<char, kHybridStampChars>;
 
-template <typename T>
-bool parse_decimal(std::string_view text, T& out) {
-    if (text.empty()) return false;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
-    return result.ec == std::errc() && result.ptr == text.data() + text.size();
+std::uint64_t hybrid_mix64(std::uint64_t value) {
+    value += 0x9e3779b97f4a7c15ull;
+    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ull;
+    value = (value ^ (value >> 27)) * 0x94d049bb133111ebull;
+    return value ^ (value >> 31);
 }
 
-std::string encode_hybrid_stamp(const filesystem::DependencyStatus& status) {
-    return std::to_string(status.mtime.seconds) + "." + std::to_string(status.mtime.nanoseconds) + ":" +
-           std::to_string(status.size) + ":" +
-           std::to_string(status.ctime.seconds) + "." + std::to_string(status.ctime.nanoseconds) + ":" +
-           std::to_string(status.device) + ":" + std::to_string(status.inode);
+HybridStampText encode_hybrid_stamp_text(const filesystem::DependencyStatus& status) {
+    unsigned char fields[48];
+    std::size_t offset = 0;
+    auto put64 = [&](std::uint64_t value) { std::memcpy(fields + offset, &value, 8); offset += 8; };
+    auto put32 = [&](std::uint32_t value) { std::memcpy(fields + offset, &value, 4); offset += 4; };
+    put64(static_cast<std::uint64_t>(status.mtime.seconds));
+    put32(status.mtime.nanoseconds);
+    put64(status.size);
+    put64(static_cast<std::uint64_t>(status.ctime.seconds));
+    put32(status.ctime.nanoseconds);
+    put64(status.device);
+    put64(status.inode);
+    std::uint64_t lane_a = 0x243f6a8885a308d3ull;
+    std::uint64_t lane_b = 0x13198a2e03707344ull;
+    for (std::size_t i = 0; i < offset; i += 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, fields + i, 8);
+        lane_a = hybrid_mix64(lane_a ^ word);
+        lane_b = hybrid_mix64(lane_b + word + 0x9e3779b97f4a7c15ull);
+    }
+    unsigned char digest[12];
+    for (std::size_t i = 0; i < 8; ++i) digest[i] = static_cast<unsigned char>(lane_a >> (8 * i));
+    const std::uint32_t tail = static_cast<std::uint32_t>(lane_b ^ (lane_b >> 32) ^ (lane_a >> 17));
+    for (std::size_t i = 0; i < 4; ++i) digest[8 + i] = static_cast<unsigned char>(tail >> (8 * i));
+    static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    HybridStampText out{};
+    for (std::size_t i = 0; i < 12; i += 3) {
+        const std::uint32_t value = (static_cast<std::uint32_t>(digest[i]) << 16) |
+                                    (static_cast<std::uint32_t>(digest[i + 1]) << 8) |
+                                    static_cast<std::uint32_t>(digest[i + 2]);
+        const std::size_t o = (i / 3) * 4;
+        out[o] = alphabet[(value >> 18) & 63];
+        out[o + 1] = alphabet[(value >> 12) & 63];
+        out[o + 2] = alphabet[(value >> 6) & 63];
+        out[o + 3] = alphabet[value & 63];
+    }
+    return out;
 }
 
-bool decode_hybrid_stamp(std::string_view text, HybridDependencyStamp& out) {
-    const auto c1 = text.find(':');
-    if (c1 == std::string_view::npos) return false;
-    const auto c2 = text.find(':', c1 + 1);
-    if (c2 == std::string_view::npos) return false;
-    const auto c3 = text.find(':', c2 + 1);
-    if (c3 == std::string_view::npos) return false;
-    const auto c4 = text.find(':', c3 + 1);
-    if (c4 == std::string_view::npos) return false;
-    if (text.find(':', c4 + 1) != std::string_view::npos) return false;
-    const auto dot1 = text.find('.', 0);
-    const auto dot2 = text.find('.', c2 + 1);
-    if (dot1 == std::string_view::npos || dot1 > c1) return false;
-    if (dot2 == std::string_view::npos || dot2 < c2 + 1 || dot2 > c3) return false;
-    return parse_decimal(text.substr(0, dot1), out.mtime_seconds) &&
-           parse_decimal(text.substr(dot1 + 1, c1 - dot1 - 1), out.mtime_nanoseconds) &&
-           parse_decimal(text.substr(c1 + 1, c2 - c1 - 1), out.size) &&
-           parse_decimal(text.substr(c2 + 1, dot2 - c2 - 1), out.ctime_seconds) &&
-           parse_decimal(text.substr(dot2 + 1, c3 - dot2 - 1), out.ctime_nanoseconds) &&
-           parse_decimal(text.substr(c3 + 1, c4 - c3 - 1), out.device) &&
-           parse_decimal(text.substr(c4 + 1), out.inode);
+void append_hybrid_stamp_text(std::string& out, const HybridStampText& text) {
+    out.append(text.data(), text.size());
 }
 
-bool hybrid_stamp_matches(const filesystem::DependencyStatus& status, const HybridDependencyStamp& stamp) {
-    return status.exists && !status.error &&
-           status.mtime.seconds == stamp.mtime_seconds &&
-           status.mtime.nanoseconds == stamp.mtime_nanoseconds &&
-           status.size == stamp.size &&
-           status.ctime.seconds == stamp.ctime_seconds &&
-           status.ctime.nanoseconds == stamp.ctime_nanoseconds &&
-           status.device == stamp.device &&
-           status.inode == stamp.inode;
-}
-
-bool hybrid_stamp_from_document(const json::Document& document, const std::string& name, HybridDependencyStamp& out) {
+bool hybrid_stamp_segment_from_document(const json::Document& document, const std::string& name,
+                                        std::string_view& out) {
     if (!document.has("dependencies") || !document["dependencies"].is_array()) return false;
     if (!document.has("hybrid-stamps") || !document["hybrid-stamps"].is_string()) return false;
     const std::string& blob = document["hybrid-stamps"].string;
@@ -2580,9 +2584,11 @@ bool hybrid_stamp_from_document(const json::Document& document, const std::strin
     for (const auto& dependency : document["dependencies"].array) {
         if (!dependency.is_string()) return false;
         const auto separator = blob.find(';', cursor);
-        const std::string_view segment(blob.data() + cursor,
-            (separator == std::string::npos ? blob.size() : separator) - cursor);
-        if (dependency.string == name) return decode_hybrid_stamp(segment, out);
+        const std::size_t end = separator == std::string::npos ? blob.size() : separator;
+        if (dependency.string == name) {
+            out = std::string_view(blob.data() + cursor, end - cursor);
+            return true;
+        }
         if (separator == std::string::npos) return false;
         cursor = separator + 1;
     }
@@ -2626,9 +2632,11 @@ bool ProjectInfo::dependency_changed(const fs::path& dependency, const filesyste
         // Experimental metadata-filtered hash verification. Metadata equality is
         // a fast clean signal; a metadata difference is reconciled by content
         // hash, and an unchanged hash records a metadata-only refresh.
-        HybridDependencyStamp stamp;
-        if (!hybrid_stamp_from_document(document, name, stamp)) return true;
-        if (hybrid_stamp_matches(status, stamp)) return false;
+        std::string_view stored;
+        if (!hybrid_stamp_segment_from_document(document, name, stored)) return true;
+        const HybridStampText current = encode_hybrid_stamp_text(status);
+        if (stored.size() == current.size() &&
+            std::equal(stored.begin(), stored.end(), current.begin())) return false;
         if (value == std::to_string(current_hash_cached(dependency))) {
             if (hybrid_metadata_refresh) *hybrid_metadata_refresh = true;
             return false;
@@ -2653,7 +2661,7 @@ bool ProjectInfo::refresh_hybrid_metadata(const fs::path& page_info_path) const 
         if (!first) stamps.push_back(';');
         first = false;
         const auto status = filesystem::dependency_status((root / dependency.string).lexically_normal());
-        if (status.exists && !status.error) stamps += encode_hybrid_stamp(status);
+        if (status.exists && !status.error) append_hybrid_stamp_text(stamps, encode_hybrid_stamp_text(status));
     }
     std::string updated = *bytes;
     if (!replace_json_string_field(updated, "hybrid-stamps", stamps)) return false;
@@ -4294,7 +4302,7 @@ bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::s
             if (!first) stamps.push_back(';');
             first = false;
             const auto status = filesystem::dependency_status((root / dependency).lexically_normal());
-            if (status.exists && !status.error) stamps += encode_hybrid_stamp(status);
+            if (status.exists && !status.error) append_hybrid_stamp_text(stamps, encode_hybrid_stamp_text(status));
         }
         output += ",\n  \"hybrid-stamps\": \"";
         json::Document::append_escaped_string(output, stamps);

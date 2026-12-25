@@ -76,10 +76,18 @@ def tree(root):
             for p in (root / "public").rglob("*") if p.is_file()}
 
 def local_matrix(scratch):
+    info_sizes = {}
     for mode in ("modified", "hash", "hybrid", "hybrid-exp"):
         root = scratch / f"m-{mode}"; root.mkdir(); setup(root, mode)
         run(root, "build", "--all")
+        if info(root, "p/0").exists():
+            info_sizes[mode] = info(root, "p/0").stat().st_size
         check(f"{mode}: baseline clean", "up to date" in run(root, "status").stdout)
+        if mode == "hybrid-exp":
+            doc = json.loads(info(root, "p/0").read_text())
+            tokens = doc["hybrid-stamps"].split(";")
+            check("hybrid-exp: compact 16-char stamp tokens",
+                  len(tokens) == 2 and all(len(t) == 16 and all(c.isalnum() or c in "-_" for c in t) for t in tokens), tokens)
         # Touch newer, identical content.
         f = root / "content/p/0.html"; os.utime(f, None); time.sleep(0.01)
         out = run(root, "build", env={"NIFT_HYBRID_STATS": "1"})
@@ -132,6 +140,30 @@ def local_matrix(scratch):
         out = run(root, "build")
         check(f"{mode}: corrupt metadata recovers", page(root, "p/5") == "T:T5|body5\n" and "rebuilt successfully" in out.stdout, out.stdout)
         check(f"{mode}: clean after recovery", "up to date" in run(root, "status").stdout)
+
+    check("hybrid-exp: compact metadata overhead bounded",
+          info_sizes["hybrid-exp"] - info_sizes["hybrid"] <= 80,
+          info_sizes)
+
+def legacy_stamp_upgrade(scratch):
+    root = scratch / "legacy-stamps"; root.mkdir(); setup(root)
+    run(root, "build", "--all")
+    target = info(root, "p/0")
+    original = target.read_text()
+    parsed = json.loads(original)
+    parsed["hybrid-stamps"] = "1798208509.34851366:6:1798208509.34851366:48:106989871;" \
+                              "1798208509.34836152:25:1798208509.34836152:48:106989870"
+    target.chmod(0o600); target.write_text(json.dumps(parsed))
+    out = run(root, "build", env={"NIFT_HYBRID_STATS": "1"})
+    check("legacy stamps: upgrade reconciles by hash without rebuilding", "built " not in out.stdout, out.stdout)
+    st = stats(out.stderr)
+    check("legacy stamps: hashed and refreshed metadata", st and st[0] >= 1 and st[2] >= 1, st)
+    upgraded = json.loads(target.read_text())
+    tokens = upgraded["hybrid-stamps"].split(";")
+    check("legacy stamps: rewritten compact", len(tokens) == 2 and all(len(t) == 16 for t in tokens), tokens)
+    out2 = run(root, "build", env={"NIFT_HYBRID_STATS": "1"})
+    st2 = stats(out2.stderr)
+    check("legacy stamps: subsequent no-op hashes zero", st2 and st2[0] == 0 and st2[2] == 0, st2)
 
 def relocation(scratch):
     root = scratch / "reloc-src"; root.mkdir(); setup(root)
@@ -237,6 +269,7 @@ def modes_and_recovery(scratch):
 with tempfile.TemporaryDirectory(prefix="nift-hybrid-exp-") as td:
     scratch = pathlib.Path(td)
     local_matrix(scratch)
+    legacy_stamp_upgrade(scratch)
     relocation(scratch)
     targeted_then_global(scratch)
     modes_and_recovery(scratch)
