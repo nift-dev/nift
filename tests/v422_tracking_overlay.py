@@ -103,6 +103,14 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     overlay(r).write_bytes(b"garbage")
     run(r, "status")
     check("corrupt overlay: repaired json", "y/new" in names(r))
+    # torn WAL from a crash before JSON was touched is discarded safely
+    r = scratch/"tornwal"; r.mkdir(); setup(r); run(r, "build", "--all")
+    run(r, "track", "w/new", "W", "templates/t.html")
+    wal = r/".nift/public/tracking-wal.bin"
+    wal.write_bytes(b"torn")
+    run(r, "status")
+    check("torn wal: discarded", not wal.exists() and "w/new" in names(r))
+    run(r, "build")
     # compaction via bounded limit
     r = scratch/"compact"; r.mkdir(); setup(r); run(r, "build", "--all")
     cenv = {"NIFT_TRACKING_OVERLAY_MAX_OPS": "8"}
@@ -112,6 +120,45 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     check("compaction: valid json", len(json.loads((r/".nift/tracked.json").read_text())["tracked"]) == 36)
     run(r, "build")
     run(r, "status")
+    # add-remove-readd keeps one live entry and stable ordering
+    r = scratch/"readd"; r.mkdir(); setup(r); run(r, "build", "--all")
+    run(r, "track", "z/re", "First", "templates/t.html")
+    run(r, "untrack", "z/re")
+    run(r, "track", "z/re", "Second", "templates/t.html")
+    run(r, "track", "z/tmp", "Tmp", "templates/t.html")
+    run(r, "track", "z/live", "Live", "templates/t.html")
+    run(r, "untrack", "z/tmp")
+    check("readd: single json entry", [e["name"] for e in json.loads((r/".nift/tracked.json").read_text())["tracked"]].count("z/re") == 1)
+    check("readd: latest title", next(e["title"] for e in json.loads((r/".nift/tracked.json").read_text())["tracked"] if e["name"] == "z/re") == "Second")
+    run(r, "status")
+    run(r, "build", "z/re")
+    check("readd: targeted output", (r/"public/z/re.html").read_text() == "T:Second|")
+    run(r, "build", "z/live")
+    check("readd: later target output", (r/"public/z/live.html").read_text() == "T:Live|")
+    p = run(r, "info", "--names")
+    names_info = json.loads(p.stdout[p.stdout.index("{"):])
+    check("readd: names single and ordered", names_info["tracked"].count("z/re") == 1 and names_info["tracked"].index("z/re") < names_info["tracked"].index("z/live"))
+    # compaction preserves full base entry metadata and handles a first batch above the op cap
+    r = scratch/"compact-meta"; r.mkdir()
+    (r/".nift/public").mkdir(parents=True); (r/"content/p").mkdir(parents=True)
+    (r/"templates").mkdir(); (r/"public").mkdir()
+    (r/".nift/config.json").write_text(json.dumps({"config":{"content-dir":"content/","content-ext":".html","output-dir":"public/","output-ext":".html","default-template":"templates/t.html","build-threads":2,"incremental-mode":"modified"}}))
+    (r/"templates/t.html").write_text("T:$[page.title]|@content")
+    (r/"templates/fm.txt").write_text("key: value\n")
+    tr=[]
+    for i in range(12):
+        name=f"p/{i}"; tr.append({"name":name,"title":f"T{i}","template":"templates/t.html","minify":False,"type":"page","frontmatter":"templates/fm.txt","output-ext":".htm"})
+        (r/f"content/{name}.html").write_text(f"body{i}\n")
+    (r/".nift/tracked.json").write_text(json.dumps({"tracked":tr}))
+    run(r, "build", "--all")
+    cenv = {"NIFT_TRACKING_OVERLAY_MAX_OPS": "8"}
+    run(r, "untrack", *[f"p/{i}" for i in range(9)], env=cenv)
+    data = json.loads((r/".nift/tracked.json").read_text())["tracked"]
+    check("compact-meta: first batch compaction", len(data) == 3 and {e["name"] for e in data} == {"p/9","p/10","p/11"})
+    check("compact-meta: fields preserved", all(e.get("minify") is False and e.get("type") == "page" and e.get("frontmatter") == "templates/fm.txt" and e.get("output-ext") == ".htm" for e in data))
+    run(r, "status")
+    run(r, "build")
+    check("compact-meta: output uses preserved field", (r/"public/p/9.htm").is_file())
     # concurrent disjoint mutations + readers
     r = scratch/"concurrent"; r.mkdir(); setup(r); run(r, "build", "--all")
     errors = []

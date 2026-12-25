@@ -61,16 +61,16 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
         if (found) { r.ok = false; r.exit_code = 1; r.errors.push_back("already tracking name '" + name + "'"); return r; }
         if (checked && indexed_ok) {
             if (conflict) { r.ok = false; r.exit_code = 1; r.errors.push_back("name resolves to a path already managed by another tracked name"); return r; }
-            const fs::path content = project.content_path(info);
-            if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
             project_read::TrackingMutation mutation;
             mutation.kind = project_read::TrackingMutation::Kind::Add;
             mutation.info = info;
             std::string mutation_error;
             r.ok = project.lightweight_mutate({mutation}, &mutation_error);
             r.exit_code = r.ok ? 0 : 1;
-            if (!r.ok) r.errors.push_back(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
-            else r.affected.push_back(name);
+            if (!r.ok) { r.errors.push_back(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error); return r; }
+            const fs::path content = project.content_path(info);
+            if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
+            r.affected.push_back(name);
             return r;
         }
         if (!project.open()) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not reopen project"); return r; }
@@ -95,7 +95,9 @@ NiftOperationResult automation_untrack(ProjectInfo& project, const std::vector<s
         std::vector<TrackedInfo> targets;
         std::vector<project_read::TrackingMutation> mutations;
         std::vector<std::string> names_touched;
+        std::unordered_set<std::string> seen_requested;
         for (const auto& name : names) {
+            if (!seen_requested.insert(name).second) continue;
             TrackedInfo value; bool found = false; std::size_t total = 0;
             if (!project.lightweight_lookup(name, value, found, &total)) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not inspect tracking entry"); return r; }
             if (!found) continue;

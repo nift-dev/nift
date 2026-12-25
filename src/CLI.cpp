@@ -3898,7 +3898,9 @@ int run_cli(int argc, char** argv) {
             std::vector<TrackedInfo> targets;
             std::vector<project_read::TrackingMutation> mutations;
             std::vector<std::string> names;
+            std::unordered_set<std::string> seen_requested;
             for (int i = 2; i < argc; ++i) {
+                if (!seen_requested.insert(argv[i]).second) continue;
                 TrackedInfo value; bool found = false; std::size_t total = 0;
                 if (!project.lightweight_lookup(argv[i], value, found, &total)) {
                     if (!project.open()) return 1;

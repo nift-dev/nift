@@ -1749,10 +1749,18 @@ static bool parse_overlay_ops(std::string_view payload, std::uint32_t expected_o
             if (it != st.added_final.end()) st.added_final.erase(it);
         } else {
             st.base_suppressed.insert(op.info.name);
-            auto it = st.added_final.find(op.info.name);
-            if (it == st.added_final.end()) st.add_order.push_back(op.info.name);
             st.added_final[op.info.name] = &op;
         }
+    }
+    // Final add order is the order of each surviving entry's last add
+    // operation. Re-tracking a name after removing it must not leave a stale
+    // or duplicate position in the add list.
+    st.add_order.clear();
+    st.add_order.reserve(st.added_final.size());
+    for (const auto& op : st.ops) {
+        if (op.kind != 1) continue;
+        auto it = st.added_final.find(op.info.name);
+        if (it != st.added_final.end() && it->second == &op) st.add_order.push_back(op.info.name);
     }
     return true;
 }
@@ -1924,6 +1932,26 @@ static bool read_wal_backup(const fs::path& root, std::uint64_t& old_size, std::
     }
     return pos == bytes->size();
 }
+#ifndef _WIN32
+static bool sync_file_durable(const fs::path& path) {
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    bool ok = true;
+    if (::fsync(fd) != 0 && errno != EINVAL && errno != EROFS) ok = false;
+    ::close(fd);
+    return ok;
+}
+static bool sync_parent_directory(const fs::path& path) {
+    fs::path parent = path.parent_path();
+    if (parent.empty()) parent = ".";
+    int fd = ::open(parent.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+    if (fd < 0) return false;
+    bool ok = true;
+    if (::fsync(fd) != 0 && errno != EINVAL && errno != EROFS) ok = false;
+    ::close(fd);
+    return ok;
+}
+#endif
 static bool write_wal_backup(const fs::path& root, std::uint64_t old_size, std::uint64_t new_overlay_hash,
                              const std::vector<std::pair<std::uint64_t, std::string>>& ranges) {
     std::string body;
@@ -1945,6 +1973,9 @@ static bool write_wal_backup(const fs::path& root, std::uint64_t old_size, std::
     if (!filesystem::write_file(temp, out)) return false;
     std::error_code ec; fs::rename(temp, wal, ec);
     if (ec) { fs::remove(temp, ec); return false; }
+#ifndef _WIN32
+    if (!sync_file_durable(wal) || !sync_parent_directory(wal)) return false;
+#endif
     return true;
 }
 #ifndef _WIN32
@@ -1957,6 +1988,7 @@ static bool restore_json_ranges(const fs::path& path, std::uint64_t old_size,
         if (!r.second.empty() && ::pwrite(fd, r.second.data(), r.second.size(), static_cast<off_t>(r.first)) != static_cast<ssize_t>(r.second.size())) ok = false;
     }
     if (::ftruncate(fd, static_cast<off_t>(old_size)) != 0) ok = false;
+    if (ok && ::fsync(fd) != 0 && errno != EINVAL && errno != EROFS) ok = false;
     ::close(fd);
     return ok;
 }
@@ -1987,10 +2019,18 @@ static bool recover_tracking_transaction(const fs::path& root) {
             head_stamp_matches(h, source_stamp_of(json_path))) committed = true;
     }
     if (!committed) {
-        if (fs::exists(json_path)) (void)restore_json_ranges(json_path, old_size, ranges);
+        if (!fs::exists(json_path) || !restore_json_ranges(json_path, old_size, ranges)) {
+            // Keep the WAL for a later recovery attempt rather than reporting
+            // a consistent state that was never restored.
+            return false;
+        }
         std::error_code ec; fs::remove(overlay_path, ec);
+        if (ec) return false;
     }
     std::error_code ec; fs::remove(wal_path, ec);
+    if (ec) return false;
+    (void)sync_parent_directory(wal_path);
+    (void)sync_parent_directory(overlay_path);
     return true;
 #else
     (void)root; return true;
@@ -2153,19 +2193,84 @@ bool tracking_conflicts_with_path(const fs::path& root, const Config& config, co
 #endif
 }
 
-static bool render_added_entry_json(std::string& out, const TrackedInfo& info) {
+static void append_escaped_json(std::string& out, const std::string& value) {
+    json::Document::append_escaped_string(out, value);
+}
+
+static bool render_tracked_entry_json(std::string& out, const TrackedInfo& info) {
     out += "{\"name\":\"";
-    json::Document::append_escaped_string(out, info.name);
+    append_escaped_json(out, info.name);
     out += "\",\"title\":\"";
-    json::Document::append_escaped_string(out, info.title);
+    append_escaped_json(out, info.title);
     out.push_back('"');
     if (!info.template_path.empty()) {
         out += ",\"template\":\"";
-        json::Document::append_escaped_string(out, info.template_path);
+        append_escaped_json(out, info.template_path);
         out.push_back('"');
+    }
+    if (!info.content_ext_value().empty()) {
+        out += ",\"content-ext\":\"";
+        append_escaped_json(out, info.content_ext_value());
+        out.push_back('"');
+    }
+    if (!info.output_ext_value().empty()) {
+        out += ",\"output-ext\":\"";
+        append_escaped_json(out, info.output_ext_value());
+        out.push_back('"');
+    }
+    if (info.minify_value().has_value()) {
+        out += ",\"minify\":";
+        out += *info.minify_value() ? "true" : "false";
+    }
+    if (info.paginate_value().has_value()) {
+        out += ",\"paginate\":{\"items-per-page\":";
+        out += std::to_string(info.paginate_value()->items_per_page);
+        if (info.paginate_value()->template_path.has_value()) {
+            out += ",\"template\":\"";
+            append_escaped_json(out, *info.paginate_value()->template_path);
+            out.push_back('"');
+        }
+        if (info.paginate_value()->separator_path.has_value()) {
+            out += ",\"separator\":\"";
+            append_escaped_json(out, *info.paginate_value()->separator_path);
+            out.push_back('"');
+        }
+        out.push_back('}');
+    }
+    if (info.type_value().has_value()) {
+        out += ",\"type\":\"";
+        append_escaped_json(out, *info.type_value());
+        out.push_back('"');
+    }
+    if (info.frontmatter_value().has_value()) {
+        out += ",\"frontmatter\":\"";
+        append_escaped_json(out, *info.frontmatter_value());
+        out.push_back('"');
+    }
+    for (const auto& hook : info.build_hooks_value()) {
+        out += ",\"";
+        append_escaped_json(out, hook.first);
+        out += "\":\"";
+        append_escaped_json(out, hook.second);
+        out.push_back('"');
+    }
+    if (!info.pipeline().depends.empty()) {
+        out += ",\"depends\":[";
+        bool first = true;
+        for (const auto& name : info.pipeline().depends) {
+            if (!first) out.push_back(',');
+            first = false;
+            out.push_back('"');
+            append_escaped_json(out, name);
+            out.push_back('"');
+        }
+        out.push_back(']');
     }
     out.push_back('}');
     return true;
+}
+static bool render_added_entry_json(std::string& out, const TrackedInfo& info) {
+    return render_tracked_entry_json(out, info);
 }
 
 static bool reset_to_canonical_json(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked) {
@@ -2175,7 +2280,7 @@ static bool reset_to_canonical_json(const fs::path& root, const Config& config, 
     for (const auto& info : tracked) {
         if (!first) out.push_back(',');
         first = false;
-        render_added_entry_json(out, info);
+        render_tracked_entry_json(out, info);
     }
     out += "]}\n";
     const fs::path json_path = root / ".nift/tracked.json";
@@ -2259,7 +2364,8 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
         // Compaction: materialise once, write canonical JSON atomically and
         // retire derived caches; next open rebuilds them.
         std::vector<TrackedInfo> tracked;
-        if (!try_load_tracking_overlay(root, config, tracked)) return false;
+        std::string compaction_error;
+        if (!load_tracking(root, config, tracked, compaction_error)) return false;
         if (tracked.size() != current_count) return false;
         for (const auto& m : mutations) {
             if (m.kind == TrackingMutation::Kind::Remove) {
@@ -2426,16 +2532,26 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
         if (::pwrite(wfd, append_bytes.data(), append_bytes.size(), static_cast<off_t>(array_close)) != static_cast<ssize_t>(append_bytes.size())) patch_ok = false;
         if (patch_ok && ::ftruncate(wfd, static_cast<off_t>(array_close + append_bytes.size())) != 0) patch_ok = false;
     }
+    if (patch_ok && ::fsync(wfd) != 0 && errno != EINVAL && errno != EROFS) patch_ok = false;
     ::close(wfd);
     if (!patch_ok) {
-        // Roll back immediately from the in-memory backup.
-        (void)restore_json_ranges(json_path, json_size, backups);
-        std::error_code ec; fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+        // Roll back immediately from the in-memory backup. Keep the WAL when
+        // rollback itself fails so the next open can retry recovery.
+        if (restore_json_ranges(json_path, json_size, backups)) {
+            std::error_code ec; fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+            (void)sync_parent_directory(root / ".nift/public/tracking-wal.bin");
+        }
         return false;
     }
     test_tracking_crash("after-json");
     const SourceStamp new_stamp = source_stamp_of(json_path);
-    if (!new_stamp.valid) return false;
+    if (!new_stamp.valid) {
+        if (restore_json_ranges(json_path, json_size, backups)) {
+            std::error_code ec; fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+            (void)sync_parent_directory(root / ".nift/public/tracking-wal.bin");
+        }
+        return false;
+    }
     h.head_size = new_stamp.size;
     h.head_mtime_sec = new_stamp.mtime_seconds; h.head_mtime_ns = new_stamp.mtime_nanoseconds;
     h.head_ctime_sec = new_stamp.ctime_seconds; h.head_ctime_ns = new_stamp.ctime_nanoseconds;
@@ -2443,20 +2559,33 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     put_header(final_overlay, h);
     final_overlay += new_payload;
     const fs::path tmp = root / ".nift/public/tracked-overlay.bin.tmp";
+    auto rollback_after_json = [&]() {
+        if (restore_json_ranges(json_path, json_size, backups)) {
+            std::error_code rollback_ec;
+            fs::remove(root / ".nift/public/tracking-wal.bin", rollback_ec);
+            (void)sync_parent_directory(root / ".nift/public/tracking-wal.bin");
+        }
+    };
     if (!filesystem::write_file(tmp, final_overlay)) {
-        (void)restore_json_ranges(json_path, json_size, backups);
-        std::error_code ec; fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+        rollback_after_json();
         return false;
     }
     std::error_code ec; fs::rename(tmp, overlay_path, ec);
     if (ec) {
         fs::remove(tmp, ec);
-        (void)restore_json_ranges(json_path, json_size, backups);
-        ec.clear(); fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+        rollback_after_json();
+        return false;
+    }
+    if (!sync_file_durable(overlay_path) || !sync_parent_directory(overlay_path)) {
+        fs::remove(overlay_path, ec);
+        (void)sync_parent_directory(overlay_path);
+        rollback_after_json();
         return false;
     }
     test_tracking_crash("after-overlay");
     ec.clear(); fs::remove(root / ".nift/public/tracking-wal.bin", ec);
+    if (ec) return false;
+    (void)sync_parent_directory(root / ".nift/public/tracking-wal.bin");
     return true;
 #else
     (void)root; (void)config; (void)mutations; (void)error; return false;
