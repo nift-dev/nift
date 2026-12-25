@@ -58,4 +58,19 @@ bool load_tracked_targets(const std::filesystem::path& root, const Config& confi
 bool discover_target_hooks(const std::filesystem::path& root, const Config& config,
                            std::vector<TrackedInfo>& tracked, std::string& error);
 
+// Transactional tracking mutation overlay (large-project indexed cache).
+// Add/delete operations append to a bounded layout log over the existing
+// tracked cache instead of reparsing/rewriting the whole registry. The JSON
+// mirror is patched in place; callers fall back to save_tracking() when the
+// base cache/layout is unavailable or the mutation is not incremental.
+struct TrackingMutation {
+    enum class Kind : std::uint8_t { Add, Remove };
+    Kind kind = Kind::Add;
+    TrackedInfo info;
+};
+bool save_tracking_mutation_overlay(const std::filesystem::path& root, const Config& config,
+                                    const std::vector<TrackedInfo>& tracked_after,
+                                    const std::vector<TrackingMutation>& mutations);
+void clear_tracking_overlay(const std::filesystem::path& root);
+
 } // namespace project_read

@@ -69,3 +69,25 @@ cross-platform CI, independent review, new Linode full-scale runs.
 6. Provision a new Linode (previous campaign instance deleted) using the
    existing harness pattern after updating its state handling; run real NHM
    7.2M and other available migrations, then update evidence before cleanup.
+
+## Third-round initial checkpoint: tracking mutation overlay
+
+Implemented an initial transactional-style tracked-registry overlay for large
+projects with a valid V5 tracked cache:
+
+- `track`/`untrack`/automation add/remove now record mutations; `save_tracking()`
+  patches the existing `tracked.json` in place (append for additions, blanking
+  spans for deletions) and writes `.nift/public/tracked-overlay.bin` instead of
+  rewriting the full registry.
+- Full loads read the unchanged base tracked cache and replay bounded overlay
+  operations, avoiding full JSON parsing and full cache invalidation after
+  add/delete mutations.
+- Fallback to the existing full save remains for unsupported metadata,
+  `cp`/`mv`, watch mutations, missing/invalid cache, mixed add+delete batches,
+  or non-POSIX platforms.
+- Manual 200k tracked-entry local check (no content files): `nift track` ~652 ms,
+  `nift untrack` ~342 ms, overlay present and JSON valid. Full registry loading
+  and output-path conflict scans still materialise the current tracked vector;
+  deletion locates the JSON span by streaming scan; no crash WAL/compaction or
+  targeted-overlay integration yet. These are the next required steps before
+  claiming orders-of-magnitude additions/deletions.

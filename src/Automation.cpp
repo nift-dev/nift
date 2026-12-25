@@ -56,8 +56,10 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
     const fs::path content = project.content_path(info);
     if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
     project.tracked.push_back(std::move(info));
+    project.note_tracked_added(project.tracked.back());
     project.invalidate_tracked_index();
     r.ok = project.save_tracking();
+    if (!r.ok) project.clear_pending_tracking_mutations();
     r.exit_code = r.ok ? 0 : 1;
     if (!r.ok) r.errors.push_back("could not write .nift/tracked.json");
     if (r.ok) r.affected.push_back(name);
@@ -82,6 +84,7 @@ NiftOperationResult automation_untrack(ProjectInfo& project, const std::vector<s
             filesystem::remove_owned_file(filesystem::hash_file_path(project.root, project.content_path(value)));
         }
         project.tracked.erase(it);
+        project.note_tracked_removed(value);
         project.invalidate_tracked_index();
         r.affected.push_back(name);
     }

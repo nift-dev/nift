@@ -1756,8 +1756,28 @@ void ProjectInfo::flush_pending_sidecar_cache() {
 #endif
 }
 
+void ProjectInfo::note_tracked_added(const TrackedInfo& info) {
+    project_read::TrackingMutation m;
+    m.kind = project_read::TrackingMutation::Kind::Add;
+    m.info = info;
+    pending_tracking_mutations_.push_back(std::move(m));
+}
+void ProjectInfo::note_tracked_removed(const TrackedInfo& info) {
+    project_read::TrackingMutation m;
+    m.kind = project_read::TrackingMutation::Kind::Remove;
+    m.info = info;
+    pending_tracking_mutations_.push_back(std::move(m));
+}
+void ProjectInfo::clear_pending_tracking_mutations() const { pending_tracking_mutations_.clear(); }
+
 bool ProjectInfo::save_tracking() const {
     if (partial_tracked_ && !ensure_full_tracked_loaded()) return false;
+    if (!pending_tracking_mutations_.empty()) {
+        const bool overlay_ok = project_read::save_tracking_mutation_overlay(
+            root, config, tracked, pending_tracking_mutations_);
+        pending_tracking_mutations_.clear();
+        if (overlay_ok) return true;
+    }
     rebuild_tracked_index();
     invalidate_hierarchy();
     // Stream the compact registry directly instead of building a second full
@@ -1860,7 +1880,9 @@ bool ProjectInfo::save_tracking() const {
         out.push_back('}');
     }
     out += "]}\n";
-    return filesystem::write_file(root / ".nift/tracked.json", out);
+    const bool written = filesystem::write_file(root / ".nift/tracked.json", out);
+    if (written) project_read::clear_tracking_overlay(root);
+    return written;
 }
 
 void ProjectInfo::invalidate_tracked_indexes() const {

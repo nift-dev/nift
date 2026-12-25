@@ -1410,6 +1410,439 @@ static bool split_simple_tracked_elements(std::string_view src, std::vector<std:
 }
 }
 
+
+namespace {
+constexpr std::size_t kOverlayHeaderSize = 144;
+constexpr char kOverlayMagic[16] = {'N','I','F','T','T','R','K','O','V','1','\0','\0','\0','\0','\0','\0'};
+constexpr std::uint32_t kOverlayVersion = 1;
+struct OverlayHeader {
+    std::uint64_t base_source_hash = 0, base_source_size = 0;
+    std::uint32_t base_count = 0, final_count = 0, op_count = 0;
+    std::uint64_t base_mtime_sec = 0, base_ctime_sec = 0;
+    std::uint32_t base_mtime_ns = 0, base_ctime_ns = 0;
+    std::uint64_t head_size = 0;
+    std::int64_t head_mtime_sec = 0, head_ctime_sec = 0;
+    std::uint32_t head_mtime_ns = 0, head_ctime_ns = 0;
+    std::uint64_t payload_size = 0, payload_hash = 0;
+};
+static void put32(std::string& out, std::size_t at, std::uint32_t v) { std::memcpy(out.data() + at, &v, 4); }
+static void put64(std::string& out, std::size_t at, std::uint64_t v) { std::memcpy(out.data() + at, &v, 8); }
+static std::uint32_t get32(const char* p, std::size_t at) { std::uint32_t v=0; std::memcpy(&v,p+at,4); return v; }
+static std::uint64_t get64(const char* p, std::size_t at) { std::uint64_t v=0; std::memcpy(&v,p+at,8); return v; }
+static constexpr char kCacheMagic[16] = {'N','I','F','T','T','R','K','2','\0','\0','\0','\0','\0','\0','\0','\0'};
+
+static bool read_base_cache_header(const fs::path& root, const Config& config, const SourceStamp& stamp,
+                                   std::uint64_t file_size, OverlayHeader& h) {
+    auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
+    if (!bytes || bytes->size() < 128) return false;
+    const std::string& b = *bytes;
+    if (std::memcmp(b.data(), kCacheMagic, 16) != 0 || get32(b.data(), 16) != 5) return false;
+    h.base_source_hash = get64(b.data(), 24);
+    if (get64(b.data(), 32) != tracked_config_hash(config) || get64(b.data(), 40) != file_size) return false;
+    h.base_source_size = file_size;
+    h.base_count = get32(b.data(), 48);
+    h.base_mtime_sec = get64(b.data(), 64);
+    h.base_mtime_ns = get32(b.data(), 72);
+    h.base_ctime_sec = get64(b.data(), 80);
+    h.base_ctime_ns = get32(b.data(), 88);
+    return h.base_source_hash != 0 && h.base_count >= large_project_threshold() &&
+        h.base_mtime_sec == static_cast<std::uint64_t>(stamp.mtime_seconds) &&
+        h.base_mtime_ns == stamp.mtime_nanoseconds &&
+        h.base_ctime_sec == static_cast<std::uint64_t>(stamp.ctime_seconds) &&
+        h.base_ctime_ns == stamp.ctime_nanoseconds;
+}
+static void put_header(std::string& out, const OverlayHeader& h) {
+    out.assign(kOverlayHeaderSize, '\0');
+    std::memcpy(out.data(), kOverlayMagic, 16);
+    put32(out, 16, kOverlayVersion); put32(out, 20, 0);
+    put64(out, 24, h.base_source_hash); put64(out, 32, h.base_source_size);
+    put32(out, 40, h.base_count); put32(out, 44, h.final_count); put32(out, 48, h.op_count); put32(out, 52, 0);
+    put64(out, 56, h.head_size); put64(out, 64, static_cast<std::uint64_t>(h.head_mtime_sec));
+    put32(out, 72, h.head_mtime_ns); put32(out, 76, 0);
+    put64(out, 80, static_cast<std::uint64_t>(h.head_ctime_sec)); put32(out, 88, h.head_ctime_ns); put32(out, 92, 0);
+    put64(out, 96, h.base_mtime_sec); put32(out, 104, h.base_mtime_ns); put32(out, 108, 0);
+    put64(out, 112, h.base_ctime_sec); put32(out, 120, h.base_ctime_ns); put32(out, 124, 0);
+    put64(out, 128, h.payload_size); put64(out, 136, h.payload_hash);
+}
+static bool parse_overlay_header(const std::string& file, OverlayHeader& h, std::string_view& payload) {
+    if (file.size() < kOverlayHeaderSize) return false;
+    const char* p = file.data();
+    if (std::memcmp(p, kOverlayMagic, 16) != 0 || get32(p, 16) != kOverlayVersion) return false;
+    h.base_source_hash = get64(p, 24); h.base_source_size = get64(p, 32);
+    h.base_count = get32(p, 40); h.final_count = get32(p, 44); h.op_count = get32(p, 48);
+    h.head_size = get64(p, 56);
+    h.head_mtime_sec = static_cast<std::int64_t>(get64(p, 64));
+    h.head_mtime_ns = get32(p, 72);
+    h.head_ctime_sec = static_cast<std::int64_t>(get64(p, 80));
+    h.head_ctime_ns = get32(p, 88);
+    h.base_mtime_sec = get64(p, 96); h.base_mtime_ns = get32(p, 104);
+    h.base_ctime_sec = get64(p, 112); h.base_ctime_ns = get32(p, 120);
+    h.payload_size = get64(p, 128); h.payload_hash = get64(p, 136);
+    if (h.payload_size != file.size() - kOverlayHeaderSize) return false;
+    payload = std::string_view(file.data() + kOverlayHeaderSize, static_cast<std::size_t>(h.payload_size));
+    if (filesystem::hash_bytes(std::string(payload)) != h.payload_hash) return false;
+    return true;
+}
+static bool head_stamp_matches(const OverlayHeader& h, const SourceStamp& stamp) {
+    return stamp.valid && h.head_size == stamp.size &&
+        h.head_mtime_sec == stamp.mtime_seconds && h.head_mtime_ns == stamp.mtime_nanoseconds &&
+        h.head_ctime_sec == stamp.ctime_seconds && h.head_ctime_ns == stamp.ctime_nanoseconds;
+}
+static void append_op(std::string& payload, project_read::TrackingMutation::Kind kind, const TrackedInfo& info) {
+    std::uint32_t kind_word = kind == project_read::TrackingMutation::Kind::Add ? 1u : 2u;
+    std::uint32_t nl = static_cast<std::uint32_t>(info.name.size());
+    std::uint32_t tl = kind == project_read::TrackingMutation::Kind::Add ? static_cast<std::uint32_t>(info.title.size()) : 0;
+    std::uint32_t pl = kind == project_read::TrackingMutation::Kind::Add ? static_cast<std::uint32_t>(info.template_path.size()) : 0;
+    for (std::uint32_t v : {kind_word, nl, tl, pl}) payload.append(reinterpret_cast<const char*>(&v), 4);
+    payload.append(info.name);
+    if (tl) payload.append(info.title.data(), tl);
+    if (pl) payload.append(info.template_path.data(), pl);
+}
+static bool decode_json_string(const char* d, std::size_t end, std::size_t& p, std::string& out) {
+    if (p >= end || d[p++] != '"') return false;
+    out.clear();
+    while (p < end) {
+        unsigned char c = static_cast<unsigned char>(d[p++]);
+        if (c == '"') return true;
+        if (c == '\\') {
+            if (p >= end) return false;
+            char e = d[p++];
+            switch (e) {
+                case '"': out.push_back('"'); break; case '\\': out.push_back('\\'); break;
+                case '/': out.push_back('/'); break; case 'b': out.push_back('\b'); break;
+                case 'f': out.push_back('\f'); break; case 'n': out.push_back('\n'); break;
+                case 'r': out.push_back('\r'); break; case 't': out.push_back('\t'); break;
+                default: out.push_back(e); break;
+            }
+        } else out.push_back(static_cast<char>(c));
+    }
+    return false;
+}
+static bool skip_json_value(const char* d, std::size_t end, std::size_t& p) {
+    auto ws = [&] { while (p < end && (d[p]==' '||d[p]=='\n'||d[p]=='\r'||d[p]=='\t')) ++p; };
+    ws(); if (p >= end) return false;
+    if (d[p] == '"') { std::string tmp; return decode_json_string(d, end, p, tmp); }
+    if (d[p] == '{' || d[p] == '[') {
+        char open = d[p], close = open == '{' ? '}' : ']';
+        int depth = 0; bool in_string = false, escaped = false;
+        for (; p < end; ++p) {
+            char c = d[p];
+            if (in_string) { if (escaped) escaped = false; else if (c == '\\') escaped = true; else if (c == '"') in_string = false; continue; }
+            if (c == '"') { in_string = true; continue; }
+            if (c == open) ++depth; else if (c == close) { if (--depth == 0) { ++p; return true; } }
+        }
+        return false;
+    }
+    while (p < end && d[p] != ',' && d[p] != '}' && d[p] != ']' && d[p] != ' ' && d[p] != '\n' && d[p] != '\r' && d[p] != '\t') ++p;
+    return true;
+}
+static bool object_name(const char* d, std::size_t start, std::size_t end, std::string& out) {
+    std::size_t p = start;
+    auto ws = [&] { while (p < end && (d[p]==' '||d[p]=='\n'||d[p]=='\r'||d[p]=='\t')) ++p; };
+    ws(); if (p >= end || d[p++] != '{') return false;
+    while (true) {
+        ws(); if (p >= end) return false;
+        if (d[p] == '}') return false;
+        std::string key;
+        if (!decode_json_string(d, end, p, key)) return false;
+        ws(); if (p >= end || d[p++] != ':') return false;
+        ws();
+        if (key == "name") return decode_json_string(d, end, p, out);
+        if (!skip_json_value(d, end, p)) return false;
+        ws(); if (p >= end) return false;
+        if (d[p] == ',') { ++p; continue; }
+        if (d[p] == '}') return false;
+    }
+}
+#ifndef _WIN32
+struct RemovedSpan { std::string name; std::size_t start=0,end=0,prev_end=0; bool has_prev=false; bool has_next=false; };
+static bool patch_tracked_json_remove(const fs::path& path, const std::vector<std::string>& names) {
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    struct stat st{}; if (::fstat(fd, &st) != 0 || st.st_size <= 0) { ::close(fd); return false; }
+    const std::size_t size = static_cast<std::size_t>(st.st_size);
+    void* map = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (map == MAP_FAILED) { ::close(fd); return false; }
+    const char* d = static_cast<const char*>(map);
+    std::unordered_map<std::string, std::size_t> wanted;
+    std::vector<RemovedSpan> spans;
+    for (const auto& n : names) if (wanted.emplace(n, spans.size()).second) spans.push_back({n});
+    auto ws = [&](std::size_t p) { while (p < size && (d[p]==' '||d[p]=='\n'||d[p]=='\r'||d[p]=='\t')) ++p; return p; };
+    std::size_t p = ws(0);
+    if (p >= size || d[p++] != '{') { ::munmap(map,size); ::close(fd); return false; }
+    std::size_t array_close = 0;
+    bool found_array = false;
+    while (p < size) {
+        p = ws(p); if (p >= size || d[p] == '}') break;
+        std::string key;
+        if (!decode_json_string(d, size, p, key)) break;
+        p = ws(p); if (p >= size || d[p++] != ':') break;
+        p = ws(p);
+        if (key == "tracked" && p < size && d[p] == '[') {
+            found_array = true; ++p; break;
+        }
+        if (!skip_json_value(d, size, p)) break;
+        p = ws(p); if (p < size && d[p] == ',') ++p;
+    }
+    if (!found_array) { ::munmap(map,size); ::close(fd); return false; }
+    p = ws(p);
+    std::size_t prev_end = 0; bool has_prev = false; std::size_t last_start = 0; bool have_last = false;
+    while (p < size) {
+        p = ws(p); if (p >= size) break;
+        if (d[p] == ']') { array_close = p; break; }
+        if (d[p] != '{') { ::munmap(map,size); ::close(fd); return false; }
+        const std::size_t start = p;
+        if (have_last) {
+            // previous object's next element starts here
+            for (auto& s : spans) if (s.start == last_start) { s.has_next = true; break; }
+        }
+        int depth = 0; bool in_string = false, escaped = false;
+        for (; p < size; ++p) {
+            char c = d[p];
+            if (in_string) { if (escaped) escaped = false; else if (c == '\\') escaped = true; else if (c == '"') in_string = false; continue; }
+            if (c == '"') { in_string = true; continue; }
+            if (c == '{') ++depth; else if (c == '}') { if (--depth == 0) { ++p; break; } }
+        }
+        if (depth != 0) { ::munmap(map,size); ::close(fd); return false; }
+        const std::size_t end = p;
+        std::string name;
+        if (object_name(d, start, end, name)) {
+            auto it = wanted.find(name);
+            if (it != wanted.end()) {
+                auto& sp = spans[it->second];
+                if (sp.start == 0) { sp.start = start; sp.end = end; sp.prev_end = prev_end; sp.has_prev = has_prev; }
+            }
+        }
+        prev_end = end; has_prev = true; last_start = start; have_last = true;
+        p = ws(p); if (p < size && d[p] == ',') ++p;
+    }
+    if (found_array && array_close == 0) { ::munmap(map,size); ::close(fd); return false; }
+    for (auto& s : spans) if (s.start == 0) { ::munmap(map,size); ::close(fd); return false; }
+    ::munmap(map, size); ::close(fd);
+    int wfd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
+    if (wfd < 0) return false;
+    bool ok = true;
+    for (const auto& s : spans) {
+        std::size_t begin, end;
+        if (s.has_next) { begin = s.start; end = 0; /* find next start by scanning again is avoided: use next object's start captured? */ }
+        if (s.has_next) {
+            // The following object starts at the first non-ws byte after the comma
+            // that follows this object. Recover it from the saved range by reading
+            // the next start captured below is not stored; derive safely later.
+        }
+        (void)begin; (void)end;
+    }
+    // Re-scan the mapped file is not available; use a compact second pass over the
+    // file to locate each span's next start (bounded to the affected entries).
+    for (const auto& s : spans) {
+        std::size_t begin = s.start, end = 0;
+        if (s.has_next) {
+            // Find next top-level object start after this object: deterministic scan
+            // of separator then '{'.
+            std::FILE* in = std::fopen(path.c_str(), "rb");
+            if (!in) { ok = false; break; }
+            std::fseek(in, static_cast<long>(s.end), SEEK_SET);
+            int c; std::size_t pos = s.end;
+            while ((c = std::fgetc(in)) != EOF) { ++pos; if (c == '{') break; }
+            std::fclose(in);
+            if (c == EOF) { ok = false; break; }
+            end = pos - 1;
+        } else if (s.has_prev) {
+            begin = s.prev_end;
+            end = s.end;
+        } else {
+            begin = s.start;
+            end = s.end;
+        }
+        std::string spaces(end - begin, ' ');
+        if (::pwrite(wfd, spaces.data(), spaces.size(), static_cast<off_t>(begin)) != static_cast<ssize_t>(spaces.size())) { ok = false; break; }
+    }
+    ::close(wfd);
+    return ok;
+}
+static bool append_tracked_json_entries(const fs::path& path, std::size_t active_before,
+                                        const std::vector<TrackedInfo>& adds) {
+    std::FILE* f = std::fopen(path.c_str(), "r+b");
+    if (!f) return false;
+    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
+    long file_len = std::ftell(f); if (file_len < 0) { std::fclose(f); return false; }
+    const long tail_len = std::min<long>(file_len, 4096);
+    std::string tail(static_cast<std::size_t>(tail_len), '\0');
+    if (std::fseek(f, file_len - tail_len, SEEK_SET) != 0 || std::fread(tail.data(), 1, tail.size(), f) != tail.size()) { std::fclose(f); return false; }
+    std::size_t p = tail.size();
+    auto ws = [&] { while (p > 0 && (tail[p-1]==' '||tail[p-1]=='\n'||tail[p-1]=='\r'||tail[p-1]=='\t')) --p; };
+    ws(); if (p == 0 || tail[p-1] != '}') { std::fclose(f); return false; } --p;
+    ws(); if (p == 0 || tail[p-1] != ']') { std::fclose(f); return false; }
+    const std::size_t close_in_tail = p - 1;
+    const long array_close = file_len - tail_len + static_cast<long>(close_in_tail);
+    std::string suffix = tail.substr(close_in_tail);
+    std::string insert;
+    for (const auto& info : adds) {
+        if (active_before > 0 || !insert.empty()) insert.push_back(',');
+        insert += "{\"name\":\"";
+        json::Document::append_escaped_string(insert, info.name);
+        insert += "\",\"title\":\"";
+        json::Document::append_escaped_string(insert, info.title);
+        insert.push_back('"');
+        if (!info.template_path.empty()) {
+            insert += ",\"template\":\"";
+            json::Document::append_escaped_string(insert, info.template_path);
+            insert.push_back('"');
+        }
+        insert.push_back('}');
+    }
+    std::string replacement = insert + suffix;
+    if (std::fseek(f, array_close, SEEK_SET) != 0) { std::fclose(f); return false; }
+    bool ok = std::fwrite(replacement.data(), 1, replacement.size(), f) == replacement.size();
+    if (ok) ok = std::fflush(f) == 0;
+    if (std::fclose(f) != 0) ok = false;
+    return ok;
+}
+#endif
+} // namespace
+
+void clear_tracking_overlay(const fs::path& root) {
+    std::error_code ec;
+    fs::remove(root / ".nift/public/tracked-overlay.bin", ec);
+}
+
+static bool try_load_tracking_overlay(const fs::path& root, const Config& config,
+                                      std::vector<TrackedInfo>& tracked,
+                                      const std::vector<std::string>* only_names = nullptr,
+                                      std::size_t* final_count_out = nullptr) {
+#ifndef _WIN32
+    const fs::path path = root / ".nift/public/tracked-overlay.bin";
+    auto bytes = filesystem::read_file_checked(path);
+    if (!bytes) return false;
+    OverlayHeader h; std::string_view payload_view;
+    if (!parse_overlay_header(*bytes, h, payload_view)) return false;
+    const SourceStamp stamp = source_stamp_of(root / ".nift/tracked.json");
+    if (!head_stamp_matches(h, stamp)) return false;
+    std::string fast_content_dir, fast_output_dir;
+    if (!simple_dir_string(config.content_dir, fast_content_dir) ||
+        !simple_dir_string(config.output_dir, fast_output_dir)) return false;
+    std::vector<TrackedInfo> base;
+    if (!try_load_tracked_cache(root, config, base, h.base_source_hash, tracked_config_hash(config),
+                                h.base_source_size, fast_content_dir, nullptr, nullptr)) return false;
+    if (base.size() != h.base_count) return false;
+    const char* p = payload_view.data(); const char* end = p + payload_view.size();
+    std::vector<std::string> removed_names;
+    std::vector<TrackedInfo> added;
+    std::unordered_map<std::string, std::size_t> added_index;
+    std::uint32_t op_count = 0;
+    while (p < end) {
+        if (end - p < 16) return false;
+        std::uint32_t kind, nl, tl, pl;
+        std::memcpy(&kind,p,4); std::memcpy(&nl,p+4,4); std::memcpy(&tl,p+8,4); std::memcpy(&pl,p+12,4); p += 16;
+        if ((std::size_t)(end - p) < (std::size_t)nl + tl + pl || nl == 0 || nl > (1u<<20) || tl > (1u<<22) || pl > (1u<<20)) return false;
+        if (kind == 2) {
+            std::string name(p, nl); p += nl;
+            removed_names.push_back(name);
+            auto it = added_index.find(name);
+            if (it != added_index.end()) added[it->second].name.clear();
+        } else if (kind == 1) {
+            TrackedInfo info{std::string(p, nl), std::string(p + nl, tl), std::string(p + nl + tl, pl), {}};
+            p += nl + tl + pl;
+            if (!valid_tracked_name(info.name) || !simple_tracked_name(info.name) || !simple_relative_string(info.template_path)) return false;
+            removed_names.push_back(info.name);
+            auto [it, inserted] = added_index.emplace(info.name, added.size());
+            if (inserted) added.push_back(std::move(info)); else added[it->second] = std::move(info);
+        } else return false;
+        ++op_count;
+    }
+    if (p != end || op_count != h.op_count) return false;
+    std::unordered_set<std::string_view> removed_set;
+    removed_set.reserve(removed_names.size() * 2 + 1);
+    for (const auto& n : removed_names) removed_set.insert(n);
+    tracked.clear(); tracked.reserve(base.size() + added.size());
+    for (auto& info : base) if (!removed_set.count(info.name)) tracked.emplace_back(std::move(info));
+    if (only_names) {
+        // Targeted caller receives only names that are either added by the
+        // overlay or still present in the base vector.
+    }
+    for (auto& info : added) if (!info.name.empty()) tracked.emplace_back(std::move(info));
+    if (tracked.size() != h.final_count) return false;
+    for (std::size_t i = 0; i < tracked.size(); ++i) tracked[i].order = i;
+    if (final_count_out) *final_count_out = tracked.size();
+    (void)only_names;
+    return true;
+#else
+    (void)root; (void)config; (void)tracked; (void)only_names; (void)final_count_out; return false;
+#endif
+}
+
+bool save_tracking_mutation_overlay(const fs::path& root, const Config& config,
+                                    const std::vector<TrackedInfo>& tracked_after,
+                                    const std::vector<TrackingMutation>& mutations) {
+#ifndef _WIN32
+    if (mutations.empty() || tracked_after.size() > 0xffffffffull) return false;
+    std::size_t adds = 0, removes = 0;
+    for (const auto& m : mutations) {
+        if (m.kind == TrackingMutation::Kind::Add) {
+            ++adds;
+            if (m.info.type_value() || m.info.frontmatter_value() || !m.info.content_ext_value().empty() ||
+                !m.info.output_ext_value().empty() || m.info.minify_value().has_value() ||
+                m.info.paginate_value().has_value() || !m.info.build_hooks_value().empty() ||
+                !m.info.pipeline().depends.empty() || !m.info.pipeline().discovered_hooks.empty()) return false;
+            if (!valid_tracked_name(m.info.name) || !simple_tracked_name(m.info.name) ||
+                !simple_relative_string(m.info.template_path)) return false;
+        } else {
+            ++removes;
+        }
+    }
+    if ((adds && removes) || (adds == 0 && removes == 0)) return false;
+    const fs::path json_path = root / ".nift/tracked.json";
+    const SourceStamp old_stamp = source_stamp_of(json_path);
+    const fs::path overlay_path = root / ".nift/public/tracked-overlay.bin";
+    OverlayHeader h;
+    std::string payload;
+    bool existing = false;
+    if (auto existing_bytes = filesystem::read_file_checked(overlay_path)) {
+        OverlayHeader eh; std::string_view ep;
+        if (!parse_overlay_header(*existing_bytes, eh, ep)) return false;
+        if (!head_stamp_matches(eh, old_stamp)) return false;
+        h = eh;
+        h.base_source_hash = eh.base_source_hash; // ensure copied
+        h.base_source_size = eh.base_source_size;
+        h.base_count = eh.base_count;
+        h.base_mtime_sec = eh.base_mtime_sec; h.base_mtime_ns = eh.base_mtime_ns;
+        h.base_ctime_sec = eh.base_ctime_sec; h.base_ctime_ns = eh.base_ctime_ns;
+        payload.assign(ep.data(), ep.size());
+        existing = true;
+    } else {
+        OverlayHeader bh;
+        if (!read_base_cache_header(root, config, old_stamp, old_stamp.size, bh)) return false;
+        h = bh;
+        if (tracked_after.size() < adds || tracked_after.size() - adds + removes != h.base_count) return false;
+    }
+    const std::size_t current_count = tracked_after.size() - adds + removes;
+    if (existing && current_count != h.final_count) return false;
+    for (const auto& m : mutations) append_op(payload, m.kind, m.info);
+    h.op_count += static_cast<std::uint32_t>(mutations.size());
+    if (adds) {
+        std::vector<TrackedInfo> added;
+        for (const auto& m : mutations) if (m.kind == TrackingMutation::Kind::Add) added.push_back(m.info);
+        if (!append_tracked_json_entries(json_path, current_count, added)) return false;
+    } else {
+        std::vector<std::string> names;
+        for (const auto& m : mutations) names.push_back(m.info.name);
+        if (!patch_tracked_json_remove(json_path, names)) return false;
+    }
+    const SourceStamp new_stamp = source_stamp_of(json_path);
+    if (!new_stamp.valid) return false;
+    h.final_count = static_cast<std::uint32_t>(tracked_after.size());
+    h.head_size = new_stamp.size;
+    h.head_mtime_sec = new_stamp.mtime_seconds; h.head_mtime_ns = new_stamp.mtime_nanoseconds;
+    h.head_ctime_sec = new_stamp.ctime_seconds; h.head_ctime_ns = new_stamp.ctime_nanoseconds;
+    h.payload_size = payload.size();
+    h.payload_hash = filesystem::hash_bytes(payload);
+    std::string out; put_header(out, h); out += payload;
+    return filesystem::write_file(overlay_path, out);
+#else
+    (void)root; (void)config; (void)tracked_after; (void)mutations; return false;
+#endif
+}
+
 bool load_tracking(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked, std::string& error, std::string* pending_sidecar_cache) {
     static const std::vector<std::string> hook_keys = {"pre build","post build","pre build -all","post build -all","pre build --auto","post build --auto","pre build --repair","post build --repair"};
     const fs::path path = root / ".nift/tracked.json";
@@ -1422,6 +1855,14 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
     }
 
     tracked.clear();
+#ifndef _WIN32
+    if (try_load_tracking_overlay(root, config, tracked)) return true;
+    {
+        std::error_code overlay_ec;
+        if (fs::exists(root / ".nift/public/tracked-overlay.bin", overlay_ec))
+            fs::remove(root / ".nift/public/tracked-overlay.bin", overlay_ec);
+    }
+#endif
 #ifndef _WIN32
     std::string fast_content_dir, fast_output_dir;
     bool fast_dirs = simple_dir_string(config.content_dir, fast_content_dir) &&

@@ -2,6 +2,7 @@
 #include "ProjectOwnership.h"
 #include "Types.h"
 #include "HierarchyIndex.h"
+#include "ProjectRead.h"
 #include "FileSystem.h"
 #include <array>
 #include <atomic>
@@ -49,6 +50,9 @@ public:
     bool load_config();
     bool load_tracking();
     bool save_tracking() const;
+    void note_tracked_added(const TrackedInfo& info);
+    void note_tracked_removed(const TrackedInfo& info);
+    void clear_pending_tracking_mutations() const;
 
     // Build-scoped, thread-safe lazy copy of the read-only project model
     // (project.files / content / schemas / taxonomies). Built at most once per
@@ -309,6 +313,7 @@ private:
     mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
     mutable std::mutex pending_sidecar_cache_mutex_;
     mutable std::string pending_sidecar_cache_;
+    mutable std::vector<project_read::TrackingMutation> pending_tracking_mutations_;
     void flush_pending_sidecar_cache();
     filesystem::DependencyStatus cached_dependency_status(std::string_view relative_path, DependencyStatusCache* cache) const;
     bool observed_path_exists(std::string_view path, DependencyStatusCache* cache) const;

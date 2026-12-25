@@ -3840,6 +3840,7 @@ int run_cli(int argc, char** argv) {
             return 1;
         }
         project.tracked.push_back(std::move(candidate));
+        project.note_tracked_added(project.tracked.back());
         project.invalidate_tracked_index();
         // Persist authoritative tracking state FIRST, then create the content
         // file (order B). A failed save leaves tracked.json unchanged (the
@@ -3850,6 +3851,7 @@ int run_cli(int argc, char** argv) {
         // knowledge of. track never participates in the build ownership epoch.
         if (!project.save_tracking()) {
             project.tracked.pop_back();
+            project.clear_pending_tracking_mutations();
             project.invalidate_tracked_index();
             return 1;
         }
@@ -3902,6 +3904,7 @@ int run_cli(int argc, char** argv) {
             const TrackedInfo value = *it;
             if (command != "untrack") remove_page_build_state(project, value, true);
             project.tracked.erase(it);
+            project.note_tracked_removed(value);
             project.invalidate_tracked_index();
         }
         // D-020: drop the removed names from the failed-page list, so a
