@@ -2875,48 +2875,44 @@ bool ProjectInfo::dependency_changed(const fs::path& dependency, const filesyste
 }
 
 namespace {
-constexpr char kHybridOverlayMagic[16] = {'N','I','F','T','H','Y','O','V','1','\0','\0','\0','\0','\0','\0','\0'};
+constexpr char kHybridOverlayMagicV1[16] = {'N','I','F','T','H','Y','O','V','1','\0','\0','\0','\0','\0','\0','\0'};
+constexpr char kHybridOverlayMagicV2[16] = {'N','I','F','T','H','Y','O','V','2','\0','\0','\0','\0','\0','\0','\0'};
 constexpr std::size_t kHybridOverlayHeaderSize = 24;
 constexpr std::size_t kHybridRecordHeaderSize = 56;
-constexpr std::uint32_t kHybridRecordMagic = 0x31525948u; // H Y R 1
+constexpr std::uint32_t kHybridRecordMagic = 0x31525948u; // H Y R 1 (v1 legacy)
+constexpr std::size_t kHybridV2PageFixed = 25;
 static std::uint32_t hybrid_get32(const char* p, std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, p + at, 4); return v; }
-std::string encode_hybrid_refresh_record(const std::string& name, const HybridRefreshRecord& rec) {
-    const std::uint32_t nl = static_cast<std::uint32_t>(name.size());
-    const std::uint32_t sl = static_cast<std::uint32_t>(rec.stamps.size());
-    std::string out(kHybridRecordHeaderSize, '\0');
-    auto p32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(out.data() + at, &v, 4); };
-    auto p64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(out.data() + at, &v, 8); };
-    p32(0, kHybridRecordMagic); p32(4, nl); p32(8, sl); p32(12, 0);
-    p64(16, rec.page_size); p64(24, static_cast<std::uint64_t>(rec.mtime_sec));
-    p32(32, rec.mtime_ns); p32(36, 0);
-    p64(40, static_cast<std::uint64_t>(rec.ctime_sec)); p32(48, rec.ctime_ns); p32(52, 0);
-    out.append(name); out.append(rec.stamps);
-    const std::uint64_t checksum = filesystem::hash_bytes(out);
-    out.append(reinterpret_cast<const char*>(&checksum), 8);
+static std::uint64_t hybrid_get64(const char* p, std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, p + at, 8); return v; }
+static std::uint16_t hybrid_get16(const char* p, std::size_t at) { std::uint16_t v = 0; std::memcpy(&v, p + at, 2); return v; }
+static void hybrid_put32(std::string& out, std::uint32_t v) { char b[4]; std::memcpy(b, &v, 4); out.append(b, 4); }
+static void hybrid_put64(std::string& out, std::uint64_t v) { char b[8]; std::memcpy(b, &v, 8); out.append(b, 8); }
+static void hybrid_put16(std::string& out, std::uint16_t v) { char b[2]; std::memcpy(b, &v, 2); out.append(b, 2); }
+
+std::array<unsigned char, 16> hybrid_identity_parts(std::uint64_t size, std::int64_t mtime_sec,
+                                                    std::uint32_t mtime_ns, std::int64_t ctime_sec,
+                                                    std::uint32_t ctime_ns) {
+    std::uint64_t a = 0x243f6a8885a308d3ull, b = 0x13198a2e03707344ull;
+    auto mix = [&](std::uint64_t value) {
+        a = hybrid_mix64(a ^ value);
+        b = hybrid_mix64(b + value + 0x9e3779b97f4a7c15ull);
+    };
+    mix(size);
+    mix(static_cast<std::uint64_t>(mtime_sec));
+    mix(mtime_ns);
+    mix(static_cast<std::uint64_t>(ctime_sec));
+    mix(ctime_ns);
+    std::array<unsigned char, 16> out{};
+    for (std::size_t i = 0; i < 8; ++i) out[i] = static_cast<unsigned char>(a >> (8 * i));
+    for (std::size_t i = 0; i < 8; ++i) out[8 + i] = static_cast<unsigned char>(b >> (8 * i));
     return out;
 }
-bool decode_hybrid_record_header(const std::string& data, std::size_t pos, std::size_t limit,
-                                 std::uint32_t& nl, std::uint32_t& sl,
-                                 HybridRefreshRecord& rec, std::size_t& body_start) {
-    if (limit - pos < kHybridRecordHeaderSize) return false;
-    const char* p = data.data() + pos;
-    auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, p + at, 4); return v; };
-    auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, p + at, 8); return v; };
-    if (g32(0) != kHybridRecordMagic) return false;
-    nl = g32(4); sl = g32(8);
-    if (nl == 0 || nl > (1u << 20) || sl > (1u << 24)) return false;
-    if (static_cast<std::size_t>(limit - pos - kHybridRecordHeaderSize) < static_cast<std::size_t>(nl) + sl + 8) return false;
-    rec.page_size = g64(16);
-    rec.mtime_sec = static_cast<std::int64_t>(g64(24)); rec.mtime_ns = g32(32);
-    rec.ctime_sec = static_cast<std::int64_t>(g64(40)); rec.ctime_ns = g32(48);
-    body_start = pos + kHybridRecordHeaderSize + nl;
-    return true;
+std::array<unsigned char, 16> hybrid_identity_of(const filesystem::DependencyStatus& status) {
+    return hybrid_identity_parts(status.size, status.mtime.seconds, status.mtime.nanoseconds,
+                                 status.ctime.seconds, status.ctime.nanoseconds);
 }
 bool hybrid_record_matches(const HybridRefreshRecord& rec, const filesystem::DependencyStatus& status) {
     if (!status.exists || status.error) return false;
-    return rec.page_size == status.size &&
-        rec.mtime_sec == status.mtime.seconds && rec.mtime_ns == status.mtime.nanoseconds &&
-        rec.ctime_sec == status.ctime.seconds && rec.ctime_ns == status.ctime.nanoseconds;
+    return rec.identity == hybrid_identity_of(status);
 }
 bool document_has_compact_hybrid_stamps(const json::Document& document) {
     if (!document.has("hybrid-stamps") || !document["hybrid-stamps"].is_string()) return false;
@@ -2931,33 +2927,177 @@ bool document_has_compact_hybrid_stamps(const json::Document& document) {
     }
     return true;
 }
+void split_hybrid_stamps(const std::string& stamps, std::vector<std::string>& tokens) {
+    tokens.clear();
+    if (stamps.empty()) return;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t end = stamps.find(';', start);
+        tokens.emplace_back(stamps.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+}
+std::string join_hybrid_stamps(const std::vector<std::string>& tokens) {
+    std::string out;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (i) out.push_back(';');
+        out += tokens[i];
+    }
+    return out;
+}
+std::string encode_hybrid_v2_stamp_entry(const std::string& token) {
+    std::string out;
+    out.push_back(static_cast<char>(1));
+    hybrid_put16(out, static_cast<std::uint16_t>(token.size()));
+    out += token;
+    return out;
+}
+std::string encode_hybrid_v2_page_record(const std::string& name, const HybridRefreshRecord& rec,
+                                         const std::vector<std::uint32_t>& ids) {
+    std::string out;
+    out.push_back(static_cast<char>(2));
+    hybrid_put32(out, static_cast<std::uint32_t>(name.size()));
+    hybrid_put32(out, static_cast<std::uint32_t>(ids.size()));
+    out.append(reinterpret_cast<const char*>(rec.identity.data()), rec.identity.size());
+    out += name;
+    for (const auto id : ids) hybrid_put32(out, id);
+    const std::uint64_t checksum = filesystem::hash_bytes(out);
+    hybrid_put64(out, checksum);
+    return out;
+}
+void append_hybrid_v2_record(std::string& out, const std::string& name, const HybridRefreshRecord& rec,
+                             std::vector<std::string>& table,
+                             std::unordered_map<std::string, std::uint32_t>& ids) {
+    std::vector<std::string> tokens;
+    split_hybrid_stamps(rec.stamps, tokens);
+    std::vector<std::uint32_t> refs;
+    refs.reserve(tokens.size());
+    for (const auto& token : tokens) {
+        if (token.empty()) { refs.push_back(0); continue; }
+        auto found = ids.find(token);
+        if (found == ids.end()) {
+            const auto id = static_cast<std::uint32_t>(table.size());
+            table.push_back(token);
+            ids.emplace(token, id);
+            out += encode_hybrid_v2_stamp_entry(token);
+            refs.push_back(id);
+        } else refs.push_back(found->second);
+    }
+    out += encode_hybrid_v2_page_record(name, rec, refs);
+}
+// Legacy v1 record decoding is retained so pre-v2 overlays upgrade safely.
+bool decode_hybrid_v1_record_header(const std::string& data, std::size_t pos, std::size_t limit,
+                                    std::uint32_t& nl, std::uint32_t& sl,
+                                    HybridRefreshRecord& rec, std::size_t& body_start) {
+    if (limit - pos < kHybridRecordHeaderSize) return false;
+    const char* p = data.data() + pos;
+    if (hybrid_get32(p, 0) != kHybridRecordMagic) return false;
+    nl = hybrid_get32(p, 4); sl = hybrid_get32(p, 8);
+    if (nl == 0 || nl > (1u << 20) || sl > (1u << 24)) return false;
+    if (static_cast<std::size_t>(limit - pos - kHybridRecordHeaderSize) < static_cast<std::size_t>(nl) + sl + 8) return false;
+    rec.identity = hybrid_identity_parts(hybrid_get64(p, 16), static_cast<std::int64_t>(hybrid_get64(p, 24)),
+                                         hybrid_get32(p, 32), static_cast<std::int64_t>(hybrid_get64(p, 40)),
+                                         hybrid_get32(p, 48));
+    body_start = pos + kHybridRecordHeaderSize + nl;
+    return true;
+}
 } // namespace
+
+void ProjectInfo::ensure_hybrid_refresh_overlay_loaded_locked() const {
+    if (hybrid_refresh_loaded_) return;
+    hybrid_refresh_loaded_ = true;
+    hybrid_refresh_records_.clear();
+    hybrid_stamp_table_.assign(1, std::string{});
+    hybrid_stamp_ids_.clear();
+    hybrid_overlay_version_ = 0;
+    auto bytes = filesystem::read_file_checked(root / ".nift/public/hybrid-refresh.bin");
+    if (!bytes) return;
+    if (bytes->size() < kHybridOverlayHeaderSize ||
+        (std::memcmp(bytes->data(), kHybridOverlayMagicV1, 16) != 0 &&
+         std::memcmp(bytes->data(), kHybridOverlayMagicV2, 16) != 0)) {
+        hybrid_refresh_corrupt_ = true;
+        return;
+    }
+    const std::uint32_t version = hybrid_get32(bytes->data(), 16);
+    if (version == 1) {
+        hybrid_overlay_version_ = 1;
+        std::size_t pos = kHybridOverlayHeaderSize;
+        while (pos + kHybridRecordHeaderSize <= bytes->size()) {
+            std::uint32_t nl = 0, sl = 0; HybridRefreshRecord rec; std::size_t body = 0;
+            if (!decode_hybrid_v1_record_header(*bytes, pos, bytes->size(), nl, sl, rec, body)) { hybrid_refresh_corrupt_ = true; break; }
+            const std::size_t end = body + sl;
+            const std::uint64_t stored = hybrid_get64(bytes->data(), end);
+            if (filesystem::hash_bytes(std::string(bytes->data() + pos, end - pos)) != stored) { hybrid_refresh_corrupt_ = true; break; }
+            rec.stamps.assign(bytes->data() + body, sl);
+            const std::string key(bytes->data() + pos + kHybridRecordHeaderSize, nl);
+            hybrid_refresh_records_[key] = std::move(rec);
+            pos = end + 8;
+        }
+        if (pos != bytes->size()) hybrid_refresh_corrupt_ = true;
+    } else if (version == 2) {
+        hybrid_overlay_version_ = 2;
+        const char* data = bytes->data();
+        const std::size_t size = bytes->size();
+        std::size_t pos = kHybridOverlayHeaderSize;
+        while (pos < size) {
+            const auto kind = static_cast<unsigned char>(data[pos]);
+            if (kind == 1) {
+                if (pos + 3 > size) { hybrid_refresh_corrupt_ = true; break; }
+                const std::size_t len = hybrid_get16(data, pos + 1);
+                if (len == 0 || len > 4096 || pos + 3 + len > size) { hybrid_refresh_corrupt_ = true; break; }
+                std::string token(data + pos + 3, len);
+                hybrid_stamp_table_.push_back(token);
+                const auto id = static_cast<std::uint32_t>(hybrid_stamp_table_.size() - 1);
+                hybrid_stamp_ids_.emplace(token, id);
+                pos += 3 + len;
+            } else if (kind == 2) {
+                if (pos + kHybridV2PageFixed > size) { hybrid_refresh_corrupt_ = true; break; }
+                const std::uint32_t nl = hybrid_get32(data, pos + 1);
+                const std::uint32_t dc = hybrid_get32(data, pos + 5);
+                if (nl == 0 || nl > (1u << 20) || dc > (1u << 20) ||
+                    pos + kHybridV2PageFixed + nl > size) { hybrid_refresh_corrupt_ = true; break; }
+                const std::uint64_t ids_bytes = static_cast<std::uint64_t>(dc) * 4;
+                if (ids_bytes > size - (pos + kHybridV2PageFixed + nl) ||
+                    size - (pos + kHybridV2PageFixed + nl + static_cast<std::size_t>(ids_bytes)) < 8) {
+                    hybrid_refresh_corrupt_ = true; break;
+                }
+                const std::size_t record_end = pos + kHybridV2PageFixed + nl + static_cast<std::size_t>(ids_bytes);
+                const std::uint64_t stored = hybrid_get64(data, record_end);
+                if (filesystem::hash_bytes(std::string(data + pos, record_end - pos)) != stored) {
+                    hybrid_refresh_corrupt_ = true; break;
+                }
+                HybridRefreshRecord rec;
+                std::memcpy(rec.identity.data(), data + pos + 9, rec.identity.size());
+                const std::string key(data + pos + kHybridV2PageFixed, nl);
+                std::vector<std::string> tokens;
+                tokens.reserve(dc);
+                bool valid_ids = true;
+                for (std::uint32_t i = 0; i < dc; ++i) {
+                    const std::uint32_t id = hybrid_get32(data, pos + kHybridV2PageFixed + nl + static_cast<std::size_t>(i) * 4);
+                    if (id >= hybrid_stamp_table_.size()) { valid_ids = false; break; }
+                    tokens.push_back(hybrid_stamp_table_[id]);
+                }
+                if (!valid_ids) { hybrid_refresh_corrupt_ = true; break; }
+                rec.stamps = join_hybrid_stamps(tokens);
+                hybrid_refresh_records_[key] = std::move(rec);
+                pos = record_end + 8;
+            } else {
+                hybrid_refresh_corrupt_ = true;
+                break;
+            }
+        }
+        if (pos != size) hybrid_refresh_corrupt_ = true;
+    } else {
+        hybrid_refresh_corrupt_ = true;
+    }
+}
 
 void ProjectInfo::apply_hybrid_refresh_overlay(const std::string& name,
                                                const filesystem::DependencyStatus& status,
                                                json::Document& document) const {
     std::lock_guard<std::mutex> lock(hybrid_refresh_mutex_);
-    if (!hybrid_refresh_loaded_) {
-        hybrid_refresh_loaded_ = true;
-        auto bytes = filesystem::read_file_checked(root / ".nift/public/hybrid-refresh.bin");
-        if (bytes && (bytes->size() < kHybridOverlayHeaderSize ||
-            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) != 0 ||
-            hybrid_get32(bytes->data(), 16) != 1)) hybrid_refresh_corrupt_ = true;
-        else if (bytes) {
-            std::size_t pos = kHybridOverlayHeaderSize;
-            while (pos + kHybridRecordHeaderSize <= bytes->size()) {
-                std::uint32_t nl = 0, sl = 0; HybridRefreshRecord rec; std::size_t body = 0;
-                if (!decode_hybrid_record_header(*bytes, pos, bytes->size(), nl, sl, rec, body)) break;
-                const std::size_t end = body + sl;
-                std::uint64_t stored = 0; std::memcpy(&stored, bytes->data() + end, 8);
-                if (filesystem::hash_bytes(std::string(bytes->data() + pos, end - pos)) != stored) break;
-                rec.stamps.assign(bytes->data() + body, sl);
-                const std::string key(bytes->data() + pos + kHybridRecordHeaderSize, nl);
-                hybrid_refresh_records_[key] = std::move(rec);
-                pos = end + 8;
-            }
-        }
-    }
+    ensure_hybrid_refresh_overlay_loaded_locked();
     const auto found = hybrid_refresh_records_.find(name);
     if (found == hybrid_refresh_records_.end() || !hybrid_record_matches(found->second, status)) return;
     document["hybrid-stamps"] = json::Document(found->second.stamps);
@@ -2965,60 +3105,40 @@ void ProjectInfo::apply_hybrid_refresh_overlay(const std::string& name,
 
 void ProjectInfo::queue_hybrid_refresh(const std::string& name,
                                        const filesystem::DependencyStatus& status,
-                                       const json::Document& document) const {
+                                       const json::Document& document,
+                                       DependencyStatusCache* cache) const {
     HybridRefreshRecord rec;
-    rec.page_size = status.size;
-    rec.mtime_sec = status.mtime.seconds; rec.mtime_ns = status.mtime.nanoseconds;
-    rec.ctime_sec = status.ctime.seconds; rec.ctime_ns = status.ctime.nanoseconds;
+    rec.identity = hybrid_identity_of(status);
     if (document.has("dependencies") && document["dependencies"].is_array()) {
         bool first = true;
         for (const auto& dependency : document["dependencies"].array) {
             if (!dependency.is_string()) continue;
             if (!first) rec.stamps.push_back(';');
             first = false;
-            const auto st = filesystem::dependency_status((root / dependency.string).lexically_normal());
+            const auto st = cache
+                ? cached_dependency_status(dependency.string, cache)
+                : filesystem::dependency_status((root / dependency.string).lexically_normal());
             if (st.exists && !st.error) append_hybrid_stamp_text(rec.stamps, encode_hybrid_stamp_text(st));
         }
     }
     std::lock_guard<std::mutex> lock(hybrid_refresh_mutex_);
-    if (!hybrid_refresh_loaded_) {
-        // Load lazily if queue happens before any apply in this process.
-        hybrid_refresh_loaded_ = true;
-        auto bytes = filesystem::read_file_checked(root / ".nift/public/hybrid-refresh.bin");
-        if (bytes && (bytes->size() < kHybridOverlayHeaderSize ||
-            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) != 0 ||
-            hybrid_get32(bytes->data(), 16) != 1)) hybrid_refresh_corrupt_ = true;
-        else if (bytes) {
-            std::size_t pos = kHybridOverlayHeaderSize;
-            while (pos + kHybridRecordHeaderSize <= bytes->size()) {
-                std::uint32_t nl = 0, sl = 0; HybridRefreshRecord old; std::size_t body = 0;
-                if (!decode_hybrid_record_header(*bytes, pos, bytes->size(), nl, sl, old, body)) break;
-                const std::size_t end = body + sl;
-                std::uint64_t stored = 0; std::memcpy(&stored, bytes->data() + end, 8);
-                if (filesystem::hash_bytes(std::string(bytes->data() + pos, end - pos)) != stored) break;
-                old.stamps.assign(bytes->data() + body, sl);
-                const std::string key(bytes->data() + pos + kHybridRecordHeaderSize, nl);
-                hybrid_refresh_records_[key] = std::move(old);
-                pos = end + 8;
-            }
-        }
-    }
-    const std::size_t encoded = kHybridRecordHeaderSize + name.size() + rec.stamps.size() + 8;
+    ensure_hybrid_refresh_overlay_loaded_locked();
     hybrid_refresh_records_[name] = rec;
-    hybrid_refresh_pending_.emplace_back(name, std::move(rec));
     if (hybrid_stats_enabled_) {
+        std::vector<std::string> tokens;
+        split_hybrid_stamps(rec.stamps, tokens);
+        const std::size_t encoded = 33 + name.size() + tokens.size() * 4;
         hybrid_metadata_refreshes_.fetch_add(1, std::memory_order_relaxed);
         hybrid_metadata_bytes_.fetch_add(encoded, std::memory_order_relaxed);
     }
+    hybrid_refresh_pending_.emplace_back(name, std::move(rec));
 }
 
 void ProjectInfo::flush_hybrid_refresh_overlay() const {
     std::lock_guard<std::mutex> lock(hybrid_refresh_mutex_);
     if (hybrid_refresh_pending_.empty()) return;
+    ensure_hybrid_refresh_overlay_loaded_locked();
     const fs::path path = root / ".nift/public/hybrid-refresh.bin";
-    std::string pending;
-    for (const auto& [name, rec] : hybrid_refresh_pending_)
-        pending += encode_hybrid_refresh_record(name, rec);
     std::size_t max_bytes = 4u << 20;
     if (const char* env = std::getenv("NIFT_HYBRID_OVERLAY_MAX_BYTES"); env && *env) {
         char* end = nullptr; const unsigned long long parsed = std::strtoull(env, &end, 10);
@@ -3026,34 +3146,43 @@ void ProjectInfo::flush_hybrid_refresh_overlay() const {
     }
     std::error_code ec;
     const auto existing_size = fs::exists(path, ec) ? static_cast<std::size_t>(fs::file_size(path, ec)) : 0;
-    if (!ec && (hybrid_refresh_corrupt_ || existing_size + pending.size() > max_bytes)) {
-        // Compact to one latest record per page name, atomically replacing the log.
+    std::string pending;
+    if (hybrid_overlay_version_ == 2 && !hybrid_refresh_corrupt_ && !ec && existing_size > 0) {
+        // Append new stamp-table entries and page records referencing them.
+        for (const auto& [name, rec] : hybrid_refresh_pending_)
+            append_hybrid_v2_record(pending, name, rec, hybrid_stamp_table_, hybrid_stamp_ids_);
+    }
+    bool append = hybrid_overlay_version_ == 2 && !hybrid_refresh_corrupt_ && !ec &&
+                  existing_size > 0 && existing_size + pending.size() <= max_bytes;
+    if (append) {
+        std::FILE* file = std::fopen(path.c_str(), "ab");
+        if (file) {
+            const bool ok = std::fwrite(pending.data(), 1, pending.size(), file) == pending.size();
+            std::fclose(file);
+            if (!ok) append = false;
+        } else append = false;
+    }
+    if (!append) {
+        // Compact to one latest record per page name in v2 format, atomically
+        // replacing the log. This also upgrades v1/corrupt/oversized overlays.
+        hybrid_stamp_table_.assign(1, std::string{});
+        hybrid_stamp_ids_.clear();
         std::string compact(kHybridOverlayHeaderSize, '\0');
-        std::memcpy(compact.data(), kHybridOverlayMagic, 16);
-        const std::uint32_t version = 1;
+        std::memcpy(compact.data(), kHybridOverlayMagicV2, 16);
+        const std::uint32_t version = 2;
         std::memcpy(compact.data() + 16, &version, 4);
         std::vector<std::string> names;
         names.reserve(hybrid_refresh_records_.size());
         for (const auto& [name, _] : hybrid_refresh_records_) names.push_back(name);
         std::sort(names.begin(), names.end());
-        for (const auto& name : names) compact += encode_hybrid_refresh_record(name, hybrid_refresh_records_[name]);
+        for (const auto& name : names)
+            append_hybrid_v2_record(compact, name, hybrid_refresh_records_[name],
+                                    hybrid_stamp_table_, hybrid_stamp_ids_);
         const fs::path temp = root / ".nift/public/hybrid-refresh.bin.tmp";
         if (filesystem::write_file(temp, compact)) {
             fs::rename(temp, path, ec);
             if (ec) fs::remove(temp, ec);
-        }
-    } else if (!ec) {
-        std::FILE* file = std::fopen(path.c_str(), "ab");
-        if (file) {
-            if (existing_size == 0) {
-                std::string header(kHybridOverlayHeaderSize, '\0');
-                std::memcpy(header.data(), kHybridOverlayMagic, 16);
-                const std::uint32_t version = 1;
-                std::memcpy(header.data() + 16, &version, 4);
-                std::fwrite(header.data(), 1, header.size(), file);
-            }
-            std::fwrite(pending.data(), 1, pending.size(), file);
-            std::fclose(file);
+            else { hybrid_overlay_version_ = 2; }
         }
     }
     hybrid_refresh_pending_.clear();
@@ -4282,7 +4411,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
                 // One-time legacy stamp upgrade keeps the historical page-info rewrite.
                 if (!refresh_hybrid_metadata(info_file)) reasons.push_back("could not refresh hybrid dependency metadata");
             } else {
-                queue_hybrid_refresh(info.name, page_info_status, document);
+                queue_hybrid_refresh(info.name, page_info_status, document, cache);
             }
         }
     };

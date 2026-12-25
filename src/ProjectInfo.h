@@ -32,9 +32,7 @@ struct PageSiteRecord {
 };
 
 struct HybridRefreshRecord {
-    std::uint64_t page_size = 0;
-    std::int64_t mtime_sec = 0; std::uint32_t mtime_ns = 0;
-    std::int64_t ctime_sec = 0; std::uint32_t ctime_ns = 0;
+    std::array<unsigned char, 16> identity{};
     std::string stamps;
 };
 
@@ -329,11 +327,15 @@ private:
     void apply_hybrid_refresh_overlay(const std::string& name, const filesystem::DependencyStatus& status,
                                       json::Document& document) const;
     void queue_hybrid_refresh(const std::string& name, const filesystem::DependencyStatus& status,
-                              const json::Document& document) const;
+                              const json::Document& document, DependencyStatusCache* cache) const;
+    void ensure_hybrid_refresh_overlay_loaded_locked() const;
     void flush_hybrid_refresh_overlay() const;
     mutable std::mutex hybrid_refresh_mutex_;
     mutable bool hybrid_refresh_loaded_ = false;
     mutable bool hybrid_refresh_corrupt_ = false;
+    mutable std::uint32_t hybrid_overlay_version_ = 0;
+    mutable std::vector<std::string> hybrid_stamp_table_;
+    mutable std::unordered_map<std::string, std::uint32_t> hybrid_stamp_ids_;
     mutable std::unordered_map<std::string, HybridRefreshRecord> hybrid_refresh_records_;
     mutable std::vector<std::pair<std::string, HybridRefreshRecord>> hybrid_refresh_pending_;
     mutable std::mutex pending_sidecar_cache_mutex_;
