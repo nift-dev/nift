@@ -20,23 +20,28 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.21.0` (release candidate; v4.20.0 is
-  the preceding published corrective/stabilisation release).
+- Current executable identity: `Nift v4.21.0` (published targeted-build
+  release; v4.20.0 is the preceding published corrective/stabilisation release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `v4.21-campaign` (release candidate; merge/tag pending
-  exact-commit certification). Published v4.20.0 is at tag object
-  `0afbb87c304103e1cd89c460dec888421004e62c` targeting
-  `5e64ee87735c25f991770c3750d883ff372bbc40` on `main`.
-- Current project phase: **v4.21.0 release candidate and certification.** It
-  adds the indexed V5 tracked metadata, full source digest, lazy targeted
-  loading and delta overlay for fast targeted modified/hash/hybrid builds.
-  Public language, template, filesystem, Runtime 2.0 and C ABI contracts are
-  unchanged. Engineering is frozen: complete full regression, exact-commit
-  pre-release CI, final NHM validation, website preparation and release
-  publication; no new optimisation, language or architecture campaign is
-  authorized. Release procedure requires all applicable pre-release workflows
-  green on the exact frozen candidate commit before a public tag is created.
+- Current branch: `main` (v4.21.0 published at tag object
+  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting release commit
+  `adce4c27ecf288fc12db2bd703cef23657564d91`). Published v4.20.0 remains at
+  tag object `0afbb87c304103e1cd89c460dec888421004e62c` targeting
+  `5e64ee87735c25f991770c3750d883ff372bbc40`.
+- Current project phase: **v4.21.0 published and verified.** It adds indexed V5
+  tracked metadata, full source digest, lazy targeted loading and delta overlay
+  for fast targeted modified/hash/hybrid builds while public language,
+  template, filesystem, Runtime 2.0 and C ABI contracts remain unchanged.
+  Exact-commit local certification, all 15 pre-release workflows, the
+  non-publishing rehearsal, exact-final NHM agent/faithful benchmarks and
+  website/lab publication are recorded in
+  `docs/evidence/release-4.21.0/release-verification.md` and
+  `docs/evidence/v421-targeted-scaling/EXACT-FINAL-ADCE4C27.md`. The GitHub
+  release was published from the exact-commit rehearsal artifacts after the
+  tag workflow's macOS Intel runner hung; manual release-only distribution
+  follow-up remains. No new optimisation, language or architecture campaign is
+  authorized.
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.

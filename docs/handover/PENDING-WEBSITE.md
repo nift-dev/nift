@@ -47,19 +47,12 @@ Use this compact shape for new entries:
 
 ## Open items
 
-### v4.21.0 targeted-build and metadata update
-
-- Status: pending
-- Earliest release: 4.21.0
-- Website scope: changelog, installation/version references, performance and
-  benchmark pages, and lab.nift.dev tables
-- Required update: document the indexed V5 targeted-build fast path, full source
-  digest, metadata-size tradeoff and measured 10M/NHM results from
-  `docs/evidence/v421-targeted-scaling/`; link the v4.21.0 release notes and
-  update live version references. Build the website with the exact release
-  executable and verify generated examples before publication.
-- Timing: must not be published before v4.21.0 release; complete before tagging
-  or record an explicit deferral.
+None for v4.21.0. The v4.21.0 website and lab updates are published:
+nift-dev.github.io source `fc09855` / public `2afc006` (version references,
+changelog, incremental-builds and how-nift-works v4.21 sections), and
+lab.nift.dev source `9114e76` / public `46fbe23` (Natural History Museum
+exact-final v4.21.0 agent/faithful targeted-build tables, metadata tradeoff and
+verification). Both live sites were verified after deployment.
 
 ## Completed items
 

@@ -1,0 +1,293 @@
+{
+  "project": "/root/stages/nhm-agent",
+  "started": "2026-12-24T21:44:12Z",
+  "specimens_total": 6343174,
+  "sample": {
+    "first": [
+      "specimens/1",
+      "specimens/10"
+    ],
+    "random": [
+      "specimens/2036546",
+      "specimens/9878927"
+    ]
+  },
+  "base_status": {
+    "rc": 0,
+    "elapsed_s": 47.9619,
+    "max_rss_mib": 2485.87,
+    "stdout": "Nift status\n\u2713 all 7204807 tracked files are up to date\n",
+    "stderr": ""
+  },
+  "base_noop_build": {
+    "rc": 0,
+    "elapsed_s": 42.5662,
+    "max_rss_mib": 2052.49,
+    "stdout": "\u2713 7204807 tracked files are up to date\ntime taken: 42.505827 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1": {
+    "rc": 0,
+    "elapsed_s": 16.5376,
+    "max_rss_mib": 1988.87,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 16.417533 seconds\n",
+    "stderr": ""
+  },
+  "base_target_10": {
+    "rc": 0,
+    "elapsed_s": 10.7261,
+    "max_rss_mib": 1989.3,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 10.608602 seconds\n",
+    "stderr": ""
+  },
+  "base_target_100": {
+    "rc": 0,
+    "elapsed_s": 10.3323,
+    "max_rss_mib": 1989.5,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 10.215859 seconds\n",
+    "stderr": ""
+  },
+  "base_target_1000": {
+    "rc": 0,
+    "elapsed_s": 9.8008,
+    "max_rss_mib": 1989.89,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 9.694514 seconds\n",
+    "stderr": ""
+  },
+  "base_target_index": {
+    "rc": 0,
+    "elapsed_s": 8.3031,
+    "max_rss_mib": 1989.55,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 8.186974 seconds\n",
+    "stderr": ""
+  },
+  "base_target_random_1000": {
+    "rc": 0,
+    "elapsed_s": 11.013,
+    "max_rss_mib": 1990.78,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 10.880304 seconds\n",
+    "stderr": ""
+  },
+  "base_edit_1": {
+    "rc": 0,
+    "elapsed_s": 10.0432,
+    "max_rss_mib": 1990.18,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 9.934473 seconds\n",
+    "stderr": ""
+  },
+  "base_edit_1_marker": true,
+  "base_revert_1": {
+    "rc": 0,
+    "elapsed_s": 10.9083,
+    "max_rss_mib": 1990.2,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 10.780393 seconds\n",
+    "stderr": ""
+  },
+  "base_revert_1_hash_ok": true,
+  "base_edit_10": {
+    "rc": 0,
+    "elapsed_s": 11.7042,
+    "max_rss_mib": 1990.52,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 11.579058 seconds\n",
+    "stderr": ""
+  },
+  "base_edit_10_markers": 10,
+  "base_revert_10": {
+    "rc": 0,
+    "elapsed_s": 10.2827,
+    "max_rss_mib": 1990.64,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 10.164572 seconds\n",
+    "stderr": ""
+  },
+  "base_revert_10_hashes_ok": 10,
+  "cand_convert": {
+    "rc": 1,
+    "elapsed_s": 10.7354,
+    "max_rss_mib": 1987.5,
+    "stdout": "not tracking:\n __missing_for_open__\ntime taken: 10.596805 seconds\n",
+    "stderr": ""
+  },
+  "cand_status": {
+    "rc": 0,
+    "elapsed_s": 42.3032,
+    "max_rss_mib": 2487.06,
+    "stdout": "Nift status\n\u2713 all 7204807 tracked files are up to date\n",
+    "stderr": ""
+  },
+  "cand_noop_build": {
+    "rc": 0,
+    "elapsed_s": 29.3501,
+    "max_rss_mib": 2053.53,
+    "stdout": "\u2713 7204807 tracked files are up to date\ntime taken: 29.266173 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.192,
+    "max_rss_mib": 15.07,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.185508 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_10": {
+    "rc": 0,
+    "elapsed_s": 0.0973,
+    "max_rss_mib": 15.02,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.091198 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_100": {
+    "rc": 0,
+    "elapsed_s": 0.1734,
+    "max_rss_mib": 15.34,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.166695 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_1000": {
+    "rc": 0,
+    "elapsed_s": 0.8908,
+    "max_rss_mib": 15.87,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.882842 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_index": {
+    "rc": 0,
+    "elapsed_s": 0.0912,
+    "max_rss_mib": 15.15,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.084408 seconds\n",
+    "stderr": ""
+  },
+  "cand_target_random_1000": {
+    "rc": 0,
+    "elapsed_s": 1.4018,
+    "max_rss_mib": 193.74,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 1.394689 seconds\n",
+    "stderr": ""
+  },
+  "cand_mixed_missing": {
+    "rc": 1,
+    "elapsed_s": 0.1285,
+    "max_rss_mib": 16.99,
+    "stdout": "not tracking:\n specimens/__missing_final__\n1 of 2 specified files built successfully\ntime taken: 0.121985 seconds\n",
+    "stderr": ""
+  },
+  "cand_edit_1": {
+    "rc": 0,
+    "elapsed_s": 0.0952,
+    "max_rss_mib": 16.01,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.088978 seconds\n",
+    "stderr": ""
+  },
+  "cand_edit_1_marker": true,
+  "cand_revert_1": {
+    "rc": 0,
+    "elapsed_s": 0.0926,
+    "max_rss_mib": 15.96,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.086719 seconds\n",
+    "stderr": ""
+  },
+  "cand_revert_1_hash_ok": true,
+  "cand_edit_10": {
+    "rc": 0,
+    "elapsed_s": 0.1028,
+    "max_rss_mib": 16.04,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.096746 seconds\n",
+    "stderr": ""
+  },
+  "cand_edit_10_markers": 10,
+  "cand_revert_10": {
+    "rc": 0,
+    "elapsed_s": 0.1025,
+    "max_rss_mib": 15.99,
+    "stdout": "\ud83d\udce6 all 10 specified files built successfully\ntime taken: 0.096744 seconds\n",
+    "stderr": ""
+  },
+  "cand_revert_10_hashes_ok": 10,
+  "cand_edit_100": {
+    "rc": 0,
+    "elapsed_s": 0.1638,
+    "max_rss_mib": 16.14,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.157449 seconds\n",
+    "stderr": ""
+  },
+  "cand_edit_100_markers": 100,
+  "cand_revert_100": {
+    "rc": 0,
+    "elapsed_s": 0.1656,
+    "max_rss_mib": 16.12,
+    "stdout": "\ud83d\udce6 all 100 specified files built successfully\ntime taken: 0.159785 seconds\n",
+    "stderr": ""
+  },
+  "cand_revert_100_hashes_ok": 100,
+  "cand_edit_1000": {
+    "rc": 0,
+    "elapsed_s": 0.7212,
+    "max_rss_mib": 17.34,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.713274 seconds\n",
+    "stderr": ""
+  },
+  "cand_edit_1000_markers": 1000,
+  "cand_revert_1000": {
+    "rc": 0,
+    "elapsed_s": 0.7766,
+    "max_rss_mib": 17.49,
+    "stdout": "\ud83d\udce6 all 1000 specified files built successfully\ntime taken: 0.769 seconds\n",
+    "stderr": ""
+  },
+  "cand_revert_1000_hashes_ok": 1000,
+  "cand_global_edit_1": {
+    "rc": 0,
+    "elapsed_s": 41.8082,
+    "max_rss_mib": 2607.16,
+    "stdout": "built specimens/1\n    \u21b3 dependency changed: generated/data/routes/specimens/1.json\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 41.660531 seconds\n",
+    "stderr": ""
+  },
+  "cand_global_edit_1_marker": true,
+  "cand_global_revert_1": {
+    "rc": 0,
+    "elapsed_s": 26.8139,
+    "max_rss_mib": 2606.25,
+    "stdout": "built specimens/1\n    \u21b3 dependency changed: generated/data/routes/specimens/1.json\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 26.648915 seconds\n",
+    "stderr": ""
+  },
+  "cand_global_revert_1_hash_ok": true,
+  "cand_template_status": {
+    "rc": 0,
+    "elapsed_s": 16.1741,
+    "max_rss_mib": 3477.51,
+    "stdout": "Nift status\n7204791 of 7204807 tracked files need rebuilding\n\nrebuild causes:\n  \u21b3 dependency changed: templates/record.html \u2192 7204791 files\n\naffected files: specimens/1, specimens/10, specimens/100, specimens/1000, specimens/10000  +7204786 more\n\nrun nift build to rebuild these files\n",
+    "stderr": ""
+  },
+  "cand_template_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.201,
+    "max_rss_mib": 15.25,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.194952 seconds\n",
+    "stderr": ""
+  },
+  "cand_template_marker": true,
+  "cand_template_revert_target_1": {
+    "rc": 0,
+    "elapsed_s": 0.0962,
+    "max_rss_mib": 15.01,
+    "stdout": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.090528 seconds\n",
+    "stderr": ""
+  },
+  "cand_template_revert_hash_ok": true,
+  "final_hashes_ok": true,
+  "sizes": {
+    "tracked_json": 547821326,
+    "v2_cache": 209195616,
+    "v3_cache": 383011668,
+    "page_cache": 1104566949,
+    "delta": 886,
+    "nift_public_files": [
+      "tracked-cache.bin",
+      "page-cache-delta.bin",
+      "sidecar-cache.bin",
+      "page-cache.bin",
+      "dir-snapshot.bin",
+      "authoritative-metadata"
+    ]
+  },
+  "finished": "2026-12-24T21:50:26Z"
+}
