@@ -25,7 +25,8 @@ enum class NativeId : std::uint16_t {
     TemplateBlockEnd = 0xfffb,
     TemplateLoopInit = 0xfffa,
     TemplateLoopIter = 0xfff9,
-    TemplateLoopDone = 0xfff8
+    TemplateLoopDone = 0xfff8,
+    TemplateBindingValue = 0xfff7
 };
 // CallNative operand b: a NativeId below kFirstBuiltin, a CP14 built-in
 // (natives::BuiltinId = b - kFirstBuiltin, rt/builtin_bind.h) from there on.

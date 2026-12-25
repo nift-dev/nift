@@ -10,6 +10,10 @@ struct SlotSite {
     std::uint32_t call = 0, argument = 0;
     std::uint16_t slot = 0;
 };
+struct ValueBindingSite {
+    std::uint32_t call = 0, argument = 0;
+    std::uint16_t slot = 0;
+};
 enum class TemplateMarkerKind : std::uint8_t {
     BlockBegin, BlockEnd, LoopInit, LoopIter, LoopDone
 };
@@ -22,6 +26,7 @@ struct Lowered {
     std::vector<std::uint32_t> offsets;
     std::vector<TemplateSlot> slots;
     std::vector<SlotSite> sites;
+    std::vector<ValueBindingSite> value_sites;
     std::vector<MarkerSite> markers;
     std::vector<TemplateDisplaySpan> display;
     bool expressions = false;
@@ -35,6 +40,8 @@ struct Lowered {
     void statement(std::string_view text, std::size_t origin);
     void marker(TemplateMarkerKind kind, std::size_t origin);
     bool binding(TemplateSlotKind kind, std::string name, std::size_t origin);
+    bool value_binding(TemplateSlotKind kind, std::string name, std::size_t origin,
+                       std::size_t variable_length, std::string& variable);
     bool refuse(std::string why, std::size_t at);
 };
 

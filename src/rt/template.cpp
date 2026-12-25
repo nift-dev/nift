@@ -69,6 +69,23 @@ bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origi
     return true;
 }
 
+bool Lowered::value_binding(TemplateSlotKind kind, std::string name, std::size_t origin,
+                            std::size_t variable_length, std::string& variable) {
+    if (slots.size() >= 65535) return refuse("template-slot-limit", origin);
+    const auto index = static_cast<std::uint16_t>(slots.size());
+    slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin)});
+    variable = "__m" + std::to_string(index);
+    if (variable.size() < variable_length) variable.append(variable_length - variable.size(), '_');
+    append(variable, origin);
+    append(" := ", origin);
+    const auto call = static_cast<std::uint32_t>(script.size());
+    append("type(", origin);
+    const auto argument = static_cast<std::uint32_t>(script.size());
+    append("0);\n", origin);
+    value_sites.push_back({call, argument, index});
+    return true;
+}
+
 bool Lowered::refuse(std::string why, std::size_t at) {
     reason = std::move(why);
     offset = static_cast<std::uint32_t>(at);
@@ -112,7 +129,15 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
     for (std::size_t k = 0; k < ast.size(); ++k) {
         auto& node = ast.at(static_cast<NodeId>(k));
         if (node.kind != NodeKind::Number) continue;
+        bool bound_number = false;
         for (const auto& site : lowered.sites) {
+            if (node.begin != site.argument) continue;
+            node.kind = NodeKind::TemplateSlot;
+            node.flags = site.slot;
+            bound_number = true;
+            break;
+        }
+        if (!bound_number) for (const auto& site : lowered.value_sites) {
             if (node.begin != site.argument) continue;
             node.kind = NodeKind::TemplateSlot;
             node.flags = site.slot;
@@ -130,29 +155,40 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
     for (auto& proto : compiled.program->protos) {
         for (std::size_t k = 0; k < proto->code.size(); ++k) {
             auto& instruction = proto->code[k];
-            if (instruction.op != OpCode::CallNative || instruction.b != 0) continue;
+            if (instruction.op != OpCode::CallNative) continue;
             NativeId native = NativeId::TemplateAppend;
             bool bound = false;
-            for (const auto& site : lowered.sites) {
-                if (proto->offsets[k] != site.call) continue;
-                native = lowered.slots[site.slot].kind == TemplateSlotKind::Metadata
-                    ? NativeId::TemplateBinding : NativeId::TemplateInsert;
+            if (instruction.b == 0) {
+                // Every generated print call is a template output operation;
+                // explicit slot/marker sites override the default append.
                 bound = true;
-                break;
-            }
-            if (!bound) for (const auto& marker : lowered.markers) {
-                if (proto->offsets[k] != marker.call) continue;
-                switch (marker.kind) {
-                    case template_detail::TemplateMarkerKind::BlockBegin: native = NativeId::TemplateBlockBegin; break;
-                    case template_detail::TemplateMarkerKind::BlockEnd: native = NativeId::TemplateBlockEnd; break;
-                    case template_detail::TemplateMarkerKind::LoopInit: native = NativeId::TemplateLoopInit; break;
-                    case template_detail::TemplateMarkerKind::LoopIter: native = NativeId::TemplateLoopIter; break;
-                    case template_detail::TemplateMarkerKind::LoopDone: native = NativeId::TemplateLoopDone; break;
+                for (const auto& site : lowered.sites) {
+                    if (proto->offsets[k] != site.call) continue;
+                    native = lowered.slots[site.slot].kind == TemplateSlotKind::Metadata
+                        ? NativeId::TemplateBinding : NativeId::TemplateInsert;
+                    break;
                 }
-                bound = true;
-                break;
+                for (const auto& marker : lowered.markers) {
+                    if (proto->offsets[k] != marker.call) continue;
+                    switch (marker.kind) {
+                        case template_detail::TemplateMarkerKind::BlockBegin: native = NativeId::TemplateBlockBegin; break;
+                        case template_detail::TemplateMarkerKind::BlockEnd: native = NativeId::TemplateBlockEnd; break;
+                        case template_detail::TemplateMarkerKind::LoopInit: native = NativeId::TemplateLoopInit; break;
+                        case template_detail::TemplateMarkerKind::LoopIter: native = NativeId::TemplateLoopIter; break;
+                        case template_detail::TemplateMarkerKind::LoopDone: native = NativeId::TemplateLoopDone; break;
+                    }
+                    break;
+                }
             }
-            (void)bound;
+            if (!bound) {
+                for (const auto& site : lowered.value_sites) {
+                    if (proto->offsets[k] != site.call) continue;
+                    native = NativeId::TemplateBindingValue;
+                    bound = true;
+                    break;
+                }
+            }
+            if (!bound) continue;
             instruction.b = static_cast<std::uint16_t>(native);
         }
         for (auto& offset : proto->offsets) offset = origin(offset);

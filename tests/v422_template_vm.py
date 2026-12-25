@@ -67,6 +67,7 @@ def observations(root):
 
 cases = [
     ("metadata", '<div>$[page.title]|$[title]|$[page.name]|$[name]|@content</div>', None),
+    ("metadata-expression", '<div>$[page.name + "|" + page.title]|@if(page.name == "p1"){ONE}else{TWO}|$[page.path]|@content</div>', None),
     ("values", '$[1 + 2 * 3]|$[html_escape("<b>")]|@content', None),
     ("variables", '$[x := 2]$[y := x * 3]$[x]|$[y]|@content', None),
     ("loop", '<ul>@for(x : [1,2,3]){<li>$[x]</li>}</ul>@content', None),

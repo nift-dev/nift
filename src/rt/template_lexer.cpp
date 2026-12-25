@@ -162,6 +162,52 @@ struct Scanner {
         return true;
     }
 
+    bool rewrite_metadata(std::string_view expr, std::size_t expr_start,
+                          std::set<std::string>& variables, std::string& rewritten) {
+        if (expr.find("page.") == std::string_view::npos) return false;
+        static constexpr std::string_view keys[] = {
+            "page.output_path", "page.title", "page.name", "page.path"
+        };
+        rewritten.assign(expr.data(), expr.size());
+        bool changed = false;
+        char quote = 0;
+        std::set<std::string> bound;
+        std::unordered_map<std::string, std::string> variables_for_key;
+        for (std::size_t i = 0; i < expr.size();) {
+            const char c = expr[i];
+            if (quote) {
+                if (c == '\\' && i + 1 < expr.size()) { i += 2; continue; }
+                if (c == quote) quote = 0;
+                ++i;
+                continue;
+            }
+            if (c == '\'' || c == '"') { quote = c; ++i; continue; }
+            bool matched = false;
+            for (const auto key : keys) {
+                if (expr.substr(i, key.size()) != key) continue;
+                const auto ident = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_'; };
+                if (i > 0 && (ident(expr[i - 1]) || expr[i - 1] == '.')) continue;
+                if (i + key.size() < expr.size() && ident(expr[i + key.size()])) continue;
+                auto found = variables_for_key.find(std::string(key));
+                std::string variable;
+                if (found != variables_for_key.end()) variable = found->second;
+                else {
+                    if (!out->value_binding(TemplateSlotKind::Metadata, std::string(key),
+                                            origin_of(expr_start + i), key.size(), variable)) return false;
+                    variables_for_key.emplace(std::string(key), variable);
+                    variables.insert(variable);
+                }
+                rewritten.replace(i, key.size(), variable);
+                i += key.size();
+                matched = true;
+                changed = true;
+                break;
+            }
+            if (!matched) ++i;
+        }
+        return changed;
+    }
+
     bool special(std::size_t& at, std::set<std::string>& variables) {
         if (starts(source, at, "@/*")) {
             const auto end = source.find("*/", at + 3);
@@ -184,18 +230,30 @@ struct Scanner {
         if (assignment != std::string_view::npos) {
             const std::string name = trim_string(expression_view.substr(0, assignment));
             const auto rhs_view = expression_view.substr(assignment + 2);
-            const std::string rhs = trim_string(rhs_view);
+            const std::size_t rhs_leading = rhs_view.find_first_not_of(" \t\r\n");
+            flush_text();
+            std::string expression_owned(expression_view.data(), expression_view.size());
+            if (rhs_leading != std::string_view::npos) {
+                std::string rewritten;
+                if (!rewrite_metadata(rhs_view, at + 2 + assignment + 2 + rhs_leading, variables, rewritten)) {
+                    if (!out->reason.empty()) { at = end + 1; return true; }
+                } else {
+                    expression_owned.replace(assignment + 2, rhs_view.size(), rewritten);
+                }
+            }
+            const auto expr_view_owned = std::string_view(expression_owned);
+            const auto rhs_view_now = expr_view_owned.substr(assignment + 2);
+            const std::string rhs = trim_string(rhs_view_now);
             bool host_effects = false;
             if (!identifier_text(name) || rhs.empty() || !expression_allowed(rhs, variables, &host_effects)) {
                 refuse("template-value-unadmitted", at);
                 return true;
             }
             out->host_expressions = out->host_expressions || host_effects;
-            flush_text();
-            const std::size_t first = expression_view.find_first_not_of(" \t\r\n");
-            const std::size_t last = expression_view.find_last_not_of(" \t\r\n");
+            const std::size_t first = expr_view_owned.find_first_not_of(" \t\r\n");
+            const std::size_t last = expr_view_owned.find_last_not_of(" \t\r\n");
             if (first != std::string::npos) {
-                const auto statement_text = expression_view.substr(first, last - first + 1);
+                const auto statement_text = expr_view_owned.substr(first, last - first + 1);
                 out->mapped(statement_text, origin_of(at + 2 + first));
                 out->append(";\n", origin_of(at + 2 + last));
             }
@@ -209,8 +267,13 @@ struct Scanner {
             at = end + 1;
             return true;
         }
+        std::string rewritten_expression;
+        const bool had_meta = rewrite_metadata(expression_view, at + 2, variables, rewritten_expression);
+        if (!out->reason.empty()) { at = end + 1; return true; }
+        const std::string_view effective_expression = had_meta
+            ? std::string_view(rewritten_expression.data(), rewritten_expression.size()) : expression_view;
         bool host_effects = false;
-        if (!expression_allowed(expression_view, variables, &host_effects)) {
+        if (!expression_allowed(effective_expression, variables, &host_effects)) {
             refuse("template-value-unadmitted", at);
             return true;
         }
@@ -219,7 +282,7 @@ struct Scanner {
         out->display.push_back({static_cast<std::uint32_t>(origin_of(at + 2)),
                                 static_cast<std::uint32_t>(origin_of(end)),
                                 static_cast<std::uint32_t>(origin_of(at))});
-        out->expression(expression_view, origin_of(at + 2));
+        out->expression(effective_expression, origin_of(at + 2));
         at = end + 1;
         return true;
     }
@@ -316,7 +379,7 @@ struct Scanner {
         if (starts(source, at, "@if(")) {
             if (pre || comment) { refuse("template-insertion-html-context", at); return true; }
             flush_text();
-            const std::set<std::string> branch_vars = variables;
+            std::set<std::string> branch_vars = variables;
             std::size_t keyword_at = at;
             std::size_t open_paren = at + 3;
             bool is_else_if = false;
@@ -333,15 +396,22 @@ struct Scanner {
                     return true;
                 }
                 const auto cond_view = source.substr(open_paren + 1, close_paren - open_paren - 1);
-                const std::string cond = trim_string(cond_view);
+                const std::size_t first = cond_view.find_first_not_of(" \t\r\n");
+                std::string cond = trim_string(cond_view);
+                if (first != std::string_view::npos) {
+                    std::string rewritten;
+                    if (rewrite_metadata(cond, open_paren + 1 + first, variables, rewritten))
+                        cond = std::move(rewritten);
+                    if (!out->reason.empty()) { at = block_close + 1; return true; }
+                }
                 bool host_effects = false;
                 if (cond.empty() || !expression_allowed(cond, variables, &host_effects)) {
                     refuse("template-condition-unadmitted", keyword_at);
                     return true;
                 }
+                branch_vars = variables;
                 out->host_expressions = out->host_expressions || host_effects;
                 out->append(is_else_if ? " else if (" : "if (", origin_of(keyword_at));
-                const std::size_t first = cond_view.find_first_not_of(" \t\r\n");
                 out->mapped(cond, origin_of(open_paren + 1 + first));
                 out->append(") {\n", origin_of(close_paren));
                 out->marker(TemplateMarkerKind::BlockBegin, origin_of(keyword_at));
@@ -401,7 +471,15 @@ struct Scanner {
             if (colon == std::string_view::npos) { refuse("template-for-header-unadmitted", at); return true; }
             const std::string binding = trim_string(header.substr(0, colon));
             const auto collection_view = header.substr(colon + 1);
-            const std::string collection = trim_string(collection_view);
+            const std::size_t c_first = collection_view.find_first_not_of(" \t\r\n");
+            std::string collection = trim_string(collection_view);
+            flush_text();
+            if (c_first != std::string_view::npos) {
+                std::string rewritten;
+                if (rewrite_metadata(collection, open_paren + 1 + colon + 1 + c_first, variables, rewritten))
+                    collection = std::move(rewritten);
+                if (!out->reason.empty()) return true;
+            }
             bool collection_host = false;
             if (!identifier_text(binding) || collection.empty() ||
                 !expression_allowed(collection, variables, &collection_host)) {
@@ -414,13 +492,11 @@ struct Scanner {
                 refuse("template-control-block-unadmitted", at);
                 return true;
             }
-            flush_text();
             out->marker(TemplateMarkerKind::LoopInit, origin_of(at));
             out->append("for (", origin_of(at));
             const std::size_t b_first = header.find_first_not_of(" \t\r\n");
             out->mapped(binding, origin_of(open_paren + 1 + b_first));
             out->append(" : ", origin_of(open_paren + 1 + colon));
-            const std::size_t c_first = collection_view.find_first_not_of(" \t\r\n");
             out->mapped(collection, origin_of(open_paren + 1 + colon + 1 + c_first));
             out->append(") {\n", origin_of(close_paren));
             std::string body_text; std::vector<std::uint32_t> body_map; bool multiline = false;

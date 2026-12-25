@@ -218,15 +218,18 @@ bool Vm::native(const Instr& in, const Proto* proto, Value* R, std::string& outp
     for (std::uint16_t k = 0; k < (in.c & kCallWindowMask); ++k)  // B4: c's top bit is the dispatch flag
         if (is_cell(R[in.a + k])) return internal(fault, "cell reached a native");
     switch (static_cast<NativeId>(in.b)) {
-        case NativeId::TemplateBinding: case NativeId::TemplateInsert: {
+        case NativeId::TemplateBinding: case NativeId::TemplateInsert: case NativeId::TemplateBindingValue: {
             const auto* values = options_.template_values;
             if (!values || !R[in.a].is(Kind::Int) || R[in.a].as_int() < 0 ||
                 static_cast<std::uint64_t>(R[in.a].as_int()) >= values->size())
                 return internal(fault, "missing template invocation slot");
             const auto& text = (*values)[static_cast<std::size_t>(R[in.a].as_int())];
-            if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert) template_insert(output, text);
-            else output += text;
-            R[in.a] = Value();
+            if (static_cast<NativeId>(in.b) == NativeId::TemplateBindingValue) R[in.a] = make_string(std::string_view(text));
+            else {
+                if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert) template_insert(output, text);
+                else output += text;
+                R[in.a] = Value();
+            }
             return true;
         }
         case NativeId::TemplateAppend: {
