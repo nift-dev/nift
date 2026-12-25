@@ -57,6 +57,8 @@ namespace { std::string simple_relative_directory(const std::string& directory);
 struct ProjectInfo::CompactCache {
     static constexpr std::uint32_t kComplex = 1;
     static constexpr std::uint32_t kGenericHash = 2;
+    static constexpr std::uint32_t kHeaderAuthoritative = 1;
+    static constexpr std::uint32_t kHeaderGenericSequence = 2;
     struct Header {
         char magic[16];
         std::uint32_t version = 1;
@@ -399,9 +401,11 @@ std::uint64_t compact_hooks_hash(std::string_view hooks_signature, bool generic_
     return generic_hash ? compact_hash_string_fast(filesystem::kHashBytesSeed, hooks_signature)
                         : compact_hash_string(filesystem::kHashBytesSeed, hooks_signature);
 }
-std::uint64_t compact_sequence_hash(const std::vector<TrackedInfo>& tracked) {
+std::uint64_t compact_sequence_hash(const std::vector<TrackedInfo>& tracked, bool generic_hash = false) {
     std::uint64_t h = filesystem::kHashBytesSeed;
-    for (const auto& info : tracked) h = compact_hash_string(h, info.name);
+    for (const auto& info : tracked)
+        h = generic_hash ? compact_hash_string_fast(h, info.name) : compact_hash_string(h, info.name);
+    if (generic_hash) { h ^= h >> 33; h *= 0xff51afd7ed558ccdull; h ^= h >> 33; }
     return h;
 }
 bool compact_parse_raw_header(const char* data, std::size_t size, std::size_t& pos,
@@ -828,8 +832,9 @@ bool ProjectInfo::packed_metadata_header_for_targets(std::size_t& tracked_count,
     const std::uint64_t total = h.total_size;
     if (std::memcmp(h.magic, kCompactMagic, sizeof(kCompactMagic)) != 0 ||
         (h.version != 1 && h.version != kCompactVersion) || h.header_size != sizeof(CompactCache::Header) ||
-        h.record_size != sizeof(CompactCache::Record) || (h.reserved & ~1u) != 0 ||
-        (h.version == 1 && (h.reserved & 1u) != 0) ||
+        h.record_size != sizeof(CompactCache::Record) ||
+        (h.reserved & ~(CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) != 0 ||
+        (h.version == 1 && (h.reserved & (CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) != 0) ||
         total < sizeof(CompactCache::Header) || total > file_size ||
         h.header_hash != CompactCache::header_hash_value(h) ||
         h.tracked_count > (1ull << 27) || h.string_count > (1ull << 28) ||
@@ -895,8 +900,9 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     }
     const std::uint64_t total = h.total_size;
     if ((h.version != 1 && h.version != kCompactVersion) || h.header_size != sizeof(CompactCache::Header) ||
-        h.record_size != sizeof(CompactCache::Record) || (h.reserved & ~1u) != 0 ||
-        (h.version == 1 && (h.reserved & 1u) != 0) ||
+        h.record_size != sizeof(CompactCache::Record) ||
+        (h.reserved & ~(CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) != 0 ||
+        (h.version == 1 && (h.reserved & (CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) != 0) ||
         total < sizeof(CompactCache::Header) ||
         total > file_size || h.header_hash != CompactCache::header_hash_value(h) ||
         h.tracked_count > (1ull << 27) || h.string_count > (1ull << 28) ||
@@ -979,7 +985,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     cache->list_ids = reinterpret_cast<const std::uint32_t*>(cache->data + h.list_ids_offset);
     cache->records = reinterpret_cast<const CompactCache::Record*>(cache->data + h.records_offset);
     cache->append = cache->data + h.append_offset;
-    cache->authoritative = (h.reserved & 1u) != 0;
+    cache->authoritative = (h.reserved & CompactCache::kHeaderAuthoritative) != 0;
     if (cache->string_offsets[0] != 0 || cache->string_offsets[h.string_count] != h.string_blob_size) return;
     for (std::uint64_t i = 0; i < h.string_count; ++i) {
         if (cache->string_offsets[i] > cache->string_offsets[i + 1] || cache->string_offsets[i + 1] > h.string_blob_size) return;
@@ -1028,7 +1034,8 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         cache->append_entries[std::string_view(name, raw_header.name_length)] = entry;
     }
     if (append_pos != h.append_size) return;
-    cache->aligned = h.sequence_hash == compact_sequence_hash(tracked);
+    cache->aligned = h.sequence_hash == compact_sequence_hash(
+        tracked, (h.reserved & CompactCache::kHeaderGenericSequence) != 0);
     if (!cache->aligned) {
         std::size_t capacity = 1;
         while (capacity < static_cast<std::size_t>(h.tracked_count) * 2) capacity <<= 1;
@@ -1135,7 +1142,8 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
                      std::memcmp(header.magic, kCompactMagic, sizeof(kCompactMagic)) == 0 &&
                      header.version == kCompactVersion && header.header_size == sizeof(header) &&
                      header.record_size == sizeof(CompactCache::Record) &&
-                     (header.reserved & ~1u) == 0 && ((header.reserved & 1u) != 0) == authoritative_metadata_ &&
+                     (header.reserved & ~(CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) == 0 &&
+                     ((header.reserved & CompactCache::kHeaderAuthoritative) != 0) == authoritative_metadata_ &&
                      header.header_hash == CompactCache::header_hash_value(header) &&
                      std::fseek(in, 0, SEEK_END) == 0 && std::ftell(in) >= 0 &&
                      static_cast<std::uint64_t>(std::ftell(in)) >= header.total_size &&
@@ -1189,7 +1197,8 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
             const auto old_header = header;
             header.append_size += added;
             header.total_size += added;
-            header.reserved = authoritative_metadata_ ? 1u : 0u;
+            header.reserved = (header.reserved & CompactCache::kHeaderGenericSequence) |
+                              (authoritative_metadata_ ? CompactCache::kHeaderAuthoritative : 0u);
             header.payload_hash = running.finish();
             header.header_hash = CompactCache::header_hash_value(header);
             ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(&header, sizeof(header), 1, out) == 1 && std::fflush(out) == 0;
@@ -1366,8 +1375,9 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
     header.version = kCompactVersion;
     header.header_size = sizeof(header);
     header.record_size = sizeof(CompactCache::Record);
-    header.reserved = authoritative_metadata_ ? 1u : 0u;
-    header.sequence_hash = compact_sequence_hash(tracked);
+    header.reserved = CompactCache::kHeaderGenericSequence |
+        (authoritative_metadata_ ? CompactCache::kHeaderAuthoritative : 0u);
+    header.sequence_hash = compact_sequence_hash(tracked, true);
     header.tracked_count = tracked.size();
     header.string_count = string_offsets.size() - 1;
     header.dep_count = dep_ids.size();
