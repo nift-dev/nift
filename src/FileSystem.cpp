@@ -1025,6 +1025,18 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
     FILE_BASIC_INFO info{};
     const bool ok = GetFileInformationByHandleEx(handle, FileBasicInfo, &info, sizeof(info)) != 0;
     const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+    if (ok) {
+        BY_HANDLE_FILE_INFORMATION identity{};
+        if (GetFileInformationByHandle(handle, &identity)) {
+            result.device = identity.dwVolumeSerialNumber;
+            result.inode = (static_cast<std::uint64_t>(identity.nFileIndexHigh) << 32) |
+                            static_cast<std::uint64_t>(identity.nFileIndexLow);
+        }
+        result.size = static_cast<std::uint64_t>(info.EndOfFile.QuadPart);
+        const auto cticks = static_cast<std::uint64_t>(info.ChangeTime.QuadPart);
+        result.ctime.seconds = static_cast<std::int64_t>(cticks / 10000000ull) - 11644473600ll;
+        result.ctime.nanoseconds = static_cast<std::uint32_t>((cticks % 10000000ull) * 100ull);
+    }
     CloseHandle(handle);
     if (!ok) {
         result.error = std::error_code(static_cast<int>(error), std::system_category());
@@ -1043,10 +1055,17 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
 #ifdef __APPLE__
     result.mtime.seconds = info.st_mtimespec.tv_sec;
     result.mtime.nanoseconds = static_cast<std::uint32_t>(info.st_mtimespec.tv_nsec);
+    result.ctime.seconds = info.st_ctimespec.tv_sec;
+    result.ctime.nanoseconds = static_cast<std::uint32_t>(info.st_ctimespec.tv_nsec);
 #else
     result.mtime.seconds = info.st_mtim.tv_sec;
     result.mtime.nanoseconds = static_cast<std::uint32_t>(info.st_mtim.tv_nsec);
+    result.ctime.seconds = info.st_ctim.tv_sec;
+    result.ctime.nanoseconds = static_cast<std::uint32_t>(info.st_ctim.tv_nsec);
 #endif
+    result.size = info.st_size > 0 ? static_cast<std::uint64_t>(info.st_size) : 0;
+    result.device = static_cast<std::uint64_t>(info.st_dev);
+    result.inode = static_cast<std::uint64_t>(info.st_ino);
 #endif
     result.exists = true;
     return result;

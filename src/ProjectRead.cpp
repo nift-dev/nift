@@ -279,8 +279,9 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
     }
 
-    if (config.incremental_mode != "modified" && config.incremental_mode != "hash" && config.incremental_mode != "hybrid") {
-        error = "incremental-mode must be modified, hash or hybrid";
+    if (config.incremental_mode != "modified" && config.incremental_mode != "hash" &&
+        config.incremental_mode != "hybrid" && config.incremental_mode != "hybrid-exp") {
+        error = "incremental-mode must be modified, hash, hybrid or hybrid-exp (experimental)";
         return false;
     }
 
@@ -700,6 +701,75 @@ std::uint64_t source_digest_from_file(const fs::path& path, std::uint64_t size) 
 #endif
 }
 
+namespace {
+constexpr std::uint64_t kTrackedValidationRaceWindowNs = 2'000'000'000ull;
+constexpr char kTrackedValidationMagic[8] = {'N','I','F','T','V','A','L','1'};
+struct TrackedValidationWitness {
+    std::uint64_t source_digest = 0;
+    std::uint64_t source_size = 0;
+    std::int64_t mtime_seconds = 0;
+    std::uint32_t mtime_nanoseconds = 0;
+    std::int64_t ctime_seconds = 0;
+    std::uint32_t ctime_nanoseconds = 0;
+    std::uint64_t validated_at_ns = 0;
+    bool valid = false;
+};
+std::uint64_t current_unix_ns() {
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();
+    return ns > 0 ? static_cast<std::uint64_t>(ns) : 0;
+}
+std::uint64_t stamp_latest_ns(const SourceStamp& stamp) {
+    auto to_ns = [](std::int64_t seconds, std::uint32_t nanoseconds) -> std::uint64_t {
+        if (seconds < 0) return 0;
+        return static_cast<std::uint64_t>(seconds) * 1000000000ull + nanoseconds;
+    };
+    return std::max(to_ns(stamp.mtime_seconds, stamp.mtime_nanoseconds),
+                    to_ns(stamp.ctime_seconds, stamp.ctime_nanoseconds));
+}
+fs::path tracked_validation_path(const fs::path& root) {
+    return root / ".nift/public/tracked-validation.bin";
+}
+TrackedValidationWitness read_tracked_validation(const fs::path& root) {
+    TrackedValidationWitness out;
+    auto bytes = filesystem::read_file_checked(tracked_validation_path(root));
+    if (!bytes || bytes->size() != 64 || std::memcmp(bytes->data(), kTrackedValidationMagic, 8) != 0) return out;
+    const char* p = bytes->data();
+    auto get64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, p + at, 8); return v; };
+    auto get32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, p + at, 4); return v; };
+    auto geti64 = [&](std::size_t at) { std::int64_t v = 0; std::memcpy(&v, p + at, 8); return v; };
+    out.source_digest = get64(8);
+    out.source_size = get64(16);
+    out.mtime_seconds = geti64(24);
+    out.mtime_nanoseconds = get32(32);
+    out.ctime_seconds = geti64(40);
+    out.ctime_nanoseconds = get32(48);
+    out.validated_at_ns = get64(56);
+    out.valid = true;
+    return out;
+}
+void write_tracked_validation(const fs::path& root, std::uint64_t digest, const SourceStamp& stamp, std::uint64_t validated_at_ns) {
+    std::string bytes(64, '\0');
+    std::memcpy(bytes.data(), kTrackedValidationMagic, 8);
+    auto put64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(bytes.data() + at, &v, 8); };
+    auto put32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(bytes.data() + at, &v, 4); };
+    auto puti64 = [&](std::size_t at, std::int64_t v) { std::memcpy(bytes.data() + at, &v, 8); };
+    put64(8, digest);
+    put64(16, stamp.size);
+    puti64(24, stamp.mtime_seconds);
+    put32(32, stamp.mtime_nanoseconds);
+    puti64(40, stamp.ctime_seconds);
+    put32(48, stamp.ctime_nanoseconds);
+    put64(56, validated_at_ns);
+    (void)filesystem::write_file(tracked_validation_path(root), bytes);
+}
+bool witness_matches(const TrackedValidationWitness& witness, const SourceStamp& stamp, std::uint64_t digest) {
+    return witness.valid && witness.source_digest == digest && witness.source_size == stamp.size &&
+           witness.mtime_seconds == stamp.mtime_seconds && witness.mtime_nanoseconds == stamp.mtime_nanoseconds &&
+           witness.ctime_seconds == stamp.ctime_seconds && witness.ctime_nanoseconds == stamp.ctime_nanoseconds;
+}
+} // namespace
+
 std::uint64_t tracked_name_hash(std::string_view value) {
     std::uint64_t h = 1469598103934665603ull;
     for (const unsigned char c : value) { h ^= c; h *= 1099511628211ull; }
@@ -722,24 +792,71 @@ std::uint64_t tracked_record_checksum(std::uint32_t nl, std::uint32_t tl, std::u
     return h;
 }
 
-// Word-at-a-time 64-bit hash for large derived-cache payloads/indexes. The
-// full-file v2 checksum keeps its historical bytewise FNV; v3 derived files
-// use this faster hash so full opens and targeted index validation stay cheap.
+// Multi-lane 64-bit hash for large derived-cache payloads/indexes. Four
+// independent lanes hide multiply latency and keep full-digest validation
+// memory-bandwidth-bound rather than dependency-chain-bound. The full-file v2
+// checksum keeps its historical bytewise FNV; V5 derived files use this hash.
 std::uint64_t tracked_fast_hash(const char* data, std::size_t size) {
-    std::uint64_t h = filesystem::kHashBytesSeed;
+    constexpr std::uint64_t p1 = 11400714785074694791ull;
+    constexpr std::uint64_t p2 = 14029467366897019727ull;
+    constexpr std::uint64_t p3 = 1609587929392839161ull;
+    constexpr std::uint64_t p4 = 9650029242287828579ull;
+    constexpr std::uint64_t p5 = 2870177450012600261ull;
+    auto rotl = [](std::uint64_t v, unsigned n) { return (v << n) | (v >> (64 - n)); };
+    auto read64 = [](const unsigned char* p) {
+        std::uint64_t v = 0;
+        std::memcpy(&v, p, sizeof(v));
+        return v;
+    };
+    auto round = [&](std::uint64_t acc, std::uint64_t input) {
+        return rotl(acc + input * p2, 31) * p1;
+    };
     const unsigned char* p = reinterpret_cast<const unsigned char*>(data);
-    while (size >= 8) {
-        std::uint64_t word = 0;
-        std::memcpy(&word, p, 8);
-        h ^= word + 0x9e3779b97f4a7c15ull;
-        h *= 0xbf58476d1ce4e5b9ull;
-        h = (h << 27) | (h >> 37);
-        p += 8; size -= 8;
+    const unsigned char* const end = p + size;
+    std::uint64_t h = filesystem::kHashBytesSeed;
+    if (size >= 32) {
+        std::uint64_t v1 = h + p1 + p2;
+        std::uint64_t v2 = h + p2;
+        std::uint64_t v3 = h;
+        std::uint64_t v4 = h - p1;
+        const unsigned char* const limit = end - 32;
+        do {
+            v1 = round(v1, read64(p)); p += 8;
+            v2 = round(v2, read64(p)); p += 8;
+            v3 = round(v3, read64(p)); p += 8;
+            v4 = round(v4, read64(p)); p += 8;
+        } while (p <= limit);
+        h = rotl(v1, 1) + rotl(v2, 7) + rotl(v3, 12) + rotl(v4, 18);
+        h = (h ^ round(0, v1)) * p1 + p4;
+        h = (h ^ round(0, v2)) * p1 + p4;
+        h = (h ^ round(0, v3)) * p1 + p4;
+        h = (h ^ round(0, v4)) * p1 + p4;
+    } else {
+        h += p5;
     }
-    while (size--) {
-        h ^= static_cast<std::uint64_t>(*p++);
-        h *= 0x100000001b3ull;
+    h += static_cast<std::uint64_t>(size);
+    while (p + 8 <= end) {
+        const std::uint64_t k = round(0, read64(p));
+        h ^= k;
+        h = rotl(h, 27) * p1 + p4;
+        p += 8;
     }
+    if (p + 4 <= end) {
+        std::uint32_t v = 0;
+        std::memcpy(&v, p, sizeof(v));
+        h ^= static_cast<std::uint64_t>(v) * p1;
+        h = rotl(h, 23) * p2 + p3;
+        p += 4;
+    }
+    while (p < end) {
+        h ^= static_cast<std::uint64_t>(*p++) * p5;
+        h = rotl(h, 11) * p1;
+    }
+    h ^= h >> 33;
+    h *= p2;
+    h ^= h >> 29;
+    h *= p3;
+    h ^= h >> 32;
     return h;
 }
 
@@ -982,10 +1099,11 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     put64(56, 0);
     puti64(64, stamp.mtime_seconds);
     put32(72, stamp.mtime_nanoseconds);
-    put32(76, 0);
+    const std::uint64_t generation_ns = current_unix_ns();
+    put32(76, static_cast<std::uint32_t>(generation_ns & 0xffffffffull));
     puti64(80, stamp.ctime_seconds);
     put32(88, stamp.ctime_nanoseconds);
-    put32(92, 0);
+    put32(92, static_cast<std::uint32_t>(generation_ns >> 32));
     put64(96, records_offset);
     put64(104, record_offsets_offset);
     put64(112, index_offset);
@@ -1826,6 +1944,8 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     const std::uint32_t count = get32(48);
     const std::uint32_t template_count = get32(52);
     const std::uint64_t stored_source_digest = get64(120);
+    const std::uint64_t cache_generation_ns =
+        (static_cast<std::uint64_t>(get32(92)) << 32) | static_cast<std::uint64_t>(get32(76));
     (void)stored_source_hash;
     if (stored_config_hash != tracked_config_hash(config) ||
         stored_size != stamp.size || count < large_project_threshold() || count > (1u << 27) ||
@@ -1836,9 +1956,46 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         ::close(fd); return false;
     }
     if (stored_source_digest == 0) { ::close(fd); return false; }
-    {
+    const bool force_full_validation = [] {
+        const char* value = std::getenv("NIFT_TRACKED_FULL_VALIDATE");
+        return value && *value && std::string(value) != "0";
+    }();
+    const bool stats_enabled = [] {
+        const char* value = std::getenv("NIFT_TRACKED_STATS");
+        return value && *value && std::string(value) != "0";
+    }();
+    const std::uint64_t source_latest_ns = stamp_latest_ns(stamp);
+    bool metadata_settled = false;
+    if (!force_full_validation) {
+        // A matching source stamp is safe to trust only after a conservative
+        // race window has elapsed since the newest source timestamp; this
+        // protects coarse/multigrain filesystems and same-tick edits. A small
+        // validation witness records a completed full-digest check once the
+        // source has settled, so the next targeted build can take the fast path.
+        if (cache_generation_ns > 0 && cache_generation_ns > source_latest_ns &&
+            cache_generation_ns - source_latest_ns > kTrackedValidationRaceWindowNs) {
+            metadata_settled = true;
+        } else {
+            const auto witness = read_tracked_validation(root);
+            if (witness_matches(witness, stamp, stored_source_digest) &&
+                witness.validated_at_ns > source_latest_ns &&
+                witness.validated_at_ns - source_latest_ns > kTrackedValidationRaceWindowNs) {
+                metadata_settled = true;
+            }
+        }
+    }
+    if (!metadata_settled) {
         const std::uint64_t actual_digest = source_digest_from_file(source_path, stamp.size);
-        if (actual_digest == 0 || actual_digest != stored_source_digest) { ::close(fd); return false; }
+        if (actual_digest == 0 || actual_digest != stored_source_digest) {
+            if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest-mismatch\n");
+            ::close(fd); return false;
+        }
+        const std::uint64_t now_ns = current_unix_ns();
+        if (now_ns > source_latest_ns && now_ns - source_latest_ns > kTrackedValidationRaceWindowNs)
+            write_tracked_validation(root, stored_source_digest, stamp, now_ns);
+        if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest\n");
+    } else if (stats_enabled) {
+        std::fprintf(stderr, "NIFT_TRACKED_STATS validation=metadata-fast-path\n");
     }
     const std::uint64_t records_offset = get64(96);
     const std::uint64_t record_offsets_offset = get64(104);

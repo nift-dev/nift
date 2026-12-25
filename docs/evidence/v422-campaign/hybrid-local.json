@@ -1,0 +1,430 @@
+{
+  "modified": {
+    "full_s": 1.378,
+    "metadata_bytes": 7412571,
+    "results": {
+      "noop": {
+        "wall_ms_median": 157.04,
+        "internal_ms_median": 152.714,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "targeted_single": {
+        "wall_ms_median": 57.807,
+        "internal_ms_median": 53.73,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_one": {
+        "wall_ms_median": 115.225,
+        "internal_ms_median": 111.393,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_one": {
+        "wall_ms_median": 106.088,
+        "internal_ms_median": 102.031,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_ten": {
+        "wall_ms_median": 103.775,
+        "internal_ms_median": 99.875,
+        "built": [
+          10,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_hundred": {
+        "wall_ms_median": 111.111,
+        "internal_ms_median": 107.296,
+        "built": [
+          100,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_all": {
+        "wall_ms_median": 122.41,
+        "internal_ms_median": 118.673,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_edit": {
+        "wall_ms_median": 120.512,
+        "internal_ms_median": 116.938,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_touch": {
+        "wall_ms_median": 139.312,
+        "internal_ms_median": 135.031,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "full_forced": {
+        "wall_ms_median": 768.954,
+        "internal_ms_median": 764.843,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      }
+    },
+    "tar": "/root/hybrid-bench/modified.tgz"
+  },
+  "hash": {
+    "full_s": 1.4234,
+    "metadata_bytes": 8650187,
+    "results": {
+      "noop": {
+        "wall_ms_median": 384.849,
+        "internal_ms_median": 380.882,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "targeted_single": {
+        "wall_ms_median": 53.988,
+        "internal_ms_median": 50.451,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_one": {
+        "wall_ms_median": 352.373,
+        "internal_ms_median": 348.469,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_one": {
+        "wall_ms_median": 357.86,
+        "internal_ms_median": 353.952,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_ten": {
+        "wall_ms_median": 360.575,
+        "internal_ms_median": 356.684,
+        "built": [
+          10,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_hundred": {
+        "wall_ms_median": 390.943,
+        "internal_ms_median": 386.392,
+        "built": [
+          100,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_all": {
+        "wall_ms_median": 389.325,
+        "internal_ms_median": 385.471,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_edit": {
+        "wall_ms_median": 383.09,
+        "internal_ms_median": 379.305,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_touch": {
+        "wall_ms_median": 374.281,
+        "internal_ms_median": 370.351,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "full_forced": {
+        "wall_ms_median": 1430.761,
+        "internal_ms_median": 1426.686,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      }
+    },
+    "tar": "/root/hybrid-bench/hash.tgz"
+  },
+  "hybrid": {
+    "full_s": 1.4187,
+    "metadata_bytes": 8650189,
+    "results": {
+      "noop": {
+        "wall_ms_median": 389.279,
+        "internal_ms_median": 385.436,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "targeted_single": {
+        "wall_ms_median": 54.402,
+        "internal_ms_median": 50.804,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_one": {
+        "wall_ms_median": 358.503,
+        "internal_ms_median": 354.915,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_one": {
+        "wall_ms_median": 368.122,
+        "internal_ms_median": 364.436,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_ten": {
+        "wall_ms_median": 365.927,
+        "internal_ms_median": 362.214,
+        "built": [
+          10,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_hundred": {
+        "wall_ms_median": 387.452,
+        "internal_ms_median": 383.503,
+        "built": [
+          100,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_all": {
+        "wall_ms_median": 403.434,
+        "internal_ms_median": 399.258,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_edit": {
+        "wall_ms_median": 377.455,
+        "internal_ms_median": 373.444,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_touch": {
+        "wall_ms_median": 389.809,
+        "internal_ms_median": 385.755,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "full_forced": {
+        "wall_ms_median": 1403.69,
+        "internal_ms_median": 1399.5,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      }
+    },
+    "tar": "/root/hybrid-bench/hybrid.tgz"
+  },
+  "hybrid-exp": {
+    "full_s": 1.5517,
+    "metadata_bytes": 10017051,
+    "results": {
+      "noop": {
+        "wall_ms_median": 165.673,
+        "internal_ms_median": 161.499,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "targeted_single": {
+        "wall_ms_median": 59.633,
+        "internal_ms_median": 55.527,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_one": {
+        "wall_ms_median": 144.138,
+        "internal_ms_median": 140.227,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_one": {
+        "wall_ms_median": 179.265,
+        "internal_ms_median": 175.603,
+        "built": [
+          1,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_ten": {
+        "wall_ms_median": 179.424,
+        "internal_ms_median": 175.508,
+        "built": [
+          10,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "edit_hundred": {
+        "wall_ms_median": 141.989,
+        "internal_ms_median": 138.065,
+        "built": [
+          100,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "touch_all": {
+        "wall_ms_median": 156.834,
+        "internal_ms_median": 153.111,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_edit": {
+        "wall_ms_median": 145.824,
+        "internal_ms_median": 142.333,
+        "built": [
+          10000,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "shared_template_touch": {
+        "wall_ms_median": 155.809,
+        "internal_ms_median": 152.26,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      },
+      "full_forced": {
+        "wall_ms_median": 1517.323,
+        "internal_ms_median": 1513.252,
+        "built": [
+          0,
+          0,
+          0
+        ],
+        "stats": ""
+      }
+    },
+    "tar": "/root/hybrid-bench/hybrid-exp.tgz"
+  }
+}

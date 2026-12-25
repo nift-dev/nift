@@ -147,8 +147,10 @@ public:
         }
         void clear() { slots.clear(); count = 0; seen.clear(); last_content_parent.clear(); last_content_parent_valid = false; last_content_skip = false; last_output_parent.clear(); last_output_parent_valid = false; last_output_checked = false; }
     };
-    std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr) const;
-    std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const;
+    std::vector<std::string> build_reasons(const TrackedInfo& info, DependencyStatusCache* cache = nullptr,
+                                           bool record_hybrid_refresh = false) const;
+    std::vector<std::string> build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache,
+                                                bool record_hybrid_refresh = false) const;
     bool needs_build(const TrackedInfo& info, std::string* reason = nullptr) const;
     bool build_one(TrackedInfo& info, std::optional<BuildError>* out_error = nullptr, std::vector<std::string>* identities = nullptr);
     int build_all(bool force, bool explain = false, bool repair = false);
@@ -344,6 +346,12 @@ private:
     mutable std::unordered_map<std::string, std::shared_ptr<const nift::RuntimeValue>> shared_runtime_json_cache_;
     mutable std::mutex metadata_path_mutex_;
     mutable std::unordered_map<std::string, bool> metadata_parent_safety_cache_;
+    bool hybrid_stats_enabled_ = false;
+    mutable std::atomic<std::uint64_t> hybrid_hash_files_{0};
+    mutable std::atomic<std::uint64_t> hybrid_hash_bytes_{0};
+    mutable std::atomic<std::uint64_t> hybrid_metadata_refreshes_{0};
+    mutable std::atomic<std::uint64_t> hybrid_metadata_bytes_{0};
+    void print_hybrid_stats() const;
     std::mutex build_output_mutex_;
 
     struct BuildJob {
@@ -387,7 +395,10 @@ private:
     void remove_obsolete_info_files();
     bool cached_user_dependencies_match(const TrackedInfo& info, const json::Document& document) const;
     bool load_user_dependencies(const TrackedInfo& info, std::set<std::string>& dependencies, BuildError* error = nullptr, SidecarObservation* observation = nullptr) const;
-    bool dependency_changed(const std::filesystem::path& dependency, const filesystem::DependencyStatus& status, const filesystem::DependencyStatus& info_status, const json::Document& snapshots, const std::string& name) const;
+    bool dependency_changed(const std::filesystem::path& dependency, const filesystem::DependencyStatus& status,
+                            const filesystem::DependencyStatus& info_status, const json::Document& document,
+                            const std::string& name, bool* hybrid_metadata_refresh = nullptr) const;
+    bool refresh_hybrid_metadata(const std::filesystem::path& page_info_path) const;
     // Inputs are lexically normalized within one consumer dirty-check.
     bool metadata_path_is_safe(const std::filesystem::path& normalized, const std::filesystem::path& normalized_root) const;
     std::uint64_t current_hash_cached(const std::filesystem::path& dependency) const;

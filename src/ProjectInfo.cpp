@@ -30,6 +30,7 @@
 #include <unistd.h>
 #endif
 #include <chrono>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -1517,6 +1518,7 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
         console::error("not a Nift project");
         return false;
     }
+    hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
     std::error_code public_ec;
     const bool had_public = fs::is_directory(root / ".nift/public", public_ec);
     partial_tracked_.store(false, std::memory_order_release);
@@ -2365,6 +2367,12 @@ std::uint64_t ProjectInfo::current_hash_cached(const fs::path& dependency) const
     std::lock_guard<std::mutex> lock(hash_mutex_);
     auto it = current_hash_cache_.find(key);
     if (it != current_hash_cache_.end()) return it->second;
+    if (hybrid_stats_enabled_) {
+        const auto status = filesystem::dependency_status(dependency);
+        hybrid_hash_files_.fetch_add(1, std::memory_order_relaxed);
+        if (status.exists && !status.error)
+            hybrid_hash_bytes_.fetch_add(status.size, std::memory_order_relaxed);
+    }
     const auto value = filesystem::hash_path(dependency);
     current_hash_cache_.emplace(key, value);
     return value;
@@ -2502,17 +2510,169 @@ bool ProjectInfo::metadata_path_is_safe(const fs::path& normalized, const fs::pa
     return !normalized.empty();
 }
 
-bool ProjectInfo::dependency_changed(const fs::path& dependency, const filesystem::DependencyStatus& status, const filesystem::DependencyStatus& page_info_status, const json::Document& snapshots, const std::string& name) const {
+namespace {
+// Experimental hybrid-exp dependency metadata. Keep this separate from the
+// established dependency-hashes format so hash/hybrid metadata and mode
+// switches remain byte-compatible. Stamps follow the sorted dependencies array.
+struct HybridDependencyStamp {
+    std::int64_t mtime_seconds = 0;
+    std::uint32_t mtime_nanoseconds = 0;
+    std::uint64_t size = 0;
+    std::int64_t ctime_seconds = 0;
+    std::uint32_t ctime_nanoseconds = 0;
+    std::uint64_t device = 0;
+    std::uint64_t inode = 0;
+};
+
+template <typename T>
+bool parse_decimal(std::string_view text, T& out) {
+    if (text.empty()) return false;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
+    return result.ec == std::errc() && result.ptr == text.data() + text.size();
+}
+
+std::string encode_hybrid_stamp(const filesystem::DependencyStatus& status) {
+    return std::to_string(status.mtime.seconds) + "." + std::to_string(status.mtime.nanoseconds) + ":" +
+           std::to_string(status.size) + ":" +
+           std::to_string(status.ctime.seconds) + "." + std::to_string(status.ctime.nanoseconds) + ":" +
+           std::to_string(status.device) + ":" + std::to_string(status.inode);
+}
+
+bool decode_hybrid_stamp(std::string_view text, HybridDependencyStamp& out) {
+    const auto c1 = text.find(':');
+    if (c1 == std::string_view::npos) return false;
+    const auto c2 = text.find(':', c1 + 1);
+    if (c2 == std::string_view::npos) return false;
+    const auto c3 = text.find(':', c2 + 1);
+    if (c3 == std::string_view::npos) return false;
+    const auto c4 = text.find(':', c3 + 1);
+    if (c4 == std::string_view::npos) return false;
+    if (text.find(':', c4 + 1) != std::string_view::npos) return false;
+    const auto dot1 = text.find('.', 0);
+    const auto dot2 = text.find('.', c2 + 1);
+    if (dot1 == std::string_view::npos || dot1 > c1) return false;
+    if (dot2 == std::string_view::npos || dot2 < c2 + 1 || dot2 > c3) return false;
+    return parse_decimal(text.substr(0, dot1), out.mtime_seconds) &&
+           parse_decimal(text.substr(dot1 + 1, c1 - dot1 - 1), out.mtime_nanoseconds) &&
+           parse_decimal(text.substr(c1 + 1, c2 - c1 - 1), out.size) &&
+           parse_decimal(text.substr(c2 + 1, dot2 - c2 - 1), out.ctime_seconds) &&
+           parse_decimal(text.substr(dot2 + 1, c3 - dot2 - 1), out.ctime_nanoseconds) &&
+           parse_decimal(text.substr(c3 + 1, c4 - c3 - 1), out.device) &&
+           parse_decimal(text.substr(c4 + 1), out.inode);
+}
+
+bool hybrid_stamp_matches(const filesystem::DependencyStatus& status, const HybridDependencyStamp& stamp) {
+    return status.exists && !status.error &&
+           status.mtime.seconds == stamp.mtime_seconds &&
+           status.mtime.nanoseconds == stamp.mtime_nanoseconds &&
+           status.size == stamp.size &&
+           status.ctime.seconds == stamp.ctime_seconds &&
+           status.ctime.nanoseconds == stamp.ctime_nanoseconds &&
+           status.device == stamp.device &&
+           status.inode == stamp.inode;
+}
+
+bool hybrid_stamp_from_document(const json::Document& document, const std::string& name, HybridDependencyStamp& out) {
+    if (!document.has("dependencies") || !document["dependencies"].is_array()) return false;
+    if (!document.has("hybrid-stamps") || !document["hybrid-stamps"].is_string()) return false;
+    const std::string& blob = document["hybrid-stamps"].string;
+    std::size_t cursor = 0;
+    for (const auto& dependency : document["dependencies"].array) {
+        if (!dependency.is_string()) return false;
+        const auto separator = blob.find(';', cursor);
+        const std::string_view segment(blob.data() + cursor,
+            (separator == std::string::npos ? blob.size() : separator) - cursor);
+        if (dependency.string == name) return decode_hybrid_stamp(segment, out);
+        if (separator == std::string::npos) return false;
+        cursor = separator + 1;
+    }
+    return false;
+}
+
+bool replace_json_string_field(std::string& text, const std::string& key, const std::string& value) {
+    const std::string prefix = "\"" + key + "\": \"";
+    const auto key_at = text.rfind(prefix);
+    if (key_at == std::string::npos) return false;
+    const std::size_t value_begin = key_at + prefix.size();
+    std::size_t cursor = value_begin;
+    while (cursor < text.size()) {
+        if (text[cursor] == '\\') { cursor += 2; continue; }
+        if (text[cursor] == '"') break;
+        ++cursor;
+    }
+    if (cursor >= text.size()) return false;
+    std::string escaped;
+    json::Document::append_escaped_string(escaped, value);
+    text.replace(value_begin, cursor - value_begin, escaped);
+    return true;
+}
+} // namespace
+
+bool ProjectInfo::dependency_changed(const fs::path& dependency, const filesystem::DependencyStatus& status,
+                                     const filesystem::DependencyStatus& page_info_status,
+                                     const json::Document& document, const std::string& name,
+                                     bool* hybrid_metadata_refresh) const {
     if (!status.exists || status.error || !page_info_status.exists || page_info_status.error) return true;
     // v4.12 modified-mode rule: a dependency that is not older than the
     // page-info may have changed in the same timestamp tick, so rebuild
     // conservatively. Content hashes remain the hash/hybrid rule.
     if (config.incremental_mode == "modified") return status.mtime >= page_info_status.mtime;
-    if (!snapshots.is_object() || !snapshots.has(name) || !snapshots[name].is_string()) return true;
+    if (!document.has("dependency-hashes") || !document["dependency-hashes"].is_object()) return true;
+    const auto& snapshots = document["dependency-hashes"];
+    if (!snapshots.has(name) || !snapshots[name].is_string()) return true;
     const auto& value = snapshots[name].string;
     if (value.empty() || value.size() > 20 || value.find_first_not_of("0123456789") != std::string::npos) return true;
+    if (config.incremental_mode == "hybrid-exp") {
+        // Experimental metadata-filtered hash verification. Metadata equality is
+        // a fast clean signal; a metadata difference is reconciled by content
+        // hash, and an unchanged hash records a metadata-only refresh.
+        HybridDependencyStamp stamp;
+        if (!hybrid_stamp_from_document(document, name, stamp)) return true;
+        if (hybrid_stamp_matches(status, stamp)) return false;
+        if (value == std::to_string(current_hash_cached(dependency))) {
+            if (hybrid_metadata_refresh) *hybrid_metadata_refresh = true;
+            return false;
+        }
+        return true;
+    }
     if (config.incremental_mode == "hybrid" && status.mtime >= page_info_status.mtime) return true;
     return value != std::to_string(current_hash_cached(dependency));
+}
+
+bool ProjectInfo::refresh_hybrid_metadata(const fs::path& page_info_path) const {
+    auto bytes = filesystem::read_file_checked(page_info_path);
+    if (!bytes) return false;
+    json::Document document;
+    std::string parse_error;
+    if (!nift_json::parse(*bytes, document, parse_error) || !document.is_object() ||
+        !document.has("dependencies") || !document["dependencies"].is_array()) return false;
+    std::string stamps;
+    bool first = true;
+    for (const auto& dependency : document["dependencies"].array) {
+        if (!dependency.is_string()) return false;
+        if (!first) stamps.push_back(';');
+        first = false;
+        const auto status = filesystem::dependency_status((root / dependency.string).lexically_normal());
+        if (status.exists && !status.error) stamps += encode_hybrid_stamp(status);
+    }
+    std::string updated = *bytes;
+    if (!replace_json_string_field(updated, "hybrid-stamps", stamps)) return false;
+    const bool written = filesystem::write_readonly_file(page_info_path, updated,
+        fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read, !partial_tracked_);
+    if (written && hybrid_stats_enabled_) {
+        hybrid_metadata_refreshes_.fetch_add(1, std::memory_order_relaxed);
+        hybrid_metadata_bytes_.fetch_add(updated.size(), std::memory_order_relaxed);
+    }
+    return written;
+}
+
+void ProjectInfo::print_hybrid_stats() const {
+    if (!hybrid_stats_enabled_) return;
+    std::lock_guard<std::mutex> lock(console::output_mutex);
+    std::cerr << "NIFT_HYBRID_STATS hashes=" << hybrid_hash_files_.load(std::memory_order_relaxed)
+              << " bytes=" << hybrid_hash_bytes_.load(std::memory_order_relaxed)
+              << " metadata-refreshes=" << hybrid_metadata_refreshes_.load(std::memory_order_relaxed)
+              << " metadata-bytes=" << hybrid_metadata_bytes_.load(std::memory_order_relaxed) << "\n";
 }
 
 
@@ -3066,7 +3226,7 @@ bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCa
     return !error && status.type() != fs::file_type::not_found;
 }
 
-std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, DependencyStatusCache* cache) const {
+std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, DependencyStatusCache* cache, bool record_hybrid_refresh) const {
 #ifndef _WIN32
     if (config.incremental_mode == "modified" && !identity_catalogue_) {
         std::string& fast_content_rel = nift::tls::owned<FastContentRelativeBuf>().value;
@@ -3409,11 +3569,13 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
         }
     }
 #endif
-    return build_reasons_json(info, cache);
+    return build_reasons_json(info, cache, record_hybrid_refresh);
 }
 
-std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache) const {
+std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info, DependencyStatusCache* cache, bool record_hybrid_refresh) const {
     std::vector<std::string> reasons;
+    bool hybrid_metadata_refresh = false;
+    const bool hybrid_experimental = config.incremental_mode == "hybrid-exp";
     if (authoritative_metadata_) {
         std::string content_rel;
         std::string output_rel;
@@ -3620,7 +3782,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
             // comparing values instead of mtimes (which can collide between the
             // fingerprint write and the page-info write within one fast build).
             refresh_project_fingerprint();
-            if (config.incremental_mode != "modified" && dependency_changed(dependency,filesystem::dependency_status(dependency),page_info_status,document["dependency-hashes"],value.string))
+            if (config.incremental_mode != "modified" && dependency_changed(dependency,filesystem::dependency_status(dependency),page_info_status,document,value.string,&hybrid_metadata_refresh))
                 reasons.push_back("dependency snapshot changed or invalid: " + value.string);
             const std::string current = filesystem::read_file_checked(root / ".nift/project.fingerprint").value_or(std::string{});
             std::string stored;
@@ -3638,7 +3800,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
             // project-size dependency list. The fingerprint is computed once
             // and shared; do not recompute or re-read it per page.
             const std::string current = refresh_hierarchy_fingerprint();
-            if (config.incremental_mode != "modified" && dependency_changed(dependency,filesystem::dependency_status(dependency),page_info_status,document["dependency-hashes"],value.string))
+            if (config.incremental_mode != "modified" && dependency_changed(dependency,filesystem::dependency_status(dependency),page_info_status,document,value.string,&hybrid_metadata_refresh))
                 reasons.push_back("dependency snapshot changed or invalid: " + value.string);
             std::string stored;
             if (document.has("hierarchy-fingerprint") && document["hierarchy-fingerprint"].is_string())
@@ -3650,7 +3812,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         const auto status = cached_dependency_status(value.string, cache);
         if (!status.exists || status.error) {
             saved_edges_clean=false;reasons.push_back("dependency removed: " + value.string);
-        } else if (dependency_changed(dependency, status, page_info_status, document["dependency-hashes"], value.string)) {
+        } else if (dependency_changed(dependency, status, page_info_status, document, value.string, &hybrid_metadata_refresh)) {
             saved_edges_clean=false;reasons.push_back("dependency changed: " + value.string);
         }
     }
@@ -3685,10 +3847,16 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         }
     }
 
+    auto apply_hybrid_refresh = [&]() {
+        if (hybrid_experimental && hybrid_metadata_refresh && reasons.empty() && record_hybrid_refresh) {
+            const fs::path info_file = page_info.empty() ? info_path(info) : page_info;
+            if (!refresh_hybrid_metadata(info_file)) reasons.push_back("could not refresh hybrid dependency metadata");
+        }
+    };
     // A user .deps.json file can itself be added or become invalid between builds.
     // Its dependencies are also present in page-info after a successful build, but
     // loading it here catches sidecar metadata changes before parsing starts.
-    if(saved_edges_clean&&cached_user_dependencies_match(info,document))return reasons;
+    if(saved_edges_clean&&cached_user_dependencies_match(info,document)){apply_hybrid_refresh();return reasons;}
     std::set<std::string> user_dependencies;
     if (!load_user_dependencies(info, user_dependencies, nullptr)) {
         reasons.push_back("user dependency metadata is invalid");
@@ -3703,11 +3871,12 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
             const auto status = filesystem::dependency_status(dependency);
             if (!status.exists || status.error)
                 reasons.push_back(removed);
-            else if (dependency_changed(dependency, status, page_info_status, document["dependency-hashes"], dependency_name))
+            else if (dependency_changed(dependency, status, page_info_status, document, dependency_name, &hybrid_metadata_refresh))
                 reasons.push_back(reason);
         }
     }
 
+    apply_hybrid_refresh();
     return reasons;
 }
 
@@ -4117,6 +4286,19 @@ bool ProjectInfo::write_page_info(const TrackedInfo& info, const std::set<std::s
             ++position;
         }
         output += "]}";
+    }
+    if (config.incremental_mode == "hybrid-exp") {
+        std::string stamps;
+        bool first = true;
+        for (const auto& dependency : dependencies) {
+            if (!first) stamps.push_back(';');
+            first = false;
+            const auto status = filesystem::dependency_status((root / dependency).lexically_normal());
+            if (status.exists && !status.error) stamps += encode_hybrid_stamp(status);
+        }
+        output += ",\n  \"hybrid-stamps\": \"";
+        json::Document::append_escaped_string(output, stamps);
+        output += "\"";
     }
     output += "\n}\n";
 
@@ -5076,7 +5258,7 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
         for (auto& info : tracked) {
             if (force) jobs.push_back({&info, {}});
             else {
-                auto reasons = build_reasons(info);
+                auto reasons = build_reasons(info, nullptr, true);
                 if (!reasons.empty()) jobs.push_back({&info, std::move(reasons)});
             }
         }
@@ -5094,7 +5276,7 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
             workers.emplace_back([&, begin, end] {
                 DependencyStatusCache cache;
                 for (std::size_t index = begin; index < end; ++index) {
-                    reasons[index] = build_reasons(tracked[index], &cache);
+                    reasons[index] = build_reasons(tracked[index], &cache, true);
                     if (tracked.size() >= (1u << 15) && ((index - begin + 1) & 4095u) == 0)
                         release_pack_record_range(index + 1 - 4096, 4096);
                 }
@@ -5137,6 +5319,7 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
 }
 
 int ProjectInfo::finish_if_epoch_complete(ProjectOwnership& ownership, int result, bool repair) {
+    struct HybridStatsPrinter { const ProjectInfo* project; ~HybridStatsPrinter() { project->print_hybrid_stats(); } } hybrid_stats_printer{this};
     // D-020: the marker records uncertainty, not failure. An ordinary failure
     // leaves every page consistent (succeeded pages committed; failed and
     // blocked pages carry failure records and keep their last-good outputs),

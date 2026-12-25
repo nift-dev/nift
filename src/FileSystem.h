@@ -81,6 +81,12 @@ struct DependencyStatus {
     bool exists = false;
     DependencyTime mtime;
     std::error_code error;
+    // Experimental hybrid-mode metadata. Populated from the same single
+    // observation as mtime; other modes ignore these fields.
+    std::uint64_t size = 0;
+    DependencyTime ctime;
+    std::uint64_t device = 0;
+    std::uint64_t inode = 0;
 };
 DependencyStatus dependency_status_native(const std::filesystem::path::value_type* path);
 bool path_exists_native(const std::filesystem::path::value_type* path);

@@ -1,0 +1,32 @@
+Linode A: g6-standard-6, 6 vCPU, 16 GiB, Ubuntu 24.04, ap-southeast, instance 114775800 (172.105.178.65)
+Baseline: /root/nift-v4.21.0-release (official v4.21.0 binary)
+Candidate: /root/nift-v422-cand (branch v4.22-campaign, built on Linode A)
+
+target_bench.py synthetic optional-content projects, modified mode, /usr/bin/time and Nift time taken.
+Note: 100k run used 543,577,793-byte tracked.json (540,000,000 bytes padding);
+1M run used 577,777,793-byte tracked.json (540,000,000 bytes padding).
+Separate project copies per binary so metadata caches do not ping-pong.
+
+100,000 pages (543 MB tracked.json):
+baseline full build: 8.124 s
+candidate full build: 7.989 s
+baseline warm targeted p/1: 0.0523 s warmup; median 40 ms, 11.4 MiB peak RSS
+candidate warm targeted p/1: 0.0053 s warmup; median <10 ms (Nift internal 2.6-3.0 ms), 7.5 MiB peak RSS
+candidate stats: validation=metadata-fast-path
+candidate forced full validation (NIFT_TRACKED_FULL_VALIDATE=1): median 50 ms, 17.0 MiB peak RSS
+baseline 10 targets: 64.2 ms; candidate 10 targets: 26.1 ms
+baseline 100 targets: 70.3 ms; candidate 100 targets: 33.6 ms
+
+1,000,000 pages (578 MB tracked.json):
+baseline full build: 60.750 s
+candidate full build: 59.097 s
+baseline warm targeted p/1: 0.0591 s warmup; median 40 ms, 11.6 MiB peak RSS
+candidate warm targeted p/1: 0.0059 s warmup; median <10 ms (Nift internal 2.6-3.0 ms), 7.5 MiB peak RSS
+candidate stats: validation=metadata-fast-path
+candidate forced full validation: median 30 ms, 11.4 MiB peak RSS
+baseline 10 targets: 40 ms; candidate 10 targets: <10 ms
+baseline 100 targets: 50 ms; candidate 100 targets: 10 ms
+
+Candidate full-digest implementation was also changed from bytewise scalar FNV
+to a 4-lane 64-bit hash (and pread chunk reading retained for low RSS); forced
+full validation improved from baseline 40 ms to 30 ms on the 1M project.
