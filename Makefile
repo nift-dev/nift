@@ -2518,7 +2518,7 @@ test-load-sensitive: $(TARGET)
 test: test-runtime2-certification-guard test-build-recovery test-rt-value test-rt-lint test-runtime2-process-capture test-runtime2-vm-corpus test-runtime2-modified-race test-runtime2-dynamic-reads test-runtime2-fs-freedom test-v49-json-preflight-guard test-v49-glob-key-guard test-v49-glob-order test-v49-selector-parity test-parser-hardening test-content test-commands test-comments test-contracts test-json test-runtime-value test-cp15-numeric-repair test-cp17-bytes test-cp18-bytes test-cp19-bytes test-cp20-bytes test-cp21-bytes test-runtime2-rt-diff test-large-site-performance \
 	test-json-schema test-console test-diagnostics test-minify \
 	test-json-schema-integration test-markup-json-directives test-pagination test-pagination-ordering \
-	test-template-optional test-requirements test-path-alias test-path-safety test-metadata-safety test-v419-consolidated-metadata test-v421-targeted-metadata test-v422-hybrid-exp test-v422-targeted-validation test-v422-template-plan test-v422-template-emission test-v422-tracking-registry test-v422-template-vm \
+	test-template-optional test-requirements test-path-alias test-path-safety test-metadata-safety test-v419-consolidated-metadata test-v421-targeted-metadata test-v422-hybrid-exp test-v422-targeted-validation test-v422-template-plan test-v422-template-emission test-v422-tracking-registry test-v422-tracking-overlay test-v422-template-vm \
 	test-init-targets test-init-lock test-init-migration test-init-transformations test-control-flow test-template-variables test-cross-feature test-v41-certification test-v42-language test-v42-struct test-v43-language test-config-validation \
 	test-zero-mutation test-repair-campaign test-ownership-concurrency \
 	test-macos-runner-policy \
@@ -3206,6 +3206,9 @@ test-v422-template-emission: $(TARGET)
 
 test-v422-tracking-registry: $(TARGET)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v422_tracking_registry.py
+
+test-v422-tracking-overlay: $(TARGET)
+	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v422_tracking_overlay.py --nift "$(CURDIR)/$(TARGET)"
 
 test-v422-template-vm: $(TARGET)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v422_template_vm.py --nift "$(CURDIR)/$(TARGET)"

@@ -3670,7 +3670,11 @@ int run_cli(int argc, char** argv) {
         }
         early_targeted = !mode_flag && !strict_requested && !early_target_names.empty();
     }
-    if (!(early_targeted ? project.open_targeted(early_target_names) : project.open())) return 1;
+    const bool tracking_mutate_command = command == "track" || command == "untrack" || command == "rm" || command == "del" ||
+        command == "cp" || command == "copy" || command == "mv" || command == "move";
+    if (!(early_targeted ? project.open_targeted(early_target_names)
+                         : tracking_mutate_command ? project.open_for_tracking_mutations()
+                                                  : project.open())) return 1;
 
     if (command == "build") {
         // Modes are mutually exclusive: positional names, --all, --auto,
@@ -3835,6 +3839,31 @@ int run_cli(int argc, char** argv) {
         const std::string templ = argc > 4 ? argv[4] : project.config.default_template;
         if (title.empty() || templ.empty()) { console::error("name, title and template path must be non-empty"); return 1; }
         TrackedInfo candidate{name, title, templ, {}};
+        if (project.lightweight_tracking()) {
+            TrackedInfo existing; bool found = false; std::size_t total = 0;
+            bool conflict = false, indexed_ok = false;
+            const bool looked_up = project.lightweight_lookup(name, existing, found, &total);
+            const bool checked = looked_up && !found && project.lightweight_conflict(candidate, conflict, indexed_ok);
+            if (found) { console::error("already tracking '" + name + "'"); return 1; }
+            if (checked && indexed_ok) {
+                if (conflict) { console::error("tracked name resolves to a content/output path already managed by another tracked name"); return 1; }
+                project_read::TrackingMutation mutation;
+                mutation.kind = project_read::TrackingMutation::Kind::Add;
+                mutation.info = candidate;
+                std::string mutation_error;
+                if (!project.lightweight_mutate({mutation}, &mutation_error)) {
+                    console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                    return 1;
+                }
+                const fs::path new_content = project.content_path(candidate);
+                if (!filesystem::path_exists(new_content) && !filesystem::write_file(new_content, "")) {
+                    console::error("could not create tracked content file: " + new_content.generic_string());
+                    return 1;
+                }
+                return 0;
+            }
+            if (!project.open()) return 1;
+        }
         if (project.conflicts_with_tracked_path(candidate)) {
             console::error("tracked name resolves to a content/output path already managed by another tracked name");
             return 1;
@@ -3865,6 +3894,44 @@ int run_cli(int argc, char** argv) {
 
     if (command == "untrack" || command == "rm" || command == "del") {
         if (argc < 3) return 1;
+        if (project.lightweight_tracking()) {
+            std::vector<TrackedInfo> targets;
+            std::vector<project_read::TrackingMutation> mutations;
+            std::vector<std::string> names;
+            for (int i = 2; i < argc; ++i) {
+                TrackedInfo value; bool found = false; std::size_t total = 0;
+                if (!project.lightweight_lookup(argv[i], value, found, &total)) {
+                    if (!project.open()) return 1;
+                    break;
+                }
+                if (!found) continue;
+                targets.push_back(value);
+                names.emplace_back(argv[i]);
+                project_read::TrackingMutation mutation;
+                mutation.kind = project_read::TrackingMutation::Kind::Remove;
+                mutation.info = std::move(value);
+                mutations.push_back(std::move(mutation));
+            }
+            if (project.lightweight_tracking()) {
+                ProjectOwnership ownership(project.root / ".nift/.unfinished");
+                const ProjectOwnership::State ownership_state = ownership.acquire();
+                if (ownership_state == ProjectOwnership::State::Live) { console::error("another build appears to be running; refusing to mutate build state"); return 1; }
+                if (ownership_state == ProjectOwnership::State::Failed) { console::error("could not acquire the build lock"); return 1; }
+                if (ownership_state == ProjectOwnership::State::Stale) { console::error("unfinished build detected; generated build state may be incomplete. run `nift build` (it recovers automatically, as `nift build --repair`) before changing tracking."); return 1; }
+                if (!mutations.empty()) {
+                    for (const auto& target : targets) if (command != "untrack") remove_page_build_state(project, target, true);
+                    std::string mutation_error;
+                    if (!project.lightweight_mutate(mutations, &mutation_error)) {
+                        console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                        return 1;
+                    }
+                }
+                if (!project.prune_failed_names(names)) return 1;
+                ownership.finish();
+                return 0;
+            }
+            // fallback path reopened full project above; continue below
+        }
         std::set<std::string> removed;
         for (int i = 2; i < argc; ++i) removed.insert(argv[i]);
         for (const auto& info : project.tracked) {
@@ -3921,6 +3988,65 @@ int run_cli(int argc, char** argv) {
         if ((destination_name != "/" && fs::path(destination_name).is_absolute()) || filesystem::has_parent_component(destination_name)) {
             console::error("destination name must stay inside the configured content/output directories");
             return 1;
+        }
+        if (project.lightweight_tracking()) {
+            TrackedInfo source_value, destination_value; bool found_source = false, found_dest = false;
+            if (!project.lightweight_lookup(source_name, source_value, found_source)) { if (!project.open()) return 1; }
+            else if (!found_source) { console::error("not tracking source name '" + source_name + "'"); return 1; }
+            else if (!project.lightweight_lookup(destination_name, destination_value, found_dest)) { if (!project.open()) return 1; }
+            else if (found_dest) { console::error("already tracking destination name '" + destination_name + "'"); return 1; }
+            else {
+                TrackedInfo destination = source_value;
+                destination.name = destination_name;
+                bool conflict = false, indexed_ok = false;
+                if (!project.lightweight_conflict(destination, conflict, indexed_ok)) { if (!project.open()) return 1; }
+                else if (!indexed_ok) { if (!project.open()) return 1; }
+                else if (conflict) { console::error("destination name resolves to a content/output path already managed by another tracked name"); return 1; }
+                else {
+                    const fs::path source_content = project.content_path(source_value);
+                    const fs::path destination_content = project.content_path(destination);
+                    const fs::path source_sidecar = user_dependencies_path(project, source_value);
+                    const fs::path destination_sidecar = user_dependencies_path(project, destination);
+                    if (filesystem::path_exists(destination_content) || filesystem::path_exists(destination_sidecar)) {
+                        console::error("destination content or dependency sidecar already exists and is not tracked"); return 1;
+                    }
+                    ProjectOwnership ownership(project.root / ".nift/.unfinished");
+                    const ProjectOwnership::State state = ownership.acquire();
+                    if (state == ProjectOwnership::State::Live) { console::error("another build appears to be running; refusing to mutate build state"); return 1; }
+                    if (state == ProjectOwnership::State::Failed) { console::error("could not acquire the build lock"); return 1; }
+                    if (state == ProjectOwnership::State::Stale) { console::error("unfinished build detected; generated build state may be incomplete. run `nift build` (it recovers automatically, as `nift build --repair`) before changing tracking."); return 1; }
+                    std::error_code copy_ec;
+                    fs::create_directories(destination_content.parent_path(), copy_ec);
+                    copy_ec.clear(); fs::copy_file(source_content, destination_content, copy_ec);
+                    if (copy_ec) { console::error("failed to copy source content"); return 1; }
+                    const bool has_sidecar = filesystem::path_exists(source_sidecar);
+                    if (has_sidecar) {
+                        fs::create_directories(destination_sidecar.parent_path(), copy_ec);
+                        copy_ec.clear(); fs::copy_file(source_sidecar, destination_sidecar, copy_ec);
+                        if (copy_ec) { fs::remove(destination_content, copy_ec); console::error("failed to copy dependency sidecar"); return 1; }
+                    }
+                    std::vector<project_read::TrackingMutation> mutations;
+                    if (command == "mv" || command == "move") {
+                        project_read::TrackingMutation removal; removal.kind = project_read::TrackingMutation::Kind::Remove; removal.info = source_value;
+                        mutations.push_back(std::move(removal));
+                    }
+                    project_read::TrackingMutation addition; addition.kind = project_read::TrackingMutation::Kind::Add; addition.info = destination;
+                    mutations.push_back(std::move(addition));
+                    std::string mutation_error;
+                    if (!project.lightweight_mutate(mutations, &mutation_error)) {
+                        fs::remove(destination_content, copy_ec);
+                        if (has_sidecar) fs::remove(destination_sidecar, copy_ec);
+                        console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                        return 1;
+                    }
+                    if (command == "mv" || command == "move") {
+                        remove_page_build_state(project, source_value, true);
+                        if (!project.prune_failed_names({source_name})) return 1;
+                    }
+                    ownership.finish();
+                    return 0;
+                }
+            }
         }
         TrackedInfo* source = project.find(source_name);
         if (!source) { console::error("not tracking source name '" + source_name + "'"); return 1; }

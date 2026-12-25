@@ -68,9 +68,18 @@ struct TrackingMutation {
     Kind kind = Kind::Add;
     TrackedInfo info;
 };
-bool save_tracking_mutation_overlay(const std::filesystem::path& root, const Config& config,
-                                    const std::vector<TrackedInfo>& tracked_after,
-                                    const std::vector<TrackingMutation>& mutations);
+bool mutate_tracking_registry(const std::filesystem::path& root, const Config& config,
+                              const std::vector<TrackingMutation>& mutations,
+                              std::string* error = nullptr);
 void clear_tracking_overlay(const std::filesystem::path& root);
+bool lookup_tracking_entry(const std::filesystem::path& root, const Config& config,
+                           const std::string& name, TrackedInfo& out, bool& found,
+                           std::size_t* total_count = nullptr);
+bool tracking_conflicts_with_path(const std::filesystem::path& root, const Config& config,
+                                  const TrackedInfo& candidate, const std::string& ignored_name,
+                                  bool& conflict, bool& indexed_ok);
+bool tracking_index_available(const std::filesystem::path& root, const Config& config);
+bool tracking_overlay_metadata_matches(const std::filesystem::path& root, const Config& config,
+                                       std::size_t page_cache_count);
 
 } // namespace project_read

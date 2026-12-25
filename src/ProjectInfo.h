@@ -47,6 +47,14 @@ public:
 
     bool open();
     bool open_targeted(const std::vector<std::string>& names);
+    bool open_for_tracking_mutations();
+    bool lightweight_tracking() const { return lightweight_tracking_; }
+    bool lightweight_lookup(const std::string& name, TrackedInfo& out, bool& found,
+                            std::size_t* total_count = nullptr) const;
+    bool lightweight_conflict(const TrackedInfo& candidate, bool& conflict, bool& indexed_ok) const;
+    bool lightweight_mutate(const std::vector<project_read::TrackingMutation>& mutations,
+                            std::string* error = nullptr) const;
+    bool prune_failed_names(const std::vector<std::string>& removed) const;
     bool load_config();
     bool load_tracking();
     bool save_tracking() const;
@@ -374,6 +382,7 @@ private:
     std::string content_root_prefix_;
     std::string content_root_relative_;
     std::string fs_root_boundary_;
+    bool lightweight_tracking_ = false;
     mutable std::mutex pack_shards_mutex_;
     mutable std::vector<std::string> pack_shard_paths_;
     // Directory-mtime snapshots for generated output and content parents.

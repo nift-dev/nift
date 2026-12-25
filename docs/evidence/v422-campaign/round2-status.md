@@ -91,3 +91,40 @@ projects with a valid V5 tracked cache:
   deletion locates the JSON span by streaming scan; no crash WAL/compaction or
   targeted-overlay integration yet. These are the next required steps before
   claiming orders-of-magnitude additions/deletions.
+
+## Completed transactional tracking overlay checkpoint (third-round continuation)
+
+Replaced the initial in-place-only prototype with a bounded indexed overlay:
+
+- Base V5 tracked cache remains immutable; `.nift/public/tracking-index.bin`
+  stores checkpointed JSON object offsets (one per 64 entries) validated against
+  the cache identity; no full JSON scan is needed to locate a deletion span.
+- Overlay v2 stores add/remove operation sequence with JSON spans and indexed
+  in-memory state; full loads replay base cache + ops, targeted loads read only
+  requested base records by V5 index plus overlay maps, without materialising
+  the base registry.
+- Content/output path conflict checks for cacheable projects use indexed
+  identity/alias lookups (`/`/`index`, trailing-slash aliases) instead of a
+  global path scan; unsupported overrides fall back to the full path.
+- Lightweight `track`, `untrack`/`rm`/`del`, `cp` and `mv` paths use config +
+  indexed lookup/conflict/mutation without loading all tracked entries; CLI
+  falls back to the full path for unsupported shapes/projects. Embedded
+  automation scripts also use lightweight open for track/untrack and
+  materialise full state lazily for build/status/tracked-list operations.
+- Mixed add/remove batches (including move), adjacent and trailing deletions,
+  and bounded overlay growth are supported. Overlay ops default cap 2048 /
+  4 MiB (env-tunable for tests) trigger canonical compaction through atomic
+  JSON replacement and derived-cache retirement.
+- Transactions now use an exclusive/shared `.nift/tracking.lock`, a backup WAL
+  (`.nift/public/tracking-wal.bin`) before JSON mutation, atomic overlay
+  publication, and startup recovery that rolls back partial JSON patches or
+  accepts a fully committed overlay. Crash points tested after WAL, JSON and
+  overlay stages for both add and delete.
+
+Local 200,000-entry synthetic registry (no page outputs):
+- `nift track` ~2-28 ms warm; `nift untrack` ~2-20 ms warm (previous prototype
+  ~652/342 ms at same scale); base tracked cache file mtime unchanged through
+  overlay mutations; overlay survives subsequent status/targeted builds.
+- Large-scale multi-million/real migration benchmarking, Windows native
+  fast-path implementation (correctness fallback remains), and full-suite
+  certification are still outstanding.

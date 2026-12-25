@@ -51,6 +51,7 @@
 #endif
 
 namespace fs = std::filesystem;
+namespace { bool read_failed_list(const fs::path&, std::unordered_set<std::string>&); }
 #ifndef _WIN32
 namespace { std::string simple_relative_directory(const std::string& directory); }
 #endif
@@ -1561,11 +1562,71 @@ void ProjectInfo::refresh_dir_snapshot(bool refresh_all, const std::vector<std::
     else fs::remove(temp, ec);
 }
 
+bool ProjectInfo::open_for_tracking_mutations() {
+    filesystem::clear_thread_dir_fd_cache();
+    root = find_project_root();
+    if (root.empty()) {
+        console::error("not a Nift project");
+        return false;
+    }
+    hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
+    if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root)
+        fs_root_boundary_.assign(configured_root);
+    else
+        fs_root_boundary_.clear();
+    lightweight_tracking_ = false;
+    if (!load_config()) return false;
+    if (!watch_->load(root)) return false;
+    if (!project_read::tracking_index_available(root, config)) {
+        lightweight_tracking_ = false;
+        return open();
+    }
+    lightweight_tracking_ = true;
+    partial_tracked_ = true;
+    load_failed_pages();
+    return true;
+}
+bool ProjectInfo::lightweight_lookup(const std::string& name, TrackedInfo& out, bool& found,
+                                     std::size_t* total_count) const {
+    return project_read::lookup_tracking_entry(root, config, name, out, found, total_count);
+}
+bool ProjectInfo::lightweight_conflict(const TrackedInfo& candidate, bool& conflict, bool& indexed_ok) const {
+    return project_read::tracking_conflicts_with_path(root, config, candidate, std::string{}, conflict, indexed_ok);
+}
+bool ProjectInfo::lightweight_mutate(const std::vector<project_read::TrackingMutation>& mutations,
+                                     std::string* error) const {
+    return project_read::mutate_tracking_registry(root, config, mutations, error);
+}
+bool ProjectInfo::prune_failed_names(const std::vector<std::string>& removed) const {
+    if (removed.empty()) return true;
+    std::unordered_set<std::string> current;
+    if (!read_failed_list(failed_pages_path(), current)) {
+        // Damaged list: leave recovery to the next full build.
+        return true;
+    }
+    bool changed = false;
+    for (const auto& name : removed) if (current.erase(name)) changed = true;
+    if (!changed) return true;
+    const fs::path path = failed_pages_path();
+    if (current.empty()) return filesystem::remove_owned_file(path);
+    std::set<std::string> sorted(current.begin(), current.end());
+    std::string output = "{\n  \"failed\": [";
+    std::size_t index = 0;
+    for (const auto& name : sorted) {
+        output += index++ ? ",\n    \"" : "\n    \"";
+        output += name;
+        output += '"';
+    }
+    output += sorted.empty() ? "]}\n" : "\n  ]}\n";
+    return filesystem::write_file(path, output);
+}
+
 bool ProjectInfo::open() { return open_impl(nullptr); }
 
 bool ProjectInfo::open_targeted(const std::vector<std::string>& names) { return open_impl(&names); }
 
 bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
+    lightweight_tracking_ = false;
     filesystem::clear_thread_dir_fd_cache();
     root = find_project_root();
     if (root.empty()) {
@@ -1600,7 +1661,9 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
             bool metadata_ok = true;
             if (modified_mode) {
                 const bool packed_ok = packed_metadata_header_for_targets(packed_count, packed_authoritative);
-                metadata_ok = packed_ok && packed_authoritative && packed_count == count;
+                metadata_ok = packed_ok && packed_authoritative &&
+                    (packed_count == count ||
+                     project_read::tracking_overlay_metadata_matches(root, config, packed_count));
             }
             const bool hooks_ok = loaded_targets && project_read::discover_target_hooks(root, config, entries, error);
             if (loaded_targets && threshold_ok && metadata_ok && hooks_ok) {
@@ -1773,8 +1836,8 @@ void ProjectInfo::clear_pending_tracking_mutations() const { pending_tracking_mu
 bool ProjectInfo::save_tracking() const {
     if (partial_tracked_ && !ensure_full_tracked_loaded()) return false;
     if (!pending_tracking_mutations_.empty()) {
-        const bool overlay_ok = project_read::save_tracking_mutation_overlay(
-            root, config, tracked, pending_tracking_mutations_);
+        const bool overlay_ok = project_read::mutate_tracking_registry(
+            root, config, pending_tracking_mutations_);
         pending_tracking_mutations_.clear();
         if (overlay_ok) return true;
     }
