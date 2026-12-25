@@ -1979,6 +1979,36 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 
 
 #ifndef _WIN32
+// Targeted random access faults scattered mmap pages into RSS. Release touched
+// pages in bounded batches so peak memory stays proportional to the batch, not
+// to the number of distinct index/record pages one build touches.
+struct MappedPageReleaser {
+    static constexpr std::size_t kPageSize = 4096;
+    std::vector<const char*> pages;
+    ~MappedPageReleaser() { release(); }
+    void add(const void* pointer, std::size_t length) {
+        if (!length) return;
+        const auto address = reinterpret_cast<std::uintptr_t>(pointer);
+        const auto first = address & ~(static_cast<std::uintptr_t>(kPageSize) - 1);
+        const auto last = (address + length - 1) & ~(static_cast<std::uintptr_t>(kPageSize) - 1);
+        for (auto page = first;; page += kPageSize) {
+            pages.push_back(reinterpret_cast<const char*>(page));
+            if (page == last) break;
+        }
+    }
+    void drain(std::size_t limit) {
+        if (pages.size() >= limit) release();
+    }
+    void release() {
+        if (pages.empty()) return;
+        std::sort(pages.begin(), pages.end());
+        pages.erase(std::unique(pages.begin(), pages.end()), pages.end());
+        for (const char* page : pages)
+            ::madvise(const_cast<char*>(page), kPageSize, MADV_DONTNEED);
+        pages.clear();
+    }
+};
+
 bool load_tracked_targets(const fs::path& root, const Config& config,
                           const std::vector<std::string>& requested_names,
                           std::vector<TrackedInfo>& entries,
@@ -2107,27 +2137,37 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     void* mapped = ::mmap(nullptr, static_cast<std::size_t>(file_size), PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (mapped == MAP_FAILED) return false;
+    // Index probes are random: disable fault-around readahead so a handful of
+    // binary-search pages do not pull most of a multi-hundred-MB cache into RSS.
+    ::madvise(mapped, static_cast<std::size_t>(file_size), MADV_RANDOM);
     struct Unmap { void* p; std::size_t n; ~Unmap() { ::munmap(p, n); } } unmap{mapped, static_cast<std::size_t>(file_size)};
     const char* data = static_cast<const char*>(mapped);
+    MappedPageReleaser touched;
     const std::uint64_t template_blob_size = records_offset - template_blob_offset;
 
     auto read_template = [&](std::uint32_t id, std::string& out) -> bool {
         if (id >= template_count) return false;
         std::uint32_t a = 0, b = 0;
-        std::memcpy(&a, data + template_offsets_offset + static_cast<std::size_t>(id) * 4, 4);
-        std::memcpy(&b, data + template_offsets_offset + static_cast<std::size_t>(id + 1) * 4, 4);
+        const char* offsets = data + template_offsets_offset + static_cast<std::size_t>(id) * 4;
+        touched.add(offsets, 8);
+        std::memcpy(&a, offsets, 4);
+        std::memcpy(&b, offsets + 4, 4);
         if (a > b || b > template_blob_size) return false;
+        touched.add(data + template_blob_offset + a, b - a);
         out.assign(data + template_blob_offset + a, b - a);
         return true;
     };
     auto read_record = [&](std::uint32_t index, TrackedInfo& out) -> bool {
         if (index >= count) return false;
         std::uint32_t begin = 0, end = 0;
-        std::memcpy(&begin, data + record_offsets_offset + static_cast<std::size_t>(index) * 4, 4);
-        std::memcpy(&end, data + record_offsets_offset + static_cast<std::size_t>(index + 1) * 4, 4);
+        const char* offset_pair = data + record_offsets_offset + static_cast<std::size_t>(index) * 4;
+        touched.add(offset_pair, 8);
+        std::memcpy(&begin, offset_pair, 4);
+        std::memcpy(&end, offset_pair + 4, 4);
         if (begin > end || end > record_offsets_offset - records_offset) return false;
         const std::size_t pos = static_cast<std::size_t>(records_offset + begin);
         if (pos > record_offsets_offset || record_offsets_offset - pos < 12) return false;
+        touched.add(data + pos, 12);
         std::uint32_t nl = 0, tl = 0, template_id = 0;
         std::memcpy(&nl, data + pos, 4);
         std::memcpy(&tl, data + pos + 4, 4);
@@ -2135,12 +2175,15 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         if (nl == 0 || nl > (1u << 20) || tl > (1u << 22) || template_id >= template_count) return false;
         if (12 + static_cast<std::uint64_t>(nl) + tl != static_cast<std::uint64_t>(end - begin)) return false;
         if (static_cast<std::uint64_t>(nl) + tl > record_offsets_offset - pos - 12) return false;
+        touched.add(data + pos + 12, static_cast<std::size_t>(nl) + tl);
         std::string name(data + pos + 12, nl);
         std::string title(data + pos + 12 + nl, tl);
         std::string templ;
         if (!read_template(template_id, templ)) return false;
         std::uint64_t stored_checksum = 0;
-        std::memcpy(&stored_checksum, data + record_checksums_offset + static_cast<std::size_t>(index) * sizeof(std::uint64_t), sizeof(std::uint64_t));
+        const char* checksum_pointer = data + record_checksums_offset + static_cast<std::size_t>(index) * sizeof(std::uint64_t);
+        touched.add(checksum_pointer, sizeof(std::uint64_t));
+        std::memcpy(&stored_checksum, checksum_pointer, sizeof(std::uint64_t));
         if (stored_checksum != tracked_record_checksum(nl, tl, template_id, name.data(), title.data(), templ)) return false;
         if (!valid_tracked_name(name) || !simple_tracked_name(name) ||
             (!templ.empty() && !simple_relative_string(templ))) return false;
@@ -2156,22 +2199,32 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     const char* hashes_begin = data + index_offset;
     const char* indices_begin = data + index_indices_offset;
     auto hash_at = [&](std::size_t i) -> std::uint64_t {
-        std::uint64_t v = 0; std::memcpy(&v, hashes_begin + i * sizeof(std::uint64_t), 8); return v;
+        std::uint64_t v = 0;
+        const char* pointer = hashes_begin + i * sizeof(std::uint64_t);
+        touched.add(pointer, 8);
+        std::memcpy(&v, pointer, 8); return v;
     };
     auto index_at = [&](std::size_t i) -> std::uint32_t {
-        std::uint32_t v = 0; std::memcpy(&v, indices_begin + i * sizeof(std::uint32_t), 4); return v;
+        std::uint32_t v = 0;
+        const char* pointer = indices_begin + i * sizeof(std::uint32_t);
+        touched.add(pointer, 4);
+        std::memcpy(&v, pointer, 4); return v;
     };
     auto verify_hash_block = [&](std::size_t probe, std::uint32_t* seen, std::size_t& seen_count) -> bool {
         const std::uint32_t block = static_cast<std::uint32_t>(probe / kIndexBlockRecords);
         for (std::size_t i = 0; i < seen_count; ++i) if (seen[i] == block) return true;
         if (seen_count < 64) seen[seen_count++] = block;
         std::uint64_t stored = 0;
-        std::memcpy(&stored, data + index_block_checksums_offset + static_cast<std::size_t>(block) * sizeof(std::uint64_t), sizeof(std::uint64_t));
+        const char* checksum_pointer = data + index_block_checksums_offset + static_cast<std::size_t>(block) * sizeof(std::uint64_t);
+        touched.add(checksum_pointer, sizeof(std::uint64_t));
+        std::memcpy(&stored, checksum_pointer, sizeof(std::uint64_t));
         const std::size_t start = static_cast<std::size_t>(block) * kIndexBlockRecords;
         const std::size_t records = std::min<std::size_t>(kIndexBlockRecords, static_cast<std::size_t>(count) - start);
-        const std::uint64_t actual = tracked_index_block_checksum(
-            data + index_offset + start * sizeof(std::uint64_t),
-            data + index_indices_offset + start * sizeof(std::uint32_t), records);
+        const char* hash_block = data + index_offset + start * sizeof(std::uint64_t);
+        const char* index_block = data + index_indices_offset + start * sizeof(std::uint32_t);
+        touched.add(hash_block, records * sizeof(std::uint64_t));
+        touched.add(index_block, records * sizeof(std::uint32_t));
+        const std::uint64_t actual = tracked_index_block_checksum(hash_block, index_block, records);
         return actual == stored;
     };
     auto verify_index_absent = [&](std::uint64_t wanted) -> bool {
@@ -2209,6 +2262,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
             }
         }
         if (!found && !verify_index_absent(wanted)) return false;
+        touched.drain(1024);
     }
     // The selected records are only authoritative for the source snapshot the
     // cache validation was bound to. A concurrent source modification during
