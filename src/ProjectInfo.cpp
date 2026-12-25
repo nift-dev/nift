@@ -2940,9 +2940,10 @@ void ProjectInfo::apply_hybrid_refresh_overlay(const std::string& name,
     if (!hybrid_refresh_loaded_) {
         hybrid_refresh_loaded_ = true;
         auto bytes = filesystem::read_file_checked(root / ".nift/public/hybrid-refresh.bin");
-        if (bytes && bytes->size() >= kHybridOverlayHeaderSize &&
-            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) == 0 &&
-            hybrid_get32(bytes->data(), 16) == 1) {
+        if (bytes && (bytes->size() < kHybridOverlayHeaderSize ||
+            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) != 0 ||
+            hybrid_get32(bytes->data(), 16) != 1)) hybrid_refresh_corrupt_ = true;
+        else if (bytes) {
             std::size_t pos = kHybridOverlayHeaderSize;
             while (pos + kHybridRecordHeaderSize <= bytes->size()) {
                 std::uint32_t nl = 0, sl = 0; HybridRefreshRecord rec; std::size_t body = 0;
@@ -2984,9 +2985,10 @@ void ProjectInfo::queue_hybrid_refresh(const std::string& name,
         // Load lazily if queue happens before any apply in this process.
         hybrid_refresh_loaded_ = true;
         auto bytes = filesystem::read_file_checked(root / ".nift/public/hybrid-refresh.bin");
-        if (bytes && bytes->size() >= kHybridOverlayHeaderSize &&
-            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) == 0 &&
-            hybrid_get32(bytes->data(), 16) == 1) {
+        if (bytes && (bytes->size() < kHybridOverlayHeaderSize ||
+            std::memcmp(bytes->data(), kHybridOverlayMagic, 16) != 0 ||
+            hybrid_get32(bytes->data(), 16) != 1)) hybrid_refresh_corrupt_ = true;
+        else if (bytes) {
             std::size_t pos = kHybridOverlayHeaderSize;
             while (pos + kHybridRecordHeaderSize <= bytes->size()) {
                 std::uint32_t nl = 0, sl = 0; HybridRefreshRecord old; std::size_t body = 0;
@@ -3024,7 +3026,7 @@ void ProjectInfo::flush_hybrid_refresh_overlay() const {
     }
     std::error_code ec;
     const auto existing_size = fs::exists(path, ec) ? static_cast<std::size_t>(fs::file_size(path, ec)) : 0;
-    if (!ec && existing_size + pending.size() > max_bytes) {
+    if (!ec && (hybrid_refresh_corrupt_ || existing_size + pending.size() > max_bytes)) {
         // Compact to one latest record per page name, atomically replacing the log.
         std::string compact(kHybridOverlayHeaderSize, '\0');
         std::memcpy(compact.data(), kHybridOverlayMagic, 16);
@@ -3055,6 +3057,7 @@ void ProjectInfo::flush_hybrid_refresh_overlay() const {
         }
     }
     hybrid_refresh_pending_.clear();
+    hybrid_refresh_corrupt_ = false;
 }
 
 bool ProjectInfo::refresh_hybrid_metadata(const fs::path& page_info_path) const {

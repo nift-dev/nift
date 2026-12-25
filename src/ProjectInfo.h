@@ -333,6 +333,7 @@ private:
     void flush_hybrid_refresh_overlay() const;
     mutable std::mutex hybrid_refresh_mutex_;
     mutable bool hybrid_refresh_loaded_ = false;
+    mutable bool hybrid_refresh_corrupt_ = false;
     mutable std::unordered_map<std::string, HybridRefreshRecord> hybrid_refresh_records_;
     mutable std::vector<std::pair<std::string, HybridRefreshRecord>> hybrid_refresh_pending_;
     mutable std::mutex pending_sidecar_cache_mutex_;
