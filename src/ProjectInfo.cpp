@@ -1703,30 +1703,107 @@ bool ProjectInfo::save_tracking() const {
     if (partial_tracked_ && !ensure_full_tracked_loaded()) return false;
     rebuild_tracked_index();
     invalidate_hierarchy();
-    json::Document document = json::Document::make_object();
-    document["tracked"] = json::Document::make_array();
+    // Stream the compact registry directly instead of building a second full
+    // JSON DOM for every entry. On large migrations this avoids a multi-GB
+    // transient allocation and writes a smaller tracked.json; the loader and
+    // cache accept either compact or pretty JSON.
+    std::size_t estimated = 32;
     for (const auto& info : tracked) {
-        json::Document entry = json::Document::make_object();
-        entry["name"] = info.name;
-        entry["title"] = info.title;
-        if (!info.template_path.empty()) entry["template"] = info.template_path;
-        if (!info.content_ext_value().empty()) entry["content-ext"] = info.content_ext_value();
-        if (!info.output_ext_value().empty()) entry["output-ext"] = info.output_ext_value();
-        if (info.minify_value().has_value()) entry["minify"] = *info.minify_value();
-        if (info.paginate_value().has_value()) {
-            json::Document paginate = json::Document::make_object();
-            paginate["items-per-page"] = static_cast<double>(info.paginate_value()->items_per_page);
-            if (info.paginate_value()->template_path.has_value()) paginate["template"] = *info.paginate_value()->template_path;
-            if (info.paginate_value()->separator_path.has_value()) paginate["separator"] = *info.paginate_value()->separator_path;
-            entry["paginate"] = paginate;
+        std::size_t fields = 64 + info.name.size() + info.title.size() + info.template_path.size() +
+                             info.content_ext_value().size() + info.output_ext_value().size();
+        if (info.type_value()) fields += 16 + info.type_value()->size();
+        if (info.frontmatter_value()) fields += 24 + info.frontmatter_value()->size();
+        if (info.paginate_value()) {
+            fields += 64;
+            if (info.paginate_value()->template_path) fields += 18 + info.paginate_value()->template_path->size();
+            if (info.paginate_value()->separator_path) fields += 18 + info.paginate_value()->separator_path->size();
         }
-        if(info.type_value()) entry["type"]=*info.type_value();
-        if(info.frontmatter_value()) entry["frontmatter"]=*info.frontmatter_value();
-        for(const auto& hook:info.build_hooks_value()) entry[hook.first]=hook.second;
-        if(!info.pipeline().depends.empty()){entry["depends"]=json::Document::make_array();for(const auto& name:info.pipeline().depends)entry["depends"].push_back(json::Document(name));}
-        document["tracked"].push_back(entry);
+        for (const auto& hook : info.build_hooks_value()) fields += 8 + hook.first.size() + hook.second.size();
+        for (const auto& name : info.pipeline().depends) fields += 4 + name.size();
+        estimated += fields;
     }
-    return save_json_file(root / ".nift/tracked.json", document);
+    std::string out;
+    out.reserve(estimated);
+    auto append_string = [&](const std::string& value) {
+        json::Document::append_escaped_string(out, value);
+    };
+    out += "{\"tracked\":[";
+    bool first_entry = true;
+    for (const auto& info : tracked) {
+        if (!first_entry) out.push_back(',');
+        first_entry = false;
+        out += "{\"name\":\"";
+        append_string(info.name);
+        out += "\",\"title\":\"";
+        append_string(info.title);
+        out.push_back('"');
+        if (!info.template_path.empty()) {
+            out += ",\"template\":\"";
+            append_string(info.template_path);
+            out.push_back('"');
+        }
+        if (!info.content_ext_value().empty()) {
+            out += ",\"content-ext\":\"";
+            append_string(info.content_ext_value());
+            out.push_back('"');
+        }
+        if (!info.output_ext_value().empty()) {
+            out += ",\"output-ext\":\"";
+            append_string(info.output_ext_value());
+            out.push_back('"');
+        }
+        if (info.minify_value().has_value()) {
+            out += ",\"minify\":";
+            out += *info.minify_value() ? "true" : "false";
+        }
+        if (info.paginate_value().has_value()) {
+            out += ",\"paginate\":{\"items-per-page\":";
+            out += std::to_string(info.paginate_value()->items_per_page);
+            if (info.paginate_value()->template_path.has_value()) {
+                out += ",\"template\":\"";
+                append_string(*info.paginate_value()->template_path);
+                out.push_back('"');
+            }
+            if (info.paginate_value()->separator_path.has_value()) {
+                out += ",\"separator\":\"";
+                append_string(*info.paginate_value()->separator_path);
+                out.push_back('"');
+            }
+            out.push_back('}');
+        }
+        if (info.type_value()) {
+            out += ",\"type\":\"";
+            append_string(*info.type_value());
+            out.push_back('"');
+        }
+        if (info.frontmatter_value()) {
+            out += ",\"frontmatter\":\"";
+            append_string(*info.frontmatter_value());
+            out.push_back('"');
+        }
+        for (const auto& hook : info.build_hooks_value()) {
+            out += ",\"";
+            append_string(hook.first);
+            out += "\":\"";
+            append_string(hook.second);
+            out.push_back('"');
+        }
+        if (!info.pipeline().depends.empty()) {
+            out += ",\"depends\":[";
+            bool first = true;
+            for (const auto& name : info.pipeline().depends) {
+                if (!first) out.push_back(',');
+                first = false;
+                out.push_back('"');
+                append_string(name);
+                out.push_back('"');
+            }
+            out.push_back(']');
+        }
+        out.push_back('}');
+    }
+    out += "]}\n";
+    return filesystem::write_file(root / ".nift/tracked.json", out);
 }
 
 void ProjectInfo::invalidate_tracked_indexes() const {
