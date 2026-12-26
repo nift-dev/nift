@@ -1343,7 +1343,7 @@ struct TrackingIndex {
     std::uint64_t checkpoints_offset = 0, array_close = 0;
     std::vector<std::uint64_t> checkpoints;
 };
-static bool scan_tracked_json_checkpoints(const fs::path& path, std::uint32_t expected_count,
+[[maybe_unused]] static bool scan_tracked_json_checkpoints(const fs::path& path, std::uint32_t expected_count,
                                           std::vector<std::uint64_t>& checkpoints,
                                           std::uint64_t& array_close) {
 #ifndef _WIN32
@@ -1444,7 +1444,7 @@ static bool read_tracked_cache_header_prefix(const fs::path& root, char out[128]
     return true;
 #endif
 }
-static bool read_tracked_cache_identity(const fs::path& root, const Config& config, TrackingIndex& out) {
+[[maybe_unused]] static bool read_tracked_cache_identity(const fs::path& root, const Config& config, TrackingIndex& out) {
     char prefix[128];
     if (!read_tracked_cache_header_prefix(root, prefix)) return false;
     if (std::memcmp(prefix, kTrackedCacheMagic, 16) != 0) return false;
@@ -1491,7 +1491,7 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
 }
 } // namespace
 
-static bool try_load_tracked_cache(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
+[[maybe_unused]] static bool try_load_tracked_cache(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
                                    std::uint64_t source_hash, std::uint64_t config_hash, std::uint64_t source_size,
                                    const std::string& fast_content_dir, std::uint32_t* loaded_version = nullptr,
                                    const fs::path* digest_source_path = nullptr) {
@@ -1644,7 +1644,7 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
     return true;
 }
 
-static bool split_simple_tracked_elements(std::string_view src, std::vector<std::string_view>& out) {
+[[maybe_unused]] static bool split_simple_tracked_elements(std::string_view src, std::vector<std::string_view>& out) {
     std::size_t p = 0;
     auto ws = [&]() { while (p < src.size() && (src[p] == ' ' || src[p] == '\n' || src[p] == '\r' || src[p] == '\t')) ++p; };
     ws(); if (p >= src.size() || src[p] != '{') return false; ++p;
@@ -1681,7 +1681,7 @@ constexpr std::size_t kOverlayHeaderSize = 144;
 constexpr char kOverlayMagic[16] = {'N','I','F','T','T','R','K','O','V','2','\0','\0','\0','\0','\0','\0'};
 constexpr std::uint32_t kOverlayVersion = 2;
 constexpr std::size_t kOverlayOpHeaderSize = 32;
-static std::uint32_t max_overlay_ops() {
+[[maybe_unused]] static std::uint32_t max_overlay_ops() {
     static const std::uint32_t value = [] {
         const char* setting = std::getenv("NIFT_TRACKING_OVERLAY_MAX_OPS");
         if (setting && *setting) {
@@ -1693,7 +1693,7 @@ static std::uint32_t max_overlay_ops() {
     }();
     return value;
 }
-static std::size_t max_overlay_bytes() {
+[[maybe_unused]] static std::size_t max_overlay_bytes() {
     static const std::size_t value = [] {
         const char* setting = std::getenv("NIFT_TRACKING_OVERLAY_MAX_BYTES");
         if (setting && *setting) {
@@ -1758,7 +1758,7 @@ static bool read_base_cache_header(const fs::path& root, const Config& config, c
         h.base_ctime_sec == static_cast<std::uint64_t>(stamp.ctime_seconds) &&
         h.base_ctime_ns == stamp.ctime_nanoseconds;
 }
-static void put_header(std::string& out, const OverlayHeader& h) {
+[[maybe_unused]] static void put_header(std::string& out, const OverlayHeader& h) {
     out.assign(kOverlayHeaderSize, '\0');
     std::memcpy(out.data(), kOverlayMagic, 16);
     put32(out, 16, kOverlayVersion); put32(out, 20, 0);
@@ -1792,7 +1792,7 @@ static bool head_stamp_matches(const OverlayHeader& h, const SourceStamp& stamp)
         h.head_mtime_sec == stamp.mtime_seconds && h.head_mtime_ns == stamp.mtime_nanoseconds &&
         h.head_ctime_sec == stamp.ctime_seconds && h.head_ctime_ns == stamp.ctime_nanoseconds;
 }
-static void append_op(std::string& payload, std::uint8_t kind, std::uint64_t json_start,
+[[maybe_unused]] static void append_op(std::string& payload, std::uint8_t kind, std::uint64_t json_start,
                       std::uint32_t json_len, const TrackedInfo& info) {
     const std::size_t at = payload.size();
     payload.resize(at + kOverlayOpHeaderSize);
@@ -1904,7 +1904,7 @@ static bool skip_json_value(const char* d, std::size_t end, std::size_t& p) {
     while (p < end && d[p] != ',' && d[p] != '}' && d[p] != ']' && d[p] != ' ' && d[p] != '\n' && d[p] != '\r' && d[p] != '\t') ++p;
     return true;
 }
-static bool object_bounds(const char* d, std::size_t size, std::size_t start, std::size_t& end) {
+[[maybe_unused]] static bool object_bounds(const char* d, std::size_t size, std::size_t start, std::size_t& end) {
     if (start >= size || d[start] != '{') return false;
     std::size_t p = start; int depth = 0; bool in_string=false, escaped=false;
     for (; p < size; ++p) {
@@ -1915,7 +1915,7 @@ static bool object_bounds(const char* d, std::size_t size, std::size_t start, st
     }
     return false;
 }
-static bool decode_entry_object(const char* d, std::size_t start, std::size_t end, TrackedInfo& info) {
+[[maybe_unused]] static bool decode_entry_object(const char* d, std::size_t start, std::size_t end, TrackedInfo& info) {
     std::size_t p = start;
     auto ws = [&] { while (p < end && (d[p]==' '||d[p]=='\n'||d[p]=='\r'||d[p]=='\t')) ++p; };
     ws(); if (p >= end || d[p++] != '{') return false;
@@ -1936,7 +1936,7 @@ static bool decode_entry_object(const char* d, std::size_t start, std::size_t en
     }
     return have_name && have_title;
 }
-static bool locate_json_entry(const fs::path& path, const TrackingIndex& index, std::uint64_t order,
+[[maybe_unused]] static bool locate_json_entry(const fs::path& path, const TrackingIndex& index, std::uint64_t order,
                               std::string_view wanted_name, std::uint64_t& start, std::uint64_t& end) {
 #ifndef _WIN32
     if (index.base_count == 0 || order >= index.base_count || index.checkpoint_count == 0) return false;
@@ -1973,10 +1973,10 @@ static bool locate_json_entry(const fs::path& path, const TrackingIndex& index, 
     (void)path; (void)index; (void)order; (void)wanted_name; (void)start; (void)end; return false;
 #endif
 }
+static thread_local bool tracking_mutation_lock_held = false;
 #ifndef _WIN32
 // Simple cross-process advisory lock on .nift/tracking.lock. Mutations take an
 // exclusive lock; readers take a shared lock only when the file exists.
-static thread_local bool tracking_mutation_lock_held = false;
 struct TrackingLock {
     int fd = -1;
     ~TrackingLock() { if (fd >= 0) ::close(fd); }
@@ -2002,7 +2002,7 @@ struct TrackingLock { void* handle = nullptr; ~TrackingLock() { if (handle) Clos
         handle = h; return true;
     } };
 #endif
-static bool read_wal_backup(const fs::path& root, std::uint64_t& old_size, std::uint64_t& new_overlay_hash,
+[[maybe_unused]] static bool read_wal_backup(const fs::path& root, std::uint64_t& old_size, std::uint64_t& new_overlay_hash,
                             std::vector<std::pair<std::uint64_t, std::string>>& ranges) {
     auto bytes = filesystem::read_file_checked(root / ".nift/public/tracking-wal.bin");
     if (!bytes || bytes->size() < kWalHeaderSize) return false;
@@ -2043,7 +2043,7 @@ static bool sync_parent_directory(const fs::path& path) {
     return ok;
 }
 #endif
-static bool write_wal_backup(const fs::path& root, std::uint64_t old_size, std::uint64_t new_overlay_hash,
+[[maybe_unused]] static bool write_wal_backup(const fs::path& root, std::uint64_t old_size, std::uint64_t new_overlay_hash,
                              const std::vector<std::pair<std::uint64_t, std::string>>& ranges) {
     std::string body;
     for (const auto& r : ranges) {
@@ -2162,7 +2162,7 @@ static bool recover_tracking_transaction(const fs::path& root) {
     (void)root; return true;
 #endif
 }
-static void test_tracking_crash(const char* point) {
+[[maybe_unused]] static void test_tracking_crash(const char* point) {
     static const char* const spec = std::getenv("NIFT_TEST_TRACKING_CRASH_AT");
     if (spec && std::strcmp(spec, point) == 0) {
 #ifdef _WIN32
@@ -2198,7 +2198,7 @@ static bool sidecar_in_directory(const fs::path& dir) {
     return any;
 }
 #endif
-static bool try_load_tracking_overlay(const fs::path& root, const Config& config,
+[[maybe_unused]] static bool try_load_tracking_overlay(const fs::path& root, const Config& config,
                                       std::vector<TrackedInfo>& tracked) {
 #ifndef _WIN32
     OverlayState st;
@@ -2415,11 +2415,11 @@ static bool render_tracked_entry_json(std::string& out, const TrackedInfo& info)
     out.push_back('}');
     return true;
 }
-static bool render_added_entry_json(std::string& out, const TrackedInfo& info) {
+[[maybe_unused]] static bool render_added_entry_json(std::string& out, const TrackedInfo& info) {
     return render_tracked_entry_json(out, info);
 }
 
-static bool reset_to_canonical_json(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked) {
+[[maybe_unused]] static bool reset_to_canonical_json(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked) {
     (void)config;
     std::string out = "{\"tracked\":[";
     bool first = true;
