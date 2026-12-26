@@ -33,7 +33,7 @@ TemplateLookup TemplateCache::lookup(std::string path, std::string source, bool 
         result.reason = std::move(compiled.reason);
         result.offset = compiled.offset;
         if (max_entries_ != 0 && source.size() <= max_bytes_) {
-            rejected_.push_front({std::move(path), std::move(std::string(source)), result.reason, result.offset, website});
+            rejected_.push_front({std::move(path), std::move(source), result.reason, result.offset, website});
             rejected_bytes_ += rejected_.front().source.size();
             while (rejected_.size() > max_entries_ || rejected_bytes_ > max_bytes_) {
                 rejected_bytes_ -= rejected_.back().source.size();
