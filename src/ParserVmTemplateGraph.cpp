@@ -345,11 +345,6 @@ bool Invocation::resolve_content_slot(std::size_t parent, std::size_t slot_index
         nodes_[parent].slot_dependency[slot_index].clear();
         return true;
     };
-    const auto fail = [&](std::string message) {
-        slot_failed_ = true;
-        reject(parent_code->path, parent_code->source, slot.offset, std::move(message), false);
-        return false;
-    };
     ++static_contents_;
     if (!page_) return defer_error(
         "@content requires a page source; render with a page and template, or use @input for a partial", {});
