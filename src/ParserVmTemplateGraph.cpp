@@ -326,7 +326,7 @@ bool Invocation::prepare_nodes(std::size_t root) {
     struct ActiveGuard {
         std::vector<std::size_t>& active;
         std::size_t count;
-        ~ActiveGuard() { active.resize(count); }
+        ~ActiveGuard() { while (active.size() > count) active.pop_back(); }
     } guard{active_, active_.size()};
     while (!stack.empty()) {
         if (stack.size() > 65) return reject(nodes_[root].code->path, nodes_[root].code->source, 0,
