@@ -137,29 +137,40 @@ public:
         static std::uint64_t hash_key(std::string_view key) {
             const char* data = key.data();
             const std::size_t size = key.size();
-            std::uint64_t h = 0x243f6a8885a308d3ull ^
-                (static_cast<std::uint64_t>(size) * 0x9e3779b97f4a7c15ull);
+            auto rotl = [](std::uint64_t v, unsigned n) { return (v << n) | (v >> (64 - n)); };
+            auto mix = [](std::uint64_t v) {
+                v ^= v >> 33; v *= 0xff51afd7ed558ccdull; v ^= v >> 33;
+                return v;
+            };
+            std::uint64_t h1 = 0x243f6a8885a308d3ull ^ size;
+            std::uint64_t h2 = 0x13198a2e03707344ull + (static_cast<std::uint64_t>(size) << 1);
+            std::uint64_t h3 = 0xa4093822299f31d0ull ^ (static_cast<std::uint64_t>(size) << 7);
+            std::uint64_t h4 = 0x082efa98ec4e6c89ull + (static_cast<std::uint64_t>(size) >> 1);
             std::size_t i = 0;
+            while (i + 32 <= size) {
+                std::uint64_t w1 = 0, w2 = 0, w3 = 0, w4 = 0;
+                std::memcpy(&w1, data + i, 8);
+                std::memcpy(&w2, data + i + 8, 8);
+                std::memcpy(&w3, data + i + 16, 8);
+                std::memcpy(&w4, data + i + 24, 8);
+                h1 = rotl((h1 ^ w1) * 0xbf58476d1ce4e5b9ull, 31);
+                h2 = rotl((h2 ^ w2) * 0x94d049bb133111ebull, 29);
+                h3 = rotl((h3 ^ w3) * 0xd6e8feb86659fd93ull, 27);
+                h4 = rotl((h4 ^ w4) * 0x9e3779b97f4a7c15ull, 23);
+                i += 32;
+            }
             while (i + 8 <= size) {
                 std::uint64_t word = 0;
                 std::memcpy(&word, data + i, sizeof(word));
-                h ^= word + 0x9e3779b97f4a7c15ull;
-                h *= 0xbf58476d1ce4e5b9ull;
-                h = (h << 27) | (h >> 37);
+                h1 = rotl((h1 ^ word) * 0xbf58476d1ce4e5b9ull, 31);
                 i += 8;
             }
             if (i < size) {
                 std::uint64_t tail = 0;
                 std::memcpy(&tail, data + i, size - i);
-                tail ^= tail >> 33;
-                tail *= 0xc4ceb9fe1a85ec53ull;
-                tail ^= tail >> 33;
-                h ^= tail;
+                h2 = rotl((h2 ^ tail) * 0xc4ceb9fe1a85ec53ull, 37);
             }
-            h ^= h >> 33;
-            h *= 0xff51afd7ed558ccdull;
-            h ^= h >> 33;
-            return h;
+            return mix((h1 ^ rotl(h2, 7)) + mix(h3 ^ rotl(h4, 17)) + size);
         }
         static std::size_t pointer_slot_index(const char* data, std::size_t size) {
             std::uint64_t v = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(data)) ^
