@@ -893,22 +893,43 @@ constexpr char kPageCacheWitnessMagic[16] = {'N','I','F','T','P','C','V','A','L'
 constexpr std::size_t kPageCacheWitnessSize = 112;
 constexpr std::int64_t kPageCacheValidationRaceWindowNs = 2'000'000'000ll;
 #ifndef _WIN32
+struct PageCacheStatTimes {
+    std::int64_t mtime_seconds = 0, ctime_seconds = 0;
+    std::uint32_t mtime_nanoseconds = 0, ctime_nanoseconds = 0;
+};
+PageCacheStatTimes page_cache_stat_times(const struct stat& st) {
+    PageCacheStatTimes out;
+#if defined(__APPLE__)
+    out.mtime_seconds = static_cast<std::int64_t>(st.st_mtimespec.tv_sec);
+    out.mtime_nanoseconds = static_cast<std::uint32_t>(st.st_mtimespec.tv_nsec);
+    out.ctime_seconds = static_cast<std::int64_t>(st.st_ctimespec.tv_sec);
+    out.ctime_nanoseconds = static_cast<std::uint32_t>(st.st_ctimespec.tv_nsec);
+#else
+    out.mtime_seconds = static_cast<std::int64_t>(st.st_mtim.tv_sec);
+    out.mtime_nanoseconds = static_cast<std::uint32_t>(st.st_mtim.tv_nsec);
+    out.ctime_seconds = static_cast<std::int64_t>(st.st_ctim.tv_sec);
+    out.ctime_nanoseconds = static_cast<std::uint32_t>(st.st_ctim.tv_nsec);
+#endif
+    return out;
+}
 std::int64_t page_cache_stat_latest_ns(const struct stat& st) {
-    auto to_ns = [](std::int64_t sec, std::int64_t nsec) {
-        return sec * 1000000000ll + nsec;
+    auto to_ns = [](std::int64_t sec, std::uint32_t nsec) {
+        return sec * 1000000000ll + static_cast<std::int64_t>(nsec);
     };
-    const std::int64_t mtime = to_ns(static_cast<std::int64_t>(st.st_mtim.tv_sec), st.st_mtim.tv_nsec);
-    const std::int64_t ctime = to_ns(static_cast<std::int64_t>(st.st_ctim.tv_sec), st.st_ctim.tv_nsec);
-    return std::max(mtime, ctime);
+    const auto times = page_cache_stat_times(st);
+    return std::max(to_ns(times.mtime_seconds, times.mtime_nanoseconds),
+                    to_ns(times.ctime_seconds, times.ctime_nanoseconds));
 }
 std::int64_t page_cache_now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
 }
 bool same_page_cache_stat(const struct stat& a, const struct stat& b) {
+    const auto at = page_cache_stat_times(a);
+    const auto bt = page_cache_stat_times(b);
     return a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size &&
-           a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec == b.st_mtim.tv_nsec &&
-           a.st_ctim.tv_sec == b.st_ctim.tv_sec && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
+           at.mtime_seconds == bt.mtime_seconds && at.mtime_nanoseconds == bt.mtime_nanoseconds &&
+           at.ctime_seconds == bt.ctime_seconds && at.ctime_nanoseconds == bt.ctime_nanoseconds;
 }
 std::uint64_t page_cache_witness_checksum(const unsigned char* data) {
     return filesystem::hash_bytes_update(filesystem::kHashBytesSeed, data, kPageCacheWitnessSize - 8);
@@ -921,12 +942,13 @@ bool read_page_cache_witness(const fs::path& root, const struct stat& st,
     if (std::memcmp(b, kPageCacheWitnessMagic, 16) != 0) return false;
     auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, b + at, 4); return v; };
     auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, b + at, 8); return v; };
+    const auto times = page_cache_stat_times(st);
     if (g32(16) != 2 || g64(24) != st.st_dev || g64(32) != st.st_ino ||
         g64(40) != static_cast<std::uint64_t>(st.st_size) ||
-        static_cast<std::int64_t>(g64(48)) != static_cast<std::int64_t>(st.st_mtim.tv_sec) ||
-        g32(56) != static_cast<std::uint32_t>(st.st_mtim.tv_nsec) ||
-        static_cast<std::int64_t>(g64(64)) != static_cast<std::int64_t>(st.st_ctim.tv_sec) ||
-        g32(72) != static_cast<std::uint32_t>(st.st_ctim.tv_nsec) ||
+        static_cast<std::int64_t>(g64(48)) != times.mtime_seconds ||
+        g32(56) != times.mtime_nanoseconds ||
+        static_cast<std::int64_t>(g64(64)) != times.ctime_seconds ||
+        g32(72) != times.ctime_nanoseconds ||
         g64(80) != header_hash || g64(88) != payload_hash) return false;
     if (g64(104) != page_cache_witness_checksum(b)) return false;
     const std::int64_t validated_at = static_cast<std::int64_t>(g64(96));
@@ -944,10 +966,11 @@ void write_page_cache_witness(const fs::path& root, const struct stat& st,
     std::memcpy(out.data(), kPageCacheWitnessMagic, 16);
     p32(16, 2);
     p64(24, st.st_dev); p64(32, st.st_ino); p64(40, static_cast<std::uint64_t>(st.st_size));
-    p64(48, static_cast<std::uint64_t>(static_cast<std::int64_t>(st.st_mtim.tv_sec)));
-    p32(56, static_cast<std::uint32_t>(st.st_mtim.tv_nsec));
-    p64(64, static_cast<std::uint64_t>(static_cast<std::int64_t>(st.st_ctim.tv_sec)));
-    p32(72, static_cast<std::uint32_t>(st.st_ctim.tv_nsec));
+    const auto times = page_cache_stat_times(st);
+    p64(48, static_cast<std::uint64_t>(times.mtime_seconds));
+    p32(56, times.mtime_nanoseconds);
+    p64(64, static_cast<std::uint64_t>(times.ctime_seconds));
+    p32(72, times.ctime_nanoseconds);
     p64(80, header_hash); p64(88, payload_hash);
     p64(96, static_cast<std::uint64_t>(validated_at));
     p64(104, page_cache_witness_checksum(reinterpret_cast<const unsigned char*>(out.data())));
