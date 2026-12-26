@@ -44,6 +44,11 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     run(root, "track", "extra/one", "Extra", "templates/t.html")
     check("add: json and overlay", "extra/one" in names(root) and overlay(root).is_file())
     check("add: base cache untouched", cache(root).stat().st_mtime_ns == cache_mtime)
+    # A new content parent is not in sidecar-cache.bin yet; status must still
+    # accept the base tracked cache and preserve the overlay.
+    run(root, "status")
+    check("add: new content parent keeps cache and overlay",
+          cache(root).stat().st_mtime_ns == cache_mtime and overlay(root).is_file())
     run(root, "build", "extra/one")
     check("add: targeted build/dependency create", (root/"public/extra/one.html").is_file())
     run(root, "status")

@@ -1048,7 +1048,15 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
             if (slash == std::string::npos) key.assign(".");
             else key.resize(slash);
             const auto found = cache.find(std::string_view(key));
-            if (found == cache.end() || found->second.names != 0) return false;
+            // A parent absent from the cache is a newly introduced tracked
+            // content directory (for example after a lightweight track
+            // mutation). Verify it directly instead of rejecting the whole
+            // base cache and reparsing tracked.json.
+            CachedDir cached{0, 0, 0};
+            if (found != cache.end()) {
+                if (found->second.names != 0) return false;
+                cached = found->second;
+            }
             const auto checked = parent_checked.find(key);
             if (checked != parent_checked.end()) {
                 if (checked->second) continue;
@@ -1064,12 +1072,12 @@ static bool sidecar_cache_all_empty_unchanged(const fs::path& root, const std::v
 #endif
             if (!status.exists) {
                 const bool absent = !status.error || status.error.value() == ENOENT || status.error.value() == ENOTDIR;
-                if (!absent || found->second.sec != 0 || found->second.nsec != 0) { parent_checked.emplace(key, false); return false; }
+                if (!absent || cached.sec != 0 || cached.nsec != 0) { parent_checked.emplace(key, false); return false; }
                 parent_checked.emplace(key, true);
                 continue;
             }
-            if (status.error || (found->second.sec == 0 && found->second.nsec == 0) ||
-                status.mtime.seconds != found->second.sec || status.mtime.nanoseconds != found->second.nsec) {
+            if (status.error || (cached.sec == 0 && cached.nsec == 0) ||
+                status.mtime.seconds != cached.sec || status.mtime.nanoseconds != cached.nsec) {
                 // A newly created/removed ordinary content file changes its
                 // parent directory mtime without adding a build sidecar. Only
                 // a directory actually containing a sidecar invalidates the
