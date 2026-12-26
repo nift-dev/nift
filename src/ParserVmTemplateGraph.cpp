@@ -54,8 +54,60 @@ bool Invocation::binding(const std::string& key, std::string& value) {
     return true;
 }
 
+std::optional<std::string> Invocation::resolved_path(const std::string& argument) {
+    if (!host_.has_output_context()) {
+        reject({}, {}, 0, "@path requires a path context; set the current output on the render context to resolve '" + argument + "'");
+        return std::nullopt;
+    }
+    const fs::path output = host_.output_path(tracked_);
+    const bool absolute_404 = (tracked_.name == "404");
+    const fs::path base = output.parent_path();
+    fs::path destination;
+    bool index_page = false;
+    if (const auto target = host_.tracked_output_path(argument)) {
+        destination = target->path;
+        index_page = target->index_page;
+    } else {
+        destination = (host_.root() / argument).lexically_normal();
+        if (!host_.source_exists(destination)) {
+            reject({}, {}, 0, "'" + argument + "' is neither a tracked name nor a file that exists");
+            return std::nullopt;
+        }
+    }
+    if (absolute_404) {
+        const fs::path web_root = (host_.root() / host_.output_dir()).lexically_normal();
+        fs::path web_rel = destination.lexically_normal().lexically_relative(web_root.lexically_normal());
+        const std::string web_rel_str = web_rel.generic_string();
+        const bool escapes_web_root = web_rel_str == ".." || web_rel_str.rfind("../", 0) == 0;
+        if (!escapes_web_root) {
+            if (index_page) {
+                const std::string dir = web_rel.parent_path().generic_string();
+                if (dir.empty() || dir == ".") return std::string("/");
+                std::string p = "/" + dir;
+                if (p.back() != '/') p += '/';
+                return p;
+            }
+            return "/" + web_rel_str;
+        }
+    }
+    fs::path relative_path = destination.lexically_normal().lexically_relative(base.lexically_normal());
+    std::string relative = relative_path.empty() ? destination.generic_string() : relative_path.generic_string();
+    if (index_page && destination.filename().generic_string().rfind("index", 0) == 0) {
+        relative_path = destination.parent_path().lexically_normal().lexically_relative(base.lexically_normal());
+        relative = relative_path.empty() ? destination.parent_path().generic_string() : relative_path.generic_string();
+        if (relative.empty() || relative == ".") return std::string("./");
+        if (relative.back() != '/') relative += '/';
+        return relative;
+    }
+    if (relative.find('/') == std::string::npos && relative.rfind("..", 0) != 0) relative = "./" + relative;
+    if (!host_.tracked_output_path(argument)) result_.reqs.insert(host_.relative((host_.root() / argument).lexically_normal()));
+    else result_.reqs.insert(host_.relative(host_.tracked_output_path(argument)->path.lexically_normal()));
+    return relative;
+}
+
 std::size_t Invocation::add(std::string_view source, const fs::path& path,
-                            std::string dependency, bool page_body) {
+                            std::string dependency, bool page_body,
+                            const std::vector<std::string>& inherited_variables) {
     if (nodes_.size() >= 4096) {
         reject(path, source, 0, "NIFT_VM_TEMPLATES refused: template-graph-limit");
         return none;
@@ -70,7 +122,7 @@ std::size_t Invocation::add(std::string_view source, const fs::path& path,
         return none;
     }
     const auto start = Clock::now();
-    auto found = cache_.lookup(path.generic_string(), std::string(source), true);
+    auto found = cache_.lookup(path.generic_string(), std::string(source), true, inherited_variables);
     if (found.reused) { ++statistics.hits; statistics.lookup_us += elapsed(start); }
     else { ++statistics.compiles; statistics.compile_us += elapsed(start); }
     if (!found.unit) {
@@ -124,6 +176,26 @@ bool Invocation::prepare_slot(std::size_t parent, std::size_t slot_index) {
     std::string dependency;
     std::string source;
     bool have_source = false;
+    if (slot.kind == rt::TemplateSlotKind::Path) {
+        std::string selected;
+        for (std::size_t k = 0; k < slot.name.size();) {
+            if (slot.name.compare(k, 2, "$[") != 0) { selected += slot.name[k++]; continue; }
+            const auto end = slot.name.find(']', k + 2);
+            if (end == std::string::npos) return fail("NIFT_VM_TEMPLATES internal failure: invalid path slot");
+            std::string value;
+            if (!binding(slot.name.substr(k + 2, end - k - 2), value))
+                return fail("NIFT_VM_TEMPLATES refused: template-binding-value-unadmitted");
+            if (value.find_first_of(std::string("\0\x1f", 2)) != std::string::npos)
+                return fail("NIFT_VM_TEMPLATES refused: template-binding-control-byte");
+            selected += value;
+            k = end + 1;
+        }
+        const auto resolved = resolved_path(selected);
+        if (!resolved) return false;
+        nodes_[parent].values[slot_index] = *resolved;
+        nodes_[parent].slot_state[slot_index] = 4;
+        return true;
+    }
     const bool content = slot.kind == rt::TemplateSlotKind::Content;
     if (content) {
         if (++static_contents_ > 1)
@@ -187,7 +259,10 @@ bool Invocation::prepare_slot(std::size_t parent, std::size_t slot_index) {
         have_source = true;
     }
     if (!have_source) return fail("NIFT_VM_TEMPLATES internal failure: missing child source");
-    const auto child = add(source, path, dependency, false);
+    std::vector<std::string> inherited;
+    if (slot_index < parent_code->slot_scopes.size())
+        inherited = parent_code->slot_scopes[slot_index];
+    const auto child = add(source, path, dependency, false, inherited);
     if (child == none) return false;
     nodes_[parent].slot_state[slot_index] = 1;
     nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
@@ -252,7 +327,12 @@ bool Invocation::insert_slot(std::uint16_t slot_index, std::string& text) {
     if (state != 1) return false;
     const auto child = parent.children[slot_index];
     const auto child_index = child;
+    const bool scope_input = slot.kind != rt::TemplateSlotKind::Content;
+    const bool restore_scope = scope_input && nodes_[child_index].code->declares_template_variables;
+    std::vector<rt::Value> saved_globals;
+    if (restore_scope) saved_globals = template_globals_;
     if (!execute_node(child_index)) return false;
+    if (restore_scope) template_globals_ = std::move(saved_globals);
     text = nodes_[child_index].output;
     return true;
 }
@@ -270,6 +350,7 @@ bool Invocation::execute_node(std::size_t index) {
     options.template_output = &output_state;
     options.template_insert = &Invocation::insert_thunk;
     options.template_insert_context = this;
+    options.template_globals = &template_globals_;
     const auto previous_node = current_node_;
     current_node_ = index;
     rt::VmResult run;
@@ -295,6 +376,7 @@ bool Invocation::execute() {
     // Admission is complete before page attribution or any VM/Host expression;
     // child templates execute at their lexical @content/@input site so
     // host-observation and error ordering match the legacy renderer.
+    template_globals_.assign(cache_.variable_slot_count(), rt::Value{});
     if (!execute_node(0)) return false;
     if (require_content_ && executed_contents_ != 1)
         return reject(nodes_[0].code->path, nodes_[0].code->source, 0,

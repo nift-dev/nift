@@ -71,16 +71,19 @@ private:
     bool require_content_ = false;
     std::size_t current_node_ = none;
     bool slot_failed_ = false;
+    std::vector<rt::Value> template_globals_;
     bool reject(const std::filesystem::path& path, std::string_view source, std::uint32_t offset,
                 std::string message);
     std::size_t add(std::string_view source, const std::filesystem::path& path,
-                    std::string dependency, bool page_body);
+                    std::string dependency, bool page_body,
+                    const std::vector<std::string>& inherited_variables = {});
     bool prepare_slot(std::size_t parent, std::size_t slot_index);
     bool execute_node(std::size_t index);
     bool insert_slot(std::uint16_t slot_index, std::string& text);
     static const char* insert_thunk(void* context, std::uint16_t slot, std::string* text);
     std::string metadata(const std::string& key) const;
     bool binding(const std::string& key, std::string& value);
+    std::optional<std::string> resolved_path(const std::string& argument);
 };
 
 void present_failure(RenderResult& result, const TrackedInfo& tracked, const Failure& failure);

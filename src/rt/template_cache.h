@@ -17,6 +17,9 @@ struct TemplateUnit {
     bool website = false;
     std::vector<TemplateSlot> slots;
     std::vector<TemplateDisplaySpan> display;
+    std::vector<std::vector<std::string>> slot_scopes;
+    std::vector<std::string> inherited_variables;
+    bool declares_template_variables = false;
     std::uint32_t display_offset(std::uint32_t expression) const;
 };
 
@@ -32,6 +35,7 @@ struct RejectedTemplateUnit {
     std::string reason;
     std::uint32_t offset = 0;
     bool website = false;
+    std::vector<std::string> inherited_variables;
 };
 
 // A cache must remain on its owning isolate/thread: rt constants use non-atomic
@@ -41,10 +45,13 @@ class TemplateCache {
 public:
     explicit TemplateCache(std::size_t entries = 16, std::size_t bytes = 4 * 1024 * 1024)
         : max_entries_(entries), max_bytes_(bytes) {}
-    TemplateLookup lookup(std::string path, std::string source, bool website = false);
+    TemplateLookup lookup(std::string path, std::string source, bool website = false,
+                          const std::vector<std::string>& inherited_variables = {});
     std::size_t entries() const { return units_.size(); }
     std::size_t source_bytes() const { return bytes_; }
+    std::size_t variable_slot_count() const { return variable_table_.slots.size(); }
 private:
+    TemplateVariableTable variable_table_;
     std::size_t max_entries_, max_bytes_, bytes_ = 0;
     std::size_t rejected_bytes_ = 0;
     std::list<std::shared_ptr<const TemplateUnit>> units_;

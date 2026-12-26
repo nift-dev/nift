@@ -307,6 +307,7 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
         return result;  // positioned only where the check recorded a node's offset (not coro-module)
     detail::UnitCompiler compiler(ast, root, plan, kinds, prepared, &globals);
     compiler.set_module_names(&limits.module_names);
+    compiler.set_template_variables(limits.template_variables);
     compiler.set_session(limits.session, limits.invocation);
     if (expression_result) compiler.expression_result();
     compiler.set_parallel_tasks(limits.parallel_tasks);
@@ -321,6 +322,7 @@ static CompileResult compile_unit_impl(const Ast& ast, NodeId root, const Compil
             probe.probe_unknown();
             if (expression_result) probe.expression_result();
             probe.set_module_names(&limits.module_names);
+            probe.set_template_variables(limits.template_variables);
             probe.set_parallel_tasks(limits.parallel_tasks);
             probe.set_session(nullptr, limits.invocation);
             Program discarded;

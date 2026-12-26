@@ -34,9 +34,12 @@ public:
     void expression_result() { expression_result_ = true; }
     void set_parallel_tasks(bool enabled) { parallel_tasks_ = enabled; }
     void set_module_names(const std::vector<std::string_view>* names) { module_names_ = names; }
-private: SessionCompileContext* session_ = nullptr; const std::vector<InvocationBinding>* invocation_ = nullptr;
+    void set_template_variables(const std::unordered_map<std::string, std::uint16_t>* variables) { template_variables_ = variables; }
+private: SessionCompileContext* session_ = nullptr;
+    const std::unordered_map<std::string, std::uint16_t>* template_variables_ = nullptr; const std::vector<InvocationBinding>* invocation_ = nullptr;
     std::unordered_set<NodeId> invocation_shadows_;  // top-level `args := …` targets (rt/compiler_invocation.h)
     std::unordered_map<std::string, Binding> session_bindings_;
+    mutable std::unordered_map<std::string, Binding> template_bindings_;
     bool session_function(NodeId id); bool session_admit(); bool invocation_prologue(); bool invocation_write(NodeId);
     bool session_render(NodeId id);
     bool session_order_call_types(const Node&, NodeId, std::uint16_t, bool&);

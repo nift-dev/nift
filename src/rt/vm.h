@@ -78,6 +78,8 @@ struct VmOptions {
     // only; the caller keeps the Value and callable Program alive.
     Value* return_value = nullptr;
     std::vector<Value>* session_globals = nullptr;  // stable cells/types, owned by the session
+    // CP24: shared template-variable slots for a template invocation graph.
+    std::vector<Value>* template_globals = nullptr;
     // CP22: append top-level return before remaining tasks; embedders use return_text.
     bool return_in_output = false;
     // CP23: capture TopReturn without rendering; the task wrapper transfers it.
@@ -207,6 +209,7 @@ public:
 private:
     TransferHeapBoundary transfer_heap_boundary_;
     Value& global_slot(std::size_t slot) {
+        if (options_.template_globals) return options_.template_globals->at(slot);
         return options_.session_globals ? options_.session_globals->at(slot) : stack_[slot];
     }
     struct Frame {

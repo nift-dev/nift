@@ -193,7 +193,7 @@ struct Scanner {
                 if (found != variables_for_key.end()) variable = found->second;
                 else {
                     if (!out->value_binding(TemplateSlotKind::Metadata, std::string(key),
-                                            origin_of(expr_start + i), key.size(), variable)) return false;
+                                            origin_of(expr_start + i), key.size(), variable, &variables)) return false;
                     variables_for_key.emplace(std::string(key), variable);
                     variables.insert(variable);
                 }
@@ -253,7 +253,13 @@ struct Scanner {
             const std::size_t first = expr_view_owned.find_first_not_of(" \t\r\n");
             const std::size_t last = expr_view_owned.find_last_not_of(" \t\r\n");
             if (first != std::string::npos) {
-                const auto statement_text = expr_view_owned.substr(first, last - first + 1);
+                std::string statement_text(expr_view_owned.substr(first, last - first + 1));
+                // Template-local declarations live in the invocation-shared
+                // template-variable slots so included partials can read them.
+                const std::size_t colon = statement_text.find(":=");
+                if (colon != std::string::npos) statement_text[colon] = ' ';
+                out->template_variables.insert(name);
+                out->declares_template_variables = true;
                 out->mapped(statement_text, origin_of(at + 2 + first));
                 out->append(";\n", origin_of(at + 2 + last));
             }
@@ -263,7 +269,7 @@ struct Scanner {
         }
         flush_text();
         if (website && metadata_slot_key(key)) {
-            if (!out->binding(TemplateSlotKind::Metadata, key, origin_of(at))) return true;
+            if (!out->binding(TemplateSlotKind::Metadata, key, origin_of(at), &variables)) return true;
             at = end + 1;
             return true;
         }
@@ -287,11 +293,12 @@ struct Scanner {
         return true;
     }
 
-    bool insertion(std::size_t& at) {
+    bool insertion(std::size_t& at, std::set<std::string>& variables) {
         const bool content = starts(source, at, "@content");
         const bool input = starts(source, at, "@input(");
-        if (!content && !input) return false;
-        std::size_t end = at + (content ? 8 : 6);
+        const bool path_directive = starts(source, at, "@path(");
+        if (!content && !input && !path_directive) return false;
+        std::size_t end = at + (content ? 8 : (input ? 6 : 5));
         if (content && end < source.size() && source[end] >= 'a' && source[end] <= 'z') return false;
         if (pre || comment) { refuse("template-insertion-html-context", at); return true; }
         std::string name;
@@ -302,7 +309,7 @@ struct Scanner {
             while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg.front()))) arg.remove_prefix(1);
             while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg.back()))) arg.remove_suffix(1);
             if (content && !arg.empty()) { refuse("template-content-parameters", at); return true; }
-            if (input) {
+            if (input || path_directive) {
                 if (arg.size() < 2 || (arg.front() != '\'' && arg.front() != '"') || arg.back() != arg.front()) {
                     refuse("template-input-static-path", at);
                     return true;
@@ -331,8 +338,9 @@ struct Scanner {
             if (end < source.size() && source[end] == ';') ++end;
         } else if (input) { refuse("template-input-parameters", at); return true; }
         flush_text();
-        if (!out->binding(content ? TemplateSlotKind::Content : TemplateSlotKind::Input,
-                          std::move(name), origin_of(at))) return true;
+        const auto kind = content ? TemplateSlotKind::Content
+                        : path_directive ? TemplateSlotKind::Path : TemplateSlotKind::Input;
+        if (!out->binding(kind, std::move(name), origin_of(at), &variables)) return true;
         at = end;
         return true;
     }
@@ -495,7 +503,8 @@ struct Scanner {
             out->marker(TemplateMarkerKind::LoopInit, origin_of(at));
             out->append("for (", origin_of(at));
             const std::size_t b_first = header.find_first_not_of(" \t\r\n");
-            out->mapped(binding, origin_of(open_paren + 1 + b_first));
+            const std::string loop_local = "__tl" + std::to_string(out->script.size());
+            out->append(loop_local, origin_of(open_paren + 1 + b_first));
             out->append(" : ", origin_of(open_paren + 1 + colon));
             out->mapped(collection, origin_of(open_paren + 1 + colon + 1 + c_first));
             out->append(") {\n", origin_of(close_paren));
@@ -503,6 +512,14 @@ struct Scanner {
             normalized_body(block_open + 1, block_close, body_text, body_map, multiline);
             if (multiline) out->marker(TemplateMarkerKind::LoopIter, origin_of(at));
             out->marker(TemplateMarkerKind::BlockBegin, origin_of(block_open));
+            // Export the loop binding through the shared template-variable
+            // slots so partials/conditionals inside the body can read it.
+            out->template_variables.insert(binding);
+            out->declares_template_variables = true;
+            out->mapped(binding, origin_of(open_paren + 1 + b_first));
+            out->append(" = ", origin_of(open_paren + 1 + b_first));
+            out->append(loop_local, origin_of(open_paren + 1 + b_first));
+            out->append(";\n", origin_of(open_paren + 1 + b_first));
             std::set<std::string> body_vars = variables;
             body_vars.insert(binding);
             lower_fragment(body_text, body_map, body_vars);
@@ -529,7 +546,7 @@ struct Scanner {
                 continue;
             }
             if (special(at, variables)) continue;
-            if (website && (insertion(at) || !out->reason.empty())) continue;
+            if (website && (insertion(at, variables) || !out->reason.empty())) continue;
             if (website && (control(at, variables) || !out->reason.empty())) continue;
             if (c == '@' || control_word(source, at)) {
                 refuse("template-directive-unadmitted", at);
@@ -546,13 +563,16 @@ struct Scanner {
 
 } // namespace
 
-Lowered lower(std::string_view source, bool website) {
+Lowered lower(std::string_view source, bool website,
+              const std::vector<std::string>& inherited_variables) {
     Lowered out;
+    std::set<std::string> variables(inherited_variables.begin(), inherited_variables.end());
+    out.template_variables = variables;
     Scanner scanner;
     scanner.source = source;
     scanner.out = &out;
     scanner.website = website;
-    scanner.run({});
+    scanner.run(variables);
     return out;
 }
 

@@ -58,10 +58,14 @@ void Lowered::literal(std::string_view text, std::size_t origin) {
     append("\");\n", origin);
 }
 
-bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origin) {
+bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origin,
+                      const std::set<std::string>* scope) {
     if (slots.size() >= 65535) return refuse("template-slot-limit", origin);
     const auto index = static_cast<std::uint16_t>(slots.size());
     slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin)});
+    slot_scopes.emplace_back();
+    if (scope) for (const auto& variable : *scope)
+        if (variable.rfind("__m", 0) != 0) slot_scopes.back().push_back(variable);
     const auto call = static_cast<std::uint32_t>(script.size());
     append("print(", origin);
     sites.push_back({call, static_cast<std::uint32_t>(script.size()), index});
@@ -70,10 +74,14 @@ bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origi
 }
 
 bool Lowered::value_binding(TemplateSlotKind kind, std::string name, std::size_t origin,
-                            std::size_t variable_length, std::string& variable) {
+                            std::size_t variable_length, std::string& variable,
+                            const std::set<std::string>* scope) {
     if (slots.size() >= 65535) return refuse("template-slot-limit", origin);
     const auto index = static_cast<std::uint16_t>(slots.size());
     slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin)});
+    slot_scopes.emplace_back();
+    if (scope) for (const auto& item : *scope)
+        if (item.rfind("__m", 0) != 0) slot_scopes.back().push_back(item);
     variable = "__m" + std::to_string(index);
     if (variable.size() < variable_length) variable.append(variable_length - variable.size(), '_');
     append(variable, origin);
@@ -94,7 +102,9 @@ bool Lowered::refuse(std::string why, std::size_t at) {
 
 } // namespace template_detail
 
-TemplateCompileResult compile_template(std::string_view source, bool website) {
+TemplateCompileResult compile_template(std::string_view source, bool website,
+                                        const std::vector<std::string>& inherited_variables,
+                                        TemplateVariableTable* variable_table) {
     TemplateCompileResult result;
 #if defined(NIFT_TEMPLATE_MUTANT) && NIFT_TEMPLATE_MUTANT == 3
     result.reason = "template-entry-trap";
@@ -104,7 +114,7 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
         result.reason = "template-source-limit";
         return result;
     }
-    auto lowered = template_detail::lower(source, website);
+    auto lowered = template_detail::lower(source, website, inherited_variables);
     if (!lowered.reason.empty()) {
         result.reason = std::move(lowered.reason);
         result.offset = lowered.offset;
@@ -144,7 +154,21 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
             break;
         }
     }
-    auto compiled = compile_unit(ast, parsed.root);
+    if (variable_table) {
+        for (const auto& name : lowered.template_variables) {
+            if (variable_table->slots.count(name)) continue;
+            if (variable_table->slots.size() >= 65535) {
+                result.reason = "template-variable-limit";
+                result.offset = 0;
+                return result;
+            }
+            const auto slot = static_cast<std::uint16_t>(variable_table->slots.size());
+            variable_table->slots.emplace(name, slot);
+        }
+    }
+    CompileLimits limits;
+    if (variable_table) limits.template_variables = &variable_table->slots;
+    auto compiled = compile_unit(ast, parsed.root, limits);
     if (!compiled.program) {
         result.reason = "template-expression:" + compiled.reason;
         result.offset = origin(compiled.offset);
@@ -164,7 +188,8 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
                 bound = true;
                 for (const auto& site : lowered.sites) {
                     if (proto->offsets[k] != site.call) continue;
-                    native = lowered.slots[site.slot].kind == TemplateSlotKind::Metadata
+                    native = (lowered.slots[site.slot].kind == TemplateSlotKind::Metadata ||
+                              lowered.slots[site.slot].kind == TemplateSlotKind::Path)
                         ? NativeId::TemplateBinding : NativeId::TemplateInsert;
                     break;
                 }
@@ -196,6 +221,8 @@ TemplateCompileResult compile_template(std::string_view source, bool website) {
     result.program = std::move(compiled.program);
     result.slots = std::move(lowered.slots);
     result.display = std::move(lowered.display);
+    result.slot_scopes = std::move(lowered.slot_scopes);
+    result.declares_template_variables = lowered.declares_template_variables;
     return result;
 }
 

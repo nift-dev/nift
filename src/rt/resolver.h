@@ -46,6 +46,9 @@ struct Binding {
     // functions read and write with GetGlobal/SetGlobal (main's frame is at
     // stack base 0).
     bool global = false;
+    // CP24 template units: a shared template-variable slot (GetGlobal/SetGlobal
+    // through VmOptions::template_globals; no per-program binding type check).
+    bool template_variable = false;
     // CP12C closures: a captured local/parameter lives in a Cell; a lambda
     // binding is an upvalue (index into the running closure's cells).
     bool cell = false;

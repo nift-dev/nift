@@ -14,6 +14,21 @@ namespace nift::rt::detail {
 
 const Binding* UnitCompiler::find_binding(std::string_view name) const {
     if (const Binding* local = scopes_.find(name)) return local;
+    if (template_variables_) {
+        const auto found = template_variables_->find(std::string(name));
+        if (found != template_variables_->end()) {
+            auto& bindings = const_cast<std::unordered_map<std::string, Binding>&>(template_bindings_);
+            auto cached = bindings.find(std::string(name));
+            if (cached == bindings.end()) {
+                Binding binding;
+                binding.global = true;
+                binding.template_variable = true;
+                binding.reg = found->second;
+                cached = bindings.emplace(std::string(name), binding).first;
+            }
+            return &cached->second;
+        }
+    }
     const bool method = in_function_ && plan_.is_method(function_);
     if (!method) {
         const auto external = session_bindings_.find(std::string(name));
@@ -136,6 +151,11 @@ void UnitCompiler::global_put(const Binding& b, std::uint16_t reg) {
 bool UnitCompiler::local_register(const Node& node, std::uint16_t& reg) {
     if (safe_override(node_id(node), reg)) return true;
     const Binding* binding = find_binding(text(node));
+    if (binding && binding->template_variable) {
+        if (!temp(reg)) return false;
+        fb_->emit(OpCode::GetGlobal, reg, binding->reg);
+        return true;
+    }
     if (!binding) {
         if (const StructFieldInfo* field = own_field(text(node))) {  // CP12b: an implicit field
             if (field_in_loop_code()) return fail(node, "context:struct-field");

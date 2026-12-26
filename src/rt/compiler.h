@@ -164,6 +164,9 @@ struct CompileLimits {
     // imported modules. A user-call argument path rooted at one is refused
     // (`path-in-call-argument:imported`; records20k's stage 4 lift).
     std::vector<std::string_view> module_names;
+    // CP24 template variable slots: names visible to this template unit resolved
+    // through captured shared globals (GetGlobal/SetGlobal -> VmOptions).
+    const std::unordered_map<std::string, std::uint16_t>* template_variables = nullptr;
     // CP22 `coro-module`: refuse every coroutine unit outright. Set by
     // cooperative_switches for a linked unit under the cooperative model only;
     // under the parallel model `link` admits linked coroutine units

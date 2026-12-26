@@ -135,6 +135,13 @@ bool UnitCompiler::declare(const Node& node) {
 // run time. R3 uses this one rule in every context instead of legacy's
 // text-at-top-level / value-in-loops split.
 bool UnitCompiler::assign_value(const Node& node, const Binding& b) {
+    if (b.template_variable) {
+        std::uint16_t value = 0;
+        if (!temp(value) || !expr_to(node.b, value)) return false;
+        fb_->set_offset(node.begin);
+        fb_->note(fb_->emit(OpCode::SetGlobal, b.reg, value), std::string(text(ast_.at(node.a))));
+        return true;
+    }
     const TextType& type = text_type_at(node.b);
     const std::string_view target = text(ast_.at(node.a));
     const bool numeric = (kinds(node.b) & static_cast<KindSet>(~kKindNumber)) == 0;
@@ -315,6 +322,7 @@ bool UnitCompiler::compound_assign(const Node& node) {
     if (binding->readonly) return fail(target,
         session_ && binding->decl_kinds == kKindFunction ? "session:function-assignment" : "assign-catch-binding");
     if (binding->struct_id >= 0) return fail(target, "struct-assign");
+    if (binding->template_variable) return fail(target, "template-variable-compound");
     const Binding b = *binding;
     if (kinds(node.a) & kKindAtomic) return atomic_update(node, b, 0, false);
     // `+=` on two numbers or two strings, the others on numbers (legacy

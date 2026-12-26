@@ -3,6 +3,7 @@
 #include "rt/template.h"
 
 #include <vector>
+#include <set>
 
 namespace nift::rt::template_detail {
 
@@ -31,6 +32,9 @@ struct Lowered {
     std::vector<TemplateDisplaySpan> display;
     bool expressions = false;
     bool host_expressions = false;
+    std::set<std::string> template_variables;
+    bool declares_template_variables = false;
+    std::vector<std::vector<std::string>> slot_scopes;
     std::string reason;
     std::uint32_t offset = 0;
     void append(std::string_view text, std::size_t origin);
@@ -39,9 +43,11 @@ struct Lowered {
     void literal(std::string_view text, std::size_t origin);
     void statement(std::string_view text, std::size_t origin);
     void marker(TemplateMarkerKind kind, std::size_t origin);
-    bool binding(TemplateSlotKind kind, std::string name, std::size_t origin);
+    bool binding(TemplateSlotKind kind, std::string name, std::size_t origin,
+                 const std::set<std::string>* scope = nullptr);
     bool value_binding(TemplateSlotKind kind, std::string name, std::size_t origin,
-                       std::size_t variable_length, std::string& variable);
+                       std::size_t variable_length, std::string& variable,
+                       const std::set<std::string>* scope = nullptr);
     bool refuse(std::string why, std::size_t at);
 };
 
