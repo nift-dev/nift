@@ -2623,8 +2623,9 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
             return invalid_failure("duplicate tracked mutation name '" + m.info.name + "'");
         if (m.kind == TrackingMutation::Kind::Add) {
             ++adds;
-            if (!valid_tracked_name(m.info.name) || !simple_tracked_name(m.info.name))
+            if (!valid_tracked_name(m.info.name))
                 return invalid_failure("tracked name must stay inside the configured content/output directories");
+            if (!simple_tracked_name(m.info.name)) return unsupported_failure();
             if (tracking_template_conflicts(root, config, m.info))
                 return invalid_failure("tracked template path cannot be the same as its content or output path");
             if (m.info.type_value() || m.info.frontmatter_value() || !m.info.content_ext_value().empty() ||

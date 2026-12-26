@@ -189,8 +189,12 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
         s.refuse("template-control-block-unadmitted", at);
         return true;
     }
-    const std::string loop_save = "__nift_loop_save" + std::to_string(s.loop_depth);
-    if (s.loop_depth > 0) {
+    unsigned long long source_hash = 1469598103934665603ull;
+    for (const unsigned char c : s.source) { source_hash ^= c; source_hash *= 1099511628211ull; }
+    const std::string loop_save = "__nift_loop_save_" + std::to_string(source_hash) + "_" +
+                                  std::to_string(s.loop_depth);
+    const bool has_outer_loop = s.loop_depth > 0 || variables.count("loop");
+    if (has_outer_loop) {
         s.out->template_variables.insert(loop_save);
         s.out->mapped(loop_save, s.origin_of(at));
         s.out->append(" = loop;\n", s.origin_of(at));
@@ -229,7 +233,7 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
     s.local_variables = saved_locals;
     s.out->marker(TemplateMarkerKind::BlockEnd, s.origin_of(block_close));
     s.out->append("}\n", s.origin_of(block_close));
-    if (s.loop_depth > 0) {
+    if (has_outer_loop) {
         s.out->mapped("__nift_loop_export", s.origin_of(block_close));
         s.out->append(" = ", s.origin_of(block_close));
         s.out->append(loop_save, s.origin_of(block_close));
@@ -274,6 +278,7 @@ bool Scanner::control(std::size_t& at, std::set<std::string>& variables) {
         out->template_variables.insert(name);
         out->declares_template_variables = true;
         variables.insert(name);
+        local_variables.insert(name);
         std::string statement = name + " := inject(\"" + path + "\");\n";
         out->mapped(statement, origin_of(at));
         at = close_paren + 1;

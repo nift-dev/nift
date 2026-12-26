@@ -54,6 +54,7 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
     info.title = title;
     info.template_path = template_path;
     if (name.empty() || title.empty() || template_path.empty()) { r.ok = false; r.exit_code = 1; r.errors.push_back("name, title and template path must be non-empty"); return r; }
+    if (!project_read::valid_tracked_name(name)) { r.ok = false; r.exit_code = 1; r.errors.push_back("tracked name must stay inside the configured content/output directories"); return r; }
     if (project_read::tracking_template_conflicts(project.root, project.config, info)) {
         r.ok = false; r.exit_code = 1;
         r.errors.push_back("tracked template path cannot be the same as its content or output path");
@@ -89,12 +90,18 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
     }
     if (project.conflicts_with_tracked_path(info)) { r.ok = false; r.exit_code = 1; r.errors.push_back("name resolves to a path already managed by another tracked name"); return r; }
     const fs::path content = project.content_path(info);
-    if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
+    const bool had_content = filesystem::path_exists(content);
+    if (!had_content && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
     project.tracked.push_back(std::move(info));
     project.note_tracked_added(project.tracked.back());
     project.invalidate_tracked_index();
     r.ok = project.save_tracking();
-    if (!r.ok) project.clear_pending_tracking_mutations();
+    if (!r.ok) {
+        project.tracked.pop_back();
+        project.clear_pending_tracking_mutations();
+        project.invalidate_tracked_index();
+        if (!had_content) { std::error_code ec; fs::remove(content, ec); }
+    }
     r.exit_code = r.ok ? 0 : 1;
     if (!r.ok) r.errors.push_back("could not write .nift/tracked.json");
     if (r.ok) r.affected.push_back(name);

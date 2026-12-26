@@ -275,6 +275,7 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
         ("lazy-vars", "@if(true){@input('parts/p.html')}@content", "body-PAGE\n", "$[y := 'hi']$[y]"),
         ("loop-partial-meta", "@for(x : ['a','b']){@input('parts/p.html')}@content", "body-PAGE\n", "$[loop.index]:$[x]"),
         ("partial-shadow", "@for(item : ['a','b']){@input('parts/p.html')}@content", "body-PAGE\n", "@for(item : ['c']){$[item]}"),
+        ("partial-loop-restore", "@for(x : ['a','b']){@input('parts/p.html')|$[loop.index]}@content", "body-PAGE\n", "@for(y : ['c']){$[loop.index]:$[y]}AFTER:$[loop.index]"),
     ]
     for label, template, content, partial in lazy_cases:
         legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
@@ -305,6 +306,33 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
     p, sev = run(vm, "fallback", "build", "--all", ok=False)
     check("lazy selected refusal: fallback guarded", p.returncode != 0 and "template-directive-unadmitted" in p.stderr, p.stderr)
     check("lazy selected refusal: no silent fallback", sev and all(not e["fallback"] for e in sev), sev)
+
+    # Selected deferred @content with unadmitted syntax also follows the
+    # post-execution fallback refusal policy.
+    legacy, vm = base / "lazy-content-refusal-legacy", base / "lazy-content-refusal-vm"
+    for root in (legacy, vm):
+        setup(root, "@if(true){@content}", pages=1, content="@script { return 1 }\n")
+    run(legacy, "legacy", "build", "--all")
+    p, sev = run(vm, "fallback", "build", "--all", ok=False)
+    check("lazy content refusal: fallback guarded", p.returncode != 0 and "template-directive-unadmitted" in p.stderr, p.stderr)
+    check("lazy content refusal: no silent fallback", sev and all(not e["fallback"] for e in sev), sev)
+    # Same-template declaration reuse in @for is refused before execution, so
+    # fallback still reproduces legacy output.
+    legacy, vm = base / "json-shadow-legacy", base / "json-shadow-vm"
+    for root in (legacy, vm):
+        setup(root, "@json(x, 'data/x.json')@for(x : ['a']){$[x]}@content", pages=1, content="body-PAGE\n")
+        write(root, "data/x.json", '{"k":1}')
+    run(legacy, "legacy", "build", "--all")
+    _, sev = run(vm, "fallback", "build", "--all")
+    check("json shadow: fallback outputs match", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+    check("json shadow: fallback before execution", len(sev) == 1 and sev[0]["fallback"] and sev[0]["vm_executions"] == 0, sev)
+    # Reserved declaration names are refused before execution.
+    legacy, vm = base / "reserved-loop-legacy", base / "reserved-loop-vm"
+    for root in (legacy, vm):
+        setup(root, "$[loop := 'x']$[loop]@content", pages=1)
+    run(legacy, "legacy", "build", "--all", ok=False)
+    p, _ = run(vm, "vm", "build", "--all", ok=False)
+    check("reserved loop assignment: VM refused", p.returncode != 0 and "template-value-unadmitted" in p.stderr, p.stderr)
 
     # @script remains a controlled fallback in fallback mode and matches legacy.
     sl, sv = base / "script-directive-legacy", base / "script-directive-vm"

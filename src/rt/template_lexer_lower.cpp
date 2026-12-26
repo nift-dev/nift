@@ -102,7 +102,12 @@ namespace nift::rt::template_detail {
             const auto rhs_view_now = expr_view_owned.substr(assignment + 2);
             const std::string rhs = trim_string(rhs_view_now);
             bool host_effects = false;
-            if (!identifier_text(name) || rhs.empty() || !expression_allowed(rhs, variables, &host_effects)) {
+            const bool reserved_name = name == "page" || name == "loop" || metadata_slot_key(name) ||
+                name == "build-timezone" || name == "build-time" || name == "build-UTC-time" ||
+                name == "build-date" || name == "build-UTC-date" || name == "build-YYYY" ||
+                name == "build-YY" || name == "build-OS";
+            if (!identifier_text(name) || rhs.empty() || reserved_name ||
+                !expression_allowed(rhs, variables, &host_effects)) {
                 refuse("template-value-unadmitted", at);
                 return true;
             }
@@ -121,6 +126,7 @@ namespace nift::rt::template_detail {
                 out->append(";\n", origin_of(at + 2 + last));
             }
             variables.insert(name);
+            local_variables.insert(name);
             at = end + 1;
             return true;
         }
