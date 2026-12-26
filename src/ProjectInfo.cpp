@@ -3369,7 +3369,8 @@ void ProjectInfo::flush_hybrid_refresh_overlay() const {
     bool append = hybrid_overlay_version_ == 2 && !hybrid_refresh_corrupt_ && !ec &&
                   existing_size > 0 && existing_size + pending.size() <= max_bytes;
     if (append) {
-        std::FILE* file = std::fopen(path.c_str(), "ab");
+        const std::string native_path = path.string();
+        std::FILE* file = std::fopen(native_path.c_str(), "ab");
         if (file) {
             const bool ok = std::fwrite(pending.data(), 1, pending.size(), file) == pending.size();
             std::fclose(file);
@@ -3722,7 +3723,7 @@ private:
         return parse_number(ignored);
     }
 };
-bool parse_page_info_fast(std::string_view bytes, FastPageInfo& out) {
+[[maybe_unused]] bool parse_page_info_fast(std::string_view bytes, FastPageInfo& out) {
     FastJson parser(bytes);
     return parser.parse_page(out);
 }
@@ -3974,6 +3975,8 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
 }
 
 bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCache* cache, bool stable_key) const {
+    (void)cache;
+    (void)stable_key;
 #ifndef _WIN32
     if (cache) {
         if (const auto* alias = cache->pointer_alias(path, stable_key)) return alias->exists;
