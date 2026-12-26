@@ -1246,54 +1246,77 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     put64(112, index_offset);
     put64(120, source_digest);
     bool ok = std::fwrite(header.data(), 1, header.size(), out) == header.size();
-    auto write_at = [&](std::uint64_t at, const void* data, std::size_t length) -> bool {
-        if (at == static_cast<std::uint64_t>(std::ftell(out))) return length == 0 || std::fwrite(data, 1, length, out) == length;
-        return std::fseek(out, static_cast<long>(at), SEEK_SET) == 0 && (length == 0 || std::fwrite(data, 1, length, out) == length);
+    TrackedFastHasher payload_hasher(total_size - payload_start);
+    std::uint64_t payload_cursor = payload_start;
+    static constexpr char zero_padding[32] = {};
+    auto feed_zeros_to = [&](std::uint64_t target) {
+        if (!ok || target < payload_cursor) { ok = false; return; }
+        while (payload_cursor < target) {
+            const std::size_t chunk = static_cast<std::size_t>(std::min<std::uint64_t>(32, target - payload_cursor));
+            payload_hasher.feed(zero_padding, chunk);
+            payload_cursor += chunk;
+        }
     };
-    if (ok) ok = write_at(template_offsets_offset, template_offsets.data(), template_offsets.size() * sizeof(std::uint32_t));
-    if (ok) ok = write_at(template_blob_offset, nullptr, 0);
-    if (ok) for (const auto value : template_list) {
-        if (std::fwrite(value.data(), 1, value.size(), out) != value.size()) { ok = false; break; }
+    auto feed_written = [&](const void* data, std::size_t length) {
+        if (!ok) return;
+        if (length) {
+            payload_hasher.feed(static_cast<const char*>(data), length);
+            payload_cursor += length;
+        }
+    };
+    auto write_payload_at = [&](std::uint64_t at, const void* data, std::size_t length) -> bool {
+        if (!ok || at < payload_start || at < payload_cursor) return false;
+        feed_zeros_to(at);
+        if (!ok) return false;
+        const bool wrote = at == static_cast<std::uint64_t>(std::ftell(out))
+            ? (length == 0 || std::fwrite(data, 1, length, out) == length)
+            : (std::fseek(out, static_cast<long>(at), SEEK_SET) == 0 &&
+               (length == 0 || std::fwrite(data, 1, length, out) == length));
+        if (wrote) feed_written(data, length);
+        return wrote;
+    };
+    if (ok) ok = write_payload_at(template_offsets_offset, template_offsets.data(), template_offsets.size() * sizeof(std::uint32_t));
+    if (ok) {
+        std::uint64_t blob_at = template_blob_offset;
+        for (const auto value : template_list) {
+            if (!write_payload_at(blob_at, value.data(), value.size())) { ok = false; break; }
+            blob_at += value.size();
+        }
     }
-    if (ok) ok = std::fseek(out, static_cast<long>(records_offset), SEEK_SET) == 0;
+    if (ok) {
+        feed_zeros_to(records_offset);
+        if (ok) ok = std::fseek(out, static_cast<long>(records_offset), SEEK_SET) == 0;
+    }
     if (ok) {
         for (std::size_t i = 0; i < tracked.size(); ++i) {
             const auto& info = tracked[i];
             const std::uint32_t nl = static_cast<std::uint32_t>(info.name.size());
             const std::uint32_t tl = static_cast<std::uint32_t>(info.title.size());
             const std::uint32_t id = template_ids[i];
-            if (std::fwrite(&nl, 1, 4, out) != 4 || std::fwrite(&tl, 1, 4, out) != 4 ||
-                std::fwrite(&id, 1, 4, out) != 4 ||
-                std::fwrite(info.name.data(), 1, nl, out) != nl ||
-                std::fwrite(info.title.data(), 1, tl, out) != tl) { ok = false; break; }
+            auto put = [&](const void* data, std::size_t length) {
+                if (!ok) return;
+                if (length && std::fwrite(data, 1, length, out) != length) { ok = false; return; }
+                feed_written(data, length);
+            };
+            put(&nl, 4); put(&tl, 4); put(&id, 4);
+            put(info.name.data(), nl);
+            put(info.title.data(), tl);
+            if (!ok) break;
         }
     }
-    if (ok) ok = write_at(record_offsets_offset, record_offsets.data(), record_offsets.size() * sizeof(std::uint32_t));
-    if (ok) ok = write_at(record_checksums_offset, record_checksums.data(), record_checksums.size() * sizeof(std::uint64_t));
-    if (ok) ok = write_at(index_offset, index_hashes_blob.data(), index_hashes_blob.size());
-    if (ok) ok = write_at(index_block_checksums_offset, index_block_checksums.data(), index_block_checksums.size() * sizeof(std::uint64_t));
-    if (ok) ok = write_at(index_indices_offset, index_indices_blob.data(), index_indices_blob.size());
+    if (ok) ok = write_payload_at(record_offsets_offset, record_offsets.data(), record_offsets.size() * sizeof(std::uint32_t));
+    if (ok) ok = write_payload_at(record_checksums_offset, record_checksums.data(), record_checksums.size() * sizeof(std::uint64_t));
+    if (ok) ok = write_payload_at(index_offset, index_hashes_blob.data(), index_hashes_blob.size());
+    if (ok) ok = write_payload_at(index_block_checksums_offset, index_block_checksums.data(), index_block_checksums.size() * sizeof(std::uint64_t));
+    if (ok) ok = write_payload_at(index_indices_offset, index_indices_blob.data(), index_indices_blob.size());
     if (ok && total_size > static_cast<std::uint64_t>(std::ftell(out)))
         ok = std::fseek(out, static_cast<long>(total_size - 1), SEEK_SET) == 0 && std::fputc(0, out) != EOF;
+    if (ok) feed_zeros_to(total_size);
+    if (ok && payload_cursor != total_size) ok = false;
     if (std::fclose(out) != 0) ok = false;
     if (!ok) { fs::remove(temp_path, ec); return false; }
+    put64(56, payload_hasher.finish());
     {
-        std::FILE* in = std::fopen(temp_native.c_str(), "rb");
-        if (!in) { fs::remove(temp_path, ec); return false; }
-        std::uint64_t remaining = total_size - payload_start;
-        TrackedFastHasher hasher(remaining);
-        std::vector<char> buffer(1u << 20);
-        bool read_ok = std::fseek(in, static_cast<long>(payload_start), SEEK_SET) == 0;
-        while (read_ok && remaining) {
-            const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            const std::size_t got = std::fread(buffer.data(), 1, wanted, in);
-            if (got != wanted) { read_ok = false; break; }
-            hasher.feed(buffer.data(), got);
-            remaining -= got;
-        }
-        std::fclose(in);
-        if (!read_ok) { fs::remove(temp_path, ec); return false; }
-        put64(56, hasher.finish());
         std::FILE* header_out = std::fopen(temp_native.c_str(), "r+b");
         if (!header_out) { fs::remove(temp_path, ec); return false; }
         bool header_ok = std::fwrite(header.data(), 1, header.size(), header_out) == header.size();
