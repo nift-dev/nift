@@ -2258,7 +2258,7 @@ bool tracking_overlay_metadata_matches(const fs::path& root, const Config& confi
                                        std::size_t page_cache_count) {
     (void)config;
     if (!recover_tracking_transaction(root)) return false;
-    TrackingLock read_lock; (void)read_lock.acquire(root, false, true);
+    TrackingLock read_lock; (void)read_lock.acquire(root, false, false);
     OverlayState st;
     if (!read_overlay_state(root, st)) return false;
     const SourceStamp stamp = source_stamp_of(root / ".nift/tracked.json");
@@ -2267,7 +2267,7 @@ bool tracking_overlay_metadata_matches(const fs::path& root, const Config& confi
 
 bool tracking_index_available(const fs::path& root, const Config& config) {
     if (!recover_tracking_transaction(root)) return false;
-    TrackingLock read_lock; (void)read_lock.acquire(root, false, true);
+    TrackingLock read_lock; (void)read_lock.acquire(root, false, false);
     TrackingIndex idx;
     if (!try_load_tracking_index(root, config, idx)) return false;
     OverlayHeader h;
@@ -2800,7 +2800,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         return false;
     }
     TrackingLock tracking_read_lock;
-    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, true);
+    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, false);
 
     tracked.clear();
 #ifndef _WIN32
@@ -3406,7 +3406,7 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
         !simple_dir_string(config.output_dir, fast_output_dir)) return false;
     if (!recover_tracking_transaction(root)) return false;
     TrackingLock tracking_read_lock;
-    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, true);
+    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, false);
     const fs::path source_path = root / ".nift/tracked.json";
     const SourceStamp current_stamp = source_stamp_of(source_path);
     if (!current_stamp.valid) return false;
