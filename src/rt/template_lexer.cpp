@@ -43,6 +43,33 @@ bool control_word(std::string_view source, std::size_t at) {
     return false;
 }
 
+bool unsupported_directive_at(std::string_view source, std::size_t at) {
+    if (at >= source.size() || source[at] != '@') return false;
+    std::size_t p = at + 1;
+    while (p < source.size() && std::isalpha(static_cast<unsigned char>(source[p]))) ++p;
+    if (p == at + 1) return false;
+    const auto name = source.substr(at + 1, p - at - 1);
+    static constexpr std::string_view names[] = {
+        "content", "input", "path", "pathto", "pathtofile", "pathtopage", "markup", "json", "dep",
+        "getenv", "ent", "substr", "join", "filter", "map", "sort", "slice", "find", "some", "every",
+        "distinct", "reverse", "sum", "prod", "min", "max", "reduce", "return", "fn", "fragment",
+        "struct", "enum", "import", "if", "for", "while", "paginate", "item", "script"
+    };
+    bool known = false;
+    for (const auto candidate : names) if (name == candidate) { known = true; break; }
+    if (!known) return false;
+    std::size_t q = p;
+    if (q < source.size() && source[q] == '[') {
+        const auto close = source.find(']', q + 1);
+        if (close != std::string_view::npos) q = close + 1;
+    }
+    if (q < source.size() && source[q] == '(') return true;
+    if ((name == "paginate" || name == "content") &&
+        (p >= source.size() || !std::isalnum(static_cast<unsigned char>(source[p])))) return true;
+    if (name == "script" && (p >= source.size() || std::isspace(static_cast<unsigned char>(source[p])) || source[p] == '{')) return true;
+    return false;
+}
+
 std::size_t balanced_end(std::string_view source, std::size_t open, char opening, char closing) {
     if (open >= source.size() || source[open] != opening) return std::string_view::npos;
     int depth = 0;
@@ -164,9 +191,11 @@ struct Scanner {
 
     bool rewrite_metadata(std::string_view expr, std::size_t expr_start,
                           std::set<std::string>& variables, std::string& rewritten) {
-        if (expr.find("page.") == std::string_view::npos) return false;
+        if (expr.find("page.") == std::string_view::npos &&
+            expr.find("name") == std::string_view::npos &&
+            expr.find("title") == std::string_view::npos) return false;
         static constexpr std::string_view keys[] = {
-            "page.output_path", "page.title", "page.name", "page.path"
+            "page.output_path", "page.title", "page.name", "page.path", "name", "title"
         };
         rewritten.assign(expr.data(), expr.size());
         bool changed = false;
@@ -188,6 +217,10 @@ struct Scanner {
                 const auto ident = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_'; };
                 if (i > 0 && (ident(expr[i - 1]) || expr[i - 1] == '.')) continue;
                 if (i + key.size() < expr.size() && ident(expr[i + key.size()])) continue;
+                if (key.find('.') == std::string_view::npos) {
+                    if (variables.count(std::string(key))) continue;
+                    if (i + key.size() < expr.size() && expr[i + key.size()] == '(') continue;
+                }
                 auto found = variables_for_key.find(std::string(key));
                 std::string variable;
                 if (found != variables_for_key.end()) variable = found->second;
@@ -225,6 +258,11 @@ struct Scanner {
         if (end == source.size()) { refuse("template-value-open", at); return true; }
         const auto expression_view = source.substr(at + 2, end - at - 2);
         const std::string key = trim_string(expression_view);
+        if (key == "...") {
+            append_text(at, source.substr(at, end - at + 1));
+            at = end + 1;
+            return true;
+        }
         // Template-local declaration `name := expression` (no output).
         const auto assignment = top_level_find(expression_view, ":=");
         if (assignment != std::string_view::npos) {
@@ -296,9 +334,11 @@ struct Scanner {
     bool insertion(std::size_t& at, std::set<std::string>& variables) {
         const bool content = starts(source, at, "@content");
         const bool input = starts(source, at, "@input(");
-        const bool path_directive = starts(source, at, "@path(");
+        const bool pathtofile = starts(source, at, "@pathtofile(");
+        const bool pathto = starts(source, at, "@pathto(");
+        const bool path_directive = starts(source, at, "@path(") || pathto || pathtofile;
         if (!content && !input && !path_directive) return false;
-        std::size_t end = at + (content ? 8 : (input ? 6 : 5));
+        std::size_t end = at + (content ? 8 : (input ? 6 : (pathtofile ? 11 : (pathto ? 7 : 5))));
         if (content && end < source.size() && source[end] >= 'a' && source[end] <= 'z') return false;
         if (pre || comment) { refuse("template-insertion-html-context", at); return true; }
         std::string name;
@@ -387,9 +427,18 @@ struct Scanner {
         if (starts(source, at, "@if(")) {
             if (pre || comment) { refuse("template-insertion-html-context", at); return true; }
             flush_text();
-            std::set<std::string> branch_vars = variables;
-            std::size_t keyword_at = at;
-            std::size_t open_paren = at + 3;
+            struct CondBranch {
+                std::size_t keyword_at = 0, open_paren = 0, close_paren = 0;
+                std::size_t block_open = 0, block_close = 0;
+                std::size_t cond_origin = 0;
+                std::string_view cond_view;
+                std::string cond;
+                bool is_else_if = false;
+            };
+            std::vector<CondBranch> branches;
+            bool has_else = false;
+            std::size_t else_look = 0, else_open = 0, else_close = 0, end_at = 0;
+            std::size_t keyword_at = at, open_paren = at + 3;
             bool is_else_if = false;
             while (true) {
                 if (open_paren >= source.size() || source[open_paren] != '(') {
@@ -403,45 +452,29 @@ struct Scanner {
                     refuse("template-control-block-unadmitted", keyword_at);
                     return true;
                 }
-                const auto cond_view = source.substr(open_paren + 1, close_paren - open_paren - 1);
-                const std::size_t first = cond_view.find_first_not_of(" \t\r\n");
-                std::string cond = trim_string(cond_view);
-                if (first != std::string_view::npos) {
-                    std::string rewritten;
-                    if (rewrite_metadata(cond, open_paren + 1 + first, variables, rewritten))
-                        cond = std::move(rewritten);
-                    if (!out->reason.empty()) { at = block_close + 1; return true; }
-                }
-                bool host_effects = false;
-                if (cond.empty() || !expression_allowed(cond, variables, &host_effects)) {
-                    refuse("template-condition-unadmitted", keyword_at);
-                    return true;
-                }
-                branch_vars = variables;
-                out->host_expressions = out->host_expressions || host_effects;
-                out->append(is_else_if ? " else if (" : "if (", origin_of(keyword_at));
-                out->mapped(cond, origin_of(open_paren + 1 + first));
-                out->append(") {\n", origin_of(close_paren));
-                out->marker(TemplateMarkerKind::BlockBegin, origin_of(keyword_at));
-                std::string body_text; std::vector<std::uint32_t> body_map; bool multiline = false;
-                normalized_body(block_open + 1, block_close, body_text, body_map, multiline);
-                lower_fragment(body_text, body_map, branch_vars);
-                out->marker(TemplateMarkerKind::BlockEnd, origin_of(block_close));
-                out->append("}", origin_of(block_close));
+                CondBranch branch;
+                branch.keyword_at = keyword_at;
+                branch.open_paren = open_paren;
+                branch.close_paren = close_paren;
+                branch.block_open = block_open;
+                branch.block_close = block_close;
+                branch.cond_view = source.substr(open_paren + 1, close_paren - open_paren - 1);
+                branch.is_else_if = is_else_if;
+                branches.push_back(branch);
                 std::size_t look = block_close + 1;
                 while (look < source.size() && std::isspace(static_cast<unsigned char>(source[look]))) ++look;
                 if (!starts(source, look, "else") ||
                     (look + 4 < source.size() &&
                      (std::isalnum(static_cast<unsigned char>(source[look + 4])) || source[look + 4] == '_'))) {
-                    at = block_close + 1;
-                    return true;
+                    end_at = block_close + 1;
+                    break;
                 }
                 std::size_t after_else = look + 4;
                 while (after_else < source.size() && std::isspace(static_cast<unsigned char>(source[after_else]))) ++after_else;
-                const bool is_if = starts(source, after_else, "if") &&
+                const bool next_if = starts(source, after_else, "if") &&
                     (after_else + 2 >= source.size() ||
                      !(std::isalnum(static_cast<unsigned char>(source[after_else + 2])) || source[after_else + 2] == '_'));
-                if (is_if) {
+                if (next_if) {
                     std::size_t next_open = after_else + 2;
                     while (next_open < source.size() && std::isspace(static_cast<unsigned char>(source[next_open]))) ++next_open;
                     if (next_open >= source.size() || source[next_open] != '(') {
@@ -453,21 +486,56 @@ struct Scanner {
                     is_else_if = true;
                     continue;
                 }
-                std::size_t else_open = 0, else_close = 0;
                 if (!parse_block(after_else, else_open, else_close)) {
                     refuse("template-control-block-unadmitted", after_else);
                     return true;
                 }
-                out->append(" else {\n", origin_of(look));
-                out->marker(TemplateMarkerKind::BlockBegin, origin_of(look));
+                has_else = true;
+                else_look = look;
+                end_at = else_close + 1;
+                break;
+            }
+            for (auto& branch : branches) {
+                const auto first = branch.cond_view.find_first_not_of(" \t\r\n");
+                std::string cond = trim_string(branch.cond_view);
+                branch.cond_origin = branch.open_paren + 1 + (first == std::string_view::npos ? 0 : first);
+                if (first != std::string_view::npos) {
+                    std::string rewritten;
+                    if (rewrite_metadata(cond, branch.cond_origin, variables, rewritten))
+                        cond = std::move(rewritten);
+                    if (!out->reason.empty()) { at = end_at; return true; }
+                }
+                bool host_effects = false;
+                if (cond.empty() || !expression_allowed(cond, variables, &host_effects)) {
+                    refuse("template-condition-unadmitted", branch.keyword_at);
+                    return true;
+                }
+                out->host_expressions = out->host_expressions || host_effects;
+                branch.cond = std::move(cond);
+            }
+            std::set<std::string> branch_vars = variables;
+            for (const auto& branch : branches) {
+                out->append(branch.is_else_if ? " else if (" : "if (", origin_of(branch.keyword_at));
+                out->mapped(branch.cond, origin_of(branch.cond_origin));
+                out->append(") {\n", origin_of(branch.close_paren));
+                out->marker(TemplateMarkerKind::BlockBegin, origin_of(branch.keyword_at));
+                std::string body_text; std::vector<std::uint32_t> body_map; bool multiline = false;
+                normalized_body(branch.block_open + 1, branch.block_close, body_text, body_map, multiline);
+                lower_fragment(body_text, body_map, branch_vars);
+                out->marker(TemplateMarkerKind::BlockEnd, origin_of(branch.block_close));
+                out->append("}", origin_of(branch.block_close));
+            }
+            if (has_else) {
+                out->append(" else {\n", origin_of(else_look));
+                out->marker(TemplateMarkerKind::BlockBegin, origin_of(else_look));
                 std::string else_text; std::vector<std::uint32_t> else_map; bool else_multiline = false;
                 normalized_body(else_open + 1, else_close, else_text, else_map, else_multiline);
                 lower_fragment(else_text, else_map, branch_vars);
                 out->marker(TemplateMarkerKind::BlockEnd, origin_of(else_close));
                 out->append("}", origin_of(else_close));
-                at = else_close + 1;
-                return true;
             }
+            at = end_at;
+            return true;
         }
         if (starts(source, at, "@for(")) {
             if (pre || comment) { refuse("template-insertion-html-context", at); return true; }
@@ -522,6 +590,7 @@ struct Scanner {
             out->append(";\n", origin_of(open_paren + 1 + b_first));
             std::set<std::string> body_vars = variables;
             body_vars.insert(binding);
+            body_vars.insert("loop");
             lower_fragment(body_text, body_map, body_vars);
             out->marker(TemplateMarkerKind::BlockEnd, origin_of(block_close));
             out->append("}\n", origin_of(block_close));
@@ -530,6 +599,40 @@ struct Scanner {
             return true;
         }
         return false;
+    }
+
+    bool json_directive(std::size_t& at, std::set<std::string>& variables) {
+        if (!starts(source, at, "@json(")) return false;
+        flush_text();
+        const auto open_paren = at + 5;
+        const auto close_paren = balanced_end(source, open_paren, '(', ')');
+        if (close_paren == std::string_view::npos) { refuse("template-json-directive-unadmitted", at); return true; }
+        const auto inner = source.substr(open_paren + 1, close_paren - open_paren - 1);
+        const auto comma = top_level_find(inner, ",");
+        if (comma == std::string_view::npos || top_level_find(inner.substr(comma + 1), ",") != std::string_view::npos) {
+            refuse("template-json-directive-unadmitted", at);
+            return true;
+        }
+        const std::string name = trim_string(inner.substr(0, comma));
+        std::string path = trim_string(inner.substr(comma + 1));
+        if (!identifier_text(name) || variables.count(name) || name == "loop" || name == "page" ||
+            path.size() < 2 || (path.front() != '\'' && path.front() != '"') || path.back() != path.front()) {
+            refuse("template-json-directive-unadmitted", at);
+            return true;
+        }
+        path = path.substr(1, path.size() - 2);
+        if (path.empty() || path.find_first_of("\\\"\n\r") != std::string::npos) {
+            refuse("template-json-directive-unadmitted", at);
+            return true;
+        }
+        out->template_variables.insert(name);
+        out->declares_template_variables = true;
+        variables.insert(name);
+        std::string statement = name + " := inject(\"" + path + "\");\n";
+        out->mapped(statement, origin_of(at));
+        at = close_paren + 1;
+        if (at < source.size() && source[at] == ';') ++at;
+        return true;
     }
 
     void run(std::set<std::string> variables) {
@@ -548,7 +651,17 @@ struct Scanner {
             if (special(at, variables)) continue;
             if (website && (insertion(at, variables) || !out->reason.empty())) continue;
             if (website && (control(at, variables) || !out->reason.empty())) continue;
-            if (c == '@' || control_word(source, at)) {
+            if (website && json_directive(at, variables)) continue;
+            if (c == '@') {
+                if (unsupported_directive_at(source, at)) {
+                    refuse("template-directive-unadmitted", at);
+                    break;
+                }
+                append_text(at, source.substr(at, 1));
+                ++at;
+                continue;
+            }
+            if (control_word(source, at)) {
                 refuse("template-directive-unadmitted", at);
                 break;
             }

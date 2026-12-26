@@ -207,7 +207,7 @@ bool UnitCompiler::index(const Node& node, std::uint16_t dst) {
     const bool grouped_null_index = grouped_receiver_root(node) && object_kinds == kKindNull;
     const bool dynamic_index = node.kind == NodeKind::SafeIndex || grouped_null_index || safe_chain(node.a) ||
         (plan_.linked && plan_.linked->locate(node.begin).module > 0) ||
-        ((local_value_index || non_ident_index) && unproved_index) ||
+        ((local_value_index || non_ident_index) && unproved_index) || unproved_index ||
         (is_imprecise(object_kinds | key_kinds) && !((object_kinds | key_kinds) & kKindUnknown));
     // A known-null receiver has no location to index: legacy's reached error is
     // admitted only for the literal-string print form above. Anything with an

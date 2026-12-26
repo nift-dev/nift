@@ -231,4 +231,34 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
     vp, _ = run(diag_v, "vm", "build", "--all", ok=False)
     check("diagnostic: legacy/vm stderr parity", lp.stderr == vp.stderr, (lp.stderr, vp.stderr))
 
+    # Additional representative migration-template syntax contracts.
+    extra_cases = [
+        ("metadata-chain", '@if(name == "p0"){ZERO}else if(name == "p1"){ONE}else{OTHER}|$[title]|$[name]@content', None),
+        ("pathto", "@pathto('p1')|@pathtofile('p0')@content", None),
+        ("literal-value", "$[...]@content", None),
+        ("literal-at", "Partials &amp; @input</a>@content", None),
+        ("loop-metadata", "@for(x : ['a','b','c']){$[loop.index]:$[x]@if(!loop.last){,}}@content", None),
+        ("json-directive", "@json(report, 'data/report.json')$[report.v]|@for(x : report.items){$[x]}@content", None),
+        ("loop-indexed", "$[d := inject('data/report.json')]@for(g : d.sections){$[g[0]]=$[g[1]];}@content", None),
+    ]
+    for label, template, _ in extra_cases:
+        legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
+        for root in (legacy, vm):
+            setup(root, template, content="body-PAGE\n")
+            write(root, "data/report.json", '{"v":"REPORT","items":["A","B"],"sections":[["Head","Value"]]}')
+        run(legacy, "legacy", "build", "--all")
+        vp, vev = run(vm, "vm", "build", "--all")
+        check(f"{label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+        check(f"{label}: observations equal", observations(vm) == observations(legacy),
+              (observations(vm), observations(legacy)))
+        check(f"{label}: VM admitted", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+    # @script remains a controlled fallback in fallback mode and matches legacy.
+    sl, sv = base / "script-directive-legacy", base / "script-directive-vm"
+    for root in (sl, sv):
+        setup(root, "@script { return 1 }@content")
+    run(sl, "legacy", "build", "--all")
+    _, sev = run(sv, "fallback", "build", "--all")
+    check("script directive: fallback outputs match", outputs(sv) == outputs(sl))
+    check("script directive: fallback reported", len(sev) == 2 and all(e["fallback"] and e["vm_executions"] == 0 for e in sev), sev)
+
 print(f"PASS v422 template VM ({CHECKS} checks)")
