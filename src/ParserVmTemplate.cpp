@@ -1,6 +1,7 @@
 #include "ParserVmTemplate.h"
 #include "ParserVmTemplateGraph.h"
 #include "SourceView.h"
+#include "rt/thread_owned.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -133,7 +134,7 @@ bool render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult&
         }
         // Initialisation is behind explicit opt-in. The cache belongs to this
         // worker's isolate, and contains no pointers into Invocation or Parser.
-        thread_local rt::TemplateCache cache;
+        auto& cache = nift::tls::owned<rt::TemplateCache>();
         Invocation invocation(host, tracked, result, page, observing, cache, statistics);
         const bool ok = invocation.prepare(source, identity, require_content, source_is_page) && invocation.execute();
         if (!ok) {

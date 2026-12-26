@@ -1,11 +1,11 @@
 #include "rt/vm_template.h"
+#include "rt/thread_owned.h"
 #include <algorithm>
 namespace nift::rt {
 // Template executions admit no handle/parallel operations: one empty table per
 // worker thread avoids per-page handle-table and transfer-map construction.
 handles::HandleTable& template_handle_table() {
-    thread_local handles::HandleTable table;
-    return table;
+    return nift::tls::owned<handles::HandleTable>();
 }
 void Vm::initialize_template_stacks() {
     std::size_t initial = 64;
