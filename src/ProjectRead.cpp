@@ -702,7 +702,7 @@ std::uint64_t source_digest_from_file_impl(const fs::path& path, std::uint64_t s
     if (!ok) return 0;
     return source_digest_combine(hashes);
 #else
-    (void)path; (void)size; return 0;
+    (void)path; (void)size; (void)legacy; return 0;
 #endif
 }
 

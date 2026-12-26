@@ -931,7 +931,8 @@ bool read_page_cache_witness(const fs::path& root, const struct stat& st,
     auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, b + at, 4); return v; };
     auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, b + at, 8); return v; };
     const auto times = page_cache_stat_times(st);
-    if (g32(16) != 2 || g64(24) != st.st_dev || g64(32) != st.st_ino ||
+    if (g32(16) != 2 || g64(24) != static_cast<std::uint64_t>(st.st_dev) ||
+        g64(32) != static_cast<std::uint64_t>(st.st_ino) ||
         g64(40) != static_cast<std::uint64_t>(st.st_size) ||
         static_cast<std::int64_t>(g64(48)) != times.mtime_seconds ||
         g32(56) != times.mtime_nanoseconds ||
@@ -953,7 +954,8 @@ void write_page_cache_witness(const fs::path& root, const struct stat& st,
     auto p64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(out.data() + at, &v, 8); };
     std::memcpy(out.data(), kPageCacheWitnessMagic, 16);
     p32(16, 2);
-    p64(24, st.st_dev); p64(32, st.st_ino); p64(40, static_cast<std::uint64_t>(st.st_size));
+    p64(24, static_cast<std::uint64_t>(st.st_dev)); p64(32, static_cast<std::uint64_t>(st.st_ino));
+    p64(40, static_cast<std::uint64_t>(st.st_size));
     const auto times = page_cache_stat_times(st);
     p64(48, static_cast<std::uint64_t>(times.mtime_seconds));
     p32(56, times.mtime_nanoseconds);
