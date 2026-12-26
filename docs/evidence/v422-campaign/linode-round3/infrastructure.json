@@ -1,0 +1,12 @@
+{
+  "id": 114818134,
+  "label": "nift-v422-campaign-12252232",
+  "type": "g6-standard-6",
+  "region": "ap-southeast",
+  "created": 1798237971.1097076,
+  "deleted": 1798247807.4230282,
+  "status": "deleted",
+  "duration_hours": 2.732,
+  "cost_usd_estimate": 0.393,
+  "note": "Separate campaign instance; migration session instance 114812401 was not touched."
+}

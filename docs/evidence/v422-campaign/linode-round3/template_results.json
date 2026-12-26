@@ -1,0 +1,35 @@
+{
+  "template_50000": {
+    "scale": 50000,
+    "admitted_template": {
+      "legacy": {
+        "wall_ms": 5257.64271800017,
+        "rss_kib": 70432,
+        "files": 50000,
+        "digest": "79511de7657cab6571a87d1dabbfde0a49d4e288dcaa7882c256c8091347daba"
+      },
+      "plans": {
+        "wall_ms": 5027.848046999679,
+        "rss_kib": 71092,
+        "files": 50000,
+        "digest": "79511de7657cab6571a87d1dabbfde0a49d4e288dcaa7882c256c8091347daba"
+      },
+      "vm": {
+        "wall_ms": 4245.8548559998235,
+        "rss_kib": 64400,
+        "files": 50000,
+        "digest": "79511de7657cab6571a87d1dabbfde0a49d4e288dcaa7882c256c8091347daba"
+      }
+    },
+    "agent_template": {
+      "wall_ms": 10014.458224000009,
+      "rss_kib": 71344,
+      "pages": 50000,
+      "vm_pages": 0,
+      "fallback_pages": 50000,
+      "reasons": {
+        "fallback: NIFT_VM_TEMPLATES refused: template-condition-unadmitted": 50000
+      }
+    }
+  }
+}

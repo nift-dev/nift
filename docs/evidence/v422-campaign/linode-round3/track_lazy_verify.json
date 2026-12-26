@@ -1,0 +1,37 @@
+{
+  "10000000": {
+    "pages": 10000000,
+    "init": {
+      "wall_ms": 49908.821745999376,
+      "rss_kib": 2865236
+    },
+    "batches": {
+      "add_10": {
+        "wall_ms": 83.98616100021172,
+        "rss_kib": 10824,
+        "inblock": 0,
+        "oublock": 248,
+        "overlay": {
+          "present": true,
+          "size": 814,
+          "base_count": 10000000,
+          "final_count": 10000010,
+          "op_count": 10
+        }
+      },
+      "add_100": {
+        "wall_ms": 731.7562660009571,
+        "rss_kib": 11248,
+        "inblock": 0,
+        "oublock": 2848,
+        "overlay": {
+          "present": true,
+          "size": 7794,
+          "base_count": 10000000,
+          "final_count": 10000110,
+          "op_count": 110
+        }
+      }
+    }
+  }
+}

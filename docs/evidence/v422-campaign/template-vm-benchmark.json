@@ -36,5 +36,6 @@
     "reason": "template-condition-unadmitted (cross-partial template variable d declared in parent, used in @input partials)",
     "fallback_overhead_pct": 2.0
   },
-  "correctness": "byte-identical public tree (diff -qr legacy/public vm/public rc=0); admitted pages 100000 vm executions, 0 fallbacks"
+  "correctness": "byte-identical public tree (diff -qr legacy/public vm/public rc=0); admitted pages 100000 vm executions, 0 fallbacks",
+  "note": "Local shared-host observation (other agent sessions were active); isolated Linode 50k result is in linode-round3/template_results.json."
 }

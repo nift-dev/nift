@@ -1,0 +1,2987 @@
+{
+  "track_10000": {
+    "pages": 10000,
+    "init": {
+      "base": {
+        "wall_ms": 36.94591999999375,
+        "rss_kib": 10564,
+        "inblock": 0,
+        "oublock": 32
+      },
+      "cand": {
+        "wall_ms": 36.31053800006612,
+        "rss_kib": 10604,
+        "inblock": 0,
+        "oublock": 32
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 776574,
+        ".nift/public/tracked-cache.bin": 0,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 0,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 776574,
+        ".nift/public/tracked-cache.bin": 0,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 0,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 103.02025600003617,
+          "track_min_ms": 97.36458600002607,
+          "track_max_ms": 108.87624599990886,
+          "build_median_ms": 37.71869699994568,
+          "untrack_median_ms": 60.09702500000458,
+          "max_rss_kib": 17996,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 97.36458600002607,
+                "rss_kib": 17484,
+                "inblock": 0,
+                "oublock": 2256
+              },
+              "build": {
+                "wall_ms": 37.71869699994568,
+                "rss_kib": 10440,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 66.90724700001738,
+                "rss_kib": 17736,
+                "inblock": 0,
+                "oublock": 2256
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 108.87624599990886,
+                "rss_kib": 17996,
+                "inblock": 0,
+                "oublock": 2256
+              },
+              "build": {
+                "wall_ms": 36.96237499991639,
+                "rss_kib": 10444,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 59.09322599995903,
+                "rss_kib": 17740,
+                "inblock": 0,
+                "oublock": 2256
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 103.02025600003617,
+                "rss_kib": 17864,
+                "inblock": 0,
+                "oublock": 2256
+              },
+              "build": {
+                "wall_ms": 38.66969600005632,
+                "rss_kib": 10696,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 60.09702500000458,
+                "rss_kib": 17864,
+                "inblock": 0,
+                "oublock": 2256
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 80.5293950000987,
+          "track_min_ms": 80.40773899995202,
+          "track_max_ms": 83.68181699995603,
+          "build_median_ms": 34.700275999966834,
+          "untrack_median_ms": 40.75033699996311,
+          "max_rss_kib": 10992,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 83.68181699995603,
+                "rss_kib": 9708,
+                "inblock": 0,
+                "oublock": 1528
+              },
+              "build": {
+                "wall_ms": 35.831649999977344,
+                "rss_kib": 10992,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 41.457581000031496,
+                "rss_kib": 9580,
+                "inblock": 0,
+                "oublock": 1528
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 80.40773899995202,
+                "rss_kib": 9836,
+                "inblock": 0,
+                "oublock": 1528
+              },
+              "build": {
+                "wall_ms": 34.700275999966834,
+                "rss_kib": 10860,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 39.18298099995354,
+                "rss_kib": 9584,
+                "inblock": 0,
+                "oublock": 1528
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 80.5293950000987,
+                "rss_kib": 9708,
+                "inblock": 0,
+                "oublock": 1528
+              },
+              "build": {
+                "wall_ms": 34.51449700003195,
+                "rss_kib": 10988,
+                "inblock": 0,
+                "oublock": 24
+              },
+              "untrack": {
+                "wall_ms": 40.75033699996311,
+                "rss_kib": 9584,
+                "inblock": 0,
+                "oublock": 1528
+              }
+            }
+          ]
+        }
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 58.63394400000743,
+          "rss_kib": 17740,
+          "inblock": 0,
+          "oublock": 2256,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 38.96947599992018,
+          "rss_kib": 9712,
+          "inblock": 0,
+          "oublock": 1528,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 61.761177999983374,
+          "rss_kib": 17868,
+          "inblock": 0,
+          "oublock": 2240,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 41.67763299994931,
+          "rss_kib": 9716,
+          "inblock": 0,
+          "oublock": 1512,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "delete_1000": {
+        "base": {
+          "wall_ms": 85.24062599997251,
+          "rss_kib": 16144,
+          "inblock": 0,
+          "oublock": 2056,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 79.34854400002678,
+          "rss_kib": 9780,
+          "inblock": 0,
+          "oublock": 1392,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "add_10": {
+        "base": {
+          "wall_ms": 618.1855380000343,
+          "rss_kib": 20440,
+          "inblock": 0,
+          "oublock": 20512,
+          "targeted_build_ms": 31.966811000074813,
+          "targeted_build_rss_kib": 10276,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 505.2723019999803,
+          "rss_kib": 13908,
+          "inblock": 0,
+          "oublock": 13848,
+          "targeted_build_ms": 30.299388999992516,
+          "targeted_build_rss_kib": 10696,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "add_100": {
+        "base": {
+          "wall_ms": 6086.504198999933,
+          "rss_kib": 21044,
+          "inblock": 0,
+          "oublock": 206368,
+          "targeted_build_ms": 37.84118999999464,
+          "targeted_build_rss_kib": 10428,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 5514.825442000074,
+          "rss_kib": 14156,
+          "inblock": 248,
+          "oublock": 139560,
+          "targeted_build_ms": 35.65091799998754,
+          "targeted_build_rss_kib": 10716,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "add_1000": {
+        "base": {
+          "wall_ms": 68270.03168600003,
+          "rss_kib": 23480,
+          "inblock": 0,
+          "oublock": 2184080,
+          "targeted_build_ms": 46.13084200002504,
+          "targeted_build_rss_kib": 10712,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 53281.89145099998,
+          "rss_kib": 16108,
+          "inblock": 0,
+          "oublock": 1479448,
+          "targeted_build_ms": 39.840831999981674,
+          "targeted_build_rss_kib": 10876,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "mixed_50": {
+        "base": {
+          "wall_ms": 4975.9784999999965,
+          "rss_kib": 22692,
+          "inblock": 0,
+          "oublock": 229976,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 3249.390991000041,
+          "rss_kib": 14224,
+          "inblock": 0,
+          "oublock": 156008,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "repeated_sessions": {
+        "base": {
+          "cycles": 5,
+          "samples_ms": [
+            184.35239400002956,
+            204.18999700018503,
+            188.4722080000074,
+            193.79275600010715,
+            191.69525199993132
+          ],
+          "median_ms": 191.69525199993132,
+          "total_ms": 962.5026070002605,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "cycles": 5,
+          "samples_ms": [
+            153.63810100006958,
+            137.00364300007095,
+            160.35613200006082,
+            159.9047759999621,
+            148.42281500000354
+          ],
+          "median_ms": 153.63810100006958,
+          "total_ms": 759.325467000167,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 64,
+        "adds": 66,
+        "wall_ms": 3435.8548330000076,
+        "rss_kib": 14328,
+        "inblock": 0,
+        "oublock": 100672,
+        "sizes_before": {
+          ".nift/tracked.json": 776574,
+          ".nift/public/tracked-cache.bin": 0,
+          ".nift/public/tracking-index.bin": 0,
+          ".nift/public/tracked-overlay.bin": 0,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 0,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 781372,
+          ".nift/public/tracked-cache.bin": 0,
+          ".nift/public/tracking-index.bin": 0,
+          ".nift/public/tracked-overlay.bin": 0,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 0,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "overlay_after": {
+          "present": false,
+          "size": 0,
+          "ops": 0,
+          "final_count": 0
+        },
+        "cache_retired": true,
+        "json_bytes": 781372
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 0,
+          "crash_wall_ms": 90.19013399995401,
+          "recover_rc": 0,
+          "recover_wall_ms": 62.95004800006154,
+          "recover_rss_kib": 11248,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 11001
+        },
+        "after-json": {
+          "crash_rc": 0,
+          "crash_wall_ms": 90.68059799994899,
+          "recover_rc": 0,
+          "recover_wall_ms": 62.43470399999751,
+          "recover_rss_kib": 11500,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 11001
+        },
+        "after-overlay": {
+          "crash_rc": 0,
+          "crash_wall_ms": 85.2545340000006,
+          "recover_rc": 0,
+          "recover_wall_ms": 71.69105599996328,
+          "recover_rss_kib": 11628,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 11001
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 68.96132800000032,
+          "rss_kib": 12772,
+          "inblock": 0,
+          "oublock": 8
+        },
+        "cand": {
+          "wall_ms": 70.24047200002315,
+          "rss_kib": 12804,
+          "inblock": 0,
+          "oublock": 8
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 1177912,
+        ".nift/public/tracked-cache.bin": 0,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 0,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 798464,
+        ".nift/public/tracked-cache.bin": 0,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 0,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    }
+  },
+  "track_100000": {
+    "pages": 100000,
+    "init": {
+      "base": {
+        "wall_ms": 270.92658800006575,
+        "rss_kib": 32272,
+        "inblock": 0,
+        "oublock": 9696
+      },
+      "cand": {
+        "wall_ms": 362.4510829999963,
+        "rss_kib": 42652,
+        "inblock": 0,
+        "oublock": 9728
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 7346574,
+        ".nift/public/tracked-cache.bin": 4935360,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 7346574,
+        ".nift/public/tracked-cache.bin": 4935360,
+        ".nift/public/tracking-index.bin": 12728,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 1052.5283450000416,
+          "track_min_ms": 923.5031860000618,
+          "track_max_ms": 1093.3701980000023,
+          "build_median_ms": 248.27837999998792,
+          "untrack_median_ms": 356.07568000000356,
+          "max_rss_kib": 111372,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 1093.3701980000023,
+                "rss_kib": 109788,
+                "inblock": 0,
+                "oublock": 21072
+              },
+              "build": {
+                "wall_ms": 267.5218640000594,
+                "rss_kib": 35580,
+                "inblock": 0,
+                "oublock": 9688
+              },
+              "untrack": {
+                "wall_ms": 359.71311200000855,
+                "rss_kib": 107248,
+                "inblock": 0,
+                "oublock": 21064
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 923.5031860000618,
+                "rss_kib": 111372,
+                "inblock": 0,
+                "oublock": 30712
+              },
+              "build": {
+                "wall_ms": 238.36314900006528,
+                "rss_kib": 35584,
+                "inblock": 0,
+                "oublock": 9688
+              },
+              "untrack": {
+                "wall_ms": 356.07568000000356,
+                "rss_kib": 107168,
+                "inblock": 0,
+                "oublock": 21064
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 1052.5283450000416,
+                "rss_kib": 111172,
+                "inblock": 0,
+                "oublock": 30712
+              },
+              "build": {
+                "wall_ms": 248.27837999998792,
+                "rss_kib": 35580,
+                "inblock": 0,
+                "oublock": 9688
+              },
+              "untrack": {
+                "wall_ms": 332.84842099999423,
+                "rss_kib": 107376,
+                "inblock": 0,
+                "oublock": 21064
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 9.384871000065687,
+          "track_min_ms": 9.342087000050014,
+          "track_max_ms": 29.961440999954903,
+          "build_median_ms": 92.54434100000708,
+          "untrack_median_ms": 9.206059999996796,
+          "max_rss_kib": 33164,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 29.961440999954903,
+                "rss_kib": 17780,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 92.54434100000708,
+                "rss_kib": 32872,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 11.045936999948935,
+                "rss_kib": 6656,
+                "inblock": 0,
+                "oublock": 32
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 9.384871000065687,
+                "rss_kib": 6784,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 81.58336400003918,
+                "rss_kib": 33128,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 9.206059999996796,
+                "rss_kib": 6656,
+                "inblock": 0,
+                "oublock": 32
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 9.342087000050014,
+                "rss_kib": 6784,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 112.2367390000818,
+                "rss_kib": 33164,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 8.880373000010877,
+                "rss_kib": 6656,
+                "inblock": 0,
+                "oublock": 32
+              }
+            }
+          ]
+        }
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 535.2015740000979,
+          "rss_kib": 111072,
+          "inblock": 0,
+          "oublock": 30704,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 11.997199999996155,
+          "rss_kib": 6784,
+          "inblock": 0,
+          "oublock": 32,
+          "overlay_after": {
+            "present": true,
+            "size": 830,
+            "base_count": 101000,
+            "final_count": 100990,
+            "op_count": 16
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 525.5863050000471,
+          "rss_kib": 111256,
+          "inblock": 0,
+          "oublock": 30688,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 31.074513000021398,
+          "rss_kib": 6784,
+          "inblock": 0,
+          "oublock": 64,
+          "overlay_after": {
+            "present": true,
+            "size": 4440,
+            "base_count": 101000,
+            "final_count": 100890,
+            "op_count": 116
+          }
+        }
+      },
+      "delete_1000": {
+        "base": {
+          "wall_ms": 763.7056339999617,
+          "rss_kib": 110556,
+          "inblock": 0,
+          "oublock": 30496,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 290.12967799997114,
+          "rss_kib": 7784,
+          "inblock": 0,
+          "oublock": 368,
+          "overlay_after": {
+            "present": true,
+            "size": 37370,
+            "base_count": 101000,
+            "final_count": 100000,
+            "op_count": 1006
+          }
+        }
+      },
+      "add_10": {
+        "base": {
+          "wall_ms": 6800.0618080000095,
+          "rss_kib": 130400,
+          "inblock": 0,
+          "oublock": 218168,
+          "targeted_build_ms": 268.4233630000108,
+          "targeted_build_rss_kib": 35328,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 107.02073900006326,
+          "rss_kib": 33384,
+          "inblock": 0,
+          "oublock": 968,
+          "targeted_build_ms": 96.8905969999696,
+          "targeted_build_rss_kib": 33028,
+          "overlay_after": {
+            "present": true,
+            "size": 38050,
+            "base_count": 101000,
+            "final_count": 100010,
+            "op_count": 1016
+          }
+        }
+      },
+      "add_100": {
+        "base": {
+          "wall_ms": 64743.94788799998,
+          "rss_kib": 128956,
+          "inblock": 0,
+          "oublock": 2087208,
+          "targeted_build_ms": 288.9980559999685,
+          "targeted_build_rss_kib": 35328,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 558.6951210000279,
+          "rss_kib": 33424,
+          "inblock": 0,
+          "oublock": 10112,
+          "targeted_build_ms": 124.97190399994906,
+          "targeted_build_rss_kib": 33216,
+          "overlay_after": {
+            "present": true,
+            "size": 45130,
+            "base_count": 101000,
+            "final_count": 100110,
+            "op_count": 1116
+          }
+        }
+      },
+      "add_1000": {
+        "base": {
+          "wall_ms": 619383.2916210002,
+          "rss_kib": 131812,
+          "inblock": 0,
+          "oublock": 20992704,
+          "targeted_build_ms": 252.91087799996603,
+          "targeted_build_rss_kib": 35452,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 8075.189189999946,
+          "rss_kib": 70372,
+          "inblock": 0,
+          "oublock": 189232,
+          "targeted_build_ms": 262.0139149998977,
+          "targeted_build_rss_kib": 43116,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "mixed_50": {
+        "base": {
+          "wall_ms": 40777.95997899989,
+          "rss_kib": 130176,
+          "inblock": 0,
+          "oublock": 2110824,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 250.82236399998692,
+          "rss_kib": 34892,
+          "inblock": 0,
+          "oublock": 1216,
+          "overlay_after": {
+            "present": true,
+            "size": 3474,
+            "base_count": 101110,
+            "final_count": 101160,
+            "op_count": 50
+          }
+        }
+      },
+      "repeated_sessions": {
+        "base": {
+          "cycles": 5,
+          "samples_ms": [
+            1365.0877600000513,
+            1401.2227299999722,
+            1451.4944110001124,
+            1424.2747330001748,
+            1434.082670999942
+          ],
+          "median_ms": 1424.2747330001748,
+          "total_ms": 7076.162305000253,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "cycles": 5,
+          "samples_ms": [
+            18.400917999770172,
+            17.969451999761077,
+            18.121280000059414,
+            18.7226359998931,
+            18.975684000224646
+          ],
+          "median_ms": 18.400917999770172,
+          "total_ms": 92.18996999970841,
+          "overlay_after": {
+            "present": true,
+            "size": 3989,
+            "base_count": 101110,
+            "final_count": 101160,
+            "op_count": 60
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 64,
+        "adds": 66,
+        "wall_ms": 34837.0654790001,
+        "rss_kib": 66312,
+        "inblock": 0,
+        "oublock": 947592,
+        "sizes_before": {
+          ".nift/tracked.json": 7346574,
+          ".nift/public/tracked-cache.bin": 4935360,
+          ".nift/public/tracking-index.bin": 12728,
+          ".nift/public/tracked-overlay.bin": 0,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 7351372,
+          ".nift/public/tracked-cache.bin": 4935360,
+          ".nift/public/tracking-index.bin": 0,
+          ".nift/public/tracked-overlay.bin": 0,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "overlay_after": {
+          "present": false,
+          "size": 0,
+          "ops": 0,
+          "final_count": 0
+        },
+        "cache_retired": false,
+        "json_bytes": 7351372
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 0,
+          "crash_wall_ms": 565.7811450000736,
+          "recover_rc": 0,
+          "recover_wall_ms": 442.109420999941,
+          "recover_rss_kib": 47456,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 101001
+        },
+        "after-json": {
+          "crash_rc": 0,
+          "crash_wall_ms": 559.7589619999326,
+          "recover_rc": 0,
+          "recover_wall_ms": 428.05563599995367,
+          "recover_rss_kib": 47476,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 101001
+        },
+        "after-overlay": {
+          "crash_rc": 0,
+          "crash_wall_ms": 600.3039729998818,
+          "recover_rc": 0,
+          "recover_wall_ms": 459.719812000003,
+          "recover_rss_kib": 47580,
+          "wal_after": false,
+          "overlay": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          },
+          "tracked_json_valid": 101001
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 462.8746220000721,
+          "rss_kib": 42568,
+          "inblock": 0,
+          "oublock": 9688
+        },
+        "cand": {
+          "wall_ms": 291.7327679999744,
+          "rss_kib": 38496,
+          "inblock": 0,
+          "oublock": 8
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 10807912,
+        ".nift/public/tracked-cache.bin": 4953468,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 156,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 7368809,
+        ".nift/public/tracked-cache.bin": 4951040,
+        ".nift/public/tracking-index.bin": 12736,
+        ".nift/public/tracked-overlay.bin": 3989,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 156,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": true,
+        "size": 3989,
+        "base_count": 101110,
+        "final_count": 101160,
+        "op_count": 60
+      }
+    }
+  },
+  "track_1000000": {
+    "pages": 1000000,
+    "init": {
+      "base": {
+        "wall_ms": 2683.726029999889,
+        "rss_kib": 258612,
+        "inblock": 0,
+        "oublock": 99568
+      },
+      "cand": {
+        "wall_ms": 2817.6748590003626,
+        "rss_kib": 290424,
+        "inblock": 0,
+        "oublock": 99816
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 74846574,
+        ".nift/public/tracked-cache.bin": 50947856,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 74846574,
+        ".nift/public/tracked-cache.bin": 50947856,
+        ".nift/public/tracking-index.bin": 125224,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 8311.931920500228,
+          "track_min_ms": 7325.3617180007495,
+          "track_max_ms": 9298.502122999707,
+          "build_median_ms": 2664.000503999887,
+          "untrack_median_ms": 3158.5945255001207,
+          "max_rss_kib": 944916,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 7325.3617180007495,
+                "rss_kib": 929216,
+                "inblock": 0,
+                "oublock": 212672
+              },
+              "build": {
+                "wall_ms": 2638.189045999752,
+                "rss_kib": 291920,
+                "inblock": 0,
+                "oublock": 99560
+              },
+              "untrack": {
+                "wall_ms": 3151.222188000247,
+                "rss_kib": 928716,
+                "inblock": 0,
+                "oublock": 212672
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 9298.502122999707,
+                "rss_kib": 944916,
+                "inblock": 0,
+                "oublock": 312184
+              },
+              "build": {
+                "wall_ms": 2689.8119620000216,
+                "rss_kib": 291796,
+                "inblock": 0,
+                "oublock": 99560
+              },
+              "untrack": {
+                "wall_ms": 3165.966862999994,
+                "rss_kib": 928972,
+                "inblock": 0,
+                "oublock": 212672
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 13.773254500392795,
+          "track_min_ms": 9.816605000196432,
+          "track_max_ms": 17.72990400058916,
+          "build_median_ms": 7.327481499942223,
+          "untrack_median_ms": 8.756041000197001,
+          "max_rss_kib": 12544,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 17.72990400058916,
+                "rss_kib": 12544,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "build": {
+                "wall_ms": 7.502786999793898,
+                "rss_kib": 8576,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 9.216481000294152,
+                "rss_kib": 7040,
+                "inblock": 0,
+                "oublock": 32
+              }
+            },
+            {
+              "track": {
+                "wall_ms": 9.816605000196432,
+                "rss_kib": 6912,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 7.152176000090549,
+                "rss_kib": 8448,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "untrack": {
+                "wall_ms": 8.29560100009985,
+                "rss_kib": 6784,
+                "inblock": 0,
+                "oublock": 32
+              }
+            }
+          ]
+        }
+      },
+      "warm_tracking_candidate": {
+        "track_median_ms": 8.526005999556219,
+        "track_min_ms": 7.805526999618451,
+        "track_max_ms": 29.457867999553855,
+        "untrack_median_ms": 8.910106999792333,
+        "untrack_min_ms": 7.579684999655001,
+        "untrack_max_ms": 9.869320000689186,
+        "samples": [
+          {
+            "track_ms": 29.457867999553855,
+            "track_rss_kib": 6912,
+            "untrack_ms": 9.869320000689186,
+            "untrack_rss_kib": 7040
+          },
+          {
+            "track_ms": 8.814840999548323,
+            "track_rss_kib": 6912,
+            "untrack_ms": 9.014092999677814,
+            "untrack_rss_kib": 6912
+          },
+          {
+            "track_ms": 7.805526999618451,
+            "track_rss_kib": 6912,
+            "untrack_ms": 8.910106999792333,
+            "untrack_rss_kib": 6784
+          },
+          {
+            "track_ms": 8.245070999691961,
+            "track_rss_kib": 7040,
+            "untrack_ms": 7.693590000599215,
+            "untrack_rss_kib": 7040
+          },
+          {
+            "track_ms": 8.526005999556219,
+            "track_rss_kib": 6912,
+            "untrack_ms": 7.579684999655001,
+            "untrack_rss_kib": 6912
+          }
+        ]
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 5242.922341999474,
+          "rss_kib": 944668,
+          "inblock": 0,
+          "oublock": 312176,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 10.853380000298785,
+          "rss_kib": 6912,
+          "inblock": 0,
+          "oublock": 32,
+          "overlay_after": {
+            "present": true,
+            "size": 1323,
+            "base_count": 1001000,
+            "final_count": 1000990,
+            "op_count": 24
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 5875.029638000342,
+          "rss_kib": 944352,
+          "inblock": 0,
+          "oublock": 312160,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 31.323101999987557,
+          "rss_kib": 7296,
+          "inblock": 0,
+          "oublock": 64,
+          "overlay_after": {
+            "present": true,
+            "size": 4933,
+            "base_count": 1001000,
+            "final_count": 1000890,
+            "op_count": 124
+          }
+        }
+      },
+      "delete_1000": {
+        "cand": {
+          "wall_ms": 285.5295660001502,
+          "rss_kib": 7564,
+          "inblock": 0,
+          "oublock": 368,
+          "overlay_after": {
+            "present": true,
+            "size": 37863,
+            "base_count": 1001000,
+            "final_count": 1000000,
+            "op_count": 1014
+          }
+        }
+      },
+      "add_10": {
+        "cand": {
+          "wall_ms": 500.4284689994165,
+          "rss_kib": 272620,
+          "inblock": 0,
+          "oublock": 968,
+          "targeted_build_ms": 7.804142000168213,
+          "targeted_build_rss_kib": 8704,
+          "overlay_after": {
+            "present": true,
+            "size": 38543,
+            "base_count": 1001000,
+            "final_count": 1000010,
+            "op_count": 1024
+          }
+        }
+      },
+      "add_100": {
+        "cand": {
+          "wall_ms": 974.6140120005293,
+          "rss_kib": 272636,
+          "inblock": 0,
+          "oublock": 10216,
+          "targeted_build_ms": 9.183114999359532,
+          "targeted_build_rss_kib": 8808,
+          "overlay_after": {
+            "present": true,
+            "size": 45623,
+            "base_count": 1001000,
+            "final_count": 1000110,
+            "op_count": 1124
+          }
+        }
+      },
+      "add_1000": {
+        "cand": {
+          "wall_ms": 10402.662587000123,
+          "rss_kib": 505624,
+          "inblock": 0,
+          "oublock": 410352,
+          "targeted_build_ms": 3077.2701010000674,
+          "targeted_build_rss_kib": 326812,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        }
+      },
+      "mixed_50": {
+        "cand": {
+          "wall_ms": 544.6212110000488,
+          "rss_kib": 204920,
+          "inblock": 0,
+          "oublock": 1216,
+          "overlay_after": {
+            "present": true,
+            "size": 3474,
+            "base_count": 1001110,
+            "final_count": 1001160,
+            "op_count": 50
+          }
+        }
+      },
+      "repeated_sessions": {
+        "cand": {
+          "cycles": 3,
+          "samples_ms": [
+            16.639941999528673,
+            15.064118000736926,
+            15.607939000801707
+          ],
+          "median_ms": 15.607939000801707,
+          "total_ms": 47.311999001067306,
+          "overlay_after": {
+            "present": true,
+            "size": 3783,
+            "base_count": 1001110,
+            "final_count": 1001160,
+            "op_count": 56
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 61,
+        "current_ops": 56,
+        "adds": 7,
+        "wall_ms": 2354.277606999858,
+        "rss_kib": 502384,
+        "inblock": 0,
+        "oublock": 246184,
+        "sizes_before": {
+          ".nift/tracked.json": 74868671,
+          ".nift/public/tracked-cache.bin": 50963544,
+          ".nift/public/tracking-index.bin": 125240,
+          ".nift/public/tracked-overlay.bin": 3783,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 156,
+          ".nift/public/page-cache.bin": 79966654,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 31
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 74869024,
+          ".nift/public/tracked-cache.bin": 50966272,
+          ".nift/public/tracking-index.bin": 125248,
+          ".nift/public/tracked-overlay.bin": 219,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 156,
+          ".nift/public/page-cache.bin": 79966654,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 31
+        },
+        "overlay_after": {
+          "present": true,
+          "size": 219,
+          "base_count": 1001166,
+          "final_count": 1001167,
+          "op_count": 1
+        },
+        "cache_rebuilt": true,
+        "index_rebuilt": true,
+        "json_bytes": 74869024
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 137,
+          "crash_wall_ms": 6.595468999876175,
+          "recover_rc": 0,
+          "recover_wall_ms": 9.849992000454222,
+          "recover_rss_kib": 6656,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 299,
+            "base_count": 1001166,
+            "final_count": 1001168,
+            "op_count": 2
+          }
+        },
+        "after-json": {
+          "crash_rc": 137,
+          "crash_wall_ms": 6.089521999456338,
+          "recover_rc": 0,
+          "recover_wall_ms": 8.784335000200372,
+          "recover_rss_kib": 6784,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 379,
+            "base_count": 1001166,
+            "final_count": 1001169,
+            "op_count": 3
+          }
+        },
+        "after-overlay": {
+          "crash_rc": 137,
+          "crash_wall_ms": 6.504705000224931,
+          "recover_rc": 0,
+          "recover_wall_ms": 7.7865319999546045,
+          "recover_rss_kib": 7040,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 546,
+            "base_count": 1001166,
+            "final_count": 1001171,
+            "op_count": 5
+          }
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 5035.804576999908,
+          "rss_kib": 336732,
+          "inblock": 0,
+          "oublock": 99512
+        },
+        "cand": {
+          "wall_ms": 3206.8099289999736,
+          "rss_kib": 438984,
+          "inblock": 0,
+          "oublock": 99816
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "candidate_full_build": {
+      "wall_ms": 56833.08602299985,
+      "rss_kib": 452964,
+      "inblock": 0,
+      "oublock": 8365384
+    },
+    "candidate_full_sizes": {
+      ".nift/tracked.json": 74846574,
+      ".nift/public/tracked-cache.bin": 50947856,
+      ".nift/public/tracking-index.bin": 125224,
+      ".nift/public/tracked-overlay.bin": 0,
+      ".nift/public/tracking-wal.bin": 0,
+      ".nift/public/sidecar-cache.bin": 74,
+      ".nift/public/page-cache.bin": 79966032,
+      ".nift/public/page-cache-delta.bin": 0,
+      ".nift/public/authoritative-metadata": 31
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 108869472,
+        ".nift/public/tracked-cache.bin": 50947448,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 108,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 74869371,
+        ".nift/public/tracked-cache.bin": 50966272,
+        ".nift/public/tracking-index.bin": 125248,
+        ".nift/public/tracked-overlay.bin": 546,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 156,
+        ".nift/public/page-cache.bin": 79966654,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 31
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": true,
+        "size": 546,
+        "base_count": 1001166,
+        "final_count": 1001171,
+        "op_count": 5
+      }
+    }
+  },
+  "track_3000000": {
+    "pages": 3000000,
+    "init": {
+      "base": {
+        "wall_ms": 8805.676012999356,
+        "rss_kib": 768136,
+        "inblock": 0,
+        "oublock": 307088
+      },
+      "cand": {
+        "wall_ms": 9507.05531299991,
+        "rss_kib": 886280,
+        "inblock": 0,
+        "oublock": 307824
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 228846574,
+        ".nift/public/tracked-cache.bin": 157197856,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 228846574,
+        ".nift/public/tracked-cache.bin": 157197856,
+        ".nift/public/tracking-index.bin": 375224,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 24066.242717000023,
+          "track_min_ms": 24066.242717000023,
+          "track_max_ms": 24066.242717000023,
+          "build_median_ms": 8983.553754999775,
+          "untrack_median_ms": 9752.510645000257,
+          "max_rss_kib": 2838892,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 24066.242717000023,
+                "rss_kib": 2838576,
+                "inblock": 754072,
+                "oublock": 646264
+              },
+              "build": {
+                "wall_ms": 8983.553754999775,
+                "rss_kib": 868092,
+                "inblock": 8,
+                "oublock": 307080
+              },
+              "untrack": {
+                "wall_ms": 9752.510645000257,
+                "rss_kib": 2838892,
+                "inblock": 0,
+                "oublock": 646264
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 17.786350000278617,
+          "track_min_ms": 17.786350000278617,
+          "track_max_ms": 17.786350000278617,
+          "build_median_ms": 7.325710999793955,
+          "untrack_median_ms": 10.695808000491525,
+          "max_rss_kib": 8448,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 17.786350000278617,
+                "rss_kib": 6852,
+                "inblock": 1400,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 7.325710999793955,
+                "rss_kib": 8448,
+                "inblock": 128,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 10.695808000491525,
+                "rss_kib": 7112,
+                "inblock": 0,
+                "oublock": 32
+              }
+            }
+          ]
+        }
+      },
+      "warm_tracking_candidate": {
+        "track_median_ms": 10.785772999952314,
+        "track_min_ms": 9.628584999518353,
+        "track_max_ms": 15.647491999516205,
+        "untrack_median_ms": 10.14424599998165,
+        "untrack_min_ms": 9.727058000862598,
+        "untrack_max_ms": 10.509749999982887,
+        "samples": [
+          {
+            "track_ms": 15.647491999516205,
+            "track_rss_kib": 7372,
+            "untrack_ms": 10.14424599998165,
+            "untrack_rss_kib": 7240
+          },
+          {
+            "track_ms": 10.858856000595551,
+            "track_rss_kib": 7368,
+            "untrack_ms": 10.169486999984656,
+            "untrack_rss_kib": 7248
+          },
+          {
+            "track_ms": 9.628584999518353,
+            "track_rss_kib": 7240,
+            "untrack_ms": 9.727058000862598,
+            "untrack_rss_kib": 7108
+          },
+          {
+            "track_ms": 10.785772999952314,
+            "track_rss_kib": 7236,
+            "untrack_ms": 10.509749999982887,
+            "untrack_rss_kib": 7240
+          },
+          {
+            "track_ms": 10.405775999970501,
+            "track_rss_kib": 7244,
+            "untrack_ms": 10.091764000208059,
+            "untrack_rss_kib": 7244
+          }
+        ]
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 16514.85896899976,
+          "rss_kib": 2885680,
+          "inblock": 0,
+          "oublock": 953296,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 15.822260999811988,
+          "rss_kib": 7112,
+          "inblock": 136,
+          "oublock": 40,
+          "overlay_after": {
+            "present": true,
+            "size": 1211,
+            "base_count": 3001000,
+            "final_count": 3000990,
+            "op_count": 22
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 17911.474285000622,
+          "rss_kib": 2885636,
+          "inblock": 0,
+          "oublock": 953272,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 38.20971700042719,
+          "rss_kib": 7252,
+          "inblock": 336,
+          "oublock": 56,
+          "overlay_after": {
+            "present": true,
+            "size": 4821,
+            "base_count": 3001000,
+            "final_count": 3000890,
+            "op_count": 122
+          }
+        }
+      },
+      "delete_1000": {
+        "cand": {
+          "wall_ms": 327.9707880001297,
+          "rss_kib": 7600,
+          "inblock": 2272,
+          "oublock": 368,
+          "overlay_after": {
+            "present": true,
+            "size": 37751,
+            "base_count": 3001000,
+            "final_count": 3000000,
+            "op_count": 1012
+          }
+        }
+      },
+      "add_10": {
+        "cand": {
+          "wall_ms": 1571.0663129993918,
+          "rss_kib": 803472,
+          "inblock": 305248,
+          "oublock": 976,
+          "targeted_build_ms": 8.252810999692883,
+          "targeted_build_rss_kib": 8448,
+          "overlay_after": {
+            "present": true,
+            "size": 38431,
+            "base_count": 3001000,
+            "final_count": 3000010,
+            "op_count": 1022
+          }
+        }
+      },
+      "add_100": {
+        "cand": {
+          "wall_ms": 1979.1574689998015,
+          "rss_kib": 803740,
+          "inblock": 8,
+          "oublock": 10192,
+          "targeted_build_ms": 9.211596000568534,
+          "targeted_build_rss_kib": 8420,
+          "overlay_after": {
+            "present": true,
+            "size": 45511,
+            "base_count": 3001000,
+            "final_count": 3000110,
+            "op_count": 1122
+          }
+        }
+      },
+      "mixed_50": {
+        "cand": {
+          "wall_ms": 1771.714331000112,
+          "rss_kib": 803536,
+          "inblock": 0,
+          "oublock": 5616,
+          "overlay_after": {
+            "present": true,
+            "size": 48841,
+            "base_count": 3001000,
+            "final_count": 3000160,
+            "op_count": 1172
+          }
+        }
+      },
+      "repeated_sessions": {
+        "cand": {
+          "cycles": 2,
+          "samples_ms": [
+            26.00024400089751,
+            25.693432000480243
+          ],
+          "median_ms": 25.846838000688876,
+          "total_ms": 51.69367600137775,
+          "overlay_after": {
+            "present": true,
+            "size": 49047,
+            "base_count": 3001000,
+            "final_count": 3000160,
+            "op_count": 1176
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 1181,
+        "current_ops": 1176,
+        "adds": 7,
+        "wall_ms": 6504.399846999149,
+        "rss_kib": 1364920,
+        "inblock": 0,
+        "oublock": 755184,
+        "sizes_before": {
+          ".nift/tracked.json": 228859071,
+          ".nift/public/tracked-cache.bin": 157197856,
+          ".nift/public/tracking-index.bin": 375224,
+          ".nift/public/tracked-overlay.bin": 49047,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 241966032,
+          ".nift/public/page-cache-delta.bin": 462,
+          ".nift/public/authoritative-metadata": 31
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 228790244,
+          ".nift/public/tracked-cache.bin": 157161360,
+          ".nift/public/tracking-index.bin": 375120,
+          ".nift/public/tracked-overlay.bin": 219,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 241966032,
+          ".nift/public/page-cache-delta.bin": 462,
+          ".nift/public/authoritative-metadata": 31
+        },
+        "overlay_after": {
+          "present": true,
+          "size": 219,
+          "base_count": 3000166,
+          "final_count": 3000167,
+          "op_count": 1
+        },
+        "cache_rebuilt": true,
+        "index_rebuilt": true,
+        "json_bytes": 228790244
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 137,
+          "crash_wall_ms": 12.826678000237735,
+          "recover_rc": 0,
+          "recover_wall_ms": 15.63768899995921,
+          "recover_rss_kib": 7372,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 299,
+            "base_count": 3000166,
+            "final_count": 3000168,
+            "op_count": 2
+          }
+        },
+        "after-json": {
+          "crash_rc": 137,
+          "crash_wall_ms": 10.045617999821843,
+          "recover_rc": 0,
+          "recover_wall_ms": 16.024144999391865,
+          "recover_rss_kib": 7372,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 379,
+            "base_count": 3000166,
+            "final_count": 3000169,
+            "op_count": 3
+          }
+        },
+        "after-overlay": {
+          "crash_rc": 137,
+          "crash_wall_ms": 12.826328000301146,
+          "recover_rc": 0,
+          "recover_wall_ms": 13.713211999856867,
+          "recover_rss_kib": 7376,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 546,
+            "base_count": 3000166,
+            "final_count": 3000171,
+            "op_count": 5
+          }
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 14109.855335999782,
+          "rss_kib": 992800,
+          "inblock": 16,
+          "oublock": 307032
+        },
+        "cand": {
+          "wall_ms": 10658.959768999921,
+          "rss_kib": 1369940,
+          "inblock": 128,
+          "oublock": 307704
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "candidate_full_build": {
+      "wall_ms": 182662.544969,
+      "rss_kib": 1289340,
+      "inblock": 205560,
+      "oublock": 25088048
+    },
+    "candidate_full_sizes": {
+      ".nift/tracked.json": 228846574,
+      ".nift/public/tracked-cache.bin": 157197856,
+      ".nift/public/tracking-index.bin": 375224,
+      ".nift/public/tracked-overlay.bin": 0,
+      ".nift/public/tracking-wal.bin": 0,
+      ".nift/public/sidecar-cache.bin": 74,
+      ".nift/public/page-cache.bin": 241966032,
+      ".nift/public/page-cache-delta.bin": 0,
+      ".nift/public/authoritative-metadata": 31
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 330869472,
+        ".nift/public/tracked-cache.bin": 157197448,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 108,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 228790591,
+        ".nift/public/tracked-cache.bin": 157161360,
+        ".nift/public/tracking-index.bin": 375120,
+        ".nift/public/tracked-overlay.bin": 546,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 241966032,
+        ".nift/public/page-cache-delta.bin": 462,
+        ".nift/public/authoritative-metadata": 31
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": true,
+        "size": 546,
+        "base_count": 3000166,
+        "final_count": 3000171,
+        "op_count": 5
+      }
+    }
+  },
+  "track_7000000": {
+    "pages": 7000000,
+    "init": {
+      "base": {
+        "wall_ms": 19986.581415999353,
+        "rss_kib": 1787936,
+        "inblock": 0,
+        "oublock": 722128
+      },
+      "cand": {
+        "wall_ms": 20866.64413499966,
+        "rss_kib": 2007252,
+        "inblock": 0,
+        "oublock": 723840
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 536846574,
+        ".nift/public/tracked-cache.bin": 369697856,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 536846574,
+        ".nift/public/tracked-cache.bin": 369697856,
+        ".nift/public/tracking-index.bin": 875224,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 53078.384755000116,
+          "track_min_ms": 53078.384755000116,
+          "track_max_ms": 53078.384755000116,
+          "build_median_ms": 21400.36933400006,
+          "untrack_median_ms": 22970.810694000647,
+          "max_rss_kib": 6397380,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 53078.384755000116,
+                "rss_kib": 6397380,
+                "inblock": 0,
+                "oublock": 1513448
+              },
+              "build": {
+                "wall_ms": 21400.36933400006,
+                "rss_kib": 2020424,
+                "inblock": 0,
+                "oublock": 722120
+              },
+              "untrack": {
+                "wall_ms": 22970.810694000647,
+                "rss_kib": 6397380,
+                "inblock": 0,
+                "oublock": 1513448
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 18.44151499972213,
+          "track_min_ms": 18.44151499972213,
+          "track_max_ms": 18.44151499972213,
+          "build_median_ms": 6337.290696000309,
+          "untrack_median_ms": 15.648489999875892,
+          "max_rss_kib": 1865584,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 18.44151499972213,
+                "rss_kib": 7852,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 6337.290696000309,
+                "rss_kib": 1865584,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 15.648489999875892,
+                "rss_kib": 8624,
+                "inblock": 0,
+                "oublock": 32
+              }
+            }
+          ]
+        }
+      },
+      "warm_tracking_candidate": {
+        "track_median_ms": 13.604933000351593,
+        "track_min_ms": 12.93277999957354,
+        "track_max_ms": 14.875314000164508,
+        "untrack_median_ms": 13.178518999666267,
+        "untrack_min_ms": 12.888649000160513,
+        "untrack_max_ms": 13.849468999978853,
+        "samples": [
+          {
+            "track_ms": 14.666247000604926,
+            "track_rss_kib": 8880,
+            "untrack_ms": 13.849468999978853,
+            "untrack_rss_kib": 8876
+          },
+          {
+            "track_ms": 14.875314000164508,
+            "track_rss_kib": 8884,
+            "untrack_ms": 13.439676999951189,
+            "untrack_rss_kib": 8500
+          },
+          {
+            "track_ms": 12.93277999957354,
+            "track_rss_kib": 8876,
+            "untrack_ms": 13.006343000597553,
+            "untrack_rss_kib": 8752
+          },
+          {
+            "track_ms": 13.604933000351593,
+            "track_rss_kib": 8884,
+            "untrack_ms": 13.178518999666267,
+            "untrack_rss_kib": 8624
+          },
+          {
+            "track_ms": 13.306041999385343,
+            "track_rss_kib": 8876,
+            "untrack_ms": 12.888649000160513,
+            "untrack_rss_kib": 8752
+          }
+        ]
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 38878.58939199941,
+          "rss_kib": 6506576,
+          "inblock": 0,
+          "oublock": 2235520,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 17.094757999984722,
+          "rss_kib": 8756,
+          "inblock": 0,
+          "oublock": 32,
+          "overlay_after": {
+            "present": true,
+            "size": 1211,
+            "base_count": 7001000,
+            "final_count": 7000990,
+            "op_count": 22
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 42397.465543999715,
+          "rss_kib": 6506656,
+          "inblock": 0,
+          "oublock": 2235504,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 38.59817800002929,
+          "rss_kib": 8636,
+          "inblock": 0,
+          "oublock": 64,
+          "overlay_after": {
+            "present": true,
+            "size": 4821,
+            "base_count": 7001000,
+            "final_count": 7000890,
+            "op_count": 122
+          }
+        }
+      },
+      "delete_1000": {
+        "cand": {
+          "wall_ms": 297.6918329995897,
+          "rss_kib": 8852,
+          "inblock": 0,
+          "oublock": 368,
+          "overlay_after": {
+            "present": true,
+            "size": 37751,
+            "base_count": 7001000,
+            "final_count": 7000000,
+            "op_count": 1012
+          }
+        }
+      },
+      "add_10": {
+        "cand": {
+          "wall_ms": 3272.97617000022,
+          "rss_kib": 1866092,
+          "inblock": 0,
+          "oublock": 968,
+          "targeted_build_ms": 6475.7747159992505,
+          "targeted_build_rss_kib": 1865840,
+          "overlay_after": {
+            "present": true,
+            "size": 38431,
+            "base_count": 7001000,
+            "final_count": 7000010,
+            "op_count": 1022
+          }
+        }
+      },
+      "add_100": {
+        "cand": {
+          "wall_ms": 4025.8837459996357,
+          "rss_kib": 1866096,
+          "inblock": 0,
+          "oublock": 10200,
+          "targeted_build_ms": 6441.447857999265,
+          "targeted_build_rss_kib": 1865892,
+          "overlay_after": {
+            "present": true,
+            "size": 45511,
+            "base_count": 7001000,
+            "final_count": 7000110,
+            "op_count": 1122
+          }
+        }
+      },
+      "mixed_50": {
+        "cand": {
+          "wall_ms": 3553.113108000616,
+          "rss_kib": 1866152,
+          "inblock": 0,
+          "oublock": 5616,
+          "overlay_after": {
+            "present": true,
+            "size": 48841,
+            "base_count": 7001000,
+            "final_count": 7000160,
+            "op_count": 1172
+          }
+        }
+      },
+      "repeated_sessions": {
+        "cand": {
+          "cycles": 2,
+          "samples_ms": [
+            34.51691499867593,
+            36.91900200010423
+          ],
+          "median_ms": 35.71795849939008,
+          "total_ms": 71.43591699878016,
+          "overlay_after": {
+            "present": true,
+            "size": 49047,
+            "base_count": 7001000,
+            "final_count": 7000160,
+            "op_count": 1176
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 1181,
+        "current_ops": 1176,
+        "adds": 7,
+        "wall_ms": 15442.512283000724,
+        "rss_kib": 3143392,
+        "inblock": 0,
+        "oublock": 1772760,
+        "sizes_before": {
+          ".nift/tracked.json": 536859071,
+          ".nift/public/tracked-cache.bin": 369697856,
+          ".nift/public/tracking-index.bin": 875224,
+          ".nift/public/tracked-overlay.bin": 49047,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 536790244,
+          ".nift/public/tracked-cache.bin": 369661360,
+          ".nift/public/tracking-index.bin": 875120,
+          ".nift/public/tracked-overlay.bin": 219,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "overlay_after": {
+          "present": true,
+          "size": 219,
+          "base_count": 7000166,
+          "final_count": 7000167,
+          "op_count": 1
+        },
+        "cache_rebuilt": true,
+        "index_rebuilt": true,
+        "json_bytes": 536790244
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 137,
+          "crash_wall_ms": 12.862505999692075,
+          "recover_rc": 0,
+          "recover_wall_ms": 16.4616889996978,
+          "recover_rss_kib": 8752,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 299,
+            "base_count": 7000166,
+            "final_count": 7000168,
+            "op_count": 2
+          }
+        },
+        "after-json": {
+          "crash_rc": 137,
+          "crash_wall_ms": 13.310819999787782,
+          "recover_rc": 0,
+          "recover_wall_ms": 16.25637300003291,
+          "recover_rss_kib": 8888,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 379,
+            "base_count": 7000166,
+            "final_count": 7000169,
+            "op_count": 3
+          }
+        },
+        "after-overlay": {
+          "crash_rc": 137,
+          "crash_wall_ms": 13.622090000353637,
+          "recover_rc": 0,
+          "recover_wall_ms": 15.679735000048822,
+          "recover_rss_kib": 8884,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 546,
+            "base_count": 7000166,
+            "final_count": 7000171,
+            "op_count": 5
+          }
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 31733.76184799963,
+          "rss_kib": 2305196,
+          "inblock": 0,
+          "oublock": 722072
+        },
+        "cand": {
+          "wall_ms": 35239.3787660003,
+          "rss_kib": 2360052,
+          "inblock": 0,
+          "oublock": 723720
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 774869472,
+        ".nift/public/tracked-cache.bin": 369697448,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 108,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 536790591,
+        ".nift/public/tracked-cache.bin": 369661360,
+        ".nift/public/tracking-index.bin": 875120,
+        ".nift/public/tracked-overlay.bin": 546,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": true,
+        "size": 546,
+        "base_count": 7000166,
+        "final_count": 7000171,
+        "op_count": 5
+      }
+    }
+  },
+  "track_10000000": {
+    "pages": 10000000,
+    "init": {
+      "base": {
+        "wall_ms": 29135.59217799957,
+        "rss_kib": 2552420,
+        "inblock": 0,
+        "oublock": 1033408
+      },
+      "cand": {
+        "wall_ms": 31723.096359999545,
+        "rss_kib": 2865768,
+        "inblock": 0,
+        "oublock": 1035856
+      }
+    },
+    "initial_sizes": {
+      "base": {
+        ".nift/tracked.json": 767846574,
+        ".nift/public/tracked-cache.bin": 529072856,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 767846574,
+        ".nift/public/tracked-cache.bin": 529072856,
+        ".nift/public/tracking-index.bin": 1250224,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "workloads": {
+      "single_cycle": {
+        "base": {
+          "track_median_ms": 77218.3256139997,
+          "track_min_ms": 77218.3256139997,
+          "track_max_ms": 77218.3256139997,
+          "build_median_ms": 32767.644653999923,
+          "untrack_median_ms": 32778.62088200072,
+          "max_rss_kib": 9717804,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 77218.3256139997,
+                "rss_kib": 9717804,
+                "inblock": 0,
+                "oublock": 2163840
+              },
+              "build": {
+                "wall_ms": 32767.644653999923,
+                "rss_kib": 2884420,
+                "inblock": 0,
+                "oublock": 1033400
+              },
+              "untrack": {
+                "wall_ms": 32778.62088200072,
+                "rss_kib": 9717776,
+                "inblock": 0,
+                "oublock": 2163840
+              }
+            }
+          ]
+        },
+        "cand": {
+          "track_median_ms": 18.943025000226044,
+          "track_min_ms": 18.943025000226044,
+          "track_max_ms": 18.943025000226044,
+          "build_median_ms": 9088.045159000103,
+          "untrack_median_ms": 20.659062000049744,
+          "max_rss_kib": 2662648,
+          "samples": [
+            {
+              "track": {
+                "wall_ms": 18.943025000226044,
+                "rss_kib": 8604,
+                "inblock": 0,
+                "oublock": 32
+              },
+              "build": {
+                "wall_ms": 9088.045159000103,
+                "rss_kib": 2662648,
+                "inblock": 0,
+                "oublock": 40
+              },
+              "untrack": {
+                "wall_ms": 20.659062000049744,
+                "rss_kib": 9884,
+                "inblock": 0,
+                "oublock": 32
+              }
+            }
+          ]
+        }
+      },
+      "warm_tracking_candidate": {
+        "track_median_ms": 18.96001399927627,
+        "track_min_ms": 17.05511000000115,
+        "track_max_ms": 20.691253000222787,
+        "untrack_median_ms": 20.683653000560298,
+        "untrack_min_ms": 19.51915000063309,
+        "untrack_max_ms": 23.264538000148605,
+        "samples": [
+          {
+            "track_ms": 18.755907000013394,
+            "track_rss_kib": 10012,
+            "untrack_ms": 19.51915000063309,
+            "untrack_rss_kib": 9884
+          },
+          {
+            "track_ms": 17.05511000000115,
+            "track_rss_kib": 10016,
+            "untrack_ms": 20.683653000560298,
+            "untrack_rss_kib": 9888
+          },
+          {
+            "track_ms": 19.66859500043938,
+            "track_rss_kib": 10016,
+            "untrack_ms": 21.384413999840035,
+            "untrack_rss_kib": 9760
+          },
+          {
+            "track_ms": 18.96001399927627,
+            "track_rss_kib": 10016,
+            "untrack_ms": 23.264538000148605,
+            "untrack_rss_kib": 9884
+          },
+          {
+            "track_ms": 20.691253000222787,
+            "track_rss_kib": 10016,
+            "untrack_ms": 19.71863599919743,
+            "untrack_rss_kib": 10012
+          }
+        ]
+      },
+      "delete_10": {
+        "base": {
+          "wall_ms": 60866.005928999584,
+          "rss_kib": 9873800,
+          "inblock": 0,
+          "oublock": 3197192,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 20.001234999654116,
+          "rss_kib": 9892,
+          "inblock": 0,
+          "oublock": 32,
+          "overlay_after": {
+            "present": true,
+            "size": 1221,
+            "base_count": 10001000,
+            "final_count": 10000990,
+            "op_count": 22
+          }
+        }
+      },
+      "delete_100": {
+        "base": {
+          "wall_ms": 63997.35577299998,
+          "rss_kib": 9873752,
+          "inblock": 0,
+          "oublock": 3197168,
+          "overlay_after": {
+            "present": false,
+            "size": 0,
+            "ops": 0,
+            "final_count": 0
+          }
+        },
+        "cand": {
+          "wall_ms": 49.99198599944066,
+          "rss_kib": 9900,
+          "inblock": 0,
+          "oublock": 64,
+          "overlay_after": {
+            "present": true,
+            "size": 4831,
+            "base_count": 10001000,
+            "final_count": 10000890,
+            "op_count": 122
+          }
+        }
+      },
+      "delete_1000": {
+        "cand": {
+          "wall_ms": 304.7638490006648,
+          "rss_kib": 10116,
+          "inblock": 0,
+          "oublock": 368,
+          "overlay_after": {
+            "present": true,
+            "size": 37761,
+            "base_count": 10001000,
+            "final_count": 10000000,
+            "op_count": 1012
+          }
+        }
+      },
+      "add_10": {
+        "cand": {
+          "wall_ms": 4609.908443999302,
+          "rss_kib": 2662896,
+          "inblock": 0,
+          "oublock": 968,
+          "targeted_build_ms": 9616.40880899995,
+          "targeted_build_rss_kib": 2662756,
+          "overlay_after": {
+            "present": true,
+            "size": 38441,
+            "base_count": 10001000,
+            "final_count": 10000010,
+            "op_count": 1022
+          }
+        }
+      },
+      "add_100": {
+        "cand": {
+          "wall_ms": 5741.931574000773,
+          "rss_kib": 2663160,
+          "inblock": 0,
+          "oublock": 10208,
+          "targeted_build_ms": 9689.933077000205,
+          "targeted_build_rss_kib": 2662688,
+          "overlay_after": {
+            "present": true,
+            "size": 45521,
+            "base_count": 10001000,
+            "final_count": 10000110,
+            "op_count": 1122
+          }
+        }
+      },
+      "mixed_50": {
+        "cand": {
+          "wall_ms": 5025.653099999545,
+          "rss_kib": 2663068,
+          "inblock": 0,
+          "oublock": 5616,
+          "overlay_after": {
+            "present": true,
+            "size": 48851,
+            "base_count": 10001000,
+            "final_count": 10000160,
+            "op_count": 1172
+          }
+        }
+      },
+      "repeated_sessions": {
+        "cand": {
+          "cycles": 2,
+          "samples_ms": [
+            44.02301099980832,
+            44.63424799996574
+          ],
+          "median_ms": 44.32862949988703,
+          "total_ms": 88.65725899977406,
+          "overlay_after": {
+            "present": true,
+            "size": 49057,
+            "base_count": 10001000,
+            "final_count": 10000160,
+            "op_count": 1176
+          }
+        }
+      },
+      "compaction": {
+        "ops_threshold": 1181,
+        "current_ops": 1176,
+        "adds": 7,
+        "wall_ms": 22619.71653599994,
+        "rss_kib": 4487272,
+        "inblock": 0,
+        "oublock": 2535944,
+        "sizes_before": {
+          ".nift/tracked.json": 767859076,
+          ".nift/public/tracked-cache.bin": 529072856,
+          ".nift/public/tracking-index.bin": 1250224,
+          ".nift/public/tracked-overlay.bin": 49057,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "sizes_after": {
+          ".nift/tracked.json": 767790251,
+          ".nift/public/tracked-cache.bin": 529036368,
+          ".nift/public/tracking-index.bin": 1250120,
+          ".nift/public/tracked-overlay.bin": 220,
+          ".nift/public/tracking-wal.bin": 0,
+          ".nift/public/sidecar-cache.bin": 74,
+          ".nift/public/page-cache.bin": 0,
+          ".nift/public/page-cache-delta.bin": 0,
+          ".nift/public/authoritative-metadata": 0
+        },
+        "overlay_after": {
+          "present": true,
+          "size": 220,
+          "base_count": 10000166,
+          "final_count": 10000167,
+          "op_count": 1
+        },
+        "cache_rebuilt": true,
+        "index_rebuilt": true,
+        "json_bytes": 767790251
+      },
+      "recovery": {
+        "after-wal": {
+          "crash_rc": 137,
+          "crash_wall_ms": 17.03260100020998,
+          "recover_rc": 0,
+          "recover_wall_ms": 22.013927999978478,
+          "recover_rss_kib": 10020,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 301,
+            "base_count": 10000166,
+            "final_count": 10000168,
+            "op_count": 2
+          }
+        },
+        "after-json": {
+          "crash_rc": 137,
+          "crash_wall_ms": 17.928635999851394,
+          "recover_rc": 0,
+          "recover_wall_ms": 20.966289999705623,
+          "recover_rss_kib": 10016,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 382,
+            "base_count": 10000166,
+            "final_count": 10000169,
+            "op_count": 3
+          }
+        },
+        "after-overlay": {
+          "crash_rc": 137,
+          "crash_wall_ms": 18.695485999160155,
+          "recover_rc": 0,
+          "recover_wall_ms": 18.396708000182116,
+          "recover_rss_kib": 9892,
+          "wal_after": false,
+          "overlay": {
+            "present": true,
+            "size": 551,
+            "base_count": 10000166,
+            "final_count": 10000171,
+            "op_count": 5
+          }
+        }
+      },
+      "status_after_mutations": {
+        "base": {
+          "wall_ms": 48766.906363999624,
+          "rss_kib": 3289652,
+          "inblock": 0,
+          "oublock": 1033352
+        },
+        "cand": {
+          "wall_ms": 54728.96157499963,
+          "rss_kib": 3366028,
+          "inblock": 0,
+          "oublock": 1035736
+        }
+      }
+    },
+    "notes": [],
+    "initial_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      }
+    },
+    "final_sizes": {
+      "base": {
+        ".nift/tracked.json": 1107869472,
+        ".nift/public/tracked-cache.bin": 529072448,
+        ".nift/public/tracking-index.bin": 0,
+        ".nift/public/tracked-overlay.bin": 0,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 108,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      },
+      "cand": {
+        ".nift/tracked.json": 767790602,
+        ".nift/public/tracked-cache.bin": 529036368,
+        ".nift/public/tracking-index.bin": 1250120,
+        ".nift/public/tracked-overlay.bin": 551,
+        ".nift/public/tracking-wal.bin": 0,
+        ".nift/public/sidecar-cache.bin": 74,
+        ".nift/public/page-cache.bin": 0,
+        ".nift/public/page-cache-delta.bin": 0,
+        ".nift/public/authoritative-metadata": 0
+      }
+    },
+    "final_overlay": {
+      "base": {
+        "present": false,
+        "size": 0,
+        "ops": 0,
+        "final_count": 0
+      },
+      "cand": {
+        "present": true,
+        "size": 551,
+        "base_count": 10000166,
+        "final_count": 10000171,
+        "op_count": 5
+      }
+    }
+  }
+}

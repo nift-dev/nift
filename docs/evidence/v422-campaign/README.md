@@ -163,3 +163,21 @@ validation optimisations. The historical sections above describe the
 previous round only. Current limits: realistic compound `page.*` expressions
 and insertion/`inject` composition remain refused conservatively; no new
 Linode full-scale or complete certification run has been performed yet.
+
+---
+
+# Final implementation and validation round (2026-12-26)
+
+See `round3-status.md` for the current progress register and commit list, and
+`linode-round3/README.md` for isolated Linode measurements (tracking up to
+10M entries, global incremental 100k/1M, hybrid-exp 10k/100k, template
+renderer comparison 50k), raw JSON, harnesses and deleted-instance
+infrastructure record. Headline changes: transactional tracking overlay
+correctness/durability and indexed compaction, hybrid stamp-table v2 with
+shared dependency dedup, lexical template insertion composition (`inject` +
+`@content`) and experimental fallback mode, page-cache validation witness,
+bounded header reads, lazy script-host loading and global no-op hot-path
+improvements. GCC/Clang warning gates and selected ASan/UBSan suites pass;
+full regression, cross-platform CI, real-corpus migration validation and
+independent reviews remain outstanding. No merge, tag or release has been
+performed.

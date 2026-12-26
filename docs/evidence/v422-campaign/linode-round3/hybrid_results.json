@@ -1,0 +1,1212 @@
+{
+  "hybrid_10000": {
+    "pages": 10000,
+    "modes": {
+      "modified": {
+        "base": {
+          "mode": "modified",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 1122.3088050001024,
+            "rss_kib": 14116,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 825.3441460001341,
+            "rss_kib": 15652,
+            "stats": null,
+            "built": 10000,
+            "info_files_rewritten": 10000
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 121.96195900014573,
+            "rss_kib": 11424,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 119.75745200015808,
+            "rss_kib": 12960,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null
+        },
+        "cand": {
+          "mode": "modified",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 1123.3256180003082,
+            "rss_kib": 14536,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 800.1796429998649,
+            "rss_kib": 16200,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 10000,
+            "info_files_rewritten": 10000
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 117.24442800004908,
+            "rss_kib": 11844,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 112.08272499970917,
+            "rss_kib": 13252,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 6704450,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null
+        }
+      },
+      "hash": {
+        "base": {
+          "mode": "hash",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 1293.950582999969,
+            "rss_kib": 13856,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 379.8221780007225,
+            "rss_kib": 12068,
+            "stats": null,
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 336.88979300040955,
+            "rss_kib": 11936,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 354.19652000018687,
+            "rss_kib": 13728,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 7737696,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 415.645134999977,
+            "rss_kib": 12324,
+            "stats": null,
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 347.78774400001566,
+            "rss_kib": 12320,
+            "stats": null,
+            "built": 0
+          }
+        },
+        "cand": {
+          "mode": "hash",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 1233.7323559995639,
+            "rss_kib": 14792,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 361.112888000207,
+            "rss_kib": 12744,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 357.4052779995327,
+            "rss_kib": 12744,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 349.7483600003761,
+            "rss_kib": 14664,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 7737696,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 412.7277300003698,
+            "rss_kib": 12744,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 361.85687799934385,
+            "rss_kib": 12740,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      },
+      "hybrid": {
+        "base": {
+          "mode": "hybrid",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 1225.0882309999724,
+            "rss_kib": 14116,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 1594.0444420002677,
+            "rss_kib": 16292,
+            "stats": null,
+            "built": 10000,
+            "info_files_rewritten": 10000
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 340.7566609994319,
+            "rss_kib": 11936,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 346.7753929999162,
+            "rss_kib": 13604,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 7737696,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 1424.014330999853,
+            "rss_kib": 16288,
+            "stats": null,
+            "built": 10000,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 331.0716730002241,
+            "rss_kib": 12324,
+            "stats": null,
+            "built": 0
+          }
+        },
+        "cand": {
+          "mode": "hybrid",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 1730.7683680000991,
+            "rss_kib": 14532,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 1654.9128879996715,
+            "rss_kib": 16836,
+            "stats": {
+              "hashes": 10000,
+              "hash_bytes": 88890,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 10000,
+            "info_files_rewritten": 10000
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 7737695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 394.91791499949613,
+            "rss_kib": 12744,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 423.1567749993701,
+            "rss_kib": 14536,
+            "stats": {
+              "hashes": 10000,
+              "hash_bytes": 88909,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 7737696,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 1467.969090999759,
+            "rss_kib": 17092,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 10000,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 383.6539730000368,
+            "rss_kib": 12868,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      },
+      "hybrid-exp": {
+        "cand": {
+          "mode": "hybrid-exp",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 1310.9995750000962,
+            "rss_kib": 14664,
+            "built": 10000
+          },
+          "sizes_after_full": {
+            "info_files": 10000,
+            "info_bytes": 8297695,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 196.53563700012455,
+            "rss_kib": 19912,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 10000,
+              "metadata_bytes": 468890
+            },
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 10000,
+            "info_bytes": 8297695,
+            "hybrid-refresh.bin": 658933,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 165.3270930000872,
+            "rss_kib": 15048,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 195.6892970001718,
+            "rss_kib": 16712,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 8,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 10000,
+            "info_bytes": 8297696,
+            "hybrid-refresh.bin": 658933,
+            "tracked-cache.bin": 0,
+            "page-cache.bin": 0
+          },
+          "overlay": {
+            "version": 2,
+            "size": 658933,
+            "records": 10000,
+            "dep_refs": 20000,
+            "unique_tokens": 10001,
+            "stamp_entries": 10001,
+            "bytes_per_page": 65.8933,
+            "v1_equivalent_size": 1028890,
+            "reduction_pct": 35.956905014141455
+          },
+          "relocate": {
+            "wall_ms": 536.8418789994394,
+            "rss_kib": 23624,
+            "stats": {
+              "hashes": 10001,
+              "hash_bytes": 88917,
+              "metadata_refreshes": 10000,
+              "metadata_bytes": 468890
+            },
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": {
+              "version": 2,
+              "size": 1317842,
+              "records": 20000,
+              "dep_refs": 40000,
+              "unique_tokens": 20002,
+              "stamp_entries": 20002,
+              "bytes_per_page": 65.8921,
+              "v1_equivalent_size": 2057780,
+              "reduction_pct": 35.95807131957741
+            }
+          },
+          "relocate_noop": {
+            "wall_ms": 195.22845999927085,
+            "rss_kib": 16544,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "corrupt_refresh": {
+            "wall_ms": 221.75316199991357,
+            "rss_kib": 20040,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 10000,
+              "metadata_bytes": 468890
+            },
+            "built": 0,
+            "overlay_after": {
+              "version": 2,
+              "size": 658933,
+              "records": 10000,
+              "dep_refs": 20000,
+              "unique_tokens": 10001,
+              "stamp_entries": 10001,
+              "bytes_per_page": 65.8933,
+              "v1_equivalent_size": 1028890,
+              "reduction_pct": 35.956905014141455
+            }
+          },
+          "compact_refresh": {
+            "wall_ms": 228.83579900008044,
+            "rss_kib": 22088,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 10000,
+              "metadata_bytes": 468890
+            },
+            "built": 0,
+            "overlay_after": {
+              "version": 2,
+              "size": 658933,
+              "records": 10000,
+              "dep_refs": 20000,
+              "unique_tokens": 10001,
+              "stamp_entries": 10001,
+              "bytes_per_page": 65.8933,
+              "v1_equivalent_size": 1028890,
+              "reduction_pct": 35.956905014141455
+            }
+          },
+          "compact_noop": {
+            "wall_ms": 165.6641130002754,
+            "rss_kib": 15172,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      }
+    }
+  },
+  "hybrid_100000": {
+    "pages": 100000,
+    "modes": {
+      "modified": {
+        "base": {
+          "mode": "modified",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 7544.161040999825,
+            "rss_kib": 77952,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678000
+          },
+          "touch": {
+            "wall_ms": 6990.003431000332,
+            "rss_kib": 90176,
+            "stats": null,
+            "built": 100000,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678000
+          },
+          "noop": {
+            "wall_ms": 163.45926299982239,
+            "rss_kib": 32616,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 260.85020499976963,
+            "rss_kib": 39056,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678106
+          },
+          "overlay": null
+        },
+        "cand": {
+          "mode": "modified",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 6916.760343000533,
+            "rss_kib": 78236,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678000
+          },
+          "touch": {
+            "wall_ms": 6014.183565000167,
+            "rss_kib": 91996,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 100000,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678000
+          },
+          "noop": {
+            "wall_ms": 147.03383799951553,
+            "rss_kib": 33284,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 231.1815619996196,
+            "rss_kib": 39540,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 0,
+            "info_bytes": 0,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 10678106
+          },
+          "overlay": null
+        }
+      },
+      "hash": {
+        "base": {
+          "mode": "hash",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 15198.332670999662,
+            "rss_kib": 70776,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 3346.3639199999307,
+            "rss_kib": 39384,
+            "stats": null,
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 3284.811025999261,
+            "rss_kib": 39376,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 3339.319303000593,
+            "rss_kib": 47448,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 100000,
+            "info_bytes": 77973229,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 4431.63773500055,
+            "rss_kib": 40912,
+            "stats": null,
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 3024.151204000191,
+            "rss_kib": 41052,
+            "stats": null,
+            "built": 0
+          }
+        },
+        "cand": {
+          "mode": "hash",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 14997.929122999267,
+            "rss_kib": 71096,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 3685.4176399992866,
+            "rss_kib": 40080,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 3241.450745000293,
+            "rss_kib": 39828,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 3564.8964210004124,
+            "rss_kib": 48144,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 100000,
+            "info_bytes": 77973229,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 4335.989641999731,
+            "rss_kib": 41748,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 3247.68370899983,
+            "rss_kib": 41748,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      },
+      "hybrid": {
+        "base": {
+          "mode": "hybrid",
+          "label": "base",
+          "full_build": {
+            "wall_ms": 15364.900657999897,
+            "rss_kib": 72180,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 17891.586810999797,
+            "rss_kib": 96600,
+            "stats": null,
+            "built": 100000,
+            "info_files_rewritten": 100000
+          },
+          "sizes_after_touch": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 3378.6363230010465,
+            "rss_kib": 40920,
+            "stats": null,
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 3298.35112299952,
+            "rss_kib": 48988,
+            "stats": null,
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 100000,
+            "info_bytes": 77973229,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 16197.601308998856,
+            "rss_kib": 96712,
+            "stats": null,
+            "built": 100000,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 3084.2493349991855,
+            "rss_kib": 40916,
+            "stats": null,
+            "built": 0
+          }
+        },
+        "cand": {
+          "mode": "hybrid",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 14824.885480000376,
+            "rss_kib": 72632,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 17344.29415699924,
+            "rss_kib": 98480,
+            "stats": {
+              "hashes": 100000,
+              "hash_bytes": 988890,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 100000,
+            "info_files_rewritten": 100000
+          },
+          "sizes_after_touch": {
+            "info_files": 100000,
+            "info_bytes": 77973228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 3603.6892650008667,
+            "rss_kib": 41364,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988915,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 4002.1985999992467,
+            "rss_kib": 49424,
+            "stats": {
+              "hashes": 100000,
+              "hash_bytes": 988909,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 100000,
+            "info_bytes": 77973229,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "overlay": null,
+          "relocate": {
+            "wall_ms": 18255.03667999874,
+            "rss_kib": 97428,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 100000,
+            "outputs_equal": true,
+            "overlay": null
+          },
+          "relocate_noop": {
+            "wall_ms": 3502.9821899988747,
+            "rss_kib": 41356,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988917,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      },
+      "hybrid-exp": {
+        "cand": {
+          "mode": "hybrid-exp",
+          "label": "cand",
+          "full_build": {
+            "wall_ms": 15209.727928000575,
+            "rss_kib": 73212,
+            "built": 100000
+          },
+          "sizes_after_full": {
+            "info_files": 100000,
+            "info_bytes": 83573228,
+            "hybrid-refresh.bin": 0,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "touch": {
+            "wall_ms": 1885.5068440007017,
+            "rss_kib": 97408,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 100000,
+              "metadata_bytes": 4788890
+            },
+            "built": 0,
+            "info_files_rewritten": 0
+          },
+          "sizes_after_touch": {
+            "info_files": 100000,
+            "info_bytes": 83573228,
+            "hybrid-refresh.bin": 6688933,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "noop": {
+            "wall_ms": 1278.1489899989538,
+            "rss_kib": 67088,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "edit_one": {
+            "wall_ms": 1412.8153719993861,
+            "rss_kib": 71044,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 8,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": null,
+            "output": "T:T1|edited1\n"
+          },
+          "sizes_final": {
+            "info_files": 100000,
+            "info_bytes": 83573229,
+            "hybrid-refresh.bin": 6688933,
+            "tracked-cache.bin": 4890456,
+            "page-cache.bin": 0
+          },
+          "overlay": {
+            "version": 2,
+            "size": 6688933,
+            "records": 100000,
+            "dep_refs": 200000,
+            "unique_tokens": 100001,
+            "stamp_entries": 100001,
+            "bytes_per_page": 66.88933,
+            "v1_equivalent_size": 10388890,
+            "reduction_pct": 35.614555549245395
+          },
+          "relocate": {
+            "wall_ms": 5567.125178000424,
+            "rss_kib": 147836,
+            "stats": {
+              "hashes": 100001,
+              "hash_bytes": 988917,
+              "metadata_refreshes": 100000,
+              "metadata_bytes": 4788890
+            },
+            "built": 0,
+            "outputs_equal": true,
+            "overlay": {
+              "version": 2,
+              "size": 6688933,
+              "records": 100000,
+              "dep_refs": 200000,
+              "unique_tokens": 100001,
+              "stamp_entries": 100001,
+              "bytes_per_page": 66.88933,
+              "v1_equivalent_size": 10388890,
+              "reduction_pct": 35.614555549245395
+            }
+          },
+          "relocate_noop": {
+            "wall_ms": 1288.619581999228,
+            "rss_kib": 67476,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          },
+          "corrupt_refresh": {
+            "wall_ms": 1565.9747529989545,
+            "rss_kib": 98120,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 100000,
+              "metadata_bytes": 4788890
+            },
+            "built": 0,
+            "overlay_after": {
+              "version": 2,
+              "size": 6688933,
+              "records": 100000,
+              "dep_refs": 200000,
+              "unique_tokens": 100001,
+              "stamp_entries": 100001,
+              "bytes_per_page": 66.88933,
+              "v1_equivalent_size": 10388890,
+              "reduction_pct": 35.614555549245395
+            }
+          },
+          "compact_refresh": {
+            "wall_ms": 1847.936590000245,
+            "rss_kib": 125824,
+            "stats": {
+              "hashes": 1,
+              "hash_bytes": 25,
+              "metadata_refreshes": 100000,
+              "metadata_bytes": 4788890
+            },
+            "built": 0,
+            "overlay_after": {
+              "version": 2,
+              "size": 6688933,
+              "records": 100000,
+              "dep_refs": 200000,
+              "unique_tokens": 100001,
+              "stamp_entries": 100001,
+              "bytes_per_page": 66.88933,
+              "v1_equivalent_size": 10388890,
+              "reduction_pct": 35.614555549245395
+            }
+          },
+          "compact_noop": {
+            "wall_ms": 1245.5273840005248,
+            "rss_kib": 67472,
+            "stats": {
+              "hashes": 0,
+              "hash_bytes": 0,
+              "metadata_refreshes": 0,
+              "metadata_bytes": 0
+            },
+            "built": 0
+          }
+        }
+      }
+    }
+  }
+}
