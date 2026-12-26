@@ -34,21 +34,21 @@ public:
     void expression_result() { expression_result_ = true; }
     void set_parallel_tasks(bool enabled) { parallel_tasks_ = enabled; }
     void set_module_names(const std::vector<std::string_view>* names) { module_names_ = names; }
-    void set_template_variables(const std::unordered_map<std::string, std::uint16_t>* variables) { template_variables_ = variables; }
+    void set_template_variables(
+        const std::unordered_map<std::string, std::uint16_t>* variables) { template_variables_ = variables; }
 private: SessionCompileContext* session_ = nullptr;
-    const std::unordered_map<std::string, std::uint16_t>* template_variables_ = nullptr; const std::vector<InvocationBinding>* invocation_ = nullptr;
+    const std::unordered_map<std::string, std::uint16_t>* template_variables_ = nullptr;
+    const std::vector<InvocationBinding>* invocation_ = nullptr;
     std::unordered_set<NodeId> invocation_shadows_;  // top-level `args := …` targets (rt/compiler_invocation.h)
     std::unordered_map<std::string, Binding> session_bindings_;
     mutable std::unordered_map<std::string, Binding> template_bindings_;
     bool session_function(NodeId id); bool session_admit(); bool invocation_prologue(); bool invocation_write(NodeId);
-    bool session_render(NodeId id);
-    bool session_order_call_types(const Node&, NodeId, std::uint16_t, bool&);
+    bool session_render(NodeId id); bool session_order_call_types(const Node&, NodeId, std::uint16_t, bool&);
     bool session_call_types(const Node& node, NodeId callee, std::uint16_t base);
     bool session_publish(std::string_view name, const Binding& binding);
     bool expression_result_ = false, variadic_parameters_ = false;
     struct Loop {
-        std::size_t start = 0;
-        std::vector<std::size_t> breaks;
+        std::size_t start = 0; std::vector<std::size_t> breaks;
         std::vector<std::size_t> continues;  // patched after the body (For) or to start (While)
         std::size_t try_depth = 0;           // CP13B: try scopes active at loop entry
     };
@@ -65,8 +65,7 @@ private:
     bool inject_live_environment(const Node&, std::uint16_t, std::uint16_t, std::uint16_t, std::uint16_t);
     bool inject_snapshot_environment(const Node&, std::uint16_t, std::uint16_t, std::uint16_t, std::uint16_t);
     bool inject_named_callables(std::uint16_t, const std::unordered_map<std::string_view, Binding>&);
-    bool stream_expression(const Node& node, std::uint16_t dst);
-    bool declare(const Node& node);
+    bool stream_expression(const Node& node, std::uint16_t dst); bool declare(const Node& node);
     bool assignment_expr(const Node& node, std::uint16_t dst);
     void assignment_value(std::uint16_t dst, std::uint16_t operand);  // P1: a register or a constant operand
     bool assign(const Node& node, const std::uint16_t* result = nullptr);
@@ -105,8 +104,7 @@ private:
     bool thread_call(const Node& node, std::string_view name, std::uint16_t dst);  // CP22, else `callable:<name>`
     bool await_expr(const Node& node, std::uint16_t dst);
     struct ForState;
-    bool for_loop(const Node& node);
-    bool for_setup(ForState& state, const Node& node);
+    bool for_loop(const Node& node); bool for_setup(ForState& state, const Node& node);
     bool for_prepare_bindings(ForState& state, const Node& node);
     bool for_step(ForState& state); bool for_emit_body(ForState& state); bool for_finish(ForState& state);
     bool for_read_source(const Binding& b, std::uint16_t& reg, bool& temp_owned);
@@ -339,8 +337,7 @@ private:
     std::unordered_set<NodeId> captured_bindings_;
     std::unordered_set<NodeId> forced_lambda_bodies_;  // R8: same-name schema may be registered later
     std::unordered_set<NodeId> selector_roots_;
-    std::unordered_map<NodeId, NodeId> direct_indexed_lambdas_;
-    std::unordered_set<std::string_view> declared_names_;
+    std::unordered_map<NodeId, NodeId> direct_indexed_lambdas_; std::unordered_set<std::string_view> declared_names_;
     std::vector<LambdaTask> lambda_tasks_;
     Program* program_ = nullptr;
     mutable std::vector<std::shared_ptr<const TextType>> text_types_;  // text_type_at memo, per NodeId

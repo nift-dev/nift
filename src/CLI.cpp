@@ -3923,6 +3923,98 @@ int run_cli(int argc, char** argv) {
                 if (project.lightweight_tracking() && !project.open()) return 1;
                 std::vector<TrackedInfo> created;
                 std::vector<std::string> removed_names;
+                // Batched operations previously revalidated existence, path
+                // conflicts and prerequisite reverse edges by rescanning the
+                // whole registry for every entry (O(operations * tracked),
+                // with path normalisation per pair). Build the lookup state
+                // once for batches on ordinary-sized projects, preserving the
+                // exact sequential semantics (including remove-then-add alias
+                // ordering and prerequisite dependency counts).
+                const std::size_t precompute_limit = 500000;
+                if (ops.size() > 1 && project.tracked.size() <= precompute_limit) {
+                    std::unordered_set<std::string> names;
+                    std::unordered_set<std::string> content_paths, output_paths;
+                    std::unordered_map<std::string, std::size_t> name_index;
+                    std::unordered_map<std::string, std::size_t> dependent_counts;
+                    names.reserve(project.tracked.size() + ops.size());
+                    name_index.reserve(project.tracked.size() + ops.size());
+                    content_paths.reserve(project.tracked.size() + ops.size());
+                    output_paths.reserve(project.tracked.size() + ops.size());
+                    auto content_key = [&](const TrackedInfo& info) {
+                        return project.content_path(info).lexically_normal().generic_string();
+                    };
+                    auto output_key = [&](const TrackedInfo& info) {
+                        return project.output_path(info).lexically_normal().generic_string();
+                    };
+                    for (std::size_t i = 0; i < project.tracked.size(); ++i) {
+                        const TrackedInfo& info = project.tracked[i];
+                        names.insert(info.name);
+                        name_index.emplace(info.name, i);
+                        content_paths.insert(content_key(info));
+                        output_paths.insert(output_key(info));
+                        for (const auto& dependency : info.pipeline().depends)
+                            ++dependent_counts[dependency];
+                    }
+                    std::unordered_set<std::string> removed;
+                    std::vector<TrackedInfo> added;
+                    added.reserve(ops.size());
+                    for (const auto& op : ops) {
+                        if (op.add) {
+                            if (names.count(op.info.name)) {
+                                if (op.ensure) continue;
+                                console::error("already tracking '" + op.info.name + "'"); return 1;
+                            }
+                            const std::string content = content_key(op.info);
+                            const std::string output = output_key(op.info);
+                            if (content_paths.count(content) || output_paths.count(output)) {
+                                console::error("tracked name resolves to a content/output path already managed by another tracked name");
+                                return 1;
+                            }
+                            names.insert(op.info.name);
+                            content_paths.insert(content);
+                            output_paths.insert(output);
+                            project.note_tracked_added(op.info);
+                            created.push_back(op.info);
+                            added.push_back(op.info);
+                        } else {
+                            const auto found = name_index.find(op.info.name);
+                            if (found == name_index.end() || removed.count(op.info.name)) continue;
+                            const auto dependent_count = dependent_counts.find(op.info.name);
+                            if (dependent_count != dependent_counts.end() && dependent_count->second > 0) {
+                                std::string dependent = op.info.name;
+                                for (const auto& info : project.tracked) {
+                                    if (removed.count(info.name)) continue;
+                                    if (std::find(info.pipeline().depends.begin(), info.pipeline().depends.end(), op.info.name) != info.pipeline().depends.end()) {
+                                        dependent = info.name;
+                                        break;
+                                    }
+                                }
+                                console::error("cannot remove prerequisite '" + op.info.name + "' while tracked item '" + dependent + "' depends on it");
+                                return 1;
+                            }
+                            const TrackedInfo& value = project.tracked[found->second];
+                            for (const auto& dependency : value.pipeline().depends) {
+                                auto count = dependent_counts.find(dependency);
+                                if (count != dependent_counts.end() && count->second > 0) --count->second;
+                            }
+                            names.erase(op.info.name);
+                            content_paths.erase(content_key(value));
+                            output_paths.erase(output_key(value));
+                            removed.insert(op.info.name);
+                            project.note_tracked_removed(value);
+                            removed_names.push_back(op.info.name);
+                        }
+                    }
+                    if (!removed.empty() || !added.empty()) {
+                        std::vector<TrackedInfo> updated;
+                        updated.reserve(project.tracked.size() - std::min(removed.size(), project.tracked.size()) + added.size());
+                        for (auto& info : project.tracked)
+                            if (!removed.count(info.name)) updated.push_back(std::move(info));
+                        for (auto& info : added) updated.push_back(std::move(info));
+                        project.tracked = std::move(updated);
+                        project.invalidate_tracked_index();
+                    }
+                } else {
                 for (const auto& op : ops) {
                     if (op.add) {
                         if (project.find(op.info.name)) {
@@ -3952,6 +4044,7 @@ int run_cli(int argc, char** argv) {
                         project.invalidate_tracked_index();
                         removed_names.push_back(op.info.name);
                     }
+                }
                 }
                 if (!project.save_tracking()) return 1;
                 if (!project.prune_failed_names(removed_names)) return 1;

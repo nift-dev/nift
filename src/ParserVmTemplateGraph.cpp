@@ -1,4 +1,5 @@
 #include "ParserVmTemplateGraph.h"
+#include "rt/template_output.h"
 #include "HostTrace.h"
 #include "FrontMatter.h"
 

@@ -196,11 +196,16 @@ TemplateCompileResult compile_template(std::string_view source, bool website,
                 for (const auto& marker : lowered.markers) {
                     if (proto->offsets[k] != marker.call) continue;
                     switch (marker.kind) {
-                        case template_detail::TemplateMarkerKind::BlockBegin: native = NativeId::TemplateBlockBegin; break;
-                        case template_detail::TemplateMarkerKind::BlockEnd: native = NativeId::TemplateBlockEnd; break;
-                        case template_detail::TemplateMarkerKind::LoopInit: native = NativeId::TemplateLoopInit; break;
-                        case template_detail::TemplateMarkerKind::LoopIter: native = NativeId::TemplateLoopIter; break;
-                        case template_detail::TemplateMarkerKind::LoopDone: native = NativeId::TemplateLoopDone; break;
+                        case template_detail::TemplateMarkerKind::BlockBegin:
+                            native = NativeId::TemplateBlockBegin; break;
+                        case template_detail::TemplateMarkerKind::BlockEnd:
+                            native = NativeId::TemplateBlockEnd; break;
+                        case template_detail::TemplateMarkerKind::LoopInit:
+                            native = NativeId::TemplateLoopInit; break;
+                        case template_detail::TemplateMarkerKind::LoopIter:
+                            native = NativeId::TemplateLoopIter; break;
+                        case template_detail::TemplateMarkerKind::LoopDone:
+                            native = NativeId::TemplateLoopDone; break;
                     }
                     break;
                 }

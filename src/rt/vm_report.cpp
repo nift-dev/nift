@@ -218,76 +218,10 @@ bool Vm::native(const Instr& in, const Proto* proto, Value* R, std::string& outp
     for (std::uint16_t k = 0; k < (in.c & kCallWindowMask); ++k)  // B4: c's top bit is the dispatch flag
         if (is_cell(R[in.a + k])) return internal(fault, "cell reached a native");
     switch (static_cast<NativeId>(in.b)) {
-        case NativeId::TemplateBinding: case NativeId::TemplateInsert: case NativeId::TemplateBindingValue: {
-            const auto* values = options_.template_values;
-            if (!values || !R[in.a].is(Kind::Int) || R[in.a].as_int() < 0 ||
-                static_cast<std::uint64_t>(R[in.a].as_int()) >= values->size())
-                return internal(fault, "missing template invocation slot");
-            const auto slot = static_cast<std::size_t>(R[in.a].as_int());
-            if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert && options_.template_insert) {
-                std::string resolved;
-                const char* error = options_.template_insert(
-                    options_.template_insert_context, static_cast<std::uint16_t>(slot), &resolved);
-                if (error) return raise(fault, StopReason::Internal, error);
-                template_insert(output, resolved);
-                R[in.a] = Value();
-                return true;
-            }
-            const auto& text = (*values)[slot];
-            if (static_cast<NativeId>(in.b) == NativeId::TemplateBindingValue) R[in.a] = make_string(std::string_view(text));
-            else {
-                if (static_cast<NativeId>(in.b) == NativeId::TemplateInsert) template_insert(output, text);
-                else output += text;
-                R[in.a] = Value();
-            }
-            return true;
-        }
-        case NativeId::TemplateAppend: {
-            if (!append_rendered(R[in.a], output))
-                return raise(fault, StopReason::Internal, "unadmitted template output type");
-            R[in.a] = Value();
-            return true;
-        }
-        case NativeId::TemplateBlockBegin: {
-            if (!options_.template_output) return internal(fault, "missing template output state");
-            options_.template_output->blocks.push_back({output.size(), template_indent_of(output)});
-            R[in.a] = Value();
-            return true;
-        }
-        case NativeId::TemplateBlockEnd: {
-            if (!options_.template_output || options_.template_output->blocks.empty())
-                return internal(fault, "missing template output state");
-            auto frame = std::move(options_.template_output->blocks.back());
-            options_.template_output->blocks.pop_back();
-            if (frame.offset > output.size()) return internal(fault, "template output offset");
-            std::string segment = output.substr(frame.offset);
-            output.resize(frame.offset);
-            template_append_block(output, segment, frame.indent);
-            R[in.a] = Value();
-            return true;
-        }
-        case NativeId::TemplateLoopInit: {
-            if (!options_.template_output) return internal(fault, "missing template output state");
-            options_.template_output->loops.push_back({template_indent_of(output), true});
-            R[in.a] = Value();
-            return true;
-        }
-        case NativeId::TemplateLoopIter: {
-            if (!options_.template_output || options_.template_output->loops.empty())
-                return internal(fault, "missing template output state");
-            auto& loop = options_.template_output->loops.back();
-            if (!loop.first) { output.push_back('\n'); output += loop.indent; }
-            loop.first = false;
-            R[in.a] = Value();
-            return true;
-        }
-        case NativeId::TemplateLoopDone: {
-            if (!options_.template_output || options_.template_output->loops.empty())
-                return internal(fault, "missing template output state");
-            options_.template_output->loops.pop_back();
-            R[in.a] = Value();
-            return true;
-        }
+        case NativeId::TemplateBinding: case NativeId::TemplateInsert: case NativeId::TemplateBindingValue:
+        case NativeId::TemplateAppend: case NativeId::TemplateBlockBegin: case NativeId::TemplateBlockEnd:
+        case NativeId::TemplateLoopInit: case NativeId::TemplateLoopIter: case NativeId::TemplateLoopDone:
+            return native_template(in, proto, R, output, fault);
         case NativeId::Print: {
             drain_parallel_output(output);
             const std::size_t before = output.size();

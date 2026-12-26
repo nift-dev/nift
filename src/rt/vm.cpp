@@ -14,6 +14,7 @@
 #include "rt/string.h"
 #include "rt/text_type.h"
 #include "rt/vm_mutants.h"
+#include "rt/vm_template.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -37,12 +38,6 @@ namespace {
 
 inline bool both_int(const Value& a, const Value& b) { return a.is(Kind::Int) && b.is(Kind::Int); }
 inline bool truth(const Value& v) { return v.is(Kind::Bool) ? v.as_bool() : truthy(v); }
-// Template executions admit no handle/parallel operations: one empty table per
-// worker thread avoids per-page handle-table and transfer-map construction.
-handles::HandleTable& template_handle_table() {
-    thread_local handles::HandleTable table;
-    return table;
-}
 } // namespace
 Vm::Vm(const Program& program, VmOptions options)
     : program_(program), options_(options),
@@ -66,14 +61,8 @@ Vm::Vm(const Program& program, VmOptions options)
     for (const auto& proto : program_.protos) protos_.push_back(proto.get());
     named_functions_.resize(protos_.size());
     seed_registered_structs();
-    if (template_mode) {
-        std::size_t initial = 64;
-        if (!program_.protos.empty() && program_.protos.front())
-            initial = std::max<std::size_t>(initial, program_.protos.front()->nregs + 1);
-        stack_.resize(initial);
-        global_ready_.resize(initial);
-        frames_.reserve(8);
-    } else {
+    if (template_mode) initialize_template_stacks();
+    else {
         stack_.resize(256);
         global_ready_.resize(256);
         frames_.reserve(64);
