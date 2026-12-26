@@ -101,6 +101,11 @@ struct VmOptions {
     // the slot at execution time (preserving lexical host-observation order).
     const char* (*template_insert)(void* context, std::uint16_t slot, std::string* text) = nullptr;
     void* template_insert_context = nullptr;
+    // CP24 lazy @path slots: flags mark unresolved path slots in the current
+    // template node; the resolver runs only if execution reaches the slot.
+    const char* (*template_path)(void* context, std::uint16_t slot, std::string* text) = nullptr;
+    void* template_path_context = nullptr;
+    const std::vector<std::uint8_t>* template_path_slots = nullptr;
     const std::vector<std::uint8_t>* global_ready_seed = nullptr;
     std::vector<std::uint64_t> registered_struct_versions;  // R8: schemas at task spawn time
     const std::vector<const void*>* unsafe_callable_codes = nullptr;

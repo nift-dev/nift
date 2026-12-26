@@ -202,7 +202,7 @@ namespace nift::rt::template_detail {
         flush_text();
         const auto kind = content ? TemplateSlotKind::Content
                         : path_directive ? TemplateSlotKind::Path : TemplateSlotKind::Input;
-        if (!out->binding(kind, std::move(name), origin_of(at), &variables)) return true;
+        if (!out->binding(kind, std::move(name), origin_of(at), &variables, deferred_context)) return true;
         at = end;
         return true;
     }
@@ -212,6 +212,7 @@ namespace nift::rt::template_detail {
         Scanner nested;
         nested.source = fragment;
         nested.origins = &map;
+        nested.deferred_context = true;
         nested.out = out;
         nested.website = website;
         if (fragment.empty()) return;

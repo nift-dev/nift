@@ -244,6 +244,29 @@ def global_load_witness(scratch):
     out = run(root, "build", env={"NIFT_TRACKED_STATS": "1"})
     check("global witness: tamper detected", validation(out.stderr) == "full-digest-mismatch", out.stderr)
     check("global witness: tamper rebuilt", "built p/1" in out.stdout and page(root, "p/1") == "T:U1|body1", out.stdout)
+    # Explicit full validation bypasses settled metadata/witness shortcuts.
+    out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1", "NIFT_TRACKED_FULL_VALIDATE": "1"})
+    check("global witness: forced full validation", validation(out.stderr) == "full-digest", out.stderr)
+    check("global witness: forced validation output", page(root, "p/1") == "T:U1|body1")
+    # Header source-stamp mismatch is rejected even before witness/digest reuse.
+    raw = bytearray(cache(root).read_bytes())
+    struct.pack_into("<q", raw, 64, struct.unpack_from("<q", raw, 64)[0] ^ 1)
+    cache(root).write_bytes(bytes(raw))
+    out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1"})
+    check("global stamp: corrupt header mtime rejected",
+          validation(out.stderr) != "metadata-fast-path" and page(root, "p/1") == "T:U1|body1", out.stderr)
+    # Implausible future cache generation is ignored.
+    raw = bytearray(cache(root).read_bytes())
+    struct.pack_into("<I", raw, 76, 0xffffffff); struct.pack_into("<I", raw, 92, 0xffffffff)
+    cache(root).write_bytes(bytes(raw))
+    out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1"})
+    check("global generation: future generation rejected",
+          validation(out.stderr) != "metadata-fast-path" and page(root, "p/1") == "T:U1|body1", out.stderr)
+    # Forced validation also disables the overlay shortcut.
+    run(root, "track", "p/overlay", "Overlay", "templates/template.html")
+    out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1", "NIFT_TRACKED_FULL_VALIDATE": "1"})
+    check("global overlay: forced validation not metadata fast",
+          validation(out.stderr) != "metadata-fast-path" and page(root, "p/1") == "T:U1|body1", out.stderr)
 
 with tempfile.TemporaryDirectory(prefix="nift-v422-targeted-") as td:
     scratch = pathlib.Path(td)

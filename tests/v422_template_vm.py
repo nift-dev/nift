@@ -108,6 +108,23 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
         _, noop = run(vm, "vm", "build", env=env)
         check(f"{label}: no-op did not enter adapter", noop == [], noop)
 
+    # Conditional @input is resolved only when its insert call executes: an
+    # unselected branch neither compiles an invalid child nor records its path.
+    for label, template, bad in (
+        ("conditional-invalid-input", "@if(false){@input('parts/bad.html')}OK@content", "@script { return 1 }"),
+        ("conditional-selected-input", "@if(false){@input('parts/bad.html')}OK@content", "PART:$[title]\n"),
+    ):
+        legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
+        for root in (legacy, vm):
+            setup(root, template, content="body-PAGE\n")
+            write(root, "templates/parts/bad.html", bad)
+        lp, legend = run(legacy, "legacy", "build", "--all")
+        vp, vev = run(vm, "vm", "build", "--all")
+        check(f"{label}: vm executed", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+        check(f"{label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+        check(f"{label}: unselected input has no dependency", observations(vm) == observations(legacy),
+              (observations(vm), observations(legacy)))
+
     # Genuine template/content edits keep incremental and clean outputs equal.
     legacy, vm = base / "inc-legacy", base / "inc-vm"
     for root in (legacy, vm):

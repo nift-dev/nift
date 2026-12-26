@@ -16,6 +16,7 @@ struct TemplateSlot {
     TemplateSlotKind kind = TemplateSlotKind::Metadata;
     std::string name;
     std::uint32_t offset = 0;
+    bool deferred = false;
 };
 struct TemplateDisplaySpan {
     std::uint32_t begin = 0, end = 0, marker = 0;

@@ -23,7 +23,19 @@ bool Vm::native_template(const Instr& in, const Proto* proto, Value* R, std::str
                 R[in.a] = Value();
                 return true;
             }
-            const auto& text = (*values)[slot];
+            std::string resolved;
+            const std::string* text_ptr = nullptr;
+            const bool lazy_path = options_.template_path && options_.template_path_slots &&
+                slot < options_.template_path_slots->size() && (*options_.template_path_slots)[slot];
+            if (lazy_path) {
+                const char* error = options_.template_path(options_.template_path_context,
+                    static_cast<std::uint16_t>(slot), &resolved);
+                if (error) return raise(fault, StopReason::Internal, error);
+                text_ptr = &resolved;
+            } else {
+                text_ptr = &(*values)[slot];
+            }
+            const auto& text = *text_ptr;
             if (static_cast<NativeId>(in.b) == NativeId::TemplateBindingValue)
                 R[in.a] = make_string(std::string_view(text));
             else {

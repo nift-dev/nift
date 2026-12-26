@@ -44,7 +44,7 @@ struct Lowered {
     void statement(std::string_view text, std::size_t origin);
     void marker(TemplateMarkerKind kind, std::size_t origin);
     bool binding(TemplateSlotKind kind, std::string name, std::size_t origin,
-                 const std::set<std::string>* scope = nullptr);
+                 const std::set<std::string>* scope = nullptr, bool deferred_slot = false);
     bool value_binding(TemplateSlotKind kind, std::string name, std::size_t origin,
                        std::size_t variable_length, std::string& variable,
                        const std::set<std::string>* scope = nullptr);

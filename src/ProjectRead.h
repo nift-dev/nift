@@ -78,7 +78,13 @@ struct TrackingMutation {
 };
 bool mutate_tracking_registry(const std::filesystem::path& root, const Config& config,
                               const std::vector<TrackingMutation>& mutations,
-                              std::string* error = nullptr);
+                              std::string* error = nullptr, bool* unsupported = nullptr);
+// Durable locked replacement of the canonical tracked registry (used for
+// full-registry fallback when the incremental overlay cannot apply).
+bool write_tracking_document(const std::filesystem::path& root, const std::string& contents,
+                             std::string* error = nullptr);
+bool tracking_template_conflicts(const std::filesystem::path& root, const Config& config,
+                                 const TrackedInfo& info);
 void clear_tracking_overlay(const std::filesystem::path& root);
 bool lookup_tracking_entry(const std::filesystem::path& root, const Config& config,
                            const std::string& name, TrackedInfo& out, bool& found,

@@ -23,6 +23,10 @@ REQUIRED = [
     "test-project-state", "test-project-host", "test-incremental-modified-immediate",
     "test-pagination-ordering", "test-contracts", "test-large-site-performance",
     "test-v419-consolidated-metadata", "test-v421-targeted-metadata",
+    "test-v422-hybrid-exp", "test-v422-targeted-validation",
+    "test-v422-template-plan", "test-v422-template-emission",
+    "test-v422-tracking-registry", "test-v422-tracking-overlay",
+    "test-v422-template-vm", "test-v422-tracked-cache-compat",
 ]
 
 # Mandatory suites above: a failure fails certification.

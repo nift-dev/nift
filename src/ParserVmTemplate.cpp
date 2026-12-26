@@ -127,7 +127,7 @@ bool render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult&
         allow_fallback = mode && std::string_view(mode) == "fallback";
         if (!mode || (std::string_view(mode) != "1" && std::string_view(mode) != "require" &&
                       std::string_view(mode) != "fallback"))
-            return refuse("NIFT_VM_TEMPLATES requires 1 or require");
+            return refuse("NIFT_VM_TEMPLATES requires 1, require or fallback");
         if (host.root().empty() || restricted_paths) {
             const std::string message = "NIFT_VM_TEMPLATES refused: template-host-policy-context";
             return allow_fallback ? fallback_reason(message) : refuse(message);
@@ -142,7 +142,7 @@ bool render_template_on_vm(RenderHost& host, TrackedInfo& tracked, RenderResult&
             // to the legacy renderer in explicit fallback mode. Runtime errors
             // after execution has begun are never retried.
             const bool admission_refusal = statistics.executions == 0 &&
-                invocation.failure.message.rfind("NIFT_VM_TEMPLATES refused:", 0) == 0;
+                invocation.failure.admission;
             if (allow_fallback && admission_refusal) {
                 if (fallback) *fallback = true;
                 report(invocation.statistics, tracked.name, false,

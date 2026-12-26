@@ -59,10 +59,10 @@ void Lowered::literal(std::string_view text, std::size_t origin) {
 }
 
 bool Lowered::binding(TemplateSlotKind kind, std::string name, std::size_t origin,
-                      const std::set<std::string>* scope) {
+                      const std::set<std::string>* scope, bool deferred_slot) {
     if (slots.size() >= 65535) return refuse("template-slot-limit", origin);
     const auto index = static_cast<std::uint16_t>(slots.size());
-    slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin)});
+    slots.push_back({kind, std::move(name), static_cast<std::uint32_t>(origin), deferred_slot});
     slot_scopes.emplace_back();
     if (scope) for (const auto& variable : *scope)
         if (variable.rfind("__m", 0) != 0) slot_scopes.back().push_back(variable);
@@ -154,22 +154,26 @@ TemplateCompileResult compile_template(std::string_view source, bool website,
             break;
         }
     }
+    std::vector<std::string> added_variables;
     if (variable_table) {
         for (const auto& name : lowered.template_variables) {
             if (variable_table->slots.count(name)) continue;
             if (variable_table->slots.size() >= 65535) {
+                for (const auto& added : added_variables) variable_table->slots.erase(added);
                 result.reason = "template-variable-limit";
                 result.offset = 0;
                 return result;
             }
             const auto slot = static_cast<std::uint16_t>(variable_table->slots.size());
             variable_table->slots.emplace(name, slot);
+            added_variables.push_back(name);
         }
     }
     CompileLimits limits;
     if (variable_table) limits.template_variables = &variable_table->slots;
     auto compiled = compile_unit(ast, parsed.root, limits);
     if (!compiled.program) {
+        for (const auto& added : added_variables) variable_table->slots.erase(added);
         result.reason = "template-expression:" + compiled.reason;
         result.offset = origin(compiled.offset);
         return result;

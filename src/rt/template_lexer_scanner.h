@@ -26,6 +26,7 @@ struct Scanner {
     std::size_t text_origin = 0;
     std::size_t open_pre = 0;
     int pre = 0, comment = 0;
+    bool deferred_context = false;
 
     std::size_t origin_of(std::size_t local) const;
     void append_text(std::size_t at, std::string_view bytes);

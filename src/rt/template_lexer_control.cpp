@@ -154,7 +154,7 @@ static bool lower_if_chain(Scanner& s, std::size_t& at, std::set<std::string>& v
         s.out->append("}", s.origin_of(else_close));
     }
     at = end_at;
-    return true;    return true;
+    return true;
 }
 
 static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>& variables) {
@@ -178,6 +178,7 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
     }
     bool collection_host = false;
     if (!identifier_text(binding) || collection.empty() ||
+        variables.count(binding) || binding == "page" || metadata_slot_key(binding) ||
         !expression_allowed(collection, variables, &collection_host)) {
         s.refuse("template-for-header-unadmitted", at);
         return true;
@@ -216,7 +217,7 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
     s.out->append("}\n", s.origin_of(block_close));
     s.out->marker(TemplateMarkerKind::LoopDone, s.origin_of(at));
     at = block_close + 1;
-    return true;    return true;
+    return true;
 }
 
 bool Scanner::control(std::size_t& at, std::set<std::string>& variables) {

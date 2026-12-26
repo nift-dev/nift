@@ -9,6 +9,8 @@
 #include "rt/host/path.h"
 #include "rt/vm.h"
 
+#include <deque>
+
 namespace nift::detail::template_vm {
 
 struct Statistics {
@@ -20,16 +22,19 @@ struct Failure {
     std::string source, message;
     std::uint32_t offset = 0;
     std::optional<rt::VmResult> vm;
+    bool admission = true;
 };
 struct Node {
     std::shared_ptr<const rt::TemplateUnit> code;
     std::vector<std::string> values;
     std::vector<std::size_t> children;
     // Slot runtime state: 0 metadata/none, 1 child node, 2 deferred error,
-    // 3 optional missing @content (empty output, still counts as content).
+    // 3 optional missing @content (empty output, still counts as content),
+    // 4 lazy @path slot, 5 lazy conditional/loop @input slot.
     std::vector<std::uint8_t> slot_state;
     std::vector<std::string> slot_error;
     std::vector<std::string> slot_dependency;
+    std::vector<std::uint8_t> lazy_path;
     std::vector<std::vector<std::filesystem::path>> slot_absent;
     std::string dependency, output;
 };
@@ -64,8 +69,10 @@ private:
     rt::host::PathPolicy paths_;
     rt::host::HostCallEnv services_;
     rt::host::Environment environment_;
-    std::vector<Node> nodes_;
+    std::deque<Node> nodes_;
     std::vector<std::size_t> active_;
+    std::vector<std::size_t> execution_stack_;
+    std::size_t lazy_input_slots_ = 0;
     std::size_t static_contents_ = 0;
     std::size_t executed_contents_ = 0;
     bool require_content_ = false;
@@ -73,17 +80,20 @@ private:
     bool slot_failed_ = false;
     std::vector<rt::Value> template_globals_;
     bool reject(const std::filesystem::path& path, std::string_view source, std::uint32_t offset,
-                std::string message);
+                std::string message, bool admission = true);
     std::size_t add(std::string_view source, const std::filesystem::path& path,
                     std::string dependency, bool page_body,
                     const std::vector<std::string>& inherited_variables = {});
     bool prepare_slot(std::size_t parent, std::size_t slot_index);
+    bool prepare_nodes(std::size_t root);
+    bool resolve_input_slot(std::size_t parent, std::size_t slot_index, bool runtime);
     bool execute_node(std::size_t index);
     bool insert_slot(std::uint16_t slot_index, std::string& text);
     static const char* insert_thunk(void* context, std::uint16_t slot, std::string* text);
+    static const char* resolve_path_thunk(void* context, std::uint16_t slot, std::string* text);
+    bool resolve_path(const std::string& argument, std::string& out, std::string& error);
     std::string metadata(const std::string& key) const;
     bool binding(const std::string& key, std::string& value);
-    std::optional<std::string> resolved_path(const std::string& argument);
 };
 
 void present_failure(RenderResult& result, const TrackedInfo& tracked, const Failure& failure);

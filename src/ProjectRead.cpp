@@ -579,6 +579,7 @@ static constexpr char kTrackedCacheMagic[16] = {'N','I','F','T','T','R','K','2',
 
 constexpr std::uint32_t kTrackedCacheVersionV2 = 2;
 constexpr std::uint32_t kTrackedCacheVersionV5 = 5;
+constexpr std::uint32_t kTrackedCacheVersionV6 = 6;
 constexpr std::size_t kTrackedCacheV2HeaderSize = 64;
 constexpr std::size_t kTrackedCacheV3HeaderSize = 128;
 
@@ -623,6 +624,7 @@ bool same_source_stamp(const SourceStamp& a, const SourceStamp& b) {
 }
 
 std::uint64_t tracked_fast_hash(const char* data, std::size_t size);
+std::uint64_t tracked_fast_hash_legacy(const char* data, std::size_t size);
 constexpr std::uint64_t kSourceDigestChunkSize = 1ull << 20;
 
 std::uint64_t source_digest_combine(const std::vector<std::uint64_t>& hashes) {
@@ -643,7 +645,7 @@ std::uint64_t source_digest_from_bytes(const char* data, std::size_t size) {
     return source_digest_combine(hashes);
 }
 
-std::uint64_t source_digest_from_file(const fs::path& path, std::uint64_t size) {
+std::uint64_t source_digest_from_file_impl(const fs::path& path, std::uint64_t size, bool legacy) {
 #ifndef _WIN32
     if (size > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max())) return 0;
     const std::uint64_t chunks = size == 0 ? 0 : (size + kSourceDigestChunkSize - 1) / kSourceDigestChunkSize;
@@ -664,7 +666,8 @@ std::uint64_t source_digest_from_file(const fs::path& path, std::uint64_t size) 
             if (n <= 0) return false;
             got += static_cast<std::size_t>(n);
         }
-        hashes[index] = tracked_fast_hash(buffer, length);
+        hashes[index] = legacy ? tracked_fast_hash_legacy(buffer, length)
+                               : tracked_fast_hash(buffer, length);
         return true;
     };
     bool ok = true;
@@ -701,6 +704,13 @@ std::uint64_t source_digest_from_file(const fs::path& path, std::uint64_t size) 
 #else
     (void)path; (void)size; return 0;
 #endif
+}
+
+std::uint64_t source_digest_from_file(const fs::path& path, std::uint64_t size) {
+    return source_digest_from_file_impl(path, size, false);
+}
+std::uint64_t source_digest_from_file_legacy(const fs::path& path, std::uint64_t size) {
+    return source_digest_from_file_impl(path, size, true);
 }
 
 namespace {
@@ -769,6 +779,14 @@ bool witness_matches(const TrackedValidationWitness& witness, const SourceStamp&
     return witness.valid && witness.source_digest == digest && witness.source_size == stamp.size &&
            witness.mtime_seconds == stamp.mtime_seconds && witness.mtime_nanoseconds == stamp.mtime_nanoseconds &&
            witness.ctime_seconds == stamp.ctime_seconds && witness.ctime_nanoseconds == stamp.ctime_nanoseconds;
+}
+bool tracked_full_validation_forced() {
+    const char* value = std::getenv("NIFT_TRACKED_FULL_VALIDATE");
+    return value && *value && std::string(value) != "0";
+}
+bool tracked_stats_enabled() {
+    const char* value = std::getenv("NIFT_TRACKED_STATS");
+    return value && *value && std::string(value) != "0";
 }
 bool tracked_validation_settled(const fs::path& root, const SourceStamp& stamp,
                                  std::uint64_t digest, std::uint64_t cache_generation_ns) {
@@ -871,6 +889,26 @@ std::uint64_t tracked_fast_hash(const char* data, std::size_t size) {
     return h;
 }
 
+// v4.21 V5 derived-cache checksum algorithm, accepted for one-time cache
+// upgrade compatibility; new caches are written as V6 with tracked_fast_hash.
+std::uint64_t tracked_fast_hash_legacy(const char* data, std::size_t size) {
+    std::uint64_t h = filesystem::kHashBytesSeed;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(data);
+    while (size >= 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, p, 8);
+        h ^= word + 0x9e3779b97f4a7c15ull;
+        h *= 0xbf58476d1ce4e5b9ull;
+        h = (h << 27) | (h >> 37);
+        p += 8; size -= 8;
+    }
+    while (size--) {
+        h ^= static_cast<std::uint64_t>(*p++);
+        h *= 0x100000001b3ull;
+    }
+    return h;
+}
+
 // Streaming form of tracked_fast_hash. Produces the exact same value for any
 // chunking of the same byte stream and total size; used by the tracked-cache
 // writer so its payload checksum agrees with the full-file reader.
@@ -952,9 +990,13 @@ struct TrackedFastHasher {
     std::size_t buffered = 0;
 };
 
-std::uint64_t tracked_index_block_checksum(const char* hashes, const char* indices, std::size_t records) {
-    const std::uint64_t h = tracked_fast_hash(hashes, records * sizeof(std::uint64_t));
-    const std::uint64_t ih = tracked_fast_hash(indices, records * sizeof(std::uint32_t));
+std::uint64_t tracked_index_block_checksum(const char* hashes, const char* indices, std::size_t records,
+                                           bool legacy = false) {
+    const auto hash = [legacy](const char* data, std::size_t size) {
+        return legacy ? tracked_fast_hash_legacy(data, size) : tracked_fast_hash(data, size);
+    };
+    const std::uint64_t h = hash(hashes, records * sizeof(std::uint64_t));
+    const std::uint64_t ih = hash(indices, records * sizeof(std::uint32_t));
     return h ^ (ih + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
 }
 
@@ -1226,7 +1268,7 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
     auto put64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(header.data() + at, &v, 8); };
     auto puti64 = [&](std::size_t at, std::int64_t v) { std::memcpy(header.data() + at, &v, 8); };
     std::memcpy(header.data(), kTrackedCacheMagic, 16);
-    put32(16, kTrackedCacheVersionV5);
+    put32(16, kTrackedCacheVersionV6);
     put32(20, 0);
     put64(24, source_hash);
     put64(32, config_hash);
@@ -1451,7 +1493,7 @@ static bool read_tracked_cache_header_prefix(const fs::path& root, char out[128]
     const char* p = prefix;
     auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, p + at, 4); return v; };
     auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, p + at, 8); return v; };
-    if (g32(16) != kTrackedCacheVersionV5 || g64(32) != tracked_config_hash(config)) return false;
+    if ((g32(16) != kTrackedCacheVersionV5 && g32(16) != kTrackedCacheVersionV6) || g64(32) != tracked_config_hash(config)) return false;
     out.base_source_hash = g64(24); out.base_source_size = g64(40); out.base_count = g32(48);
     return out.base_source_hash != 0 && out.base_count >= large_project_threshold();
 }
@@ -1480,10 +1522,15 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
     p64(56, kTrackIndexHeaderSize); p64(64, array_close); p64(72, hash);
     out += payload;
     const fs::path final_path = root / ".nift/public/tracking-index.bin";
-    const fs::path temp_path = root / ".nift/public/tracking-index.bin.tmp";
+    static std::atomic<unsigned long long> index_temp_counter{0};
+    const fs::path temp_path = root / (".nift/public/tracking-index.bin.nift-tmp-" +
+        std::to_string(current_process_id_for_temp()) + "-" +
+        std::to_string(index_temp_counter.fetch_add(1, std::memory_order_relaxed)));
     if (!filesystem::write_file(temp_path, out)) return false;
-    std::error_code ec; fs::rename(temp_path, final_path, ec);
-    if (ec) { fs::remove(temp_path, ec); return false; }
+    if (!filesystem::replace_file_atomic(temp_path, final_path)) {
+        std::error_code ec; fs::remove(temp_path, ec);
+        return false;
+    }
     return true;
 #else
     (void)root; (void)config; (void)tracked; return false;
@@ -1494,7 +1541,8 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
 [[maybe_unused]] static bool try_load_tracked_cache(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked,
                                    std::uint64_t source_hash, std::uint64_t config_hash, std::uint64_t source_size,
                                    const std::string& fast_content_dir, std::uint32_t* loaded_version = nullptr,
-                                   const fs::path* digest_source_path = nullptr) {
+                                   const fs::path* digest_source_path = nullptr,
+                                   const SourceStamp* expected_stamp = nullptr) {
     auto bytes = filesystem::read_file_checked(root / ".nift/public/tracked-cache.bin");
     if (!bytes || bytes->size() < kTrackedCacheV2HeaderSize) return false;
     const std::string& data = *bytes;
@@ -1505,31 +1553,61 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
     std::memcpy(&stored_source_hash, data.data()+24, 8); std::memcpy(&stored_config_hash, data.data()+32, 8);
     std::memcpy(&stored_size, data.data()+40, 8); std::memcpy(&count, data.data()+48, 4); std::memcpy(&template_count, data.data()+52, 4);
     std::memcpy(&stored_checksum, data.data()+56, 8);
-    if ((version != kTrackedCacheVersionV2 && version != kTrackedCacheVersionV5) ||
+    if ((version != kTrackedCacheVersionV2 && version != kTrackedCacheVersionV5 &&
+         version != kTrackedCacheVersionV6) ||
         stored_config_hash != config_hash ||
         stored_size != source_size || count < large_project_threshold() || count > (1u << 27) || template_count > (1u << 20)) return false;
-    if (source_hash == 0 && digest_source_path) {
-        // V5 caches store a full-content source digest. Validate the source
-        // with the fast multi-lane digest driver instead of a bytewise stream.
-        if (version != kTrackedCacheVersionV5 || data.size() < kTrackedCacheV3HeaderSize) return false;
-        std::uint64_t stored_source_digest = 0;
+    const bool legacy_v5 = version == kTrackedCacheVersionV5;
+    const SourceStamp cache_stamp = expected_stamp ? *expected_stamp
+        : digest_source_path ? source_stamp_of(*digest_source_path)
+                             : source_stamp_of(root / ".nift/tracked.json");
+    std::uint64_t stored_source_digest = 0;
+    std::uint64_t cache_generation_ns = 0;
+    if (version == kTrackedCacheVersionV5 || version == kTrackedCacheVersionV6) {
+        if (data.size() < kTrackedCacheV3HeaderSize) return false;
         std::memcpy(&stored_source_digest, data.data() + 120, 8);
         if (stored_source_digest == 0) return false;
-        const SourceStamp current_stamp = source_stamp_of(*digest_source_path);
+        const std::int64_t header_mtime_seconds = [&] {
+            std::int64_t v = 0; std::memcpy(&v, data.data() + 64, 8); return v;
+        }();
+        std::uint32_t header_mtime_ns = 0, header_ctime_ns = 0;
+        std::memcpy(&header_mtime_ns, data.data() + 72, 4);
+        const std::int64_t header_ctime_seconds = [&] {
+            std::int64_t v = 0; std::memcpy(&v, data.data() + 80, 8); return v;
+        }();
+        std::memcpy(&header_ctime_ns, data.data() + 88, 4);
+        if (!cache_stamp.valid || header_mtime_seconds != cache_stamp.mtime_seconds ||
+            header_mtime_ns != cache_stamp.mtime_nanoseconds ||
+            header_ctime_seconds != cache_stamp.ctime_seconds ||
+            header_ctime_ns != cache_stamp.ctime_nanoseconds) {
+            if (tracked_stats_enabled())
+                std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest-mismatch\n");
+            return false;
+        }
         std::uint32_t generation_low = 0, generation_high = 0;
         std::memcpy(&generation_low, data.data() + 76, 4);
         std::memcpy(&generation_high, data.data() + 92, 4);
-        const std::uint64_t cache_generation_ns =
+        cache_generation_ns =
             (static_cast<std::uint64_t>(generation_high) << 32) | generation_low;
+        const std::uint64_t now_sanity = current_unix_ns();
+        if (cache_generation_ns > now_sanity + 86400000000000ull) return false;
+    }
+    if (source_hash == 0 && digest_source_path) {
+        if ((version != kTrackedCacheVersionV5 && version != kTrackedCacheVersionV6) ||
+            stored_source_digest == 0) return false;
+        const SourceStamp current_stamp = cache_stamp;
         const bool stats_enabled = [] {
             const char* value = std::getenv("NIFT_TRACKED_STATS");
             return value && *value && std::string(value) != "0";
         }();
-        if (current_stamp.valid &&
+        const bool force_full_validation = tracked_full_validation_forced();
+        if (!force_full_validation && current_stamp.valid &&
             tracked_validation_settled(root, current_stamp, stored_source_digest, cache_generation_ns)) {
             if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=metadata-fast-path\n");
         } else {
-            const std::uint64_t actual_digest = source_digest_from_file(*digest_source_path, source_size);
+            const std::uint64_t actual_digest = legacy_v5
+                ? source_digest_from_file_legacy(*digest_source_path, source_size)
+                : source_digest_from_file(*digest_source_path, source_size);
             if (actual_digest == 0 || actual_digest != stored_source_digest) {
                 if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest-mismatch\n");
                 return false;
@@ -1543,12 +1621,14 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
             if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest\n");
         }
     } else if (stored_source_hash != source_hash) return false;
-    const std::size_t payload_start = version == kTrackedCacheVersionV5 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
+    const std::size_t payload_start = (version == kTrackedCacheVersionV5 || version == kTrackedCacheVersionV6) ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
     if (data.size() < payload_start) return false;
-    const std::uint64_t actual_checksum = version == kTrackedCacheVersionV5
+    const std::uint64_t actual_checksum = version == kTrackedCacheVersionV6
         ? tracked_fast_hash(data.data() + payload_start, data.size() - payload_start)
-        : filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
-            data.data() + payload_start, data.size() - payload_start);
+        : version == kTrackedCacheVersionV5
+            ? tracked_fast_hash_legacy(data.data() + payload_start, data.size() - payload_start)
+            : filesystem::hash_bytes_update(filesystem::kHashBytesSeed,
+                data.data() + payload_start, data.size() - payload_start);
     if (stored_checksum != actual_checksum) return false;
     std::size_t pos = payload_start;
     std::vector<std::string_view> templates;
@@ -1603,7 +1683,7 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
     std::vector<TrackedInfo> loaded; loaded.reserve(count);
     std::uint32_t running_offset = 0;
     for (std::uint32_t i = 0; i < count; ++i) {
-        if (version == kTrackedCacheVersionV5) {
+        if (version == kTrackedCacheVersionV5 || version == kTrackedCacheVersionV6) {
             const std::size_t offsets_begin = static_cast<std::size_t>(record_offsets_offset);
             if (offsets_begin + static_cast<std::size_t>(i + 1) * sizeof(std::uint32_t) > data.size()) return false;
             std::uint32_t stored = 0;
@@ -1616,14 +1696,14 @@ static bool ensure_tracking_index(const fs::path& root, const Config& config,
         std::memcpy(&template_id, data.data()+pos+8, 4); pos += 12;
         if (nl == 0 || nl > (1u << 20) || tl > (1u << 22) || template_id >= template_count) return false;
         if (static_cast<std::size_t>(nl) + tl > data.size() - pos) return false;
-        if (version == kTrackedCacheVersionV5 && pos + static_cast<std::size_t>(nl) + tl > record_offsets_offset) return false;
+        if ((version == kTrackedCacheVersionV5 || version == kTrackedCacheVersionV6) && pos + static_cast<std::size_t>(nl) + tl > record_offsets_offset) return false;
         TrackedInfo info{std::string(data.data()+pos, nl), std::string(data.data()+pos+nl, tl),
                          std::string(templates[template_id]), {}};
         pos += static_cast<std::size_t>(nl) + tl;
         running_offset += 12 + nl + tl;
         loaded.emplace_back(std::move(info));
     }
-    if (version == kTrackedCacheVersionV5) {
+    if (version == kTrackedCacheVersionV5 || version == kTrackedCacheVersionV6) {
         if (pos > record_offsets_offset || record_offsets_offset - pos >= 8) return false;
         if (static_cast<std::uint64_t>(pos - records_offset) != running_offset) return false;
         const std::size_t offsets_begin = static_cast<std::size_t>(record_offsets_offset);
@@ -1743,7 +1823,8 @@ static bool read_base_cache_header(const fs::path& root, const Config& config, c
     char prefix[128];
     if (!read_tracked_cache_header_prefix(root, prefix)) return false;
     const char* b = prefix;
-    if (std::memcmp(b, kCacheMagic, 16) != 0 || get32(b, 16) != 5) return false;
+    if (std::memcmp(b, kCacheMagic, 16) != 0 ||
+        (get32(b, 16) != kTrackedCacheVersionV5 && get32(b, 16) != kTrackedCacheVersionV6)) return false;
     h.base_source_hash = get64(b, 24);
     if (get64(b, 32) != tracked_config_hash(config) || get64(b, 40) != file_size) return false;
     h.base_source_size = file_size;
@@ -1788,7 +1869,8 @@ static bool parse_overlay_header(const std::string& file, OverlayHeader& h, std:
     return filesystem::hash_bytes(std::string(payload)) == h.payload_hash;
 }
 static bool head_stamp_matches(const OverlayHeader& h, const SourceStamp& stamp) {
-    return stamp.valid && h.head_size == stamp.size &&
+    return stamp.valid && !(stamp.mtime_nanoseconds == 0 && stamp.ctime_nanoseconds == 0) &&
+        h.head_size == stamp.size &&
         h.head_mtime_sec == stamp.mtime_seconds && h.head_mtime_ns == stamp.mtime_nanoseconds &&
         h.head_ctime_sec == stamp.ctime_seconds && h.head_ctime_ns == stamp.ctime_nanoseconds;
 }
@@ -2208,14 +2290,18 @@ static bool sidecar_in_directory(const fs::path& dir) {
     std::string fast_content_dir, fast_output_dir;
     if (!simple_dir_string(config.content_dir, fast_content_dir) ||
         !simple_dir_string(config.output_dir, fast_output_dir)) return false;
+    SourceStamp base_stamp{st.header.base_source_size,
+                           static_cast<std::int64_t>(st.header.base_mtime_sec), st.header.base_mtime_ns,
+                           static_cast<std::int64_t>(st.header.base_ctime_sec), st.header.base_ctime_ns, true};
     std::vector<TrackedInfo> base;
     if (!try_load_tracked_cache(root, config, base, st.header.base_source_hash, tracked_config_hash(config),
-                                st.header.base_source_size, fast_content_dir, nullptr, nullptr)) return false;
+                                st.header.base_source_size, fast_content_dir, nullptr, nullptr, &base_stamp)) return false;
     if (base.size() != st.header.base_count) return false;
     for (const auto& name : st.add_order) {
         auto it = st.added_final.find(name);
         if (it == st.added_final.end()) continue;
         const TrackedInfo& info = it->second->info;
+        if (tracking_template_conflicts(root, config, info)) return false;
         (void)fast_content_dir;
 #ifndef _WIN32
         const std::string content_rel = fast_content_dir + mapped_name(info) + config.content_ext;
@@ -2258,7 +2344,7 @@ bool tracking_overlay_metadata_matches(const fs::path& root, const Config& confi
                                        std::size_t page_cache_count) {
     (void)config;
     if (!recover_tracking_transaction(root)) return false;
-    TrackingLock read_lock; (void)read_lock.acquire(root, false, false);
+    TrackingLock read_lock; (void)read_lock.acquire(root, false, true);
     OverlayState st;
     if (!read_overlay_state(root, st)) return false;
     const SourceStamp stamp = source_stamp_of(root / ".nift/tracked.json");
@@ -2267,7 +2353,7 @@ bool tracking_overlay_metadata_matches(const fs::path& root, const Config& confi
 
 bool tracking_index_available(const fs::path& root, const Config& config) {
     if (!recover_tracking_transaction(root)) return false;
-    TrackingLock read_lock; (void)read_lock.acquire(root, false, false);
+    TrackingLock read_lock; (void)read_lock.acquire(root, false, true);
     TrackingIndex idx;
     if (!try_load_tracking_index(root, config, idx)) return false;
     OverlayHeader h;
@@ -2419,6 +2505,32 @@ static bool render_tracked_entry_json(std::string& out, const TrackedInfo& info)
     return render_tracked_entry_json(out, info);
 }
 
+bool tracking_template_conflicts(const fs::path& root, const Config& config, const TrackedInfo& info) {
+    if (info.template_path.empty()) return false;
+    const fs::path template_path = (root / info.template_path).lexically_normal();
+    return content_path_of(root, config, info).lexically_normal() == template_path ||
+           output_path_of(root, config, info).lexically_normal() == template_path;
+}
+
+static bool write_tracking_json_durable(const fs::path& root, const std::string& contents) {
+    const fs::path json_path = root / ".nift/tracked.json";
+    static std::atomic<unsigned long long> temp_counter{0};
+    const fs::path temp = root / (".nift/tracked.json.nift-tmp-" +
+        std::to_string(current_process_id_for_temp()) + "-" +
+        std::to_string(temp_counter.fetch_add(1, std::memory_order_relaxed)));
+    if (!filesystem::write_file(temp, contents)) return false;
+#ifndef _WIN32
+    if (!sync_file_durable(temp)) { std::error_code ec; fs::remove(temp, ec); return false; }
+#endif
+    if (!filesystem::replace_file_atomic(temp, json_path)) {
+        std::error_code ec; fs::remove(temp, ec); return false;
+    }
+#ifndef _WIN32
+    if (!sync_parent_directory(json_path)) return false;
+#endif
+    return true;
+}
+
 [[maybe_unused]] static bool reset_to_canonical_json(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked) {
     (void)config;
     std::string out = "{\"tracked\":[";
@@ -2429,18 +2541,15 @@ static bool render_tracked_entry_json(std::string& out, const TrackedInfo& info)
         render_tracked_entry_json(out, info);
     }
     out += "]}\n";
-    const fs::path json_path = root / ".nift/tracked.json";
-    const fs::path temp = root / ".nift/tracked.json.tmp";
-    if (!filesystem::write_file(temp, out)) return false;
-    std::error_code ec; fs::rename(temp, json_path, ec);
-    if (ec) { fs::remove(temp, ec); return false; }
-    ec.clear();
+    if (!write_tracking_json_durable(root, out)) return false;
+    std::error_code ec;
     fs::remove(root / ".nift/public/tracked-cache.bin", ec);
     fs::remove(root / ".nift/public/tracking-index.bin", ec);
     clear_tracking_overlay(root);
     // Rebuild the indexed base cache and layout index for the compacted JSON so
     // subsequent mutations stay on the lightweight path instead of hitting a
     // full-registry rewrite cliff after compaction.
+    const fs::path json_path = root / ".nift/tracked.json";
     const SourceStamp new_stamp = source_stamp_of(json_path);
     std::error_code size_ec;
     const auto raw_size = fs::file_size(json_path, size_ec);
@@ -2458,9 +2567,12 @@ static bool render_tracked_entry_json(std::string& out, const TrackedInfo& info)
 }
 
 bool mutate_tracking_registry(const fs::path& root, const Config& config,
-                              const std::vector<TrackingMutation>& mutations, std::string* error) {
+                              const std::vector<TrackingMutation>& mutations, std::string* error,
+                              bool* unsupported) {
+    if (unsupported) *unsupported = false;
 #ifndef _WIN32
     if (mutations.empty()) return true;
+    const auto unsupported_failure = [&]() { if (unsupported) *unsupported = true; return false; };
     if (!recover_tracking_transaction(root)) { if (error) *error = "could not recover interrupted tracking mutation"; return false; }
     TrackingLock lock;
     if (!lock.acquire(root, true, true)) { if (error) *error = "could not acquire tracking mutation lock"; return false; }
@@ -2469,18 +2581,18 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     const fs::path json_path = root / ".nift/tracked.json";
     const fs::path overlay_path = root / ".nift/public/tracked-overlay.bin";
     const SourceStamp old_stamp = source_stamp_of(json_path);
-    if (!old_stamp.valid) return false;
+    if (!old_stamp.valid) return unsupported_failure();
     OverlayState st;
     bool existing = read_overlay_state(root, st);
     OverlayHeader h;
     std::size_t base_count = 0;
     if (existing) {
-        if (!head_stamp_matches(st.header, old_stamp)) return false;
+        if (!head_stamp_matches(st.header, old_stamp)) return unsupported_failure();
         h = st.header;
         base_count = h.base_count;
     } else {
         OverlayHeader bh;
-        if (!read_base_cache_header(root, config, old_stamp, old_stamp.size, bh)) return false;
+        if (!read_base_cache_header(root, config, old_stamp, old_stamp.size, bh)) return unsupported_failure();
         h = bh;
         base_count = h.base_count;
     }
@@ -2489,24 +2601,25 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     if (!try_load_tracking_index(root, config, index) ||
         index.base_source_hash != h.base_source_hash ||
         index.base_source_size != h.base_source_size ||
-        index.base_count != h.base_count) return false;
+        index.base_count != h.base_count) return unsupported_failure();
     std::size_t adds = 0, removes = 0;
     std::unordered_set<std::string> seen_mutations;
     for (const auto& m : mutations) {
-        if (!seen_mutations.insert(m.info.name).second) return false;
+        if (!seen_mutations.insert(m.info.name).second) return unsupported_failure();
         if (m.kind == TrackingMutation::Kind::Add) {
             ++adds;
             if (m.info.type_value() || m.info.frontmatter_value() || !m.info.content_ext_value().empty() ||
                 !m.info.output_ext_value().empty() || m.info.minify_value().has_value() ||
                 m.info.paginate_value().has_value() || !m.info.build_hooks_value().empty() ||
-                !m.info.pipeline().depends.empty() || !m.info.pipeline().discovered_hooks.empty()) return false;
+                !m.info.pipeline().depends.empty() || !m.info.pipeline().discovered_hooks.empty()) return unsupported_failure();
             if (!valid_tracked_name(m.info.name) || !simple_tracked_name(m.info.name) ||
-                !simple_relative_string(m.info.template_path)) return false;
+                !simple_relative_string(m.info.template_path) ||
+                tracking_template_conflicts(root, config, m.info)) return unsupported_failure();
         } else {
             ++removes;
         }
     }
-    if (adds > current_count || removes > current_count + adds) return false;
+    if (adds > current_count || removes > current_count + adds) return unsupported_failure();
     std::unordered_map<std::string, std::uint64_t> remove_orders;
     {
         // Resolve all mutation names and add-path aliases against one validated
@@ -2527,27 +2640,30 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
         std::size_t lookup_total = 0;
         std::string lookup_error;
         if (!load_tracked_targets_batch(root, config, lookup_names, lookup_entries, lookup_present,
-                                        lookup_total, lookup_error)) return false;
+                                        lookup_total, lookup_error)) return unsupported_failure();
         std::unordered_map<std::string, std::size_t> lookup_index;
         lookup_index.reserve(lookup_names.size() * 2);
         for (std::size_t i = 0; i < lookup_names.size(); ++i)
             lookup_index.emplace(lookup_names[i], i);
+        std::unordered_set<std::string> removed_so_far;
         for (std::size_t i = 0; i < mutations.size(); ++i) {
             const auto& m = mutations[i];
             const auto own = lookup_index.find(m.info.name);
-            if (own == lookup_index.end()) return false;
+            if (own == lookup_index.end()) return unsupported_failure();
             const bool found = lookup_present[own->second] != 0;
             if (m.kind == TrackingMutation::Kind::Add) {
-                if (found) return false;
+                if (found) return unsupported_failure();
                 std::unordered_set<std::string> seen_alias;
                 for (const auto& alias : add_aliases[i]) {
                     if (alias == m.info.name || !seen_alias.insert(alias).second) continue;
+                    if (removed_so_far.count(alias)) continue;
                     const auto it = lookup_index.find(alias);
                     if (it == lookup_index.end()) continue;
-                    if (lookup_present[it->second]) return false;
+                    if (lookup_present[it->second]) return unsupported_failure();
                 }
             } else {
-                if (!found) return false;
+                if (!found) return unsupported_failure();
+                removed_so_far.insert(m.info.name);
                 remove_orders[m.info.name] = lookup_entries[own->second].order;
             }
         }
@@ -2781,8 +2897,27 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     (void)sync_parent_directory(root / ".nift/public/tracking-wal.bin");
     return true;
 #else
-    (void)root; (void)config; (void)mutations; (void)error; return false;
+    (void)root; (void)config; (void)mutations; (void)error; if (unsupported) *unsupported = true; return false;
 #endif
+}
+
+bool write_tracking_document(const fs::path& root, const std::string& contents, std::string* error) {
+#ifndef _WIN32
+    if (!recover_tracking_transaction(root)) {
+        if (error) *error = "could not recover interrupted tracking mutation";
+        return false;
+    }
+#endif
+    TrackingLock lock;
+    if (!lock.acquire(root, true, true)) {
+        if (error) *error = "could not acquire tracking mutation lock";
+        return false;
+    }
+    struct HeldFlag { bool previous; ~HeldFlag() { tracking_mutation_lock_held = previous; } } held{tracking_mutation_lock_held};
+    tracking_mutation_lock_held = true;
+    const bool ok = write_tracking_json_durable(root, contents);
+    if (ok) clear_tracking_overlay(root);
+    return ok;
 }
 
 bool load_tracking(const fs::path& root, const Config& config, std::vector<TrackedInfo>& tracked, std::string& error, std::string* pending_sidecar_cache) {
@@ -2800,11 +2935,11 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         return false;
     }
     TrackingLock tracking_read_lock;
-    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, false);
+    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, true);
 
     tracked.clear();
 #ifndef _WIN32
-    if (try_load_tracking_overlay(root, config, tracked)) return true;
+    if (!tracked_full_validation_forced() && try_load_tracking_overlay(root, config, tracked)) return true;
     {
         std::error_code overlay_ec;
         if (fs::exists(root / ".nift/public/tracked-overlay.bin", overlay_ec))
@@ -3043,7 +3178,7 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         for (std::size_t i = 0; i < tracked.size(); ++i) tracked[i].order = i;
         source.clear(); source.shrink_to_fit();
         const SourceStamp stamp_after = source_stamp_of(path);
-        if (loaded_cache_version == kTrackedCacheVersionV2 && same_source_stamp(stamp_before, stamp_after)) {
+        if ((loaded_cache_version == kTrackedCacheVersionV2 || loaded_cache_version == kTrackedCacheVersionV5) && same_source_stamp(stamp_before, stamp_after)) {
             source_digest = source_digest_from_file(path, source_size);
             const SourceStamp digest_after = source_stamp_of(path);
             if (source_digest != 0 && same_source_stamp(stamp_before, digest_after))
@@ -3406,7 +3541,7 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
         !simple_dir_string(config.output_dir, fast_output_dir)) return false;
     if (!recover_tracking_transaction(root)) return false;
     TrackingLock tracking_read_lock;
-    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, false);
+    if (!tracking_mutation_lock_held) (void)tracking_read_lock.acquire(root, false, true);
     const fs::path source_path = root / ".nift/tracked.json";
     const SourceStamp current_stamp = source_stamp_of(source_path);
     if (!current_stamp.valid) return false;
@@ -3443,7 +3578,9 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
     auto get32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, header.data() + at, 4); return v; };
     auto get64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, header.data() + at, 8); return v; };
     auto geti64 = [&](std::size_t at) { std::int64_t v = 0; std::memcpy(&v, header.data() + at, 8); return v; };
-    if (get32(16) != kTrackedCacheVersionV5) { ::close(fd); return false; }
+    const std::uint32_t cache_version = get32(16);
+    if (cache_version != kTrackedCacheVersionV5 && cache_version != kTrackedCacheVersionV6) { ::close(fd); return false; }
+    const bool legacy_v5 = cache_version == kTrackedCacheVersionV5;
     const std::uint64_t stored_source_hash = get64(24);
     const std::uint64_t stored_config_hash = get64(32);
     const std::uint64_t stored_size = get64(40);
@@ -3452,6 +3589,7 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
     const std::uint64_t stored_source_digest = get64(120);
     const std::uint64_t cache_generation_ns =
         (static_cast<std::uint64_t>(get32(92)) << 32) | static_cast<std::uint64_t>(get32(76));
+    if (cache_generation_ns > current_unix_ns() + 86400000000000ull) { ::close(fd); return false; }
     if (stored_config_hash != tracked_config_hash(config) ||
         stored_size != stamp.size || count < large_project_threshold() || count > (1u << 27) ||
         (has_overlay && (stored_source_hash != overlay.header.base_source_hash || count != overlay.header.base_count)) ||
@@ -3462,10 +3600,8 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
         ::close(fd); return false;
     }
     if (stored_source_digest == 0) { ::close(fd); return false; }
-    const bool force_full_validation = [] {
-        const char* value = std::getenv("NIFT_TRACKED_FULL_VALIDATE");
-        return value && *value && std::string(value) != "0";
-    }();
+    const bool force_full_validation = tracked_full_validation_forced();
+    if (force_full_validation && has_overlay) return false;
     const bool stats_enabled = [] {
         const char* value = std::getenv("NIFT_TRACKED_STATS");
         return value && *value && std::string(value) != "0";
@@ -3491,7 +3627,9 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
         }
     }
     if (!metadata_settled && !has_overlay) {
-        const std::uint64_t actual_digest = source_digest_from_file(source_path, stamp.size);
+        const std::uint64_t actual_digest = legacy_v5
+            ? source_digest_from_file_legacy(source_path, stamp.size)
+            : source_digest_from_file(source_path, stamp.size);
         if (actual_digest == 0 || actual_digest != stored_source_digest) {
             if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest-mismatch\n");
             ::close(fd); return false;
@@ -3631,7 +3769,7 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
                       index_block.data(), records * sizeof(std::uint32_t))) return false;
         const std::uint64_t actual = tracked_index_block_checksum(
             reinterpret_cast<const char*>(hash_block.data()),
-            reinterpret_cast<const char*>(index_block.data()), records);
+            reinterpret_cast<const char*>(index_block.data()), records, legacy_v5);
         if (actual != stored) return false;
         verified_blocks[block >> 3] |= bit;
         return true;
@@ -3672,6 +3810,7 @@ bool load_tracked_targets_batch(const fs::path& root, const Config& config,
             auto added = overlay.added_final.find(requested);
             if (added != overlay.added_final.end()) {
                 TrackedInfo info = added->second->info;
+                if (tracking_template_conflicts(root, config, info)) return false;
                 auto pos = overlay_add_position.find(requested);
                 if (pos != overlay_add_position.end())
                     info.order = count + static_cast<std::uint32_t>(pos->second);

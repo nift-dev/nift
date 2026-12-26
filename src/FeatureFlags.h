@@ -34,7 +34,8 @@ inline bool vm_templates() {
     const auto cached = slot.load(std::memory_order_relaxed);
     if ((cached >> 1) == generation) return (cached & 1u) != 0;
     const char* value = std::getenv("NIFT_VM_TEMPLATES");
-    const bool enabled = value && *value && std::string_view(value) != "0";
+    const std::string_view mode = value ? std::string_view(value) : std::string_view{};
+    const bool enabled = mode == "1" || mode == "require" || mode == "fallback";
     slot.store((generation << 1) | (enabled ? 1u : 0u), std::memory_order_relaxed);
     return enabled;
 }

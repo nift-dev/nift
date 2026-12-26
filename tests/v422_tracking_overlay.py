@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """v4.22 transactional tracking overlay and indexed mutation contracts."""
-import argparse, json, os, pathlib, shutil, subprocess, tempfile, threading, time
+import argparse, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 
 AP = argparse.ArgumentParser()
 AP.add_argument("--nift", default=os.environ.get("NIFT_BIN", str(pathlib.Path(__file__).resolve().parents[1] / "nift")))
 A = AP.parse_args()
+if sys.platform == "win32":
+    print("SKIP v422 tracking overlay on Windows (POSIX metadata contracts)")
+    sys.exit(77)
 NIFT = str(pathlib.Path(A.nift).resolve())
 ENV = dict(os.environ, NIFT_INFO_PACK_THRESHOLD="8")
 CHECKS = 0
@@ -65,6 +68,15 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-overlay-") as td:
     run(root, "track", "index", "Index", "templates/t.html")
     p = run(root, "track", "/", "Root", "templates/t.html", ok=False)
     check("conflict: alias rejected", p.returncode != 0 and "resolves to" in p.stderr, p.stderr)
+    # A tracked template may not alias its own content/output path.
+    (root/"content/p/tconf.html").write_text("x")
+    p = run(root, "track", "p/tconf", "TC", "content/p/tconf.html", ok=False)
+    check("conflict: template=content rejected", p.returncode != 0 and "template path" in p.stderr, p.stderr)
+    (root/"public/p/oconf.html").parent.mkdir(parents=True, exist_ok=True)
+    (root/"public/p/oconf.html").write_text("x")
+    p = run(root, "track", "p/oconf", "OC", "public/p/oconf.html", ok=False)
+    check("conflict: template=output rejected", p.returncode != 0 and "template path" in p.stderr, p.stderr)
+    check("conflict: template cases left registry unchanged", "p/tconf" not in names(root) and "p/oconf" not in names(root), names(root))
     # adjacent + trailing removals
     run(root, "untrack", "p/0", "p/1", "p/2")
     check("remove: multi spans", not any(x in names(root) for x in ("p/0","p/1","p/2")))

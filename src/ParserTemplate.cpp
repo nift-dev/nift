@@ -3635,6 +3635,7 @@ RenderResult Parser::render_composed(const RenderSource& template_source,
     }
 
     if (nift::flags::vm_templates()) {
+        const RenderResult saved_result = result_;
         if (!template_source.dependency.empty()) result_.dependencies.insert(template_source.dependency);
         bool vm_fallback = false;
         nift::detail::render_template_on_vm(host_, tracked_info_, result_, template_content, template_identity,
@@ -3642,13 +3643,9 @@ RenderResult Parser::render_composed(const RenderSource& template_source,
             resource_path_authority_.enforce_project_root || resource_path_authority_.enforce_filesystem_root,
             false, &vm_fallback);
         if (!vm_fallback) return result_;
-        // Fallback mode: the VM refused admission before executing anything.
-        result_.ok = true;
-        result_.error = {};
-        result_.diagnostic.reset();
-        result_.content_used = false;
-        result_.content_count = 0;
-        result_.output.clear();
+        // Fallback mode: the VM refused admission before executing anything;
+        // discard any observation/result fragments from the attempted VM.
+        result_ = saved_result;
     }
     page_source_ = page_source;
     input_stack_.push_back(template_identity);
@@ -3695,10 +3692,12 @@ RenderResult Parser::render_unsettled() {
         RenderResult result;
         bool vm_fallback = false;
         if (nift::flags::vm_templates()) {
+            const RenderResult saved_result = result_;
             nift::detail::render_template_on_vm(host_, tracked_info_, result_, fm.body, content_path,
                 nullptr, false, observing(), resource_path_authority_.enforce_project_root ||
                 resource_path_authority_.enforce_filesystem_root, true, &vm_fallback);
             if (!vm_fallback) result = result_;
+            else result_ = saved_result;
         }
         if (!nift::flags::vm_templates() || vm_fallback)
             result = parse(fm.body, content_path, 0, SourceProvenance::FileBacked);

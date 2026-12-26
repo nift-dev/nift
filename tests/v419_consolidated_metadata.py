@@ -347,6 +347,24 @@ def test_page_cache_witness(scratch):
     run(root, "build")
     witness = root / ".nift/public/page-cache-validation.bin"
     check("page-cache witness created once settled", witness.is_file())
+    # Dirty incremental builds append a delta and must preserve the intact
+    # base cache and its witness instead of rewriting base metadata.
+    base_stat = cache(root).stat()
+    witness_stat = witness.stat()
+    write(root, "content/p/1.html", "delta-body\n")
+    out = run(root, "build").stdout
+    check("dirty build uses page-cache delta", "built p/1" in out and (root / ".nift/public/page-cache-delta.bin").is_file(), out)
+    check("dirty build preserves base inode/mtime",
+          (cache(root).stat().st_ino, cache(root).stat().st_mtime_ns) == (base_stat.st_ino, base_stat.st_mtime_ns))
+    check("dirty build preserves witness",
+          (witness.stat().st_ino, witness.stat().st_mtime_ns) == (witness_stat.st_ino, witness_stat.st_mtime_ns))
+    out = run(root, "build").stdout
+    check("dirty delta settles", "up to date" in out, out)
+    check("delta output correct", "delta-body" in (root / "public/p/1.html").read_text())
+    # Full build folds/rewrites base and still converges to the same outputs.
+    run(root, "build", "--all")
+    check("full build after delta converges", "up to date" in run(root, "build").stdout)
+    original = this_tree(root)
     # Timestamp-preserving corruption: witness must be invalidated by ctime and
     # the full payload checksum must reject the cache.
     data = bytearray(cache(root).read_bytes())

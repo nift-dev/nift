@@ -478,21 +478,13 @@ std::uint64_t pack_delta_header_hash(const unsigned char* header) {
 // targeted record outrank newer full-build metadata.
 bool pack_delta_base_identity(const fs::path& root, std::uint64_t& total_size, std::uint64_t& payload_hash) {
     total_size = 0; payload_hash = 0;
-#ifndef _WIN32
     const fs::path path = root / ".nift/public/page-cache.bin";
-    int fd;
-    do fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    while (fd < 0 && errno == EINTR);
-    if (fd < 0) return false;
+    std::FILE* in = std::fopen(path.string().c_str(), "rb");
+    if (!in) return false;
     unsigned char raw[176]{};
-    std::size_t got = 0;
-    while (got < sizeof(raw)) {
-        const ssize_t n = ::pread(fd, raw + got, sizeof(raw) - got, static_cast<off_t>(got));
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { ::close(fd); return false; }
-        got += static_cast<std::size_t>(n);
-    }
-    ::close(fd);
+    const bool got = std::fread(raw, 1, sizeof(raw), in) == sizeof(raw);
+    std::fclose(in);
+    if (!got) return false;
     const std::uint32_t header_size = [&] { std::uint32_t v=0; std::memcpy(&v, raw+20, 4); return v; }();
     const std::uint32_t record_size = [&] { std::uint32_t v=0; std::memcpy(&v, raw+24, 4); return v; }();
     if (std::memcmp(raw, kCompactMagic, 16) != 0 || header_size != sizeof(raw) || record_size != 64) return false;
@@ -504,10 +496,6 @@ bool pack_delta_base_identity(const fs::path& root, std::uint64_t& total_size, s
     std::memcpy(&total_size, raw + 152, 8);
     std::memcpy(&payload_hash, raw + 160, 8);
     return true;
-#else
-    (void)root;
-    return false;
-#endif
 }
 
 // Reads complete, checksum-valid delta entries. A missing file is empty and
@@ -1253,110 +1241,29 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
         }
         return pos == buffer.size();
     };
-    if (partial_tracked_) {
-        std::vector<std::string> payloads;
-        bool valid = true;
+    auto collect_shard_payloads = [&](std::vector<std::string>& payloads) -> bool {
         for (const auto& shard_path : shards) {
             auto bytes = filesystem::read_file_checked(shard_path);
-            if (!bytes || !validate_shard(*bytes)) { valid = false; break; }
+            if (!bytes || !validate_shard(*bytes)) return false;
             const std::string& buffer = *bytes;
             std::size_t pos = 0;
             while (pos < buffer.size()) {
                 const std::size_t begin = pos;
                 RawRecordHeader raw{};
                 const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
-                if (!compact_parse_raw_header(buffer.data(), buffer.size(), pos, raw, name, deps, reqs, absent)) { valid = false; break; }
+                if (!compact_parse_raw_header(buffer.data(), buffer.size(), pos, raw, name, deps, reqs, absent)) return false;
                 payloads.emplace_back(buffer.data() + begin, pos - begin);
             }
-            if (!valid) break;
         }
+        return true;
+    };
+    if (partial_tracked_ || !replace_all) {
+        std::vector<std::string> payloads;
+        const bool valid = collect_shard_payloads(payloads);
         cleanup();
         if (!valid) return false;
         return append_pack_delta_entries(root, payloads);
     }
-    if (!replace_all) {
-        std::FILE* in = std::fopen(db_path_native.c_str(), "rb");
-        if (!in) { cleanup(); return false; }
-        CompactCache::Header header{};
-        bool valid = std::fread(&header, sizeof(header), 1, in) == 1 &&
-                     std::memcmp(header.magic, kCompactMagic, sizeof(kCompactMagic)) == 0 &&
-                     header.version == kCompactVersion && header.header_size == sizeof(header) &&
-                     header.record_size == sizeof(CompactCache::Record) &&
-                     (header.reserved & ~(CompactCache::kHeaderAuthoritative | CompactCache::kHeaderGenericSequence)) == 0 &&
-                     ((header.reserved & CompactCache::kHeaderAuthoritative) != 0) == authoritative_metadata_ &&
-                     header.header_hash == CompactCache::header_hash_value(header) &&
-                     std::fseek(in, 0, SEEK_END) == 0 && std::ftell(in) >= 0 &&
-                     static_cast<std::uint64_t>(std::ftell(in)) >= header.total_size &&
-                     header.total_size >= sizeof(header) &&
-                     header.append_offset <= header.total_size && header.append_size <= header.total_size - header.append_offset &&
-                     header.append_offset + header.append_size == header.total_size;
-        std::fclose(in);
-        if (!valid) { cleanup(); return false; }
-        CompactCache::PayloadHasher running;
-        {
-            std::FILE* old = std::fopen(db_path_native.c_str(), "rb");
-            if (!old) { cleanup(); return false; }
-            if (std::fseek(old, static_cast<long>(sizeof(CompactCache::Header)), SEEK_SET) != 0) { std::fclose(old); cleanup(); return false; }
-            std::uint64_t remaining = header.total_size - sizeof(CompactCache::Header);
-            std::vector<char> buffer(1u << 20);
-            while (remaining) {
-                const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-                const std::size_t got = std::fread(buffer.data(), 1, wanted, old);
-                if (got != wanted) { std::fclose(old); cleanup(); return false; }
-                running.update(buffer.data(), got); remaining -= got;
-            }
-            std::fclose(old);
-            if (running.finish() != header.payload_hash) { cleanup(); return false; }
-        }
-        std::vector<std::string> buffers;
-        {
-            std::vector<std::string> delta_payloads;
-            read_pack_delta_entries(root, delta_payloads, nullptr, header.total_size, header.payload_hash);
-            buffers.reserve(delta_payloads.size() + shards.size());
-            for (auto& payload : delta_payloads) {
-                if (!validate_shard(payload)) continue;
-                buffers.emplace_back(std::move(payload));
-            }
-        }
-        for (const auto& shard_path : shards) {
-            auto bytes = filesystem::read_file_checked(shard_path);
-            if (!bytes || !validate_shard(*bytes)) { cleanup(); return false; }
-            buffers.emplace_back(std::move(*bytes));
-        }
-        std::FILE* out = std::fopen(db_path_native.c_str(), "r+b");
-        if (!out) { cleanup(); return false; }
-        bool ok = std::fseek(out, static_cast<long>(header.total_size), SEEK_SET) == 0;
-        std::uint64_t added = 0;
-        for (const auto& buffer : buffers) {
-            if (!ok) break;
-            if (!buffer.empty() && std::fwrite(buffer.data(), 1, buffer.size(), out) != buffer.size()) { ok = false; break; }
-            running.update(buffer.data(), buffer.size());
-            added += buffer.size();
-        }
-        if (ok) {
-            const auto old_header = header;
-            header.append_size += added;
-            header.total_size += added;
-            header.reserved = (header.reserved & CompactCache::kHeaderGenericSequence) |
-                              (authoritative_metadata_ ? CompactCache::kHeaderAuthoritative : 0u);
-            header.payload_hash = running.finish();
-            header.header_hash = CompactCache::header_hash_value(header);
-            ok = std::fseek(out, 0, SEEK_SET) == 0 && std::fwrite(&header, sizeof(header), 1, out) == 1 && std::fflush(out) == 0;
-            if (!ok) {
-                // Best-effort restoration keeps the previous complete cache
-                // usable; a torn header is detected by its checksum and the
-                // authoritative marker forces a full rebuild.
-                std::fseek(out, 0, SEEK_SET);
-                std::fwrite(&old_header, sizeof(old_header), 1, out);
-                std::fflush(out);
-            }
-        }
-        if (std::fclose(out) != 0) ok = false;
-        if (ok) { std::error_code ec; fs::remove(pack_delta_path(root), ec); }
-        cleanup();
-        return ok;
-    }
-
     if (tracked.size() > (1ull << 27)) { cleanup(); return false; }
     // Flat tracked-name lookup (index only; no duplicated string keys).
     std::size_t name_capacity = 1;
@@ -1999,10 +1906,15 @@ void ProjectInfo::clear_pending_tracking_mutations() const { pending_tracking_mu
 bool ProjectInfo::save_tracking() const {
     if (partial_tracked_ && !ensure_full_tracked_loaded()) return false;
     if (!pending_tracking_mutations_.empty()) {
+        bool unsupported = false;
         const bool overlay_ok = project_read::mutate_tracking_registry(
-            root, config, pending_tracking_mutations_);
+            root, config, pending_tracking_mutations_, nullptr, &unsupported);
+        if (overlay_ok) {
+            pending_tracking_mutations_.clear();
+            return true;
+        }
+        if (!unsupported) return false;
         pending_tracking_mutations_.clear();
-        if (overlay_ok) return true;
     }
     rebuild_tracked_index();
     invalidate_hierarchy();
@@ -2106,9 +2018,7 @@ bool ProjectInfo::save_tracking() const {
         out.push_back('}');
     }
     out += "]}\n";
-    const bool written = filesystem::write_file(root / ".nift/tracked.json", out);
-    if (written) project_read::clear_tracking_overlay(root);
-    return written;
+    return project_read::write_tracking_document(root, out);
 }
 
 void ProjectInfo::invalidate_tracked_indexes() const {

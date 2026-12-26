@@ -3964,6 +3964,10 @@ int run_cli(int argc, char** argv) {
                                 if (op.ensure) continue;
                                 console::error("already tracking '" + op.info.name + "'"); return 1;
                             }
+                            if (project_read::tracking_template_conflicts(project.root, project.config, op.info)) {
+                                console::error("tracked template path cannot be the same as its content or output path");
+                                return 1;
+                            }
                             const std::string content = content_key(op.info);
                             const std::string output = output_key(op.info);
                             if (content_paths.count(content) || output_paths.count(output)) {
@@ -4020,6 +4024,10 @@ int run_cli(int argc, char** argv) {
                         if (project.find(op.info.name)) {
                             if (op.ensure) continue;
                             console::error("already tracking '" + op.info.name + "'"); return 1;
+                        }
+                        if (project_read::tracking_template_conflicts(project.root, project.config, op.info)) {
+                            console::error("tracked template path cannot be the same as its content or output path");
+                            return 1;
                         }
                         if (project.conflicts_with_tracked_path(op.info)) {
                             console::error("tracked name resolves to a content/output path already managed by another tracked name");
@@ -4084,6 +4092,7 @@ int run_cli(int argc, char** argv) {
             lookup_index.reserve(lookup_names.size() * 2);
             for (std::size_t i = 0; i < lookup_names.size(); ++i)
                 lookup_index.emplace(lookup_names[i], i);
+            std::unordered_set<std::string> removed_so_far;
             for (std::size_t op_index = 0; op_index < ops.size(); ++op_index) {
                 const auto& op = ops[op_index];
                 const auto own = lookup_index.find(op.info.name);
@@ -4095,10 +4104,15 @@ int run_cli(int argc, char** argv) {
                         if (op.ensure) continue;
                         console::error("already tracking '" + op.info.name + "'"); return 1;
                     }
+                    if (project_read::tracking_template_conflicts(project.root, project.config, op.info)) {
+                        console::error("tracked template path cannot be the same as its content or output path");
+                        return 1;
+                    }
                     bool conflict = false;
                     std::unordered_set<std::string> checked_aliases;
                     for (const auto& alias : add_aliases[op_index]) {
-                        if (alias == op.info.name || !checked_aliases.insert(alias).second) continue;
+                        if (alias == op.info.name || removed_so_far.count(alias) ||
+                            !checked_aliases.insert(alias).second) continue;
                         const auto it = lookup_index.find(alias);
                         if (it != lookup_index.end() && lookup_present[it->second]) { conflict = true; break; }
                     }
@@ -4116,6 +4130,7 @@ int run_cli(int argc, char** argv) {
                     created.push_back(op.info);
                 } else {
                     if (!found) continue;
+                    removed_so_far.insert(op.info.name);
                     project_read::TrackingMutation mutation;
                     mutation.kind = project_read::TrackingMutation::Kind::Remove;
                     mutation.info = std::move(existing);
@@ -4149,6 +4164,10 @@ int run_cli(int argc, char** argv) {
         const std::string templ = argc > 4 ? argv[4] : project.config.default_template;
         if (title.empty() || templ.empty()) { console::error("name, title and template path must be non-empty"); return 1; }
         TrackedInfo candidate{name, title, templ, {}};
+        if (project_read::tracking_template_conflicts(project.root, project.config, candidate)) {
+            console::error("tracked template path cannot be the same as its content or output path");
+            return 1;
+        }
         if (project.lightweight_tracking()) {
             TrackedInfo existing; bool found = false; std::size_t total = 0;
             bool conflict = false, indexed_ok = false;
