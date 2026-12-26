@@ -67,6 +67,16 @@ jobs:
         run: make -j2
       - name: v4.21 targeted metadata fast-path suite
         run: make test-v421-targeted-metadata
+      - name: v4.22 tracking, cache and template VM suites
+        run: |
+          make test-v422-hybrid-exp
+          make test-v422-targeted-validation
+          make test-v422-template-plan
+          make test-v422-template-emission
+          make test-v422-tracking-registry
+          make test-v422-tracking-overlay
+          make test-v422-template-vm
+          make test-v422-tracked-cache-compat
       - name: Contract suite
         run: make test-contracts
       - name: Function-call semantic certification

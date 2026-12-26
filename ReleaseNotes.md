@@ -1,5 +1,17 @@
 # Nift release notes
 
+## v4.22.0 — Faster tracking, metadata validation and opt-in template VM
+
+Nift v4.22.0 delivers large-project incremental and tracking improvements:
+transactional indexed tracking mutations and `nift track --batch`, a V6
+tracked cache with legacy V5 compatibility, source-validation and page-cache
+witnesses, cheaper metadata hot paths, and an opt-in Runtime 2.0 bytecode
+template renderer. The experimental `hybrid-exp` incremental mode is included
+for evaluation and remains opt-in. Public language, template, filesystem and
+C ABI contracts are unchanged; the legacy template renderer remains the
+default. See the
+[v4.22.0 release notes](docs/evidence/release-4.22.0/release-notes-4.22.0.md).
+
 ## v4.21.0 — Fast targeted builds for large projects
 
 Nift v4.21.0 adds a lightweight indexed metadata fast path for targeted

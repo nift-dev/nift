@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "development_version": "4.21.0",
+    "development_version": "4.22.0",
     "note": "BH1 is guarantee-durability infrastructure. Existing evidence remains valid unless falsified; UNPROVEN test-of-test status means guard liveness has not yet been demonstrated during this campaign. Baseline advanced for the v4.16.0 development/release certification (v4.14.0 published baseline retained in history).",
     "release_commit": "c8d9c266518d115e4f289c5c6a2b94ddd7ee9968",
     "released_version": "4.11.0"

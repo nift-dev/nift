@@ -47,24 +47,33 @@ Use this compact shape for new entries:
 
 ## Open items
 
-### v4.21.0 targeted-build and metadata update
+### v4.22.0 tracking, metadata and opt-in template VM update
 
 - Status: pending
-- Earliest release: 4.21.0
-- Website scope: changelog, installation/version references, performance and
-  benchmark pages, and lab.nift.dev tables
-- Required update: document the indexed V5 targeted-build fast path, full source
-  digest, metadata-size tradeoff and measured 10M/NHM results from
-  `docs/evidence/v421-targeted-scaling/`; link the v4.21.0 release notes and
-  update live version references. Build the website with the exact release
-  executable and verify generated examples before publication.
-- Timing: must not be published before v4.21.0 release; complete before tagging
-  or record an explicit deferral.
+- Earliest release: 4.22.0
+- Website scope: changelog, installation/version references,
+  incremental-builds metadata/tracking guidance, command reference for
+  `nift track --batch <manifest|->`, and lab.nift.dev benchmark tables
+- Required update: document transactional indexed tracking and batch
+  manifests, V6 tracked cache with V5 compatibility/upgrade, validation
+  witnesses and page-cache delta preservation, the opt-in
+  `NIFT_VM_TEMPLATES` Runtime 2.0 renderer and experimental `hybrid-exp`
+  mode, with final candidate measurements from `docs/evidence/release-4.22.0/`;
+  link the v4.22.0 release notes and update live version references. Build the
+  website with the exact release executable and verify examples before
+  publication.
+- Timing: must not be published before v4.22.0 release; complete before
+  tagging or record an explicit deferral.
 
 ## Completed items
 
 Move durable historical context to the relevant release record when useful; do
 not let this file become a second changelog.
+
+The v4.21.0 targeted-build website update was completed in source `fc09855`
+(changelog, installation references, incremental-builds and how-Nift-works),
+documenting indexed V5 tracked metadata, full source digest, lazy targeted
+loading and the delta overlay.
 
 The template-less tracked-entry documentation was completed in the website
 source/generated checkpoints for Nift 4.0.1. It covers direct parsed content,

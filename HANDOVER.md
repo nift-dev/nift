@@ -20,23 +20,26 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current executable identity: `Nift v4.21.0` (release candidate; v4.20.0 is
-  the preceding published corrective/stabilisation release).
+- Current executable identity: `Nift v4.22.0` (release candidate; v4.21.0 is
+  the preceding published targeted-build release).
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `v4.21-campaign` (release candidate; merge/tag pending
-  exact-commit certification). Published v4.20.0 is at tag object
-  `0afbb87c304103e1cd89c460dec888421004e62c` targeting
-  `5e64ee87735c25f991770c3750d883ff372bbc40` on `main`.
-- Current project phase: **v4.21.0 release candidate and certification.** It
-  adds the indexed V5 tracked metadata, full source digest, lazy targeted
-  loading and delta overlay for fast targeted modified/hash/hybrid builds.
-  Public language, template, filesystem, Runtime 2.0 and C ABI contracts are
-  unchanged. Engineering is frozen: complete full regression, exact-commit
-  pre-release CI, final NHM validation, website preparation and release
-  publication; no new optimisation, language or architecture campaign is
-  authorized. Release procedure requires all applicable pre-release workflows
-  green on the exact frozen candidate commit before a public tag is created.
+- Current branch: `v4.22-campaign` (release candidate; merge/tag pending
+  exact-commit certification). Published v4.21.0 is at tag object
+  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting
+  `adce4c27ecf288fc12db2bd703cef23657564d91` on `main`.
+- Current project phase: **v4.22.0 release candidate and certification.** It
+  adds transactional indexed tracking mutations and `nift track --batch`, a V6
+  tracked cache with legacy V5 checksum/digest acceptance and one-time upgrade,
+  source-validation and page-cache witnesses, streaming checksums, page-cache
+  delta preservation for dirty global builds, and an opt-in Runtime 2.0
+  bytecode template renderer. The experimental `hybrid-exp` incremental mode is
+  included opt-in. Public language, template, filesystem and C ABI contracts
+  are unchanged; the legacy template renderer remains the default. Complete
+  full regression, exact-commit pre-release CI, final Linode measurements,
+  website preparation and release publication before tagging. Release
+  procedure requires all applicable pre-release workflows green on the exact
+  frozen candidate commit before a public tag is created.
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.
@@ -57,9 +60,11 @@ whether it is a regression.
     <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
     `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
     `b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`.
-  - Published-binary external contracts: NRS `6ca52c6` (runtime-2) 94/94 on the
-    legacy channel with the staged embedding prefix; PRS `1da43659` 12/12.
-  - Website source/generated `e2c0564`/`d8d0009`; the live site reports v4.14.0.
+  - v4.22 candidate external contracts: NRS runtime-2 `2eba2c7` (95/95 with
+    `NIFT_VM=0`; compact tracked JSON + batch smoke); PRS `1da43659` 12/12.
+    The legacy NRS main branch `6da9912` does not contain runtime-2 fixes.
+  - v4.21 website source `fc09855` documents the targeted-build V5 metadata
+    release; v4.22 website updates are recorded in the release report.
   - Distribution: Chocolatey submitted (pending moderation); Snap builds passed
     but Store promotion is manual/pending; Homebrew formula passed on macOS
     arm64 and Linux x86_64 in exact-head run `49492483067` (the mixed-
