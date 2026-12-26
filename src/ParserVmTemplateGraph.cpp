@@ -123,7 +123,7 @@ std::size_t Invocation::add(std::string_view source, const fs::path& path,
         return none;
     }
     const auto start = Clock::now();
-    auto found = cache_.lookup(path.generic_string(), std::string(source), true, inherited_variables);
+    auto found = cache_.lookup(path.generic_string(), source, true, inherited_variables);
     if (found.reused) { ++statistics.hits; statistics.lookup_us += elapsed(start); }
     else { ++statistics.compiles; statistics.compile_us += elapsed(start); }
     if (!found.unit) {

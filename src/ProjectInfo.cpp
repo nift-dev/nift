@@ -390,6 +390,15 @@ NIFT_TEMPLATE_INLINE std::uint64_t compact_hash_string_fast(std::uint64_t h, std
     if (!value.empty()) h = compact_hash_bytes_fast(h, value.data(), value.size());
     return h;
 }
+bool effective_page_minify(const TrackedInfo& info, const Config& config) {
+    if (info.minify_value().has_value()) return *info.minify_value();
+    if (config.minify_exts.empty()) return false;
+    std::string extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
+    for (char& c : extension)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return config.minify_exts.count(extension) != 0;
+}
+
 std::uint64_t compact_tracked_hash(const Config& config, const TrackedInfo& info,
                                    std::string_view content_rel, std::string_view output_rel,
                                    bool effective_minify, bool generic_hash = false) {
@@ -880,7 +889,7 @@ bool ProjectInfo::packed_metadata_header_for_targets(std::size_t& tracked_count,
 }
 
 namespace {
-constexpr char kPageCacheWitnessMagic[16] = {'N','I','F','T','P','C','V','A','L','1','\0','\0','\0','\0','\0','\0'};
+constexpr char kPageCacheWitnessMagic[16] = {'N','I','F','T','P','C','V','A','L','2','\0','\0','\0','\0','\0','\0'};
 constexpr std::size_t kPageCacheWitnessSize = 112;
 constexpr std::int64_t kPageCacheValidationRaceWindowNs = 2'000'000'000ll;
 #ifndef _WIN32
@@ -912,7 +921,7 @@ bool read_page_cache_witness(const fs::path& root, const struct stat& st,
     if (std::memcmp(b, kPageCacheWitnessMagic, 16) != 0) return false;
     auto g32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, b + at, 4); return v; };
     auto g64 = [&](std::size_t at) { std::uint64_t v = 0; std::memcpy(&v, b + at, 8); return v; };
-    if (g32(16) != 1 || g64(24) != st.st_dev || g64(32) != st.st_ino ||
+    if (g32(16) != 2 || g64(24) != st.st_dev || g64(32) != st.st_ino ||
         g64(40) != static_cast<std::uint64_t>(st.st_size) ||
         static_cast<std::int64_t>(g64(48)) != static_cast<std::int64_t>(st.st_mtim.tv_sec) ||
         g32(56) != static_cast<std::uint32_t>(st.st_mtim.tv_nsec) ||
@@ -933,7 +942,7 @@ void write_page_cache_witness(const fs::path& root, const struct stat& st,
     auto p32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(out.data() + at, &v, 4); };
     auto p64 = [&](std::size_t at, std::uint64_t v) { std::memcpy(out.data() + at, &v, 8); };
     std::memcpy(out.data(), kPageCacheWitnessMagic, 16);
-    p32(16, 1);
+    p32(16, 2);
     p64(24, st.st_dev); p64(32, st.st_ino); p64(40, static_cast<std::uint64_t>(st.st_size));
     p64(48, static_cast<std::uint64_t>(static_cast<std::int64_t>(st.st_mtim.tv_sec)));
     p32(56, static_cast<std::uint32_t>(st.st_mtim.tv_nsec));
@@ -1022,13 +1031,14 @@ void ProjectInfo::ensure_info_pack_loaded() const {
 #endif
         return;
     }
+    bool witness_valid = false;
 #ifndef _WIN32
     // Validate the payload through a bounded read buffer. A small stat-bound
     // witness records a completed validation once the cache has settled, so
     // repeated no-op invocations avoid re-reading the entire large payload.
     // Any size/timestamp/ctime/inode change (including timestamp-preserving
     // edits) invalidates the witness and forces the full checksum again.
-    const bool witness_valid = read_page_cache_witness(root, st, h.header_hash, h.payload_hash);
+    witness_valid = read_page_cache_witness(root, st, h.header_hash, h.payload_hash);
     if (!witness_valid) {
         std::uint64_t payload_hash = 0;
         {
@@ -1059,7 +1069,6 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         if (payload_hash != h.payload_hash) { ::close(fd); return; }
         struct stat after_hash{};
         if (::fstat(fd, &after_hash) != 0 || !same_page_cache_stat(st, after_hash)) { ::close(fd); return; }
-        write_page_cache_witness(root, st, h.header_hash, h.payload_hash);
     } else {
         struct stat after_witness{};
         if (::fstat(fd, &after_witness) != 0 || !same_page_cache_stat(st, after_witness)) { ::close(fd); return; }
@@ -1085,38 +1094,44 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     cache->records = reinterpret_cast<const CompactCache::Record*>(cache->data + h.records_offset);
     cache->append = cache->data + h.append_offset;
     cache->authoritative = (h.reserved & CompactCache::kHeaderAuthoritative) != 0;
-    if (cache->string_offsets[0] != 0 || cache->string_offsets[h.string_count] != h.string_blob_size) return;
-    for (std::uint64_t i = 0; i < h.string_count; ++i) {
-        if (cache->string_offsets[i] > cache->string_offsets[i + 1] || cache->string_offsets[i + 1] > h.string_blob_size) return;
-        if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.string_offsets_offset, (i + 1) * sizeof(std::uint32_t));
-    }
-    for (std::uint64_t i = 0; i < h.dep_count; ++i) {
-        if (cache->dep_ids[i] >= h.string_count) return;
-        if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.dep_ids_offset, (i + 1) * sizeof(std::uint32_t));
-    }
-    for (std::uint64_t i = 0; i < h.list_count; ++i) {
-        if (cache->lists[i].offset > h.list_id_count || cache->lists[i].count > h.list_id_count - cache->lists[i].offset) return;
-    }
-    for (std::uint64_t i = 0; i < h.list_id_count; ++i) {
-        if (cache->list_ids[i] >= h.string_count) return;
-        if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.list_ids_offset, (i + 1) * sizeof(std::uint32_t));
-    }
-    std::vector<unsigned char> name_ids_seen;
-    if (h.tracked_count && h.string_count <= (1ull << 28)) name_ids_seen.assign(static_cast<std::size_t>((h.string_count + 7) / 8), 0);
-    for (std::uint64_t i = 0; i < h.tracked_count; ++i) {
-        const auto& rec = cache->records[i];
-        if ((rec.flags & ~(CompactCache::kComplex | CompactCache::kGenericHash)) != 0 ||
-            rec.name_id >= h.string_count || rec.reqs_list >= h.list_count || rec.absent_list >= h.list_count) return;
-        if (rec.deps_offset > h.dep_count || rec.deps_count > h.dep_count - rec.deps_offset) return;
-        if (rec.mtime_nanoseconds >= 1000000000u || rec.reserved != 0 || rec.reserved2 != 0) return;
-        if (!name_ids_seen.empty()) {
-            const std::uint64_t byte = rec.name_id >> 3;
-            const unsigned char bit = static_cast<unsigned char>(1u << (rec.name_id & 7u));
-            if (name_ids_seen[static_cast<std::size_t>(byte)] & bit) return;
-            name_ids_seen[static_cast<std::size_t>(byte)] |= bit;
+    // A stat-bound witness is written only after these structural checks and
+    // the payload checksum both succeed, so a matching witness proves the
+    // identical bytes already passed them. Invalid/corrupt/unsettled caches
+    // still run the complete checks before any witness is recorded.
+    if (!witness_valid) {
+        if (cache->string_offsets[0] != 0 || cache->string_offsets[h.string_count] != h.string_blob_size) return;
+        for (std::uint64_t i = 0; i < h.string_count; ++i) {
+            if (cache->string_offsets[i] > cache->string_offsets[i + 1] || cache->string_offsets[i + 1] > h.string_blob_size) return;
+            if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.string_offsets_offset, (i + 1) * sizeof(std::uint32_t));
         }
-        if ((i & 65535u) == 65535u)
-            release_mapping_range(cache->mapping, cache->size, h.records_offset, (i + 1) * sizeof(CompactCache::Record));
+        for (std::uint64_t i = 0; i < h.dep_count; ++i) {
+            if (cache->dep_ids[i] >= h.string_count) return;
+            if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.dep_ids_offset, (i + 1) * sizeof(std::uint32_t));
+        }
+        for (std::uint64_t i = 0; i < h.list_count; ++i) {
+            if (cache->lists[i].offset > h.list_id_count || cache->lists[i].count > h.list_id_count - cache->lists[i].offset) return;
+        }
+        for (std::uint64_t i = 0; i < h.list_id_count; ++i) {
+            if (cache->list_ids[i] >= h.string_count) return;
+            if ((i & 65535u) == 65535u) release_mapping_range(cache->mapping, cache->size, h.list_ids_offset, (i + 1) * sizeof(std::uint32_t));
+        }
+        std::vector<unsigned char> name_ids_seen;
+        if (h.tracked_count && h.string_count <= (1ull << 28)) name_ids_seen.assign(static_cast<std::size_t>((h.string_count + 7) / 8), 0);
+        for (std::uint64_t i = 0; i < h.tracked_count; ++i) {
+            const auto& rec = cache->records[i];
+            if ((rec.flags & ~(CompactCache::kComplex | CompactCache::kGenericHash)) != 0 ||
+                rec.name_id >= h.string_count || rec.reqs_list >= h.list_count || rec.absent_list >= h.list_count) return;
+            if (rec.deps_offset > h.dep_count || rec.deps_count > h.dep_count - rec.deps_offset) return;
+            if (rec.mtime_nanoseconds >= 1000000000u || rec.reserved != 0 || rec.reserved2 != 0) return;
+            if (!name_ids_seen.empty()) {
+                const std::uint64_t byte = rec.name_id >> 3;
+                const unsigned char bit = static_cast<unsigned char>(1u << (rec.name_id & 7u));
+                if (name_ids_seen[static_cast<std::size_t>(byte)] & bit) return;
+                name_ids_seen[static_cast<std::size_t>(byte)] |= bit;
+            }
+            if ((i & 65535u) == 65535u)
+                release_mapping_range(cache->mapping, cache->size, h.records_offset, (i + 1) * sizeof(CompactCache::Record));
+        }
     }
     std::size_t append_pos = 0;
     while (append_pos < h.append_size) {
@@ -1133,6 +1148,9 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         cache->append_entries[std::string_view(name, raw_header.name_length)] = entry;
     }
     if (append_pos != h.append_size) return;
+#ifndef _WIN32
+    if (!witness_valid) write_page_cache_witness(root, st, h.header_hash, h.payload_hash);
+#endif
     cache->aligned = h.sequence_hash == compact_sequence_hash(
         tracked, (h.reserved & CompactCache::kHeaderGenericSequence) != 0);
     if (!cache->aligned) {
@@ -3824,12 +3842,7 @@ std::optional<std::vector<std::string>> ProjectInfo::authoritative_page_reasons(
         entry.record = record;
     }
     std::vector<std::string> reasons;
-    std::string current_output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
-    std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const bool current_minify = info.minify_value().has_value()
-        ? *info.minify_value()
-        : config.minify_exts.count(current_output_extension) != 0;
+    const bool current_minify = effective_page_minify(info, config);
     const bool generic_hash = (entry.flags() & CompactCache::kGenericHash) != 0;
     const std::uint64_t tracked_hash = compact_tracked_hash(config, info, content_rel, output_rel, current_minify, generic_hash);
     const std::uint64_t hooks_hash = compact_hooks_hash(build_script_signature(info), generic_hash);
@@ -4034,12 +4047,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                     if (found &&
                         entry.mtime_seconds() == page_info_status.mtime.seconds &&
                         entry.mtime_nanoseconds() == page_info_status.mtime.nanoseconds) {
-                        std::string current_output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
-                        std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
-                                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                        const bool current_minify = info.minify_value().has_value()
-                            ? *info.minify_value()
-                            : config.minify_exts.count(current_output_extension) != 0;
+                        const bool current_minify = effective_page_minify(info, config);
                         const bool generic_hash = (entry.flags() & CompactCache::kGenericHash) != 0;
                         const std::uint64_t tracked_hash = compact_tracked_hash(config, info, fast_content_rel, fast_output_rel, current_minify, generic_hash);
                         const std::uint64_t hooks_hash = compact_hooks_hash(build_script_signature(info), generic_hash);
@@ -4175,12 +4183,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
                         reasons.push_back("pagination setting changed");
                     }
 
-                    std::string current_output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
-                    std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                    const bool current_minify = info.minify_value().has_value()
-                        ? *info.minify_value()
-                        : config.minify_exts.count(current_output_extension) != 0;
+                    const bool current_minify = effective_page_minify(info, config);
                     if (data.minify != current_minify) reasons.push_back("minification setting changed");
                     const int expected_minify_version = current_minify ? minify::format_version : 0;
                     if (!std::isfinite(data.minify_version) ||
@@ -4433,12 +4436,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         reasons.push_back("pagination setting changed");
     }
 
-    std::string current_output_extension = info.output_ext_value().empty() ? config.output_ext : info.output_ext_value();
-    std::transform(current_output_extension.begin(), current_output_extension.end(), current_output_extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const bool current_minify = info.minify_value().has_value()
-        ? *info.minify_value()
-        : config.minify_exts.count(current_output_extension) != 0;
+    const bool current_minify = effective_page_minify(info, config);
     if (document["minify"].boolean != current_minify) reasons.push_back("minification setting changed");
     if (!page_info_status.exists || page_info_status.error) {
         reasons.push_back("page build metadata status is unavailable");

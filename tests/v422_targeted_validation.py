@@ -219,6 +219,32 @@ def relocation_and_modes(scratch):
         check(f"{mode}: targeted fast path", validation(out.stderr) == "metadata-fast-path", out.stderr)
         check(f"{mode}: output correct", page(m, "p/1") == "T:T1|body1")
 
+def global_load_witness(scratch):
+    root = scratch / "global-witness"; root.mkdir(); setup(root, count=40)
+    run(root, "build", "--all")
+    witness = root / ".nift/public/tracked-validation.bin"
+    check("global witness: initial build does not record witness", not witness.exists())
+    time.sleep(2.2)
+    out = run(root, "build", env={"NIFT_TRACKED_STATS": "1"})
+    check("global witness: settled build uses full digest", validation(out.stderr) == "full-digest", out.stderr)
+    check("global witness: settled build records witness", witness.is_file())
+    out = run(root, "build", env={"NIFT_TRACKED_STATS": "1"})
+    check("global witness: witness fast path", validation(out.stderr) == "metadata-fast-path", out.stderr)
+    # Corrupt witness cannot authorize a changed source and revalidates.
+    witness.write_bytes(b"garbage")
+    out = run(root, "build", env={"NIFT_TRACKED_STATS": "1"})
+    check("global witness: corrupt witness revalidates", validation(out.stderr) == "full-digest", out.stderr)
+    # Timestamp-preserving source edit still invalidates through ctime/digest.
+    src = root / ".nift/tracked.json"
+    st = src.stat()
+    text = src.read_text().replace('"title": "T1"', '"title": "U1"')
+    check("global witness: same-size edit", len(text.encode()) == st.st_size)
+    src.write_text(text)
+    os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns))
+    out = run(root, "build", env={"NIFT_TRACKED_STATS": "1"})
+    check("global witness: tamper detected", validation(out.stderr) == "full-digest-mismatch", out.stderr)
+    check("global witness: tamper rebuilt", "built p/1" in out.stdout and page(root, "p/1") == "T:U1|body1", out.stdout)
+
 with tempfile.TemporaryDirectory(prefix="nift-v422-targeted-") as td:
     scratch = pathlib.Path(td)
     fast_and_full(scratch)
@@ -226,4 +252,5 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-targeted-") as td:
     graph_and_recovery(scratch)
     tracked_cache_reuse(scratch)
     relocation_and_modes(scratch)
+    global_load_witness(scratch)
 print(f"PASS v422 targeted validation ({CHECKS} checks)")

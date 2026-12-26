@@ -6,6 +6,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace nift::rt {
 
@@ -45,7 +46,7 @@ class TemplateCache {
 public:
     explicit TemplateCache(std::size_t entries = 16, std::size_t bytes = 4 * 1024 * 1024)
         : max_entries_(entries), max_bytes_(bytes) {}
-    TemplateLookup lookup(std::string path, std::string source, bool website = false,
+    TemplateLookup lookup(std::string_view path, std::string_view source, bool website = false,
                           const std::vector<std::string>& inherited_variables = {});
     std::size_t entries() const { return units_.size(); }
     std::size_t source_bytes() const { return bytes_; }

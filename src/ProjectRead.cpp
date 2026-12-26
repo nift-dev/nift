@@ -770,6 +770,15 @@ bool witness_matches(const TrackedValidationWitness& witness, const SourceStamp&
            witness.mtime_seconds == stamp.mtime_seconds && witness.mtime_nanoseconds == stamp.mtime_nanoseconds &&
            witness.ctime_seconds == stamp.ctime_seconds && witness.ctime_nanoseconds == stamp.ctime_nanoseconds;
 }
+bool tracked_validation_settled(const fs::path& root, const SourceStamp& stamp,
+                                 std::uint64_t digest, std::uint64_t cache_generation_ns) {
+    const std::uint64_t latest = stamp_latest_ns(stamp);
+    if (cache_generation_ns > latest && cache_generation_ns - latest > kTrackedValidationRaceWindowNs)
+        return true;
+    const auto witness = read_tracked_validation(root);
+    return witness_matches(witness, stamp, digest) && witness.validated_at_ns > latest &&
+           witness.validated_at_ns - latest > kTrackedValidationRaceWindowNs;
+}
 } // namespace
 
 std::uint64_t tracked_name_hash(std::string_view value) {
@@ -1483,8 +1492,33 @@ static bool try_load_tracked_cache(const fs::path& root, const Config& config, s
         std::uint64_t stored_source_digest = 0;
         std::memcpy(&stored_source_digest, data.data() + 120, 8);
         if (stored_source_digest == 0) return false;
-        const std::uint64_t actual_digest = source_digest_from_file(*digest_source_path, source_size);
-        if (actual_digest == 0 || actual_digest != stored_source_digest) return false;
+        const SourceStamp current_stamp = source_stamp_of(*digest_source_path);
+        std::uint32_t generation_low = 0, generation_high = 0;
+        std::memcpy(&generation_low, data.data() + 76, 4);
+        std::memcpy(&generation_high, data.data() + 92, 4);
+        const std::uint64_t cache_generation_ns =
+            (static_cast<std::uint64_t>(generation_high) << 32) | generation_low;
+        const bool stats_enabled = [] {
+            const char* value = std::getenv("NIFT_TRACKED_STATS");
+            return value && *value && std::string(value) != "0";
+        }();
+        if (current_stamp.valid &&
+            tracked_validation_settled(root, current_stamp, stored_source_digest, cache_generation_ns)) {
+            if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=metadata-fast-path\n");
+        } else {
+            const std::uint64_t actual_digest = source_digest_from_file(*digest_source_path, source_size);
+            if (actual_digest == 0 || actual_digest != stored_source_digest) {
+                if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest-mismatch\n");
+                return false;
+            }
+            if (current_stamp.valid) {
+                const std::uint64_t now_ns = current_unix_ns();
+                const std::uint64_t latest_ns = stamp_latest_ns(current_stamp);
+                if (now_ns > latest_ns && now_ns - latest_ns > kTrackedValidationRaceWindowNs)
+                    write_tracked_validation(root, stored_source_digest, current_stamp, now_ns);
+            }
+            if (stats_enabled) std::fprintf(stderr, "NIFT_TRACKED_STATS validation=full-digest\n");
+        }
     } else if (stored_source_hash != source_hash) return false;
     const std::size_t payload_start = version == kTrackedCacheVersionV5 ? kTrackedCacheV3HeaderSize : kTrackedCacheV2HeaderSize;
     if (data.size() < payload_start) return false;

@@ -11,7 +11,7 @@ std::uint32_t TemplateUnit::display_offset(std::uint32_t expression) const {
     return expression;
 }
 
-TemplateLookup TemplateCache::lookup(std::string path, std::string source, bool website,
+TemplateLookup TemplateCache::lookup(std::string_view path, std::string_view source, bool website,
                                      const std::vector<std::string>& inherited_variables) {
     TemplateLookup result;
     for (auto it = units_.begin(); it != units_.end(); ++it) {
@@ -36,7 +36,7 @@ TemplateLookup TemplateCache::lookup(std::string path, std::string source, bool 
         result.reason = std::move(compiled.reason);
         result.offset = compiled.offset;
         if (max_entries_ != 0 && source.size() <= max_bytes_) {
-            rejected_.push_front({std::move(path), std::move(source), result.reason,
+            rejected_.push_front({std::string(path), std::string(source), result.reason,
                                   result.offset, website, inherited_variables});
             rejected_bytes_ += rejected_.front().source.size();
             while (rejected_.size() > max_entries_ || rejected_bytes_ > max_bytes_) {
@@ -47,8 +47,8 @@ TemplateLookup TemplateCache::lookup(std::string path, std::string source, bool 
         return result;
     }
     auto unit = std::make_shared<TemplateUnit>();
-    unit->path = std::move(path);
-    unit->source = std::move(source);
+    unit->path = std::string(path);
+    unit->source = std::string(source);
     unit->source_map = SourceMap::single(unit->path, unit->source);
     unit->program = std::move(compiled.program);
     unit->website = website;
