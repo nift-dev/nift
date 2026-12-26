@@ -1,0 +1,32 @@
+{
+  "template_50000": {
+    "scale": 50000,
+    "admitted_template": {
+      "legacy": {
+        "wall_ms": 10885.391442,
+        "rss_kib": 68828,
+        "files": 50000,
+        "digest": "e41b56e5a51f675b1c1d4f5b0fdd1fe060a6d82ad2612b31f5b0aa78e523c796"
+      },
+      "plans": {
+        "wall_ms": 10628.514690000004,
+        "rss_kib": 69464,
+        "files": 50000,
+        "digest": "e41b56e5a51f675b1c1d4f5b0fdd1fe060a6d82ad2612b31f5b0aa78e523c796"
+      },
+      "vm": {
+        "wall_ms": 6556.528844000013,
+        "rss_kib": 76024,
+        "files": 50000,
+        "digest": "e41b56e5a51f675b1c1d4f5b0fdd1fe060a6d82ad2612b31f5b0aa78e523c796"
+      }
+    },
+    "agent_template": {
+      "pages": 50000,
+      "vm_pages": 50000,
+      "fallback_pages": 0,
+      "executions": 200000,
+      "reasons": {}
+    }
+  }
+}

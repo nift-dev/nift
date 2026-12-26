@@ -3,6 +3,11 @@
 Branch `v4.22-campaign` from v4.21.0 (`adce4c27`). Experimental only; no release
 or permanent replacement of existing hybrid semantics.
 
+Latest checkpoint: `round4-status.md` and `linode-round4/` (batch tracking
+interface + migration script integration, real NHM template Runtime 2.0
+admission, controlled 1M full-build regression triage, and two-Linode
+cross-machine hybrid-exp transfer evidence).
+
 ## Work completed
 
 1. **CP24 preservation**: `cp24-archive.md`; durable branch/tag created.

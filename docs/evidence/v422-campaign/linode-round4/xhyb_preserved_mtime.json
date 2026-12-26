@@ -1,0 +1,7 @@
+{
+  "rc": 0,
+  "wall_ms": 3195.4,
+  "stderr_tail": "NIFT_HYBRID_STATS hashes=1 bytes=6 metadata-refreshes=0 metadata-bytes=0\n",
+  "stdout_tail": "built p/2\n    \u21b3 dependency changed: content/p/2.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 3.182416 seconds\n",
+  "output": "T:T2|bodyX\n"
+}

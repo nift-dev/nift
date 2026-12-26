@@ -1,0 +1,72 @@
+{
+  "pages": 100000,
+  "steps": {
+    "transfer_build": {
+      "wall_ms": 12936.7,
+      "rss_kib": 148544,
+      "built": 0,
+      "stats": {
+        "hashes": 100001,
+        "hash_bytes": 988915,
+        "metadata_refreshes": 100000,
+        "metadata_bytes": 4788890
+      }
+    },
+    "noop": {
+      "wall_ms": 3253.3,
+      "rss_kib": 67540,
+      "built": 0,
+      "stats": {
+        "hashes": 0,
+        "hash_bytes": 0,
+        "metadata_refreshes": 0,
+        "metadata_bytes": 0
+      }
+    },
+    "touch": {
+      "wall_ms": 3753.1,
+      "rss_kib": 127584,
+      "built": 0,
+      "stats": {
+        "hashes": 1,
+        "hash_bytes": 25,
+        "metadata_refreshes": 100000,
+        "metadata_bytes": 4788890
+      }
+    },
+    "edit_one": {
+      "wall_ms": 2850.1,
+      "rss_kib": 71616,
+      "built": null,
+      "stats": {
+        "hashes": 1,
+        "hash_bytes": 13,
+        "metadata_refreshes": 0,
+        "metadata_bytes": 0
+      }
+    }
+  },
+  "transfer_digest": {
+    "sha256": "abe361e8d99e832a1aeac84253e64f2ab34c5db0832fa0edab7d7d1e37b68baa",
+    "bytes": 1877780,
+    "files": 100000
+  },
+  "sizes_before": {
+    "tracked-cache.bin": 4890456,
+    "sidecar-cache.bin": 45,
+    "hybrid-refresh.bin": 6688933
+  },
+  "touch_digest": {
+    "sha256": "abe361e8d99e832a1aeac84253e64f2ab34c5db0832fa0edab7d7d1e37b68baa",
+    "bytes": 1877780,
+    "files": 100000
+  },
+  "edit_output": "T:T1|edited-on-r5\n",
+  "sizes_after": {
+    "tracked-cache.bin": 4890456,
+    "sidecar-cache.bin": 45,
+    "hybrid-refresh.bin": 6688933
+  },
+  "outputs_equal_after_transfer": true,
+  "outputs_equal_after_touch": true
+}

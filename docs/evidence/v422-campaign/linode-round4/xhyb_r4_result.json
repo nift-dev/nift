@@ -1,0 +1,37 @@
+{
+  "pages": 100000,
+  "steps": {
+    "full": {
+      "wall_ms": 16658.0,
+      "rss_kib": 71100,
+      "built": null,
+      "stats": null
+    },
+    "touch": {
+      "wall_ms": 2805.4,
+      "rss_kib": 98436,
+      "built": 0,
+      "stats": {
+        "hashes": 1,
+        "hash_bytes": 25,
+        "metadata_refreshes": 100000,
+        "metadata_bytes": 4788890
+      }
+    }
+  },
+  "full_digest": {
+    "sha256": "abe361e8d99e832a1aeac84253e64f2ab34c5db0832fa0edab7d7d1e37b68baa",
+    "bytes": 1877780,
+    "files": 100000
+  },
+  "touch_digest": {
+    "sha256": "abe361e8d99e832a1aeac84253e64f2ab34c5db0832fa0edab7d7d1e37b68baa",
+    "bytes": 1877780,
+    "files": 100000
+  },
+  "sizes": {
+    "tracked-cache.bin": 4890456,
+    "sidecar-cache.bin": 45,
+    "hybrid-refresh.bin": 6688933
+  }
+}

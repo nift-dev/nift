@@ -1,0 +1,61 @@
+{
+  "status7m_registry_batch": {
+    "external_rewrite_status": {
+      "wall_s": 16.16,
+      "rss_kib": 2304984,
+      "note": "appended one entry directly to 7M-entry tracked.json; ctime/stamp changed, cache/overlay invalidated"
+    },
+    "native_status_baseline": {
+      "wall_s": 5.05,
+      "rss_kib": 2088036
+    },
+    "native_single_track": {
+      "wall_s": 0.06,
+      "rss_kib": 8300,
+      "note": "valid indexed cache; appended one entry through overlay"
+    },
+    "batch_remove1_add100": {
+      "wall_s": 0.06,
+      "rss_kib": 9248,
+      "ops": 101,
+      "note": "nift track --batch; single transaction over indexed cache"
+    },
+    "status_after_batch": {
+      "wall_s": 5.41,
+      "rss_kib": 2084864
+    }
+  },
+  "nhm_agent200k_pipeline_integration": {
+    "fixture": "copy of nhm-work/synth/agent200k with naturalhistorymuseum-agent scripts; mode corrected to agent",
+    "commands": [
+      "python3 scripts/incremental.py --event integ-add.json --skip-build --skip-search",
+      "nift build specimens/INTEGADD0001",
+      "python3 scripts/incremental.py --event integ-del.json --skip-build --skip-search"
+    ],
+    "add": {
+      "prepare_s": 0.004,
+      "tracking_registry_s": 0.018,
+      "generated_manifest_op": "ensure",
+      "targeted_build_s": 0.0081,
+      "output_created": true
+    },
+    "delete": {
+      "prepare_s": 0.003,
+      "tracking_registry_s": 0.053,
+      "generated_manifest_op": "remove",
+      "tracked_entry_removed": true
+    },
+    "notes": "Fixture lacked search database and sitemap baseline, so search/sitemap/complete pipeline were not benchmarked in this integration pass. This fixture copy was created with reflink, so first run rebuilt transfer metadata; measurements after first warm run are reported."
+  },
+  "external_pipeline_changes": {
+    "naturalhistorymuseum-agent": [
+      "scripts/prepare_go/main.go: incremental run emits generated/tracked-batch.jsonl with ensure/remove ops instead of appendTrackedLine/rewriteTracked",
+      "scripts/incremental.py: applies generated/tracked-batch.jsonl through nift track --batch and reports tracking_registry stage"
+    ],
+    "nift-experiments/smithsonian-agent": [
+      "scripts/prepare_go/main.go: incremental and derived-page registry updates emit generated/tracked-batch.jsonl with ensure/remove ops instead of direct tracked.json mutations",
+      "scripts/incremental.py: applies generated/tracked-batch.jsonl through nift track --batch and reports tracking_registry stage"
+    ],
+    "validation": "Both Go preparation engines compile. NHM integration exercised end to end for add/delete with targeted build; Smithsonian scripts compiled but not corpus-exercised locally because no full Smithsonian project corpus is present."
+  }
+}
