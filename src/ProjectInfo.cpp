@@ -1524,9 +1524,36 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
     std::FILE* out = std::fopen(temp_path_native.c_str(), "wb");
     if (!out) { cleanup(); return false; }
     std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+    // Compute the payload hash while writing: the sections are emitted in
+    // ascending offsets, so alignment gaps and trailing padding are fed as
+    // zeros exactly as the reader hashes them. This removes the second full
+    // read of a large new cache from every full build.
+    CompactCache::PayloadHasher payload_hasher;
+    std::uint64_t payload_cursor = sizeof(CompactCache::Header);
+    static constexpr char zero_padding[8] = {};
+    auto feed_zero_gap = [&](std::uint64_t target) {
+        while (payload_cursor < target) {
+            const std::uint64_t chunk = std::min<std::uint64_t>(8, target - payload_cursor);
+            payload_hasher.update(zero_padding, static_cast<std::size_t>(chunk));
+            payload_cursor += chunk;
+        }
+    };
+    bool payload_ok = true;
     auto write_at = [&](std::uint64_t offset, const void* data, std::size_t length) -> bool {
-        if (offset == static_cast<std::uint64_t>(std::ftell(out))) return length == 0 || std::fwrite(data, 1, length, out) == length;
-        return std::fseek(out, static_cast<long>(offset), SEEK_SET) == 0 && (length == 0 || std::fwrite(data, 1, length, out) == length);
+        const bool payload = offset >= sizeof(CompactCache::Header);
+        if (payload) {
+            if (!payload_ok || offset < payload_cursor) { payload_ok = false; return false; }
+            feed_zero_gap(offset);
+        }
+        const bool wrote = offset == static_cast<std::uint64_t>(std::ftell(out))
+            ? (length == 0 || std::fwrite(data, 1, length, out) == length)
+            : (std::fseek(out, static_cast<long>(offset), SEEK_SET) == 0 &&
+               (length == 0 || std::fwrite(data, 1, length, out) == length));
+        if (wrote && payload) {
+            if (length) payload_hasher.update(static_cast<const char*>(data), length);
+            payload_cursor = offset + length;
+        }
+        return wrote;
     };
     bool write_ok = write_at(0, &header, sizeof(header)) &&
                     write_at(header.string_offsets_offset, string_offsets.data(), string_offsets.size() * sizeof(std::uint32_t)) &&
@@ -1537,33 +1564,19 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
                     write_at(header.records_offset, records.data(), records.size() * sizeof(CompactCache::Record));
     if (write_ok && header.total_size > static_cast<std::uint64_t>(std::ftell(out)))
         write_ok = std::fseek(out, static_cast<long>(header.total_size - 1), SEEK_SET) == 0 && std::fputc(0, out) != EOF;
+    if (write_ok && payload_ok && payload_cursor <= header.total_size) {
+        feed_zero_gap(header.total_size);
+        if (payload_cursor != header.total_size) write_ok = false;
+    } else write_ok = false;
     if (std::fclose(out) != 0) write_ok = false;
     if (write_ok) {
-        std::FILE* hash_in = std::fopen(temp_path_native.c_str(), "rb");
-        if (!hash_in) write_ok = false;
+        header.payload_hash = payload_hasher.finish();
+        header.header_hash = CompactCache::header_hash_value(header);
+        std::FILE* header_out = std::fopen(temp_path_native.c_str(), "r+b");
+        if (!header_out) write_ok = false;
         else {
-            if (std::fseek(hash_in, static_cast<long>(sizeof(header)), SEEK_SET) != 0) write_ok = false;
-            CompactCache::PayloadHasher running;
-            std::uint64_t remaining = header.total_size - sizeof(header);
-            std::vector<char> buffer(1u << 20);
-            while (write_ok && remaining) {
-                const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-                const std::size_t got = std::fread(buffer.data(), 1, wanted, hash_in);
-                if (got != wanted) { write_ok = false; break; }
-                running.update(buffer.data(), got);
-                remaining -= got;
-            }
-            std::fclose(hash_in);
-            if (write_ok) {
-                header.payload_hash = running.finish();
-                header.header_hash = CompactCache::header_hash_value(header);
-                std::FILE* header_out = std::fopen(temp_path_native.c_str(), "r+b");
-                if (!header_out) write_ok = false;
-                else {
-                    if (std::fwrite(&header, sizeof(header), 1, header_out) != 1) write_ok = false;
-                    if (std::fclose(header_out) != 0) write_ok = false;
-                }
-            }
+            if (std::fwrite(&header, sizeof(header), 1, header_out) != 1) write_ok = false;
+            if (std::fclose(header_out) != 0) write_ok = false;
         }
     }
     if (write_ok) {
