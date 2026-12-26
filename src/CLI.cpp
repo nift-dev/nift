@@ -4062,18 +4062,46 @@ int run_cli(int argc, char** argv) {
             std::vector<project_read::TrackingMutation> mutations;
             std::vector<std::string> removed_names;
             std::unordered_set<std::string> new_content_paths, new_output_paths;
-            for (const auto& op : ops) {
+            // Resolve every operation plus add-path aliases against one cache
+            // and overlay snapshot (a per-operation lookup reparses the overlay).
+            std::vector<std::string> lookup_names;
+            std::vector<std::vector<std::string>> add_aliases(ops.size());
+            lookup_names.reserve(ops.size() * 2);
+            for (std::size_t i = 0; i < ops.size(); ++i) {
+                lookup_names.push_back(ops[i].info.name);
+                if (!ops[i].add) continue;
+                if (!project_read::tracking_conflict_lookup_names(ops[i].info, add_aliases[i]))
+                    return run_full();
+                for (const auto& alias : add_aliases[i])
+                    if (alias != ops[i].info.name) lookup_names.push_back(alias);
+            }
+            std::vector<TrackedInfo> lookup_entries;
+            std::vector<unsigned char> lookup_present;
+            std::size_t lookup_total = 0;
+            if (!project.lightweight_lookup_batch(lookup_names, lookup_entries, lookup_present, &lookup_total))
+                return run_full();
+            std::unordered_map<std::string, std::size_t> lookup_index;
+            lookup_index.reserve(lookup_names.size() * 2);
+            for (std::size_t i = 0; i < lookup_names.size(); ++i)
+                lookup_index.emplace(lookup_names[i], i);
+            for (std::size_t op_index = 0; op_index < ops.size(); ++op_index) {
+                const auto& op = ops[op_index];
+                const auto own = lookup_index.find(op.info.name);
+                const bool found = own != lookup_index.end() && lookup_present[own->second] != 0;
                 TrackedInfo existing;
-                bool found = false;
-                std::size_t total = 0;
-                if (!project.lightweight_lookup(op.info.name, existing, found, &total)) return run_full();
+                if (found) existing = lookup_entries[own->second];
                 if (op.add) {
                     if (found) {
                         if (op.ensure) continue;
                         console::error("already tracking '" + op.info.name + "'"); return 1;
                     }
-                    bool conflict = false, indexed_ok = false;
-                    if (!project.lightweight_conflict(op.info, conflict, indexed_ok)) return run_full();
+                    bool conflict = false;
+                    std::unordered_set<std::string> checked_aliases;
+                    for (const auto& alias : add_aliases[op_index]) {
+                        if (alias == op.info.name || !checked_aliases.insert(alias).second) continue;
+                        const auto it = lookup_index.find(alias);
+                        if (it != lookup_index.end() && lookup_present[it->second]) { conflict = true; break; }
+                    }
                     if (conflict) { console::error("tracked name resolves to a content/output path already managed by another tracked name"); return 1; }
                     const std::string content_key = project.content_path(op.info).lexically_normal().generic_string();
                     const std::string output_key = project.output_path(op.info).lexically_normal().generic_string();

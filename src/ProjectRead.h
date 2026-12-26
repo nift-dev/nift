@@ -53,6 +53,14 @@ bool load_tracked_targets(const std::filesystem::path& root, const Config& confi
                           const std::vector<std::string>& requested_names,
                           std::vector<TrackedInfo>& entries,
                           std::size_t& total_count, std::string& error);
+// Batch form aligned with requested_names: entries[i] is the tracked entry for
+// name i and found_flags[i] is 1 when it exists. One cache/overlay validation
+// and descriptor serves the whole batch.
+bool load_tracked_targets_batch(const std::filesystem::path& root, const Config& config,
+                                const std::vector<std::string>& requested_names,
+                                std::vector<TrackedInfo>& entries,
+                                std::vector<unsigned char>& found_flags,
+                                std::size_t& total_count, std::string& error);
 // Discover per-page build sidecars for a partial tracked-entry set, matching
 // the full loader's discovery rules for only those entries' content parents.
 bool discover_target_hooks(const std::filesystem::path& root, const Config& config,
@@ -78,6 +86,11 @@ bool lookup_tracking_entry(const std::filesystem::path& root, const Config& conf
 bool tracking_conflicts_with_path(const std::filesystem::path& root, const Config& config,
                                   const TrackedInfo& candidate, const std::string& ignored_name,
                                   bool& conflict, bool& indexed_ok);
+// Names (the mapped name and its path aliases) that must be absent for a
+// lightweight add to avoid a tracked path conflict. Returns false when the
+// candidate is outside the indexed-add contract and needs the full path.
+bool tracking_conflict_lookup_names(const TrackedInfo& candidate,
+                                    std::vector<std::string>& names);
 bool tracking_index_available(const std::filesystem::path& root, const Config& config);
 bool tracking_overlay_metadata_matches(const std::filesystem::path& root, const Config& config,
                                        std::size_t page_cache_count);

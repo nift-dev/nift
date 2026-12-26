@@ -2292,6 +2292,26 @@ bool lookup_tracking_entry(const fs::path& root, const Config& config, const std
     return true;
 }
 
+static void tracking_path_aliases(const TrackedInfo& candidate, std::vector<std::string>& aliases) {
+    const std::string mapped = mapped_name(candidate);
+    aliases.push_back(mapped);
+    if (mapped == "index") {
+        aliases.push_back("/");
+        aliases.push_back("index");
+    } else if (mapped.size() > 6 && mapped.compare(mapped.size() - 6, 6, "/index") == 0) {
+        aliases.push_back(mapped.substr(0, mapped.size() - 5));  // trailing slash alias
+    }
+}
+
+bool tracking_conflict_lookup_names(const TrackedInfo& candidate,
+                                    std::vector<std::string>& names) {
+    names.clear();
+    if (!candidate.content_ext_value().empty() || !candidate.output_ext_value().empty()) return false;
+    if (!simple_tracked_name(candidate.name)) return false;
+    tracking_path_aliases(candidate, names);
+    return true;
+}
+
 bool tracking_conflicts_with_path(const fs::path& root, const Config& config, const TrackedInfo& candidate,
                                   const std::string& ignored_name, bool& conflict, bool& indexed_ok) {
 #ifndef _WIN32
@@ -2488,17 +2508,48 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     }
     if (adds > current_count || removes > current_count + adds) return false;
     std::unordered_map<std::string, std::uint64_t> remove_orders;
-    for (const auto& m : mutations) {
-        TrackedInfo existing; bool found = false; std::size_t total = 0;
-        if (!lookup_tracking_entry(root, config, m.info.name, existing, found, &total)) return false;
-        if (m.kind == TrackingMutation::Kind::Add) {
-            if (found) return false;
-            bool conflict = false, indexed_ok = false;
-            if (!tracking_conflicts_with_path(root, config, m.info, std::string{}, conflict, indexed_ok) ||
-                !indexed_ok || conflict) return false;
-        } else {
-            if (!found) return false;
-            remove_orders[m.info.name] = existing.order;
+    {
+        // Resolve all mutation names and add-path aliases against one validated
+        // cache/overlay snapshot instead of reopening the overlay per entry.
+        std::vector<std::string> lookup_names;
+        std::vector<std::vector<std::string>> add_aliases(mutations.size());
+        lookup_names.reserve(mutations.size() * 2);
+        for (std::size_t i = 0; i < mutations.size(); ++i) {
+            lookup_names.push_back(mutations[i].info.name);
+            if (mutations[i].kind == TrackingMutation::Kind::Add) {
+                tracking_path_aliases(mutations[i].info, add_aliases[i]);
+                for (const auto& alias : add_aliases[i])
+                    if (alias != mutations[i].info.name) lookup_names.push_back(alias);
+            }
+        }
+        std::vector<TrackedInfo> lookup_entries;
+        std::vector<unsigned char> lookup_present;
+        std::size_t lookup_total = 0;
+        std::string lookup_error;
+        if (!load_tracked_targets_batch(root, config, lookup_names, lookup_entries, lookup_present,
+                                        lookup_total, lookup_error)) return false;
+        std::unordered_map<std::string, std::size_t> lookup_index;
+        lookup_index.reserve(lookup_names.size() * 2);
+        for (std::size_t i = 0; i < lookup_names.size(); ++i)
+            lookup_index.emplace(lookup_names[i], i);
+        for (std::size_t i = 0; i < mutations.size(); ++i) {
+            const auto& m = mutations[i];
+            const auto own = lookup_index.find(m.info.name);
+            if (own == lookup_index.end()) return false;
+            const bool found = lookup_present[own->second] != 0;
+            if (m.kind == TrackingMutation::Kind::Add) {
+                if (found) return false;
+                std::unordered_set<std::string> seen_alias;
+                for (const auto& alias : add_aliases[i]) {
+                    if (alias == m.info.name || !seen_alias.insert(alias).second) continue;
+                    const auto it = lookup_index.find(alias);
+                    if (it == lookup_index.end()) continue;
+                    if (lookup_present[it->second]) return false;
+                }
+            } else {
+                if (!found) return false;
+                remove_orders[m.info.name] = lookup_entries[own->second].order;
+            }
         }
     }
     const std::size_t final_count = current_count + adds - removes;
@@ -3341,12 +3392,14 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
 
 
 #ifndef _WIN32
-bool load_tracked_targets(const fs::path& root, const Config& config,
-                          const std::vector<std::string>& requested_names,
-                          std::vector<TrackedInfo>& entries,
-                          std::size_t& total_count, std::string& error) {
+bool load_tracked_targets_batch(const fs::path& root, const Config& config,
+                                const std::vector<std::string>& requested_names,
+                                std::vector<TrackedInfo>& entries,
+                                std::vector<unsigned char>& found_flags,
+                                std::size_t& total_count, std::string& error) {
     (void)error;
-    entries.clear();
+    entries.assign(requested_names.size(), TrackedInfo{});
+    found_flags.assign(requested_names.size(), 0);
     total_count = 0;
     std::string fast_content_dir, fast_output_dir;
     if (!simple_dir_string(config.content_dir, fast_content_dir) ||
@@ -3601,9 +3654,19 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
         for (std::size_t i = 0; i < overlay.add_order.size(); ++i)
             overlay_add_position.emplace(overlay.add_order[i], i);
     }
-    std::unordered_set<std::string> seen;
-    for (const auto& requested : requested_names) {
-        if (!seen.insert(requested).second) continue;
+    std::unordered_map<std::string, std::size_t> seen_index;
+    seen_index.reserve(requested_names.size());
+    for (std::size_t requested_index = 0; requested_index < requested_names.size(); ++requested_index) {
+        const std::string& requested = requested_names[requested_index];
+        const auto duplicate = seen_index.find(requested);
+        if (duplicate != seen_index.end()) {
+            if (found_flags[duplicate->second]) {
+                entries[requested_index] = entries[duplicate->second];
+                found_flags[requested_index] = 1;
+            }
+            continue;
+        }
+        seen_index.emplace(requested, requested_index);
         if (!valid_tracked_name(requested) || !simple_tracked_name(requested)) continue;
         if (has_overlay) {
             auto added = overlay.added_final.find(requested);
@@ -3612,7 +3675,8 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
                 auto pos = overlay_add_position.find(requested);
                 if (pos != overlay_add_position.end())
                     info.order = count + static_cast<std::uint32_t>(pos->second);
-                entries.emplace_back(std::move(info));
+                entries[requested_index] = std::move(info);
+                found_flags[requested_index] = 1;
                 continue;
             }
             if (overlay.base_suppressed.count(requested)) continue;
@@ -3626,7 +3690,7 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
             if (value < wanted) lo = mid + 1;
             else hi = mid;
         }
-        bool found = false;
+        bool found_name = false;
         std::uint32_t verify_seen[64]; std::size_t verify_seen_count = 0;
         for (std::size_t pos = lo; pos < count; ++pos) {
             std::uint64_t value = 0;
@@ -3638,12 +3702,13 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
             TrackedInfo info;
             if (!read_record(record_index, info)) return false;
             if (info.name == requested) {
-                entries.emplace_back(std::move(info));
-                found = true;
+                entries[requested_index] = std::move(info);
+                found_flags[requested_index] = 1;
+                found_name = true;
                 break;
             }
         }
-        if (!found && !verify_index_absent(wanted)) return false;
+        if (!found_name && !verify_index_absent(wanted)) return false;
     }
     // The selected records are only authoritative for the source snapshot the
     // cache validation was bound to. A concurrent source modification during
@@ -3652,16 +3717,47 @@ bool load_tracked_targets(const fs::path& root, const Config& config,
     if (has_overlay) {
         if (!same_source_stamp(current_stamp, source_stamp_of(source_path))) {
             entries.clear();
+            found_flags.clear();
             return false;
         }
     } else if (!same_source_stamp(stamp, source_stamp_of(source_path))) {
         entries.clear();
+        found_flags.clear();
         return false;
     }
     total_count = has_overlay ? overlay.header.final_count : count;
     return true;
 }
+
+bool load_tracked_targets(const fs::path& root, const Config& config,
+                          const std::vector<std::string>& requested_names,
+                          std::vector<TrackedInfo>& entries,
+                          std::size_t& total_count, std::string& error) {
+    std::vector<TrackedInfo> aligned;
+    std::vector<unsigned char> present;
+    std::string batch_error;
+    if (!load_tracked_targets_batch(root, config, requested_names, aligned, present, total_count, batch_error))
+        return false;
+    entries.clear();
+    std::unordered_set<std::string> seen;
+    for (std::size_t i = 0; i < requested_names.size() && i < aligned.size(); ++i) {
+        if (!present[i]) continue;
+        if (!seen.insert(requested_names[i]).second) continue;
+        entries.emplace_back(std::move(aligned[i]));
+    }
+    error = std::move(batch_error);
+    return true;
+}
 #else
+bool load_tracked_targets_batch(const fs::path&, const Config&, const std::vector<std::string>&,
+                                std::vector<TrackedInfo>& entries,
+                                std::vector<unsigned char>& found_flags,
+                                std::size_t& total_count, std::string&) {
+    entries.clear();
+    found_flags.clear();
+    total_count = 0;
+    return false;
+}
 bool load_tracked_targets(const fs::path&, const Config&, const std::vector<std::string>&,
                           std::vector<TrackedInfo>& entries, std::size_t& total_count, std::string&) {
     entries.clear();

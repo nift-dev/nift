@@ -56,6 +56,10 @@ public:
     bool lightweight_tracking() const { return lightweight_tracking_; }
     bool lightweight_lookup(const std::string& name, TrackedInfo& out, bool& found,
                             std::size_t* total_count = nullptr) const;
+    bool lightweight_lookup_batch(const std::vector<std::string>& names,
+                                  std::vector<TrackedInfo>& entries,
+                                  std::vector<unsigned char>& found,
+                                  std::size_t* total_count = nullptr) const;
     bool lightweight_conflict(const TrackedInfo& candidate, bool& conflict, bool& indexed_ok) const;
     bool lightweight_mutate(const std::vector<project_read::TrackingMutation>& mutations,
                             std::string* error = nullptr) const;

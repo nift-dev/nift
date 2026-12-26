@@ -1719,6 +1719,17 @@ bool ProjectInfo::lightweight_lookup(const std::string& name, TrackedInfo& out, 
                                      std::size_t* total_count) const {
     return project_read::lookup_tracking_entry(root, config, name, out, found, total_count);
 }
+bool ProjectInfo::lightweight_lookup_batch(const std::vector<std::string>& names,
+                                           std::vector<TrackedInfo>& entries,
+                                           std::vector<unsigned char>& found,
+                                           std::size_t* total_count) const {
+    std::size_t count = 0;
+    std::string error;
+    if (!project_read::load_tracked_targets_batch(root, config, names, entries, found, count, error))
+        return false;
+    if (total_count) *total_count = count;
+    return true;
+}
 bool ProjectInfo::lightweight_conflict(const TrackedInfo& candidate, bool& conflict, bool& indexed_ok) const {
     return project_read::tracking_conflicts_with_path(root, config, candidate, std::string{}, conflict, indexed_ok);
 }
