@@ -201,3 +201,4 @@ tests/hybrid_exp.py	detected	-	print("SKIP hybrid-exp on Windows (POSIX metadata
 tests/v422_targeted_validation.py	detected	-	print("SKIP v422 targeted validation on Windows (POSIX targeted fast path)")
 tests/v422_template_vm.py	detected	-	print("SKIP v4.22 template VM on Windows (POSIX fixture paths)")
 tests/v422_tracking_overlay.py	detected	-	print("SKIP v422 tracking overlay on Windows (POSIX metadata contracts)")
+tests/v422_tracked_cache_compat.py	detected	-	print("SKIP v422 tracked-cache V5 compatibility on Windows (POSIX targeted cache)")
