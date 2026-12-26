@@ -1,0 +1,29 @@
+{
+  "nhm_faithful_200000": {
+    "pages": 200000,
+    "vm_pages": 200000,
+    "fallback_pages": 0,
+    "legacy_ms": 25941.1,
+    "vm_ms": 10877.9,
+    "output_equal": true,
+    "digest_prefix": "09076b36d50fa9cf"
+  },
+  "nhm_agent_50000": {
+    "pages": 50000,
+    "vm_pages": 50000,
+    "fallback_pages": 0,
+    "legacy_ms": 10885.4,
+    "vm_ms": 6556.5,
+    "output_equal": true,
+    "note": "round4 evidence with current template admission"
+  },
+  "arithmetic_small_sites": {
+    "nift_docs_pages": 110,
+    "nift_docs_vm_pages": 99,
+    "nift_docs_fallback": 11,
+    "openai_lab_pages": 30,
+    "openai_lab_vm_pages": 26,
+    "openai_lab_fallback": 4,
+    "output_equal": true
+  }
+}

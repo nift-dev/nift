@@ -1,0 +1,66 @@
+{
+  "pages": 2000000,
+  "steps": {
+    "full": {
+      "wall_ms": 473033.51253599976,
+      "rss_kib": 2404828,
+      "built": 2000000,
+      "mem_after": {
+        "MemFree": 3116228,
+        "MemAvailable": 15412616,
+        "Dirty": 5248,
+        "Writeback": 0,
+        "Cached": 6498524
+      }
+    },
+    "after_sync_mem": {
+      "MemFree": 3116332,
+      "MemAvailable": 15412760,
+      "Dirty": 0,
+      "Writeback": 0,
+      "Cached": 6498564
+    },
+    "first_after_sync": {
+      "wall_ms": 7966.002524000032,
+      "user_ms": 3705.898,
+      "sys_ms": 18095.666999999998,
+      "rss_kib": 1025276,
+      "built": 0,
+      "mem_after": {
+        "MemFree": 1511604,
+        "MemAvailable": 15127948,
+        "Dirty": 48,
+        "Writeback": 0,
+        "Cached": 6729256
+      }
+    },
+    "second_after_sync": {
+      "wall_ms": 2822.8228879997914,
+      "user_ms": 3326.543,
+      "sys_ms": 4687.982,
+      "rss_kib": 1025440,
+      "built": 0,
+      "mem_after": {
+        "MemFree": 1350340,
+        "MemAvailable": 14966716,
+        "Dirty": 444,
+        "Writeback": 0,
+        "Cached": 6729280
+      }
+    },
+    "third_after_wait30": {
+      "wall_ms": 2880.2990089998275,
+      "user_ms": 3357.212,
+      "sys_ms": 4667.974,
+      "rss_kib": 1025284,
+      "built": 0,
+      "mem_after": {
+        "MemFree": 1797552,
+        "MemAvailable": 15413960,
+        "Dirty": 336,
+        "Writeback": 0,
+        "Cached": 6729280
+      }
+    }
+  }
+}

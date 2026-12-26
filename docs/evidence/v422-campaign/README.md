@@ -3,10 +3,13 @@
 Branch `v4.22-campaign` from v4.21.0 (`adce4c27`). Experimental only; no release
 or permanent replacement of existing hybrid semantics.
 
-Latest checkpoint: `round4-status.md` and `linode-round4/` (batch tracking
-interface + migration script integration, real NHM template Runtime 2.0
-admission, controlled 1M full-build regression triage, and two-Linode
-cross-machine hybrid-exp transfer evidence).
+Latest checkpoint: `round5-status.md` and `round5/` (clean 10k-2M global
+incremental scaling, first-pass overhead isolation, 7M post-mutation status,
+complete NHM add/edit/delete workflows, sustained mixed sequences, and
+representative migration-template VM certification).
+Previous: `round4-status.md` and `linode-round4/` (batch tracking interface +
+migration script integration, real NHM template Runtime 2.0 admission,
+controlled 1M full-build triage, and two-Linode hybrid-exp transfer evidence).
 
 ## Work completed
 

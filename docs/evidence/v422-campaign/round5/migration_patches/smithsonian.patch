@@ -1,0 +1,88 @@
+diff --git a/scripts/incremental.py b/scripts/incremental.py
+index 4c88222..af9e5ba 100755
+--- a/scripts/incremental.py
++++ b/scripts/incremental.py
+@@ -90,6 +90,14 @@ def save_state(state: dict) -> None:
+     STATE.write_text(json.dumps(state, indent=2) + "\n")
+ 
+ 
++def tracked_registry_stamp() -> list[int] | None:
++    try:
++        st = (ROOT / ".nift" / "tracked.json").stat()
++        return [st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev]
++    except OSError:
++        return None
++
++
+ def invalidation_signature() -> dict:
+     sig = {}
+     for p in sorted((ROOT / "templates").rglob("*")):
+@@ -108,7 +116,7 @@ def main() -> None:
+     ap.add_argument("--skip-build", action="store_true")
+     ap.add_argument("--skip-search", action="store_true")
+     ap.add_argument("--skip-sitemaps", action="store_true")
+-    ap.add_argument("--max-targeted", type=int, default=50)
++    ap.add_argument("--max-targeted", type=int, default=1000)
+     ap.add_argument("--max-age", type=float, default=21600.0)
+     ap.add_argument("--decide-only", action="store_true")
+     ap.add_argument("--report-out", default=str(ROOT / "generated" / "incremental-report.json"))
+@@ -124,12 +132,14 @@ def main() -> None:
+     prev_inv = state.get("invalidation", {})
+     changed_shared = sorted(k for k in set(inv) | set(prev_inv) if inv.get(k) != prev_inv.get(k))
+     stages = {}
++    saved_stamp = state.get("tracked_registry_stamp")
++    external_registry_change = saved_stamp is not None and saved_stamp != tracked_registry_stamp()
+     if a.decide_only:
+         reasons = []
++        if external_registry_change:
++            reasons.append("tracked_registry_changed_externally")
+         if a.strategy == "full":
+             reasons.append("explicit_full")
+-        if has_delete:
+-            reasons.append("delete_requires_reconciliation")
+         if not state.get("shared_fingerprint") and a.strategy != "targeted":
+             reasons.append("no_trusted_state")
+         elif state.get("shared_fingerprint") != fp:
+@@ -158,16 +168,18 @@ def main() -> None:
+         batch_path = ROOT / "generated" / "tracked-batch.jsonl"
+         if batch_path.exists() and batch_path.stat().st_size > 0:
+             stages["tracking_registry"] = run([NIFT, "track", "--batch", str(batch_path)])
++        post_registry_stamp = tracked_registry_stamp()
+     else:
+         prep = {}
++        post_registry_stamp = tracked_registry_stamp()
+     reasons = []
+     if a.strategy == "full":
+         reasons.append("explicit_full")
+-    if has_delete or deleted:
+-        reasons.append("delete_requires_reconciliation")
++    if external_registry_change:
++        reasons.append("tracked_registry_changed_externally")
+     if prep.get("needs_full_fallback"):
+         reasons.append("prepare_requested_fallback")
+-    if events and not affected and not has_delete:
++    if events and not affected:
+         reasons.append("no_exact_targets")
+     if changed_shared and events:
+         if a.strategy == "targeted" and not has_delete and not any(r.startswith("changed_shared") for r in reasons):
+@@ -221,6 +233,7 @@ def main() -> None:
+         state = {
+             "strategy": decision, "events": len(events), "affected": len(affected),
+             "shared_fingerprint": fp, "invalidation": inv,
++            "tracked_registry_stamp": post_registry_stamp,
+             "last_success_epoch": time.time(),
+             "targeted_since_full": (0 if decision == "full" else int(state.get("targeted_since_full", 0)) + 1),
+             "last_full_epoch": (time.time() if decision == "full" else float(state.get("last_full_epoch", time.time()))),
+diff --git a/scripts/prepare_go/main.go b/scripts/prepare_go/main.go
+index fb1fa21..5d4688a 100644
+--- a/scripts/prepare_go/main.go
++++ b/scripts/prepare_go/main.go
+@@ -2605,7 +2605,7 @@ func runIncremental(root, mode string, changed []string) error {
+ 	}
+ 	rep := map[string]any{
+ 		"events": len(events), "seconds": round3(time.Since(t0).Seconds()), "mode": mode,
+-		"affected_names": affected, "deleted_names": deleted, "needs_full_fallback": len(deleted) > 0,
++		"affected_names": affected, "deleted_names": deleted, "needs_full_fallback": false,
+ 		"stats_updated": len(statOps) > 0 || len(changedBase) > 0 || len(changedColl) > 0,
+ 	}
+ 	_ = writeJSON(filepath.Join(root, prepReportPath), rep)

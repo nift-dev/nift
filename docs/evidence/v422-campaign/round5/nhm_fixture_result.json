@@ -1,0 +1,111 @@
+{
+  "mode": "agent",
+  "ok": true,
+  "errors": [],
+  "checks": {
+    "fixture_build": {
+      "limit": 300,
+      "meta": {
+        "engine": "go",
+        "mode": "agent",
+        "seconds": 0.061,
+        "routes": 249,
+        "records": 233,
+        "families": {
+          "artefacts": 33,
+          "indexlots": 80,
+          "specimens": 120
+        },
+        "departments": {
+          "Artefacts": 33,
+          "Botany": 39,
+          "Entomology": 74,
+          "Index Lots": 80,
+          "Mineralogy": 2,
+          "Zoology": 5
+        },
+        "context_bytes": 613874,
+        "search_bytes": 117932,
+        "workers": 2,
+        "raw": "/home/nick/Repositories/nift/nhm-work/r2-fixture/raw",
+        "limit": 300,
+        "generated": "2026-12-26T04:48:47Z"
+      }
+    },
+    "targeted_update": {
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "marker_present": true,
+      "restored": true
+    },
+    "template_fallback": {
+      "strategy": "full",
+      "reasons": [
+        "shared_dependency_changed"
+      ],
+      "template_marker_present": true
+    },
+    "template_restore": {
+      "strategy": "full",
+      "reasons": [
+        "shared_dependency_changed"
+      ],
+      "template_marker_gone": true
+    },
+    "config_fallback": {
+      "strategy": "full",
+      "reasons": [
+        "shared_dependency_changed"
+      ]
+    },
+    "addition": {
+      "strategy": "targeted",
+      "reasons": [],
+      "errors": [],
+      "base_metadata_updated": true
+    },
+    "negative_controls": {
+      "missing_output_detected": true,
+      "stale_output_detected": true,
+      "stale_search_detected": true,
+      "prohibited_media_detected": true,
+      "policy_positive_clean": true
+    },
+    "deletion": {
+      "strategy": "targeted",
+      "reasons": [],
+      "errors_before_negative": [],
+      "deleted_output_stale_detected": true,
+      "base_metadata_restored": true
+    },
+    "corrupted_cache_recovery": {
+      "strategy": "targeted",
+      "targeted_report": true,
+      "marker_present": true,
+      "cache_regenerated_or_repaired": true
+    },
+    "untrusted_external_writer": {
+      "targeted_strategy": "targeted",
+      "stale_before_reconcile": true,
+      "forced_full_strategy": "full",
+      "reconciled": true
+    },
+    "classification_check": {
+      "good_targets": true,
+      "wrong_targets_detected": true
+    },
+    "tracked_registry_external_change": {
+      "strategy": "full",
+      "reasons": [
+        "tracked_registry_changed_externally"
+      ],
+      "marker_present": true
+    },
+    "final_status_rc": 0,
+    "final_status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n"
+  },
+  "finished_at_utc": "2026-12-26T04:48:48Z"
+}

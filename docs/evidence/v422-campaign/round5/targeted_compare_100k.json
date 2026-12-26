@@ -1,0 +1,53 @@
+{
+  "v4.20": {
+    "full_ms": 9545.2,
+    "targeted_ms": [
+      165.69,
+      172.51,
+      170.02,
+      162.81,
+      171.82
+    ],
+    "targeted_median_ms": 170.02,
+    "targeted_min_ms": 162.81,
+    "status_ms": [
+      230.42,
+      204.6
+    ],
+    "status_median_ms": 217.51
+  },
+  "v4.21": {
+    "full_ms": 9537.5,
+    "targeted_ms": [
+      21.89,
+      12.17,
+      13.45,
+      15.78,
+      14.62
+    ],
+    "targeted_median_ms": 14.62,
+    "targeted_min_ms": 12.17,
+    "status_ms": [
+      152.51,
+      148.5
+    ],
+    "status_median_ms": 150.5
+  },
+  "v4.22": {
+    "full_ms": 9461.9,
+    "targeted_ms": [
+      34.6,
+      8.7,
+      9.67,
+      8.7,
+      10.09
+    ],
+    "targeted_median_ms": 9.67,
+    "targeted_min_ms": 8.7,
+    "status_ms": [
+      114.85,
+      110.86
+    ],
+    "status_median_ms": 112.85
+  }
+}

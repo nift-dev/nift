@@ -1,0 +1,40 @@
+{
+  "nift_docs": {
+    "pages": 110,
+    "vm_pages": 99,
+    "fallback_pages": 11,
+    "admission_pct": 90.0,
+    "executions": 632,
+    "reasons": {
+      "fallback: NIFT_VM_TEMPLATES refused: template-value-unadmitted": 9,
+      "fallback: NIFT_VM_TEMPLATES refused: template-directive-unadmitted": 1,
+      "fallback: NIFT_VM_TEMPLATES refused: template-insertion-html-context": 1
+    },
+    "legacy_ms": 40.27,
+    "vm_ms": 45.06,
+    "output_equal": true,
+    "digest": {
+      "sha256": "67368ffff60ffbde1dd10fe81a048a96ec4e4a887c119410e257bf8ae7485f59",
+      "files": 1797,
+      "bytes": 18738931
+    }
+  },
+  "openai_lab": {
+    "pages": 30,
+    "vm_pages": 26,
+    "fallback_pages": 4,
+    "admission_pct": 86.67,
+    "executions": 95,
+    "reasons": {
+      "fallback: NIFT_VM_TEMPLATES refused: template-input-path-expression-unadmitted": 4
+    },
+    "legacy_ms": 17.9,
+    "vm_ms": 39.25,
+    "output_equal": true,
+    "digest": {
+      "sha256": "61801b0b8910c6e4bd5e78b121f8496acd8a14a4b3b6e90dfe22cae01bbff844",
+      "files": 47,
+      "bytes": 4031043
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "base": {
+    "track_ms": 49034.57,
+    "status_after_track_ms": 17837.95,
+    "untrack_ms": 26420.53,
+    "status_after_untrack_ms": 18395.65,
+    "track_rc": 0,
+    "status_rc": 0,
+    "status_head": "Nift status\n7001001 of 7001001 tracked files need rebuilding\n\nrebuild causes:\n  \u21b3 generated output is missing \u2192 7001001 files\n  \u21b3 page build metadata is missing \u2192 7001001 files\n\naffected files: p/0, p",
+    "sizes": {
+      "tracked.json": 774880582,
+      "public/tracked-cache.bin": 369697856,
+      "public/tracking-index.bin": 0,
+      "public/tracked-overlay.bin": 0
+    }
+  },
+  "cand": {
+    "track_ms": 33066.52,
+    "status_after_track_ms": 18679.56,
+    "untrack_ms": 66.55,
+    "status_after_untrack_ms": 18632.39,
+    "track_rc": 0,
+    "status_rc": 0,
+    "status_head": "Nift status\n7001001 of 7001001 tracked files need rebuilding\n\nrebuild causes:\n  \u21b3 generated output is missing \u2192 7001001 files\n  \u21b3 page build metadata is missing \u2192 7001001 files\n\naffected files: p/0, p",
+    "sizes": {
+      "tracked.json": 536846645,
+      "public/tracked-cache.bin": 369697856,
+      "public/tracking-index.bin": 875224,
+      "public/tracked-overlay.bin": 0
+    }
+  }
+}

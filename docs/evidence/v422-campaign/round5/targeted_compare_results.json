@@ -1,0 +1,56 @@
+{
+  "v4.20": {
+    "full_ms": 16399.61,
+    "full_rss_kib": 129548,
+    "targeted_ms": [
+      224.2,
+      205.66,
+      203.38,
+      219.33,
+      224.85
+    ],
+    "targeted_median_ms": 219.33,
+    "targeted_min_ms": 203.38,
+    "status_ms": [
+      319.09,
+      310.79
+    ],
+    "status_median_ms": 314.94
+  },
+  "v4.21": {
+    "full_ms": 16976.39,
+    "full_rss_kib": 138592,
+    "targeted_ms": [
+      21.35,
+      13.42,
+      12.9,
+      13.25,
+      13.43
+    ],
+    "targeted_median_ms": 13.42,
+    "targeted_min_ms": 12.9,
+    "status_ms": [
+      228.12,
+      221.86
+    ],
+    "status_median_ms": 224.99
+  },
+  "v4.22": {
+    "full_ms": 17540.56,
+    "full_rss_kib": 129820,
+    "targeted_ms": [
+      39.73,
+      6.25,
+      5.49,
+      4.95,
+      5.84
+    ],
+    "targeted_median_ms": 5.84,
+    "targeted_min_ms": 4.95,
+    "status_ms": [
+      170.27,
+      164.84
+    ],
+    "status_median_ms": 167.56
+  }
+}

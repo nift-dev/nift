@@ -1,0 +1,173 @@
+{
+  "pages": 50000,
+  "modes": {
+    "nhm_agent": {
+      "legacy": {
+        "wall_ms": 8101.656609999736,
+        "rss_kib": 46976,
+        "digest": {
+          "sha256": "3f1cb001aafdb6e006cdfb8c47768bfd2e0b6b9157b1c0bc537d333253023151",
+          "files": 50000,
+          "bytes": 216727780
+        }
+      },
+      "vm": {
+        "wall_ms": 4864.303707000545,
+        "rss_kib": 53668,
+        "digest": {
+          "sha256": "3f1cb001aafdb6e006cdfb8c47768bfd2e0b6b9157b1c0bc537d333253023151",
+          "files": 50000,
+          "bytes": 216727780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 200000,
+        "reasons": {}
+      },
+      "output_equal": true
+    },
+    "nhm_faithful": {
+      "legacy": {
+        "wall_ms": 10422.418713000297,
+        "rss_kib": 48156,
+        "digest": {
+          "sha256": "85543c0194779b56da71ada43e0416333c13eb8abc9549478ec18a0311ce6f85",
+          "files": 50000,
+          "bytes": 366727780
+        }
+      },
+      "vm": {
+        "wall_ms": 5476.718689999871,
+        "rss_kib": 57372,
+        "digest": {
+          "sha256": "85543c0194779b56da71ada43e0416333c13eb8abc9549478ec18a0311ce6f85",
+          "files": 50000,
+          "bytes": 366727780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 250000,
+        "reasons": {}
+      },
+      "output_equal": true
+    },
+    "smith_agent": {
+      "legacy": {
+        "wall_ms": 10298.830076999366,
+        "rss_kib": 55124,
+        "digest": {
+          "sha256": "31ce988836d13ced9a477853e8fcb3180a13f9a5e915c6f828b8722f802de9e3",
+          "files": 50000,
+          "bytes": 203627780
+        }
+      },
+      "vm": {
+        "wall_ms": 4926.232030999927,
+        "rss_kib": 53632,
+        "digest": {
+          "sha256": "31ce988836d13ced9a477853e8fcb3180a13f9a5e915c6f828b8722f802de9e3",
+          "files": 50000,
+          "bytes": 203627780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 200000,
+        "reasons": {}
+      },
+      "output_equal": true
+    },
+    "smith_faithful": {
+      "legacy": {
+        "wall_ms": 10195.108140999764,
+        "rss_kib": 54956,
+        "digest": {
+          "sha256": "f7874d78a2a7392d4ae6e3d8008ddee1175109790c6705b0983e9d71ab5c4b44",
+          "files": 50000,
+          "bytes": 333627780
+        }
+      },
+      "vm": {
+        "wall_ms": 7578.978640000059,
+        "rss_kib": 60944,
+        "digest": {
+          "sha256": "f7874d78a2a7392d4ae6e3d8008ddee1175109790c6705b0983e9d71ab5c4b44",
+          "files": 50000,
+          "bytes": 333627780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 250000,
+        "reasons": {}
+      },
+      "output_equal": true
+    },
+    "mv_agent": {
+      "legacy": {
+        "wall_ms": 6478.2542719995035,
+        "rss_kib": 44984,
+        "digest": {
+          "sha256": "49fd57f47eed3c61720e15d5f40653a5fc7625d817988b02090777c6b1894a75",
+          "files": 50000,
+          "bytes": 147127780
+        }
+      },
+      "vm": {
+        "wall_ms": 4153.4820370006855,
+        "rss_kib": 45588,
+        "digest": {
+          "sha256": "49fd57f47eed3c61720e15d5f40653a5fc7625d817988b02090777c6b1894a75",
+          "files": 50000,
+          "bytes": 147127780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 50000,
+        "reasons": {}
+      },
+      "output_equal": true
+    },
+    "mv_faithful": {
+      "legacy": {
+        "wall_ms": 8594.506155999625,
+        "rss_kib": 47432,
+        "digest": {
+          "sha256": "4f230b1b0a131eec4a76413ece2c31b6ece1fd5b192a9b6bf364d085b1f03e25",
+          "files": 50000,
+          "bytes": 403677780
+        }
+      },
+      "vm": {
+        "wall_ms": 4287.917249999737,
+        "rss_kib": 46604,
+        "digest": {
+          "sha256": "4f230b1b0a131eec4a76413ece2c31b6ece1fd5b192a9b6bf364d085b1f03e25",
+          "files": 50000,
+          "bytes": 403677780
+        }
+      },
+      "admission": {
+        "pages": 50000,
+        "vm_pages": 50000,
+        "fallback_pages": 0,
+        "executions": 50000,
+        "reasons": {}
+      },
+      "output_equal": true
+    }
+  }
+}

@@ -1,0 +1,2725 @@
+{
+  "ops": 100,
+  "max_targeted": 1000,
+  "workdir": "/tmp/opencode/sust-work100",
+  "median_s": 0.1018,
+  "p95_s": 0.108,
+  "worst_s": 0.1111,
+  "total_s": 8.8564,
+  "strategies": {
+    "targeted": 100
+  },
+  "fallback_reasons": {},
+  "stage_sum_s": {
+    "prepare": 0.329,
+    "tracking_registry": 0.202,
+    "nift_build": 0.578,
+    "search_update": 0.314,
+    "sitemaps_update": 2.748
+  },
+  "cleanup": [
+    {
+      "id": "SUST00034",
+      "wall_s": 0.1091,
+      "strategy": "targeted"
+    }
+  ],
+  "final_status_rc": 0,
+  "final_status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n",
+  "full_build_rc": 0,
+  "full_build_tail": "\ud83d\udce6 249 files built successfully\ntime taken: 0.042536 seconds\n",
+  "output_digest_equal_after_full": true,
+  "before_digest": {
+    "sha256": "3de20b9eccc78477601e051927815a146231bb8588ec2f44004ce977fd1be0e1",
+    "files": 254,
+    "bytes": 1114543
+  },
+  "after_digest": {
+    "sha256": "3de20b9eccc78477601e051927815a146231bb8588ec2f44004ce977fd1be0e1",
+    "files": 254,
+    "bytes": 1114543
+  },
+  "changed_files_after_full": [],
+  "changed_file_count": 0,
+  "search_records_before": 233,
+  "search_records_after": 233,
+  "meta_records": 233,
+  "sitemap_urls": 249,
+  "sitemap_urls_match_records": true,
+  "diff_details": {},
+  "observations": [
+    {
+      "i": 0,
+      "op": "add",
+      "wall_s": 0.108,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00001",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.004,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.042
+      }
+    },
+    {
+      "i": 1,
+      "op": "update",
+      "wall_s": 0.0604,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 2,
+      "op": "delete",
+      "wall_s": 0.1003,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 3,
+      "op": "add",
+      "wall_s": 0.1076,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00002",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 4,
+      "op": "update",
+      "wall_s": 0.0562,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 5,
+      "op": "delete",
+      "wall_s": 0.1013,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 6,
+      "op": "add",
+      "wall_s": 0.1017,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00003",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 7,
+      "op": "update",
+      "wall_s": 0.0591,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 8,
+      "op": "delete",
+      "wall_s": 0.104,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 9,
+      "op": "add",
+      "wall_s": 0.1005,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00004",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 10,
+      "op": "update",
+      "wall_s": 0.0548,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.002
+      }
+    },
+    {
+      "i": 11,
+      "op": "delete",
+      "wall_s": 0.1012,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 12,
+      "op": "add",
+      "wall_s": 0.1024,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00005",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 13,
+      "op": "update",
+      "wall_s": 0.0627,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 14,
+      "op": "delete",
+      "wall_s": 0.1039,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 15,
+      "op": "add",
+      "wall_s": 0.1019,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00006",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 16,
+      "op": "update",
+      "wall_s": 0.0578,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004
+      }
+    },
+    {
+      "i": 17,
+      "op": "delete",
+      "wall_s": 0.1014,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 18,
+      "op": "add",
+      "wall_s": 0.0994,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00007",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 19,
+      "op": "update",
+      "wall_s": 0.058,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 20,
+      "op": "delete",
+      "wall_s": 0.1052,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 21,
+      "op": "add",
+      "wall_s": 0.11,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00008",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.045
+      }
+    },
+    {
+      "i": 22,
+      "op": "update",
+      "wall_s": 0.0596,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004
+      }
+    },
+    {
+      "i": 23,
+      "op": "delete",
+      "wall_s": 0.1028,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 24,
+      "op": "add",
+      "wall_s": 0.1035,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00009",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 25,
+      "op": "update",
+      "wall_s": 0.0574,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 26,
+      "op": "delete",
+      "wall_s": 0.1062,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 27,
+      "op": "add",
+      "wall_s": 0.1022,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00010",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 28,
+      "op": "update",
+      "wall_s": 0.0577,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 29,
+      "op": "delete",
+      "wall_s": 0.102,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 30,
+      "op": "add",
+      "wall_s": 0.0997,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00011",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.007,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 31,
+      "op": "update",
+      "wall_s": 0.0567,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 32,
+      "op": "delete",
+      "wall_s": 0.0985,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.002,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 33,
+      "op": "add",
+      "wall_s": 0.1025,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00012",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 34,
+      "op": "update",
+      "wall_s": 0.0577,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 35,
+      "op": "delete",
+      "wall_s": 0.1049,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 36,
+      "op": "add",
+      "wall_s": 0.1031,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00013",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 37,
+      "op": "update",
+      "wall_s": 0.056,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.002
+      }
+    },
+    {
+      "i": 38,
+      "op": "delete",
+      "wall_s": 0.1059,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 39,
+      "op": "add",
+      "wall_s": 0.1099,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00014",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.005,
+        "sitemaps_update": 0.044
+      }
+    },
+    {
+      "i": 40,
+      "op": "update",
+      "wall_s": 0.0545,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.002
+      }
+    },
+    {
+      "i": 41,
+      "op": "delete",
+      "wall_s": 0.0994,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 42,
+      "op": "add",
+      "wall_s": 0.1038,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00015",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.007,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 43,
+      "op": "update",
+      "wall_s": 0.0567,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 44,
+      "op": "delete",
+      "wall_s": 0.1022,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 45,
+      "op": "add",
+      "wall_s": 0.1033,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00016",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.007,
+        "search_update": 0.004,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 46,
+      "op": "update",
+      "wall_s": 0.0552,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "nift_build": 0.005,
+        "search_update": 0.002
+      }
+    },
+    {
+      "i": 47,
+      "op": "delete",
+      "wall_s": 0.1109,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.049
+      }
+    },
+    {
+      "i": 48,
+      "op": "add",
+      "wall_s": 0.104,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00017",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 49,
+      "op": "update",
+      "wall_s": 0.0573,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 50,
+      "op": "delete",
+      "wall_s": 0.1034,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 51,
+      "op": "add",
+      "wall_s": 0.1073,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00018",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.044
+      }
+    },
+    {
+      "i": 52,
+      "op": "update",
+      "wall_s": 0.055,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 53,
+      "op": "delete",
+      "wall_s": 0.1072,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 54,
+      "op": "add",
+      "wall_s": 0.1053,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00019",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.002,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 55,
+      "op": "update",
+      "wall_s": 0.0597,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 56,
+      "op": "delete",
+      "wall_s": 0.1048,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 57,
+      "op": "add",
+      "wall_s": 0.1012,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00020",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 58,
+      "op": "update",
+      "wall_s": 0.0586,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 59,
+      "op": "delete",
+      "wall_s": 0.1052,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 60,
+      "op": "add",
+      "wall_s": 0.0987,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00021",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.038
+      }
+    },
+    {
+      "i": 61,
+      "op": "update",
+      "wall_s": 0.0573,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 62,
+      "op": "delete",
+      "wall_s": 0.098,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 63,
+      "op": "add",
+      "wall_s": 0.1011,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00022",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 64,
+      "op": "update",
+      "wall_s": 0.0606,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 65,
+      "op": "delete",
+      "wall_s": 0.106,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 66,
+      "op": "add",
+      "wall_s": 0.1026,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00023",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 67,
+      "op": "update",
+      "wall_s": 0.0611,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.004
+      }
+    },
+    {
+      "i": 68,
+      "op": "delete",
+      "wall_s": 0.1021,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 69,
+      "op": "add",
+      "wall_s": 0.1069,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00024",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.042
+      }
+    },
+    {
+      "i": 70,
+      "op": "update",
+      "wall_s": 0.0549,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 71,
+      "op": "delete",
+      "wall_s": 0.1009,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 72,
+      "op": "add",
+      "wall_s": 0.1034,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00025",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 73,
+      "op": "update",
+      "wall_s": 0.0574,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 74,
+      "op": "delete",
+      "wall_s": 0.1079,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.002,
+        "sitemaps_update": 0.044
+      }
+    },
+    {
+      "i": 75,
+      "op": "add",
+      "wall_s": 0.1045,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00026",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.042
+      }
+    },
+    {
+      "i": 76,
+      "op": "update",
+      "wall_s": 0.0616,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 77,
+      "op": "delete",
+      "wall_s": 0.1082,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.042
+      }
+    },
+    {
+      "i": 78,
+      "op": "add",
+      "wall_s": 0.1039,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00027",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.007,
+        "search_update": 0.003,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 79,
+      "op": "update",
+      "wall_s": 0.0576,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 80,
+      "op": "delete",
+      "wall_s": 0.0989,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 81,
+      "op": "add",
+      "wall_s": 0.1048,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00028",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 82,
+      "op": "update",
+      "wall_s": 0.0592,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 83,
+      "op": "delete",
+      "wall_s": 0.1034,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 84,
+      "op": "add",
+      "wall_s": 0.1018,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00029",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.002,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 85,
+      "op": "update",
+      "wall_s": 0.0589,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 86,
+      "op": "delete",
+      "wall_s": 0.1025,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 87,
+      "op": "add",
+      "wall_s": 0.1053,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00030",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 88,
+      "op": "update",
+      "wall_s": 0.0597,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 89,
+      "op": "delete",
+      "wall_s": 0.1045,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 90,
+      "op": "add",
+      "wall_s": 0.1044,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00031",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.039
+      }
+    },
+    {
+      "i": 91,
+      "op": "update",
+      "wall_s": 0.0574,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 92,
+      "op": "delete",
+      "wall_s": 0.1018,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 93,
+      "op": "add",
+      "wall_s": 0.1043,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00032",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 94,
+      "op": "update",
+      "wall_s": 0.0576,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "nift_build": 0.006,
+        "search_update": 0.002
+      }
+    },
+    {
+      "i": 95,
+      "op": "delete",
+      "wall_s": 0.0997,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.04
+      }
+    },
+    {
+      "i": 96,
+      "op": "add",
+      "wall_s": 0.1033,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00033",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.041
+      }
+    },
+    {
+      "i": 97,
+      "op": "update",
+      "wall_s": 0.0568,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/1"
+      ],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.005,
+        "search_update": 0.003
+      }
+    },
+    {
+      "i": 98,
+      "op": "delete",
+      "wall_s": 0.1074,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.043
+      }
+    },
+    {
+      "i": 99,
+      "op": "add",
+      "wall_s": 0.1111,
+      "strategy": "targeted",
+      "reasons": [],
+      "targets": [
+        "specimens/SUST00034",
+        "index",
+        "search",
+        "about",
+        "licences",
+        "developers",
+        "dataset/collection-specimens",
+        "collections/specimens",
+        "dataset/collection-indexlots",
+        "collections/indexlots",
+        "dataset/collection-artefacts",
+        "collections/artefacts",
+        "search/entomology",
+        "search/zoology",
+        "search/botany",
+        "search/palaeontology",
+        "search/mineralogy"
+      ],
+      "stages": {
+        "prepare": 0.004,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.003,
+        "sitemaps_update": 0.046
+      }
+    }
+  ]
+}

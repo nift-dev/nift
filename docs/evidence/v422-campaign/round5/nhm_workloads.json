@@ -1,0 +1,214 @@
+{
+  "1": {
+    "pages_initial": 233,
+    "add": {
+      "wall_s": 0.1136,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.005,
+        "tracking_registry": 0.004,
+        "nift_build": 0.008,
+        "search_update": 0.006,
+        "sitemaps_update": 0.044
+      },
+      "missing_outputs": 0,
+      "records": 234,
+      "expected_records": 234,
+      "db_records": 234,
+      "sitemap_match": true
+    },
+    "edit": {
+      "wall_s": 0.0577,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.005
+      },
+      "stale_outputs": 0
+    },
+    "delete": {
+      "wall_s": 0.1056,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.005,
+        "tracking_registry": 0.003,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.041
+      },
+      "leftover_outputs": 0,
+      "records": 233,
+      "expected_records": 233,
+      "db_records": 233,
+      "sitemap_match": true
+    },
+    "final": {
+      "status_rc": 0,
+      "status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n"
+    },
+    "workdir": "/home/nick/Repositories/nift/v422-work/tmp/nhm-workloads/w1"
+  },
+  "10": {
+    "pages_initial": 233,
+    "add": {
+      "wall_s": 0.1248,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.007,
+        "tracking_registry": 0.012,
+        "nift_build": 0.009,
+        "search_update": 0.006,
+        "sitemaps_update": 0.046
+      },
+      "missing_outputs": 0,
+      "records": 243,
+      "expected_records": 243,
+      "db_records": 243,
+      "sitemap_match": true
+    },
+    "edit": {
+      "wall_s": 0.0644,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.005,
+        "nift_build": 0.007,
+        "search_update": 0.005
+      },
+      "stale_outputs": 0
+    },
+    "delete": {
+      "wall_s": 0.1092,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.005,
+        "tracking_registry": 0.004,
+        "nift_build": 0.006,
+        "search_update": 0.004,
+        "sitemaps_update": 0.044
+      },
+      "leftover_outputs": 0,
+      "records": 233,
+      "expected_records": 233,
+      "db_records": 233,
+      "sitemap_match": true
+    },
+    "final": {
+      "status_rc": 0,
+      "status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n"
+    },
+    "workdir": "/home/nick/Repositories/nift/v422-work/tmp/nhm-workloads/w10"
+  },
+  "100": {
+    "pages_initial": 233,
+    "add": {
+      "wall_s": 0.2459,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.016,
+        "tracking_registry": 0.076,
+        "nift_build": 0.021,
+        "search_update": 0.007,
+        "sitemaps_update": 0.078
+      },
+      "missing_outputs": 0,
+      "records": 333,
+      "expected_records": 333,
+      "db_records": 333,
+      "sitemap_match": true
+    },
+    "edit": {
+      "wall_s": 0.0905,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.019,
+        "nift_build": 0.017,
+        "search_update": 0.008
+      },
+      "stale_outputs": 0
+    },
+    "delete": {
+      "wall_s": 0.1763,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.035,
+        "tracking_registry": 0.004,
+        "nift_build": 0.006,
+        "search_update": 0.006,
+        "sitemaps_update": 0.078
+      },
+      "leftover_outputs": 0,
+      "records": 233,
+      "expected_records": 233,
+      "db_records": 233,
+      "sitemap_match": true
+    },
+    "final": {
+      "status_rc": 0,
+      "status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n"
+    },
+    "workdir": "/home/nick/Repositories/nift/v422-work/tmp/nhm-workloads/w100"
+  },
+  "1000": {
+    "pages_initial": 233,
+    "add": {
+      "wall_s": 2.7198,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.135,
+        "tracking_registry": 1.819,
+        "nift_build": 0.11,
+        "search_update": 0.027,
+        "sitemaps_update": 0.566
+      },
+      "missing_outputs": 0,
+      "records": 1233,
+      "expected_records": 1233,
+      "db_records": 1233,
+      "sitemap_match": true
+    },
+    "edit": {
+      "wall_s": 0.3691,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.167,
+        "nift_build": 0.106,
+        "search_update": 0.035
+      },
+      "stale_outputs": 0
+    },
+    "delete": {
+      "wall_s": 0.9023,
+      "strategy": "targeted",
+      "reasons": [],
+      "stages": {
+        "prepare": 0.302,
+        "tracking_registry": 0.008,
+        "nift_build": 0.009,
+        "search_update": 0.019,
+        "sitemaps_update": 0.516
+      },
+      "leftover_outputs": 0,
+      "records": 233,
+      "expected_records": 233,
+      "db_records": 233,
+      "sitemap_match": true
+    },
+    "final": {
+      "status_rc": 0,
+      "status_tail": "Nift status\n\u2713 all 249 tracked files are up to date\n"
+    },
+    "workdir": "/home/nick/Repositories/nift/v422-work/tmp/nhm-workloads/w1000"
+  }
+}
