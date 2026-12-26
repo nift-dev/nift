@@ -1087,8 +1087,9 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
             result.device = identity.dwVolumeSerialNumber;
             result.inode = (static_cast<std::uint64_t>(identity.nFileIndexHigh) << 32) |
                             static_cast<std::uint64_t>(identity.nFileIndexLow);
+            result.size = (static_cast<std::uint64_t>(identity.nFileSizeHigh) << 32) |
+                           static_cast<std::uint64_t>(identity.nFileSizeLow);
         }
-        result.size = static_cast<std::uint64_t>(info.EndOfFile.QuadPart);
         const auto cticks = static_cast<std::uint64_t>(info.ChangeTime.QuadPart);
         result.ctime.seconds = static_cast<std::int64_t>(cticks / 10000000ull) - 11644473600ll;
         result.ctime.nanoseconds = static_cast<std::uint32_t>((cticks % 10000000ull) * 100ull);
@@ -1129,8 +1130,7 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
 
 DependencyStatus dependency_status_native(const char* path, std::size_t length) {
 #ifdef _WIN32
-    (void)length;
-    return dependency_status_native(path);
+    return dependency_status_native(fs::path(std::string(path, length)).c_str());
 #else
     DependencyStatus result;
     const DirFdLookup dir = thread_dir_fd_cache().lookup(path, length);
