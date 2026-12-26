@@ -2057,26 +2057,17 @@ static bool skip_json_value(const char* d, std::size_t end, std::size_t& p) {
 }
 static thread_local bool tracking_mutation_lock_held = false;
 #ifndef _WIN32
-// Simple cross-process advisory lock on .nift/tracking.lock. Mutations take an
-// exclusive lock; readers take a shared lock only when the file exists.
+// Cross-process advisory lock on the project metadata directory itself. This
+// creates no file (zero-mutation status/ProjectState reads stay clean), works on
+// read-only trees, and closes the first-access race because readers and writers
+// lock the same existing directory inode.
 struct TrackingLock {
     int fd = -1;
     ~TrackingLock() { if (fd >= 0) ::close(fd); }
     bool acquire(const fs::path& root, bool exclusive, bool create) {
-        const fs::path path = root / ".nift/tracking.lock";
-        if (!exclusive && create) {
-            // Readers share an existing lock read-only; only a missing lock is
-            // created (when the tree is writable) to close the first-access
-            // race. A read-only tree without a lock proceeds without one.
-            fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-            if (fd < 0 && errno == ENOENT)
-                fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
-            if (fd < 0) return false;
-            return ::flock(fd, LOCK_SH) == 0;
-        }
-        int flags = (exclusive || create) ? O_RDWR : O_RDONLY;
-        if (create) flags |= O_CREAT;
-        fd = ::open(path.c_str(), flags | O_CLOEXEC, 0666);
+        (void)create;
+        const fs::path directory = root / ".nift";
+        fd = ::open(directory.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) return false;
         return ::flock(fd, exclusive ? LOCK_EX : LOCK_SH) == 0;
     }
