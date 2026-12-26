@@ -1,4 +1,9 @@
-# v4.22 campaign evidence (in progress)
+# v4.22 campaign evidence
+
+Final release-candidate verification, exact-commit hosted runs, final Linode
+measurements and independent reviews are consolidated in
+`docs/evidence/release-4.22.0/`. The round/checkpoint records below are retained
+as the engineering campaign log.
 
 Branch `v4.22-campaign` from v4.21.0 (`adce4c27`). Experimental only; no release
 or permanent replacement of existing hybrid semantics.

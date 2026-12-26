@@ -20,6 +20,7 @@ materialised, a checksummed delta overlay records incremental results, and a
 full source digest protects targeted reopen. Public language, template,
 filesystem, Runtime 2.0 and C ABI contracts are unchanged. See the
 [v4.21.0 release notes](docs/evidence/release-4.21.0/release-notes-4.21.0.md).
+
 ## v4.20.0 — Corrective release: directory-cache correctness and portability
 
 Nift v4.20.0 is a corrective and stabilisation release incorporating fixes

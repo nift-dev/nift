@@ -13,9 +13,10 @@ are unchanged. The legacy template renderer remains the default.
   (`track`) and `ensure` additions plus `remove` (`untrack`) operations with
   atomic validation of names, aliases, prerequisites and template paths, then
   rewrites the compact registry once. Interrupted mutations recover to a
-  consistent committed state. Read-side validation shares an existing lock
-  read-only and creates it only when absent and writable, closing the
-  first-access race while remaining usable on read-only trees.
+  consistent committed state. Read-side and writer coordination uses a shared
+  or exclusive advisory lock on the existing `.nift` directory itself, creating
+  no lock file (zero-mutation status remains clean) and closing the first-access
+  race on writable and read-only trees alike.
 - **V6 tracked metadata cache and validation witnesses.** V6 caches use a fast
   four-lane checksum and chunked full-source digest, sorted name-hash/index
   blocks with covering block checksums, bounded `pread` lookups and a cached
@@ -37,7 +38,8 @@ are unchanged. The legacy template renderer remains the default.
   rollback on failed compilation and thread-owned cache storage with no TLS
   destructor registration. Simultaneous changes/fallback contexts remain
   conservative; fallback after VM execution has begun is refused to avoid
-  duplicate host effects. The VM is not enabled by default.
+  duplicate host effects (including for selected deferred `@input`/`@content`
+  children). The VM is not enabled by default.
 - **Experimental `hybrid-exp` mode.** `incremental-mode: "hybrid-exp"` stores
   compact per-dependency metadata fingerprints and reuses equal content hashes
   to reconcile metadata without rebuilding output. Existing modified, hash and
@@ -54,17 +56,27 @@ Representative candidate measurements (exact final-candidate Linode results and
 raw files are recorded under `docs/evidence/v422-campaign/` and
 `docs/evidence/release-4.22.0/`):
 
-| Workload | v4.21.0 | v4.22.0 |
+| Workload (final Linode candidate) | v4.21.0 | v4.22.0 |
 |---|---:|---:|
-| 100k-page clean settled no-op | 221 ms | **181 ms** |
-| 1M-page clean settled no-op | 2,094 ms | **1,438 ms** |
-| 2M-page clean settled no-op | 4,403 ms | **2,989 ms** |
-| 1M-page clean `status` | 3,179 ms | **1,494 ms** |
-| 2M-page clean one dirty page | 7,211 ms | **5,587 ms** |
-| 100k-page targeted rebuild median | 13.4 ms | **5.8 ms** |
-| 2M-page targeted rebuild (sample) | 66 ms | **7 ms** |
-| 7M-page untrack | 26.4 s | **67 ms** |
-| 50k-page migration template matrix (VM vs legacy) | 6.5–10.4 s | **4.2–7.6 s** |
+| 100k-page clean settled no-op | 230 ms | **154 ms** |
+| 100k-page clean `status` | 247 ms | **154 ms** |
+| 100k-page single dirty page | 382 ms | **245 ms** |
+| 100k-page targeted rebuild | 14 ms | **6 ms** |
+| 1M-page clean settled no-op | 2,451 ms | **1,434 ms** |
+| 1M-page clean `status` | 2,443 ms | **1,586 ms** |
+| 1M-page single dirty page | 4,099 ms | **3,107 ms** |
+| 1M-page ten dirty pages | 4,230 ms | **2,846 ms** |
+| 1M-page targeted rebuild | 50 ms | **9 ms** |
+| 2M-page full build (single paired sample) | 533.6 s | 513.5 s |
+| 2M-page first incremental (0 rebuilt) | 13.8 s | **10.5 s** |
+| 2M-page settled no-op (after 30 s) | 5.57 s | **3.25 s** |
+
+Earlier clean 1M-page measurements in the campaign log showed 2.09 s → 1.44 s
+settled no-op and 3.18 s → 1.49 s status; the final node run above is the
+release evidence. Final 1M full-build single samples were noisy (238.9 s base
+vs 269.5 s candidate), while controlled round-5 runs were at parity (225.2 s vs
+230.5 s); the table therefore reports incremental no-op/dirty/status results.
+The 7M-page untrack result in campaign evidence was 26.4 s → 67 ms.
 
 The opt-in VM rendered all six 50,000-page representative migration templates
 (NHM, Smithsonian and Museums Victoria faithful/agent variants) byte-identically

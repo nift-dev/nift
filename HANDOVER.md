@@ -64,7 +64,9 @@ whether it is a regression.
     `NIFT_VM=0`; compact tracked JSON + batch smoke); PRS `1da43659` 12/12.
     The legacy NRS main branch `6da9912` does not contain runtime-2 fixes.
   - v4.21 website source `fc09855` documents the targeted-build V5 metadata
-    release; v4.22 website updates are recorded in the release report.
+    release; v4.22 website preparation is generated `a40fbe5` / source
+    `cff22ac`, built with the exact final candidate and queued for publication
+    with the release.
   - Distribution: Chocolatey submitted (pending moderation); Snap builds passed
     but Store promotion is manual/pending; Homebrew formula passed on macOS
     arm64 and Linux x86_64 in exact-head run `49492483067` (the mixed-
