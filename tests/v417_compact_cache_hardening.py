@@ -77,13 +77,15 @@ with tempfile.TemporaryDirectory(prefix="nift-v417-hardening-") as td:
         tracked_cache.write_bytes(bytes(data))
         noop(root)
     tracked_cache.write_bytes(tracked_original)
-    # Append log: edit, build, corrupt/truncate append region, ensure fallback and recovery.
+    # Dirty incremental builds append a page-cache delta while preserving the
+    # base cache; corrupt/truncate the delta and verify safe fallback/recovery.
+    delta = root / ".nift" / "public" / "page-cache-delta.bin"
     (root / "content" / "p" / "4.html").write_text("edited\n")
     out = run(root, "build").stdout
     assert "built p/4" in out, out
-    appended = cache.read_bytes()
-    assert len(appended) > len(original)
-    # Multiple sequential append updates exercise non-8-byte-aligned append tails.
+    assert delta.is_file() and delta.stat().st_size > 0
+    first_delta_size = delta.stat().st_size
+    # Multiple sequential delta updates exercise non-8-byte-aligned append tails.
     (root / "content" / "p" / "5.html").write_text("edited5\n")
     out = run(root, "build").stdout
     assert "built p/5" in out, out
@@ -93,16 +95,22 @@ with tempfile.TemporaryDirectory(prefix="nift-v417-hardening-") as td:
     assert "built p/6" in out, out
     assert (root / "public" / "p" / "6.html").read_text() == "T:T6|edited6"
     assert "up to date" in run(root, "build").stdout
-    appended = cache.read_bytes()
-    for cut in [len(original), len(original) + 1, len(appended) - 1, len(appended) // 2]:
-        cache.write_bytes(appended[:cut])
+    assert delta.stat().st_size > first_delta_size
+    delta_bytes = delta.read_bytes()
+    for cut in [0, 1, len(delta_bytes) - 1, len(delta_bytes) // 2]:
+        delta.write_bytes(delta_bytes[:cut])
         noop(root)
-    for _ in range(40):
-        data = bytearray(appended)
-        pos = random.randrange(len(original), len(appended))
-        data[pos] ^= 1 << random.randrange(8)
-        cache.write_bytes(bytes(data))
-        noop(root)
+        assert (root / "public" / "p" / "5.html").read_text() == "T:T5|edited5"
+    if delta.exists():
+        for _ in range(40):
+            data = bytearray(delta.read_bytes())
+            if not data: break
+            pos = random.randrange(len(data))
+            data[pos] ^= 1 << random.randrange(8)
+            delta.write_bytes(bytes(data))
+            noop(root)
+    delta.write_bytes(b"garbage")
+    noop(root)
     # Full rebuild regenerates a valid cache after corruption.
     cache.write_bytes(b"garbage")
     run(root, "build", "--all")
