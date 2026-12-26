@@ -59,6 +59,12 @@ Playwright about-render smoke is unavailable in this environment. Push
 `public/main` then `stage` as part of the release publication sequence (not
 before the release tag/publication).
 
+The v4.21.0 website and lab updates are published: nift-dev.github.io source
+`fc09855` / public `2afc006`, and lab.nift.dev source `9114e76` / public
+`46fbe23` (Natural History Museum exact-final v4.21.0 agent/faithful
+targeted-build tables, metadata tradeoff and verification). Both live sites
+were verified after deployment.
+
 ## Completed items
 
 Move durable historical context to the relevant release record when useful; do

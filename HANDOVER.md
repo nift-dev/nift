@@ -26,8 +26,10 @@ whether it is a regression.
 - Output convention for modern projects: `public/`.
 - Current branch: `v4.22-campaign` (release candidate; merge/tag pending
   exact-commit certification). Published v4.21.0 is at tag object
-  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting
-  `adce4c27ecf288fc12db2bd703cef23657564d91` on `main`.
+  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting release commit
+  `adce4c27ecf288fc12db2bd703cef23657564d91` on `main`; v4.20.0 remains at
+  tag object `0afbb87c304103e1cd89c460dec888421004e62c` targeting
+  `5e64ee87735c25f991770c3750d883ff372bbc40`.
 - Current project phase: **v4.22.0 release candidate and certification.** It
   adds transactional indexed tracking mutations and `nift track --batch`, a V6
   tracked cache with legacy V5 checksum/digest acceptance and one-time upgrade,
@@ -37,9 +39,16 @@ whether it is a regression.
   included opt-in. Public language, template, filesystem and C ABI contracts
   are unchanged; the legacy template renderer remains the default. Complete
   full regression, exact-commit pre-release CI, final Linode measurements,
-  website preparation and release publication before tagging. Release
+  website publication and release publication before tagging. Release
   procedure requires all applicable pre-release workflows green on the exact
   frozen candidate commit before a public tag is created.
+  - Preceding v4.21.0 publication and exact-final benchmark evidence are in
+    `docs/evidence/release-4.21.0/release-verification.md` and
+    `docs/evidence/v421-targeted-scaling/EXACT-FINAL-ADCE4C27.md`; its website
+    and lab updates were published. Chocolatey v4.21.0 was submitted in run
+    `51773970433` on `db362c81` and is **pending automated review**, not yet
+    approved; see `docs/evidence/release-4.21.0/chocolatey-submission.md`.
+    Homebrew and Snap propagation remain follow-up.
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
     G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
     handles) remain intentional/documented boundaries.

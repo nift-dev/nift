@@ -9,7 +9,7 @@ approved release is packaged and published.
 
 The current release candidate is **v4.22.0** on `v4.22-campaign`. It adds
 transactional indexed tracking mutations and `nift track --batch`, a V6 tracked
-metadata cache (accepting and upgrading legacy V4.21 V5 checksums/digests),
+metadata cache (accepting and upgrading legacy v4.21 V5 checksums/digests),
 source-validation and page-cache witnesses, streaming cache checksums,
 page-cache delta preservation for dirty global builds, and an opt-in Runtime 2.0
 bytecode template renderer; `hybrid-exp` remains experimental and opt-in.
@@ -25,14 +25,30 @@ The preceding published release is **v4.21.0** at
 `51c1ae1d108e765f7e4622263d8e318dabd32517` targets release commit
 `adce4c27ecf288fc12db2bd703cef23657564d91` on `main`. It introduced indexed V5
 tracked metadata, full source digest, lazy targeted loading and the delta
-overlay. v4.20.0 is at tag object
-`0afbb87c304103e1cd89c460dec888421004e62c` targeting
-`5e64ee87735c25f991770c3750d883ff372bbc40`. The v4.22 campaign adds no language
-features; the v4.19 performance campaign, its eight canonical benchmark suites
-and the historical benchmark series remain closed and are not re-run. Local
-certification must use disk-backed `TMPDIR` (not the inode-constrained `/tmp`
-tmpfs), avoid concurrent test invocations, and run load-sensitive suites
-exclusively.
+overlay. All 15 pre-release workflows and the non-publishing rehearsal passed
+on the exact release commit; exact-final Natural History Museum agent/faithful
+benchmarks, public artifact verification and website/lab publication are
+recorded in `docs/evidence/release-4.21.0/release-verification.md` and
+`docs/evidence/v421-targeted-scaling/EXACT-FINAL-ADCE4C27.md`. The
+tag-triggered workflow's macOS Intel runner hung; publication was recovered
+from the exact-commit rehearsal artifacts with the same release command and
+notes. Chocolatey v4.21.0 was submitted on 2026-12-25 in run `51773970433` on
+`main` `db362c81`; its official Windows archive checksum matched, the public
+package page is HTTP 200 at **Pending automated review**, and it is not yet
+approved or publicly installable. See
+`docs/evidence/release-4.21.0/chocolatey-submission.md`. Homebrew formula
+propagation, Snap Store promotion and post-publication channel verification
+remain follow-up.
+
+The preceding v4.20.0 release is at
+<https://github.com/nift-dev/nift/releases/tag/v4.20.0>: annotated tag object
+`0afbb87c304103e1cd89c460dec888421004e62c` targets release commit
+`5e64ee87735c25f991770c3750d883ff372bbc40` on `main`. The v4.22 campaign adds
+no language features; the v4.19 performance campaign, its eight canonical
+benchmark suites and the historical benchmark series remain closed and are not
+re-run. Local certification must use disk-backed `TMPDIR` (not the
+inode-constrained `/tmp` tmpfs), avoid concurrent test invocations, and run
+load-sensitive suites exclusively.
 
 Post-v4.19 lesson (2026-12-22): do not create a public release tag while any
 applicable pre-release certification workflow is queued, running, cancelled,
