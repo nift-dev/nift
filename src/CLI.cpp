@@ -481,6 +481,7 @@ void print_commands() {
     std::cout << '\n' << console::dim("Project") << '\n';
     row("run", "[task] [args...]", "Run a named task from .nift/config.json");
     row("track", "<name> [title] [template]", "Track a new file");
+    row("track --batch", "<file|->", "Apply add/remove tracking JSON lines in one transaction");
     row("untrack", "<names...>", "Stop tracking without deleting content");
     row("rm", "<names...>", "Remove tracking, content and output");
     row("cp / mv", "<source> <destination>", "Copy or move a tracked file");
@@ -3830,6 +3831,194 @@ int run_cli(int argc, char** argv) {
     }
 
     if (command == "track") {
+        if (argc >= 3 && std::string(argv[2]) == "--batch") {
+            if (argc != 4) { console::error("track --batch requires a manifest path or -"); return 1; }
+            std::string manifest;
+            const std::string manifest_path = argv[3];
+            if (manifest_path == "-") {
+                std::ostringstream buffer;
+                buffer << std::cin.rdbuf();
+                manifest = buffer.str();
+            } else {
+                auto bytes = filesystem::read_file_checked(manifest_path);
+                if (!bytes) { console::error("could not read track batch manifest: " + manifest_path); return 1; }
+                manifest = std::move(*bytes);
+            }
+            struct BatchOp { bool add = false; bool ensure = false; TrackedInfo info; };
+            std::vector<BatchOp> ops;
+            std::unordered_set<std::string> batch_names;
+            std::istringstream lines(manifest);
+            std::string line;
+            std::size_t line_number = 0;
+            auto trim = [](std::string value) {
+                const std::size_t first = value.find_first_not_of(" \t\r\n");
+                if (first == std::string::npos) return std::string{};
+                const std::size_t last = value.find_last_not_of(" \t\r\n");
+                return value.substr(first, last - first + 1);
+            };
+            while (std::getline(lines, line)) {
+                ++line_number;
+                line = trim(line);
+                if (line.empty()) continue;
+                json::Document doc;
+                std::string parse_error;
+                if (!nift_json::parse(line, doc, parse_error) || !doc.is_object()) {
+                    console::error("invalid track batch line " + std::to_string(line_number) + (parse_error.empty() ? "" : ": " + parse_error));
+                    return 1;
+                }
+                if (!doc.has("op") || !doc["op"].is_string() || !doc.has("name") || !doc["name"].is_string()) {
+                    console::error("track batch line " + std::to_string(line_number) + " requires string op and name");
+                    return 1;
+                }
+                const std::string op = doc["op"].string;
+                const std::string name = doc["name"].string;
+                if (op != "add" && op != "track" && op != "ensure" && op != "remove" && op != "untrack") {
+                    console::error("track batch line " + std::to_string(line_number) + " has unknown op '" + op + "'");
+                    return 1;
+                }
+                if (!batch_names.insert(name).second) {
+                    console::error("track batch line " + std::to_string(line_number) + " repeats name '" + name + "'");
+                    return 1;
+                }
+                if (op == "add" || op == "track" || op == "ensure") {
+                    if (name.empty() || (name != "/" && fs::path(name).is_absolute()) || filesystem::has_parent_component(name)) {
+                        console::error("tracked name must stay inside the configured content/output directories");
+                        return 1;
+                    }
+                    for (const auto& entry : doc.object) {
+                        if (entry.first != "op" && entry.first != "name" && entry.first != "title" && entry.first != "template") {
+                            console::error("track batch line " + std::to_string(line_number) + " has unknown field '" + entry.first + "'");
+                            return 1;
+                        }
+                    }
+                    std::string title = fs::path(name).filename().string();
+                    if (doc.has("title")) {
+                        if (!doc["title"].is_string()) { console::error("track batch line " + std::to_string(line_number) + " title must be a string"); return 1; }
+                        title = doc["title"].string;
+                    }
+                    std::string templ = project.config.default_template;
+                    if (doc.has("template")) {
+                        if (!doc["template"].is_string()) { console::error("track batch line " + std::to_string(line_number) + " template must be a string"); return 1; }
+                        templ = doc["template"].string;
+                    }
+                    if (templ.empty()) { console::error("track batch line " + std::to_string(line_number) + " requires a non-empty template"); return 1; }
+                    BatchOp batch_op;
+                    batch_op.add = true;
+                    batch_op.ensure = op == "ensure";
+                    batch_op.info = TrackedInfo{name, title, templ, {}};
+                    ops.push_back(std::move(batch_op));
+                } else {
+                    if (doc.has("title") || doc.has("template")) {
+                        console::error("track batch line " + std::to_string(line_number) + " remove accepts only op and name");
+                        return 1;
+                    }
+                    BatchOp batch_op;
+                    batch_op.add = false;
+                    batch_op.info = TrackedInfo{name, {}, {}, {}};
+                    ops.push_back(std::move(batch_op));
+                }
+            }
+            if (ops.empty()) return 0;
+            auto run_full = [&]() -> int {
+                if (project.lightweight_tracking() && !project.open()) return 1;
+                std::vector<TrackedInfo> created;
+                std::vector<std::string> removed_names;
+                for (const auto& op : ops) {
+                    if (op.add) {
+                        if (project.find(op.info.name)) {
+                            if (op.ensure) continue;
+                            console::error("already tracking '" + op.info.name + "'"); return 1;
+                        }
+                        if (project.conflicts_with_tracked_path(op.info)) {
+                            console::error("tracked name resolves to a content/output path already managed by another tracked name");
+                            return 1;
+                        }
+                        project.tracked.push_back(op.info);
+                        project.note_tracked_added(project.tracked.back());
+                        project.invalidate_tracked_index();
+                        created.push_back(project.tracked.back());
+                    } else {
+                        auto it = std::find_if(project.tracked.begin(), project.tracked.end(), [&](const TrackedInfo& info) { return info.name == op.info.name; });
+                        if (it == project.tracked.end()) continue;
+                        for (const auto& info : project.tracked) {
+                            if (std::find(info.pipeline().depends.begin(), info.pipeline().depends.end(), op.info.name) != info.pipeline().depends.end()) {
+                                console::error("cannot remove prerequisite '" + op.info.name + "' while tracked item '" + info.name + "' depends on it");
+                                return 1;
+                            }
+                        }
+                        const TrackedInfo value = *it;
+                        project.tracked.erase(it);
+                        project.note_tracked_removed(value);
+                        project.invalidate_tracked_index();
+                        removed_names.push_back(op.info.name);
+                    }
+                }
+                if (!project.save_tracking()) return 1;
+                if (!project.prune_failed_names(removed_names)) return 1;
+                for (const auto& info : created) {
+                    const fs::path new_content = project.content_path(info);
+                    if (!filesystem::path_exists(new_content) && !filesystem::write_file(new_content, "")) {
+                        console::error("could not create tracked content file: " + new_content.generic_string());
+                        return 1;
+                    }
+                }
+                return 0;
+            };
+            if (!project.lightweight_tracking()) return run_full();
+            std::vector<TrackedInfo> created;
+            std::vector<project_read::TrackingMutation> mutations;
+            std::vector<std::string> removed_names;
+            std::unordered_set<std::string> new_content_paths, new_output_paths;
+            for (const auto& op : ops) {
+                TrackedInfo existing;
+                bool found = false;
+                std::size_t total = 0;
+                if (!project.lightweight_lookup(op.info.name, existing, found, &total)) return run_full();
+                if (op.add) {
+                    if (found) {
+                        if (op.ensure) continue;
+                        console::error("already tracking '" + op.info.name + "'"); return 1;
+                    }
+                    bool conflict = false, indexed_ok = false;
+                    if (!project.lightweight_conflict(op.info, conflict, indexed_ok)) return run_full();
+                    if (conflict) { console::error("tracked name resolves to a content/output path already managed by another tracked name"); return 1; }
+                    const std::string content_key = project.content_path(op.info).lexically_normal().generic_string();
+                    const std::string output_key = project.output_path(op.info).lexically_normal().generic_string();
+                    if (!new_content_paths.insert(content_key).second || !new_output_paths.insert(output_key).second) {
+                        console::error("tracked name resolves to a content/output path already managed by another tracked name");
+                        return 1;
+                    }
+                    project_read::TrackingMutation mutation;
+                    mutation.kind = project_read::TrackingMutation::Kind::Add;
+                    mutation.info = op.info;
+                    mutations.push_back(std::move(mutation));
+                    created.push_back(op.info);
+                } else {
+                    if (!found) continue;
+                    project_read::TrackingMutation mutation;
+                    mutation.kind = project_read::TrackingMutation::Kind::Remove;
+                    mutation.info = std::move(existing);
+                    mutations.push_back(std::move(mutation));
+                    removed_names.push_back(op.info.name);
+                }
+            }
+            if (!mutations.empty()) {
+                std::string mutation_error;
+                if (!project.lightweight_mutate(mutations, &mutation_error)) {
+                    console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                    return 1;
+                }
+            }
+            if (!project.prune_failed_names(removed_names)) return 1;
+            for (const auto& info : created) {
+                const fs::path new_content = project.content_path(info);
+                if (!filesystem::path_exists(new_content) && !filesystem::write_file(new_content, "")) {
+                    console::error("could not create tracked content file: " + new_content.generic_string());
+                    return 1;
+                }
+            }
+            return 0;
+        }
         if (argc < 3) { console::error("track requires a name"); return 1; }
         if (argc > 5) { console::error("track received too many arguments"); return 1; }
         const std::string name = argv[2];

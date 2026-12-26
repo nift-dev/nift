@@ -2823,7 +2823,12 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
     filesystem::DependencyStatus status;
     bool observed_simple = false;
 #ifndef _WIN32
-    observed_simple = simple_relative_path_view(relative_path, true);
+    // Keys from the validated, interned page-state cache are already
+    // constrained to project-relative spellings; avoid re-validating every
+    // path per page in the authoritative metadata hot path.
+    observed_simple = stable_key
+        ? (!relative_path.empty() && relative_path.front() != '/')
+        : simple_relative_path_view(relative_path, true);
     if (observed_simple && relative_path.back() != '/') {
         std::string& full = nift::tls::owned<std::string>();
         full.clear();
@@ -3913,7 +3918,7 @@ bool ProjectInfo::observed_path_exists(std::string_view path, DependencyStatusCa
     if (cache) {
         if (const auto* alias = cache->pointer_alias(path, stable_key)) return alias->exists;
     }
-    if (simple_relative_path_view(path, true)) {
+    if (stable_key || simple_relative_path_view(path, true)) {
         return cached_dependency_status(path, cache, stable_key).exists;
     }
 #endif

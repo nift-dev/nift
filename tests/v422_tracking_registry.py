@@ -57,4 +57,37 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-registry-") as td:
     run(root, "untrack", "a")
     data = json.loads((root / ".nift/tracked.json").read_text())
     check("untrack: entry removed", sorted(e["name"] for e in data["tracked"]) == ["c", "renamed"], data)
+    manifest = root / "batch.jsonl"
+    manifest.write_text("\n".join([
+        json.dumps({"op": "remove", "name": "c"}),
+        json.dumps({"op": "add", "name": "d", "title": "", "template": "templates/template.html"}),
+        json.dumps({"op": "add", "name": "e"}),
+    ]) + "\n")
+    run(root, "track", "--batch", str(manifest))
+    data = json.loads((root / ".nift/tracked.json").read_text())
+    saved = {e["name"]: e for e in data["tracked"]}
+    check("batch: mixed add/remove", sorted(saved) == ["d", "e", "renamed"], saved)
+    check("batch: explicit empty title preserved", saved["d"]["title"] == "", saved["d"])
+    check("batch: default title/template", saved["e"]["title"] == "e" and saved["e"]["template"] == "templates/template.html", saved["e"])
+    check("batch: content files created", (root / "content/d.html").exists() and (root / "content/e.html").exists())
+    stdin_batch = json.dumps({"op": "remove", "name": "renamed"}) + "\n" + json.dumps({"op": "add", "name": "f", "template": "templates/template.html"}) + "\n"
+    p = subprocess.run([NIFT, "track", "--batch", "-"], cwd=root, input=stdin_batch, capture_output=True, text=True)
+    check("batch: stdin rc", p.returncode == 0, p.stderr)
+    saved = {e["name"]: e for e in json.loads((root / ".nift/tracked.json").read_text())["tracked"]}
+    check("batch: stdin applied", sorted(saved) == ["d", "e", "f"], saved)
+    bad = root / "bad.jsonl"
+    bad.write_text(json.dumps({"op": "add", "name": "g"}) + "\nnot json\n")
+    p = run(root, "track", "--batch", str(bad), ok=False)
+    check("batch: invalid line refused", p.returncode != 0, p.stderr)
+    saved = {e["name"]: e for e in json.loads((root / ".nift/tracked.json").read_text())["tracked"]}
+    check("batch: parse failure atomic", sorted(saved) == ["d", "e", "f"], saved)
+    ensure = root / "ensure.jsonl"
+    ensure.write_text("\n".join([
+        json.dumps({"op": "ensure", "name": "d", "title": "ignored", "template": "templates/template.html"}),
+        json.dumps({"op": "ensure", "name": "g", "title": "", "template": "templates/template.html"}),
+    ]) + "\n")
+    run(root, "track", "--batch", str(ensure))
+    saved = {e["name"]: e for e in json.loads((root / ".nift/tracked.json").read_text())["tracked"]}
+    check("batch: ensure existing leaves metadata", saved["d"]["title"] == "", saved["d"])
+    check("batch: ensure adds missing", sorted(saved) == ["d", "e", "f", "g"] and (root / "content/g.html").exists(), saved)
 print(f"PASS v422 tracking registry ({CHECKS} checks)")
