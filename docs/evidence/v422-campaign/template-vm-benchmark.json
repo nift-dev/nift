@@ -1,0 +1,40 @@
+{
+  "fixture": "100000 NHM-shaped pages, inline inject+@content admitted template",
+  "timings": {
+    "legacy": {
+      "full_build_ms": 8176.302209962159,
+      "rss_kib": 133680,
+      "rc": 0,
+      "built": true,
+      "noop_ms": 177.3654641583562,
+      "noop_rss_kib": 61836,
+      "noop_rc": 0
+    },
+    "plans": {
+      "full_build_ms": 10669.964906061068,
+      "rss_kib": 133704,
+      "rc": 0,
+      "built": true,
+      "noop_ms": 153.7493800278753,
+      "noop_rss_kib": 63088,
+      "noop_rc": 0
+    },
+    "vm": {
+      "full_build_ms": 3097.5293391384184,
+      "rss_kib": 119244,
+      "rc": 0,
+      "built": true,
+      "noop_ms": 144.48201097548008,
+      "noop_rss_kib": 62700,
+      "noop_rc": 0
+    }
+  },
+  "agent_template_fallback": {
+    "pages": 100000,
+    "vm_admitted": 0,
+    "fallback": 100000,
+    "reason": "template-condition-unadmitted (cross-partial template variable d declared in parent, used in @input partials)",
+    "fallback_overhead_pct": 2.0
+  },
+  "correctness": "byte-identical public tree (diff -qr legacy/public vm/public rc=0); admitted pages 100000 vm executions, 0 fallbacks"
+}

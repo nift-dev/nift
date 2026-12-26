@@ -22,11 +22,39 @@ namespace fs = std::filesystem;
 // or above its root and exposes the read-only project model on demand.
 class ScriptRenderHost final : public RenderHost {
 public:
-    explicit ScriptRenderHost(fs::path root, std::string target = "native") : root_(fs::absolute(std::move(root)).lexically_normal()), target_(std::move(target)) {
-        fs::path probe=root_; while(!probe.empty()){Config c;std::vector<TrackedInfo> t;std::string e;if(project_read::load_config(probe,c,e)&&project_read::load_tracking(probe,c,t,e)){root_=probe;config_=std::move(c);tracked_=std::move(t);project_found_=true;break;}auto parent=probe.parent_path();if(parent==probe)break;probe=parent;}
+    explicit ScriptRenderHost(fs::path root, std::string target = "native")
+        : root_(fs::absolute(std::move(root)).lexically_normal()), search_root_(root_), target_(std::move(target)) {}
+    // Project-root discovery only checks marker existence and is safe to call
+    // at Parser construction. Full config/tracking loading is deferred until
+    // a project-model operation is actually requested: automation scripts
+    // that only call track()/untrack() must not materialise a multi-million
+    // entry registry just to construct the host.
+    void ensure_project_root() const {
+        std::call_once(project_root_flag_, [this] {
+            fs::path probe = search_root_;
+            while (!probe.empty()) {
+                if (filesystem::path_exists(probe / ".nift/config.json") &&
+                    filesystem::path_exists(probe / ".nift/tracked.json")) {
+                    root_ = probe; project_root_found_ = true; return;
+                }
+                auto parent = probe.parent_path();
+                if (parent == probe) break;
+                probe = parent;
+            }
+        });
     }
-    const fs::path& root() const override { return root_; }
-    std::string relative(const fs::path& p) const override { std::error_code ec; auto r=fs::relative(p,root_,ec); return ec?p.generic_string():r.generic_string(); }
+    void ensure_project_loaded() const {
+        ensure_project_root();
+        std::call_once(project_load_flag_, [this] {
+            if (!project_root_found_) return;
+            Config c; std::vector<TrackedInfo> t; std::string e;
+            if (project_read::load_config(root_, c, e) && project_read::load_tracking(root_, c, t, e)) {
+                config_ = std::move(c); tracked_ = std::move(t); project_found_ = true;
+            }
+        });
+    }
+    const fs::path& root() const override { ensure_project_root(); return root_; }
+    std::string relative(const fs::path& p) const override { ensure_project_root(); std::error_code ec; auto r=fs::relative(p,root_,ec); return ec?p.generic_string():r.generic_string(); }
     const std::string& output_dir() const override { static const std::string empty; return empty; }
     int build_threads() const override { return 1; }
     const std::string& platform() const override { return target_; }
@@ -36,9 +64,12 @@ public:
     bool has_output_context() const override { return false; }
     std::optional<TrackedOutput> tracked_output_path(const std::string&) const override { return std::nullopt; }
     const std::shared_ptr<const nift::RuntimeValue>* binding(const std::string& name) const override {
-        if (name == "project" && project_found_) {
-            if (!project_value_) project_value_ = std::make_shared<const nift::RuntimeValue>(nift::runtime_from_json(*make_project_value(root_, config_, tracked_)));
-            return project_value_ ? &project_value_ : nullptr;
+        if (name == "project") {
+            ensure_project_loaded();
+            if (project_found_) {
+                if (!project_value_) project_value_ = std::make_shared<const nift::RuntimeValue>(nift::runtime_from_json(*make_project_value(root_, config_, tracked_)));
+                return project_value_ ? &project_value_ : nullptr;
+            }
         }
         return nullptr;
     }
@@ -52,14 +83,18 @@ public:
     nift::HostResult environment(const std::string& name) const override { const char* v=std::getenv(name.c_str()); return v?nift::HostResult{nift::HostStatus::Found,v,{}}:nift::HostResult{}; }
     bool environment_snapshot(nift::RuntimeValue& out, std::string& error) const override { return nift_environment::process_snapshot(out, error); }
 private:
-    fs::path root_; std::string target_ = "native"; mutable std::shared_ptr<const nift::RuntimeValue> project_value_;
-    Config config_; std::vector<TrackedInfo> tracked_; bool project_found_ = false;
+    mutable fs::path root_; const fs::path search_root_; std::string target_ = "native"; mutable std::shared_ptr<const nift::RuntimeValue> project_value_;
+    mutable Config config_; mutable std::vector<TrackedInfo> tracked_; mutable bool project_found_ = false;
+    mutable bool project_root_found_ = false;
+    mutable std::once_flag project_root_flag_;
+    mutable std::once_flag project_load_flag_;
     mutable std::once_flag hierarchy_flag_; mutable std::shared_ptr<const HierarchyIndex> hierarchy_;
     mutable std::mutex source_mutex_; mutable std::unordered_map<std::string,std::unique_ptr<const std::string>> source_cache_;
     mutable std::unordered_map<std::string,std::uint64_t> runtime_json_hashes_;
     mutable std::mutex runtime_json_mutex_; mutable std::unordered_map<std::string,std::shared_ptr<const nift::RuntimeValue>> runtime_json_cache_;
 
     const HierarchyIndex* hierarchy() const {
+        ensure_project_loaded();
         std::call_once(hierarchy_flag_, [this] {
             hierarchy_ = std::make_shared<const HierarchyIndex>(HierarchyIndex::build(tracked_));
         });
