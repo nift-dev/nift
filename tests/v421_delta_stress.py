@@ -115,14 +115,23 @@ def faults(scratch):
     check("corrupt newest: stale output detected", "p/3" in out and "up to date" not in out, out)
     out = run(root, "build").stdout
     check("corrupt newest: full build repaired", "p/3" in out and page(root, 3) == "T:T3|three-b", out)
-    check("corrupt newest: delta folded", not delta(root).exists())
+    check("corrupt newest: delta rewritten clean", delta(root).is_file())
     check("corrupt newest: status clean", "up to date" in run(root, "status").stdout)
     # Garbage header/downgrade-style rewrite.
     build_pair(root, 4, "four-a\n")
     delta(root).write_bytes(b"garbage")
     build_pair(root, 4, "four-b\n")
     check("garbage header: output", page(root, 4) == "T:T4|four-b")
-    check("garbage header: status clean", "up to date" in run(root, "status").stdout)
+    # Corrupting the whole delta loses derived entries recorded since the last
+    # full base build; status must report those pending changes rather than
+    # claim the site is current, and a full build must converge.
+    st = run(root, "status").stdout
+    check("garbage header: pending delta loss detected", "up to date" not in st and "p/3" in st, st)
+    run(root, "build")
+    check("garbage header: full recovery outputs",
+          page(root, 1) == "T:T1|one-b" and page(root, 2) == "T:T2|two-b" and
+          page(root, 3) == "T:T3|three-b" and page(root, 4) == "T:T4|four-b")
+    check("garbage header: status clean after recovery", "up to date" in run(root, "status").stdout)
     # Corrupted middle record followed by a new targeted update: the append
     # validates the committed prefix, preserves valid records and rewrites a
     # clean delta so the new update is immediately visible to status.

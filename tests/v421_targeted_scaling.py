@@ -105,13 +105,15 @@ def run_case(scratch):
     check("mixed missing: reports missing", "not tracking" in mixed.stdout and "p/missing-mixed" in mixed.stdout, mixed.stdout)
     check("mixed missing: built existing", "1 of 2 specified files built successfully" in mixed.stdout, mixed.stdout)
     status_clean(root, "after mixed missing")
-    # Full incremental build folds the delta and keeps parity.
+    # Dirty global incremental build appends a page-cache delta while
+    # preserving the base cache and earlier targeted outputs.
     write(root, "content/p/3.html", "edited3\n")
     run(root, "build")
-    check("fold: rebuilt edit", page(root, "p/3") == "T:T3|edited3")
-    check("fold: delta removed", not delta(root).exists())
-    check("fold: targeted outputs retained", page(root, "p/1") == "T:T1|body1" and page(root, "p/2") == "T:T2|body2")
-    status_clean(root, "after fold")
+    check("dirty global: rebuilt edit", page(root, "p/3") == "T:T3|edited3")
+    check("dirty global: delta retained", delta(root).is_file())
+    check("dirty global: base cache preserved", cache(root).read_bytes() == original_cache)
+    check("dirty global: targeted outputs retained", page(root, "p/1") == "T:T1|body1" and page(root, "p/2") == "T:T2|body2")
+    status_clean(root, "after dirty global")
 
     # Tracked-name @path lookup resolves from the index without materialising.
     paths = scratch / "paths"; paths.mkdir(); setup(paths, template="L:@path('p/2')|@content")
@@ -211,13 +213,13 @@ def run_case(scratch):
     check("failed list: repaired by full build", "p/5" in out and page(f, "p/5") == "T:T5|fixed5", out)
     check("failed list: cleared", not (f / ".nift/failed.json").exists())
 
-    # Removal of tracked cache falls back to the full reader and recreates v3.
+    # Removal of tracked cache falls back to the full reader and recreates V6.
     r = scratch / "nocache"; r.mkdir(); setup(r)
     run(r, "build", "--all")
     tracked_cache(r).unlink()
     run(r, "build", "p/1")
     check("nocache: output", page(r, "p/1") == "T:T1|body1")
-    check("nocache: v3 recreated", tracked_cache(r).read_bytes()[16:20] == (5).to_bytes(4, "little"))
+    check("nocache: V6 recreated", tracked_cache(r).read_bytes()[16:20] == (6).to_bytes(4, "little"))
 
     # Content-only tracked entries (omitted template) use the targeted fast path.
     co = scratch / "content-only"; co.mkdir(); setup(co)
