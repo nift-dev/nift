@@ -78,7 +78,7 @@ def run_case(scratch):
     run(root, "build", "--all")
     check("full: authoritative", (root / ".nift/public/authoritative-metadata").is_file())
     hdr = tracked_cache(root).read_bytes()[:128]
-    check("full: v3 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 5)
+    check("full: V6 tracked cache", hdr[:16].startswith(b"NIFTTRK2") and int.from_bytes(hdr[16:20], "little") == 6)
     original_cache = cache(root).read_bytes()
     out = run(root, "build", "p/1").stdout
     check("targeted: built", "specified files built successfully" in out, out)
