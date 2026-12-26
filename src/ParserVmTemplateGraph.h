@@ -30,7 +30,8 @@ struct Node {
     std::vector<std::size_t> children;
     // Slot runtime state: 0 metadata/none, 1 child node, 2 deferred error,
     // 3 optional missing @content (empty output, still counts as content),
-    // 4 lazy @path slot, 5 lazy conditional/loop @input slot.
+    // 4 lazy @path slot, 5 lazy conditional/loop @input slot,
+    // 6 lazy conditional/loop @content slot.
     std::vector<std::uint8_t> slot_state;
     std::vector<std::string> slot_error;
     std::vector<std::string> slot_dependency;
@@ -73,6 +74,7 @@ private:
     std::vector<std::size_t> active_;
     std::vector<std::size_t> execution_stack_;
     std::size_t lazy_input_slots_ = 0;
+    std::size_t lazy_content_slots_ = 0;
     std::size_t static_contents_ = 0;
     std::size_t executed_contents_ = 0;
     bool require_content_ = false;
@@ -87,6 +89,8 @@ private:
     bool prepare_slot(std::size_t parent, std::size_t slot_index);
     bool prepare_nodes(std::size_t root);
     bool resolve_input_slot(std::size_t parent, std::size_t slot_index, bool runtime);
+    bool resolve_content_slot(std::size_t parent, std::size_t slot_index);
+    void sync_template_globals();
     bool execute_node(std::size_t index);
     bool insert_slot(std::uint16_t slot_index, std::string& text);
     static const char* insert_thunk(void* context, std::uint16_t slot, std::string* text);

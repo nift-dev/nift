@@ -4140,7 +4140,9 @@ int run_cli(int argc, char** argv) {
             }
             if (!mutations.empty()) {
                 std::string mutation_error;
-                if (!project.lightweight_mutate(mutations, &mutation_error)) {
+                bool unsupported = false;
+                if (!project.lightweight_mutate(mutations, &mutation_error, &unsupported)) {
+                    if (unsupported) return run_full();
                     console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
                     return 1;
                 }
@@ -4180,18 +4182,22 @@ int run_cli(int argc, char** argv) {
                 mutation.kind = project_read::TrackingMutation::Kind::Add;
                 mutation.info = candidate;
                 std::string mutation_error;
-                if (!project.lightweight_mutate({mutation}, &mutation_error)) {
-                    console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
-                    return 1;
+                bool unsupported = false;
+                if (!project.lightweight_mutate({mutation}, &mutation_error, &unsupported)) {
+                    if (!unsupported) {
+                        console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                        return 1;
+                    }
+                    if (!project.open()) return 1;
+                } else {
+                    const fs::path new_content = project.content_path(candidate);
+                    if (!filesystem::path_exists(new_content) && !filesystem::write_file(new_content, "")) {
+                        console::error("could not create tracked content file: " + new_content.generic_string());
+                        return 1;
+                    }
+                    return 0;
                 }
-                const fs::path new_content = project.content_path(candidate);
-                if (!filesystem::path_exists(new_content) && !filesystem::write_file(new_content, "")) {
-                    console::error("could not create tracked content file: " + new_content.generic_string());
-                    return 1;
-                }
-                return 0;
-            }
-            if (!project.open()) return 1;
+            } else if (!project.open()) return 1;
         }
         if (project.conflicts_with_tracked_path(candidate)) {
             console::error("tracked name resolves to a content/output path already managed by another tracked name");
@@ -4252,9 +4258,15 @@ int run_cli(int argc, char** argv) {
                 if (!mutations.empty()) {
                     for (const auto& target : targets) if (command != "untrack") remove_page_build_state(project, target, true);
                     std::string mutation_error;
-                    if (!project.lightweight_mutate(mutations, &mutation_error)) {
-                        console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
-                        return 1;
+                    bool unsupported = false;
+                    if (!project.lightweight_mutate(mutations, &mutation_error, &unsupported)) {
+                        if (!unsupported) {
+                            console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                            return 1;
+                        }
+                        ownership.finish();
+                        if (!project.open()) return 1;
+                        goto untrack_full_path;
                     }
                 }
                 if (!project.prune_failed_names(names)) return 1;
@@ -4263,6 +4275,7 @@ int run_cli(int argc, char** argv) {
             }
             // fallback path reopened full project above; continue below
         }
+    untrack_full_path:
         std::set<std::string> removed;
         for (int i = 2; i < argc; ++i) removed.insert(argv[i]);
         for (const auto& info : project.tracked) {
@@ -4329,6 +4342,10 @@ int run_cli(int argc, char** argv) {
             else {
                 TrackedInfo destination = source_value;
                 destination.name = destination_name;
+                if (project_read::tracking_template_conflicts(project.root, project.config, destination)) {
+                    console::error("tracked template path cannot be the same as its content or output path");
+                    return 1;
+                }
                 bool conflict = false, indexed_ok = false;
                 if (!project.lightweight_conflict(destination, conflict, indexed_ok)) { if (!project.open()) return 1; }
                 else if (!indexed_ok) { if (!project.open()) return 1; }
@@ -4364,11 +4381,17 @@ int run_cli(int argc, char** argv) {
                     project_read::TrackingMutation addition; addition.kind = project_read::TrackingMutation::Kind::Add; addition.info = destination;
                     mutations.push_back(std::move(addition));
                     std::string mutation_error;
-                    if (!project.lightweight_mutate(mutations, &mutation_error)) {
+                    bool unsupported = false;
+                    if (!project.lightweight_mutate(mutations, &mutation_error, &unsupported)) {
                         fs::remove(destination_content, copy_ec);
                         if (has_sidecar) fs::remove(destination_sidecar, copy_ec);
-                        console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
-                        return 1;
+                        if (!unsupported) {
+                            console::error(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                            return 1;
+                        }
+                        ownership.finish();
+                        if (!project.open()) return 1;
+                        goto cp_mv_full_path;
                     }
                     if (command == "mv" || command == "move") {
                         remove_page_build_state(project, source_value, true);
@@ -4379,6 +4402,7 @@ int run_cli(int argc, char** argv) {
                 }
             }
         }
+    cp_mv_full_path:
         TrackedInfo* source = project.find(source_name);
         if (!source) { console::error("not tracking source name '" + source_name + "'"); return 1; }
         if (project.find(destination_name)) { console::error("already tracking destination name '" + destination_name + "'"); return 1; }
@@ -4386,6 +4410,10 @@ int run_cli(int argc, char** argv) {
         const TrackedInfo source_copy = *source;
         TrackedInfo destination = source_copy;
         destination.name = destination_name;
+        if (project_read::tracking_template_conflicts(project.root, project.config, destination)) {
+            console::error("tracked template path cannot be the same as its content or output path");
+            return 1;
+        }
         if (project.conflicts_with_tracked_path(destination)) {
             console::error("destination name resolves to a content/output path already managed by another tracked name");
             return 1;

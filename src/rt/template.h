@@ -24,6 +24,7 @@ struct TemplateDisplaySpan {
 
 struct TemplateVariableTable {
     std::unordered_map<std::string, std::uint16_t> slots;
+    std::size_t slot_count = 0;
 };
 struct TemplateCompileResult {
     std::unique_ptr<Program> program;

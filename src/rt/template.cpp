@@ -154,19 +154,36 @@ TemplateCompileResult compile_template(std::string_view source, bool website,
             break;
         }
     }
+    const std::size_t previous_slot_count = variable_table ? variable_table->slot_count : 0;
     std::vector<std::string> added_variables;
     if (variable_table) {
+        const auto rollback_variables = [&] {
+            for (const auto& added : added_variables) variable_table->slots.erase(added);
+            variable_table->slot_count = previous_slot_count;
+        };
+        const auto add_slot = [&](const std::string& variable_name) -> bool {
+            if (variable_table->slots.count(variable_name)) return true;
+            if (variable_table->slot_count >= 65535) return false;
+            const auto slot = static_cast<std::uint16_t>(variable_table->slot_count++);
+            variable_table->slots.emplace(variable_name, slot);
+            added_variables.push_back(variable_name);
+            return true;
+        };
+        const auto variable_limit = [&] {
+            rollback_variables();
+            result.reason = "template-variable-limit";
+            result.offset = 0;
+        };
         for (const auto& name : lowered.template_variables) {
-            if (variable_table->slots.count(name)) continue;
-            if (variable_table->slots.size() >= 65535) {
-                for (const auto& added : added_variables) variable_table->slots.erase(added);
-                result.reason = "template-variable-limit";
-                result.offset = 0;
-                return result;
+            if (name == "__nift_loop_export") {
+                if (!add_slot("loop")) { variable_limit(); return result; }
+                if (!variable_table->slots.count(name)) {
+                    variable_table->slots.emplace(name, variable_table->slots.find("loop")->second);
+                    added_variables.push_back(name);
+                }
+                continue;
             }
-            const auto slot = static_cast<std::uint16_t>(variable_table->slots.size());
-            variable_table->slots.emplace(name, slot);
-            added_variables.push_back(name);
+            if (!add_slot(name)) { variable_limit(); return result; }
         }
     }
     CompileLimits limits;
@@ -174,6 +191,7 @@ TemplateCompileResult compile_template(std::string_view source, bool website,
     auto compiled = compile_unit(ast, parsed.root, limits);
     if (!compiled.program) {
         for (const auto& added : added_variables) variable_table->slots.erase(added);
+        if (variable_table) variable_table->slot_count = previous_slot_count;
         result.reason = "template-expression:" + compiled.reason;
         result.offset = origin(compiled.offset);
         return result;

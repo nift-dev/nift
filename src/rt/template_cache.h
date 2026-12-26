@@ -50,7 +50,7 @@ public:
                           const std::vector<std::string>& inherited_variables = {});
     std::size_t entries() const { return units_.size(); }
     std::size_t source_bytes() const { return bytes_; }
-    std::size_t variable_slot_count() const { return variable_table_.slots.size(); }
+    std::size_t variable_slot_count() const { return variable_table_.slot_count; }
 private:
     TemplateVariableTable variable_table_;
     std::size_t max_entries_, max_bytes_, bytes_ = 0;

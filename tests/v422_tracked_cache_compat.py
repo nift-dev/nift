@@ -19,6 +19,10 @@ TRACKED = base64.b64decode(
 V5_CACHE = base64.b64decode(
     "TklGVFRSSzIAAAAAAAAAAAUAAAAAAAAAURBmE9RuQ/LDTvz0mh6h00EGAAAAAAAAGAAAAAEAAAAaOisk+jZbDneDL2sAAAAAsUDwLwAAAAB3gy9rAAAAALFA8C8AAAAAoAAAAAAAAABYAgAAAAAAAIADAAAAAAAA8RZqvJXE/H4AAAAAFwAAAHRlbXBsYXRlcy90ZW1wbGF0ZS5odG1sAAMAAAACAAAAAAAAAHAvMFQwAwAAAAIAAAAAAAAAcC8xVDEDAAAAAgAAAAAAAABwLzJUMgMAAAACAAAAAAAAAHAvM1QzAwAAAAIAAAAAAAAAcC80VDQDAAAAAgAAAAAAAABwLzVUNQMAAAACAAAAAAAAAHAvNlQ2AwAAAAIAAAAAAAAAcC83VDcDAAAAAgAAAAAAAABwLzhUOAMAAAACAAAAAAAAAHAvOVQ5BAAAAAMAAAAAAAAAcC8xMFQxMAQAAAADAAAAAAAAAHAvMTFUMTEEAAAAAwAAAAAAAABwLzEyVDEyBAAAAAMAAAAAAAAAcC8xM1QxMwQAAAADAAAAAAAAAHAvMTRUMTQEAAAAAwAAAAAAAABwLzE1VDE1BAAAAAMAAAAAAAAAcC8xNlQxNgQAAAADAAAAAAAAAHAvMTdUMTcEAAAAAwAAAAAAAABwLzE4VDE4BAAAAAMAAAAAAAAAcC8xOVQxOQQAAAADAAAAAAAAAHAvMjBUMjAEAAAAAwAAAAAAAABwLzIxVDIxBAAAAAMAAAAAAAAAcC8yMlQyMgQAAAADAAAAAAAAAHAvMjNUMjMAAAAAAAAAABEAAAAiAAAAMwAAAEQAAABVAAAAZgAAAHcAAACIAAAAmQAAAKoAAAC9AAAA0AAAAOMAAAD2AAAACQEAABwBAAAvAQAAQgEAAFUBAABoAQAAewEAAI4BAAChAQAAtAEAAAAAAABtfzkkAHdrEFU8wa0hsAZq3cjDxHITvj8dxNCQzRr9cB2UwGjxpQnkBWX96qEVVFIt6PC+RWdZGP2YmI4RLUoXDci9RIFImkwllhzQrhaIzwH68Rd9dkiYn5IDWEKC0VkhqCHR9vVeBnvZrgUfv2G8Wcf1iTQUyJQfkwkxUU9vjWnQxpGcBDKMwy4I5DaUx1EBfc9hgSE89m/nCqIh8nNyh1i/zQ3OrrSlExyhkiqZnC8xq+sVpCmzwcJcj0sMKc/AWaxfUfHycnNbrF9R8vJyJl2sX1Hz8nLZXqxfUfTycoxgrF9R9fJyP2KsX1H28nLyY6xfUffycqVlrF9R+PJyvmqsX1H78nJxbKxfUfzyctDS3JFF/Sn/g9TckUX+Kf821tyRRf8p/+nX3JFFACr/oDblkUUGNP9TOOWRRQc0/zhE5ZFFDjT/60XlkUUPNP+eR+WRRRA0/1FJ5ZFFETT/BEvlkUUSNP+3TOWRRRM0/2pO5ZFFFDT/HVDlkUUVNP+DUdFrlabCQQIAAAADAAAAAAAAAAEAAAAGAAAABwAAAAQAAAAFAAAACAAAAAkAAAAUAAAAFQAAABYAAAAXAAAAEwAAABIAAAALAAAACgAAAA0AAAAMAAAADwAAAA4AAAARAAAAEAAAAA==")
 
+SIDECAR_CACHE = base64.b64decode(
+    "TklGVFMxAAABAAAAAQAAAAkAAABjb250ZW50L3B3gy9rAAAAAIp67y8AAAAA")
+
+
 def check(label, cond, detail=""):
     global CHECKS
     CHECKS += 1
@@ -58,6 +62,7 @@ def setup(root):
     struct.pack_into("<I", cache, 72, st.st_mtime_ns % 1_000_000_000)
     struct.pack_into("<q", cache, 80, st.st_ctime_ns // 1_000_000_000)
     struct.pack_into("<I", cache, 88, st.st_ctime_ns % 1_000_000_000)
+    (root / ".nift/public/sidecar-cache.bin").write_bytes(SIDECAR_CACHE)
     (root / ".nift/public/tracked-cache.bin").write_bytes(bytes(cache))
 
 def cache_version(root):
@@ -72,6 +77,9 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-v5-") as td:
     check("legacy V5: accepted via legacy digest", validation(out.stderr) == "full-digest", out.stderr)
     check("legacy V5: correct output", (root / "public/p/1.html").read_text() == "V:T1|body1")
     check("legacy V5: first reuse upgrades to V6", cache_version(root) == 6)
+    cached = (root / ".nift/public/tracked-cache.bin").read_bytes()
+    check("V6 upgrade: base source hash preserved", struct.unpack_from("<Q", cached, 24)[0] != 0)
+    check("V6 upgrade: tracking index created", (root / ".nift/public/tracking-index.bin").is_file())
     time.sleep(2.2)
     out = run(root, "build", "p/1", env={"NIFT_TRACKED_STATS": "1"})
     check("V6: legacy witness digest rejected, revalidated", validation(out.stderr) == "full-digest", out.stderr)
@@ -101,4 +109,9 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-v5-") as td:
           validation(out.stderr) != "metadata-fast-path" and (corrupt / "public/p/1.html").read_text() == "V:T1|body1", out.stderr)
     run(corrupt, "build", "--all")
     check("legacy V5: corrupt cache repaired as V6", cache_version(corrupt) == 6)
+    # Upgraded projects retain lightweight tracking and overlay mutations.
+    run(root, "track", "p/extra", "Extra", "templates/template.html")
+    check("V6 upgrade: track creates overlay", (root / ".nift/public/tracked-overlay.bin").is_file())
+    run(root, "build", "p/extra")
+    check("V6 upgrade: added page builds", (root / "public/p/extra.html").read_text() == "V:Extra|")
 print(f"PASS v422 tracked-cache V5 compatibility ({CHECKS} checks)")

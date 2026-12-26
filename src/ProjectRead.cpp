@@ -1252,7 +1252,7 @@ static bool write_tracked_cache(const fs::path& root, std::uint64_t source_size,
             reinterpret_cast<const char*>(index_indices_blob.data()) + start * sizeof(std::uint32_t),
             static_cast<std::size_t>(records));
     }
-    if (source_digest == 0) return false;
+    if (source_hash == 0 || source_digest == 0) return false;
 
     const fs::path dir = root / ".nift/public";
     std::error_code ec; fs::create_directories(dir, ec);
@@ -2064,6 +2064,16 @@ struct TrackingLock {
     ~TrackingLock() { if (fd >= 0) ::close(fd); }
     bool acquire(const fs::path& root, bool exclusive, bool create) {
         const fs::path path = root / ".nift/tracking.lock";
+        if (!exclusive && create) {
+            // Readers share an existing lock read-only; only a missing lock is
+            // created (when the tree is writable) to close the first-access
+            // race. A read-only tree without a lock proceeds without one.
+            fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+            if (fd < 0 && errno == ENOENT)
+                fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+            if (fd < 0) return false;
+            return ::flock(fd, LOCK_SH) == 0;
+        }
         int flags = (exclusive || create) ? O_RDWR : O_RDONLY;
         if (create) flags |= O_CREAT;
         fd = ::open(path.c_str(), flags | O_CLOEXEC, 0666);
@@ -2573,6 +2583,10 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
 #ifndef _WIN32
     if (mutations.empty()) return true;
     const auto unsupported_failure = [&]() { if (unsupported) *unsupported = true; return false; };
+    const auto invalid_failure = [&](std::string message) {
+        if (error) *error = std::move(message);
+        return false;
+    };
     if (!recover_tracking_transaction(root)) { if (error) *error = "could not recover interrupted tracking mutation"; return false; }
     TrackingLock lock;
     if (!lock.acquire(root, true, true)) { if (error) *error = "could not acquire tracking mutation lock"; return false; }
@@ -2605,21 +2619,26 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     std::size_t adds = 0, removes = 0;
     std::unordered_set<std::string> seen_mutations;
     for (const auto& m : mutations) {
-        if (!seen_mutations.insert(m.info.name).second) return unsupported_failure();
+        if (!seen_mutations.insert(m.info.name).second)
+            return invalid_failure("duplicate tracked mutation name '" + m.info.name + "'");
         if (m.kind == TrackingMutation::Kind::Add) {
             ++adds;
+            if (!valid_tracked_name(m.info.name) || !simple_tracked_name(m.info.name))
+                return invalid_failure("tracked name must stay inside the configured content/output directories");
+            if (tracking_template_conflicts(root, config, m.info))
+                return invalid_failure("tracked template path cannot be the same as its content or output path");
             if (m.info.type_value() || m.info.frontmatter_value() || !m.info.content_ext_value().empty() ||
                 !m.info.output_ext_value().empty() || m.info.minify_value().has_value() ||
                 m.info.paginate_value().has_value() || !m.info.build_hooks_value().empty() ||
-                !m.info.pipeline().depends.empty() || !m.info.pipeline().discovered_hooks.empty()) return unsupported_failure();
-            if (!valid_tracked_name(m.info.name) || !simple_tracked_name(m.info.name) ||
-                !simple_relative_string(m.info.template_path) ||
-                tracking_template_conflicts(root, config, m.info)) return unsupported_failure();
+                !m.info.pipeline().depends.empty() || !m.info.pipeline().discovered_hooks.empty() ||
+                !simple_relative_string(m.info.template_path)) return unsupported_failure();
         } else {
             ++removes;
         }
     }
-    if (adds > current_count || removes > current_count + adds) return unsupported_failure();
+    if (removes > current_count || adds > (1u << 27) ||
+        current_count + adds < current_count || current_count + adds > (1u << 27))
+        return unsupported_failure();
     std::unordered_map<std::string, std::uint64_t> remove_orders;
     {
         // Resolve all mutation names and add-path aliases against one validated
@@ -2652,14 +2671,15 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
             if (own == lookup_index.end()) return unsupported_failure();
             const bool found = lookup_present[own->second] != 0;
             if (m.kind == TrackingMutation::Kind::Add) {
-                if (found) return unsupported_failure();
+                if (found) return invalid_failure("already tracking '" + m.info.name + "'");
                 std::unordered_set<std::string> seen_alias;
                 for (const auto& alias : add_aliases[i]) {
                     if (alias == m.info.name || !seen_alias.insert(alias).second) continue;
                     if (removed_so_far.count(alias)) continue;
                     const auto it = lookup_index.find(alias);
                     if (it == lookup_index.end()) continue;
-                    if (lookup_present[it->second]) return unsupported_failure();
+                    if (lookup_present[it->second])
+                        return invalid_failure("tracked name resolves to a content/output path already managed by another tracked name");
                 }
             } else {
                 if (!found) return unsupported_failure();
@@ -2700,7 +2720,8 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
             re = rs + added_it->second->json_len;
         } else {
             std::uint64_t order = remove_orders.count(m.info.name) ? remove_orders[m.info.name] : m.info.order;
-            if (order >= base_count || !locate_json_entry(json_path, index, order, m.info.name, rs, re)) return false;
+            if (order >= base_count || !locate_json_entry(json_path, index, order, m.info.name, rs, re))
+                return unsupported_failure();
         }
         if (rs == 0 || re <= rs) return false;
         remove_spans.emplace_back(rs, re);
@@ -2719,12 +2740,29 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
     if (map == MAP_FAILED) return false;
     const char* d = static_cast<const char*>(map);
     auto ws_f = [&](std::size_t q) { while (q < json_size && (d[q]==' '||d[q]=='\n'||d[q]=='\r'||d[q]=='\t')) ++q; return q; };
-    std::size_t array_close = json_size;
-    { std::size_t q = json_size; while (q > 0 && (d[q-1]==' '||d[q-1]=='\n'||d[q-1]=='\r'||d[q-1]=='\t')) --q;
-      if (q == 0 || d[q-1] != '}') { ::munmap(map,json_size); return false; } --q;
-      q = [&]{ while (q > 0 && (d[q-1]==' '||d[q-1]=='\n'||d[q-1]=='\r'||d[q-1]=='\t')) --q; return q; }();
-      if (q == 0 || d[q-1] != ']') { ::munmap(map,json_size); return false; }
-      array_close = q - 1;
+    std::size_t array_close = static_cast<std::size_t>(index.array_close);
+    if (existing) {
+        // Added entries are always appended immediately before the tracked
+        // array close; removals blank in place. The last add's recorded end is
+        // therefore the current close position even if the base had trailing
+        // properties or earlier adds were later removed.
+        std::uint64_t appended_end = 0;
+        for (const auto& op : st.ops) {
+            if (op.kind != 1) continue;
+            if (op.json_start > json_size || op.json_len > json_size - op.json_start) {
+                ::munmap(map, json_size);
+                return unsupported_failure();
+            }
+            appended_end = std::max(appended_end, op.json_start + op.json_len);
+        }
+        if (appended_end != 0) {
+            if (appended_end >= json_size) { ::munmap(map, json_size); return unsupported_failure(); }
+            array_close = static_cast<std::size_t>(appended_end);
+        }
+    }
+    if (array_close >= json_size || d[array_close] != ']') {
+        ::munmap(map, json_size);
+        return unsupported_failure();
     }
     struct PatchRange { std::uint64_t begin, end; std::string fill; };
     std::vector<PatchRange> blanks;
@@ -2764,7 +2802,7 @@ bool mutate_tracking_registry(const fs::path& root, const Config& config,
             blanks.push_back({b, last_end, {}});
         } else if (b > 0 && d[b-1] == '[') {
             blanks.push_back({first_start, last_end, {}});
-        } else { ::munmap(map,json_size); return false; }
+        } else { ::munmap(map,json_size); return unsupported_failure(); }
         (void)q;
     }
     // Merge blank ranges and build old-byte backups.
@@ -3179,9 +3217,10 @@ bool load_tracking(const fs::path& root, const Config& config, std::vector<Track
         source.clear(); source.shrink_to_fit();
         const SourceStamp stamp_after = source_stamp_of(path);
         if ((loaded_cache_version == kTrackedCacheVersionV2 || loaded_cache_version == kTrackedCacheVersionV5) && same_source_stamp(stamp_before, stamp_after)) {
+            if (source_hash == 0) source_hash = filesystem::hash_path_streamed(path);
             source_digest = source_digest_from_file(path, source_size);
             const SourceStamp digest_after = source_stamp_of(path);
-            if (source_digest != 0 && same_source_stamp(stamp_before, digest_after))
+            if (source_hash != 0 && source_digest != 0 && same_source_stamp(stamp_before, digest_after))
                 (void)write_tracked_cache(root, source_size, source_hash, config_hash, tracked, stamp_before, source_digest);
         }
         (void)ensure_tracking_index(root, config, tracked);

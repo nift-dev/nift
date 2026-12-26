@@ -197,6 +197,12 @@ bool Invocation::prepare_slot(std::size_t parent, std::size_t slot_index) {
         nodes_[parent].slot_state[slot_index] = 4;
         return true;
     }
+    if (slot.kind == rt::TemplateSlotKind::Content && slot.deferred) {
+        // Conditional/loop @content is resolved only if its insert call runs.
+        nodes_[parent].slot_state[slot_index] = 6;
+        ++lazy_content_slots_;
+        return true;
+    }
     if (slot.kind == rt::TemplateSlotKind::Input && slot.deferred) {
         // Conditional/loop @input is resolved only if its insert call executes.
         nodes_[parent].slot_state[slot_index] = 5;
@@ -313,6 +319,76 @@ bool Invocation::resolve_input_slot(std::size_t parent, std::size_t slot_index, 
         slot_failed_ = true;
         return false;
     }
+    if (runtime) sync_template_globals();
+    nodes_[parent].slot_state[slot_index] = 1;
+    nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
+    nodes_[parent].children[slot_index] = child;
+    return true;
+}
+
+void Invocation::sync_template_globals() {
+    const std::size_t slots = cache_.variable_slot_count();
+    if (template_globals_.size() < slots) template_globals_.resize(slots);
+}
+
+bool Invocation::resolve_content_slot(std::size_t parent, std::size_t slot_index) {
+    const auto parent_code = nodes_[parent].code;
+    const auto slot = parent_code->slots[slot_index];
+    const auto defer_error = [&](std::string message, std::string dependency) {
+        nodes_[parent].slot_state[slot_index] = 2;
+        nodes_[parent].slot_error[slot_index] = std::move(message);
+        nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
+        return true;
+    };
+    const auto defer_optional_content = [&]() {
+        nodes_[parent].slot_state[slot_index] = 3;
+        nodes_[parent].slot_dependency[slot_index].clear();
+        return true;
+    };
+    const auto fail = [&](std::string message) {
+        slot_failed_ = true;
+        reject(parent_code->path, parent_code->source, slot.offset, std::move(message), false);
+        return false;
+    };
+    ++static_contents_;
+    if (!page_) return defer_error(
+        "@content requires a page source; render with a page and template, or use @input for a partial", {});
+    fs::path path;
+    std::string dependency;
+    std::string source;
+    if (page_->path.empty()) {
+        path = fs::path(page_->logical_name);
+        source = page_->text;
+    } else {
+        path = fs::absolute(page_->path).lexically_normal();
+        dependency = page_->dependency.empty() ? host_.relative(path) : page_->dependency;
+        const auto input = host_.read_shared_source(path);
+        if (trace::enabled()) trace::emit("read-source", path.generic_string(),
+            input.status == nift::HostStatus::Error ? "error" : input.content ? "ok" : "missing");
+        if (input.status == nift::HostStatus::Error)
+            return defer_error(input.error, {});
+        if (!input.content) {
+            if (host_.optional_content()) return defer_optional_content();
+            return defer_error("content file is not readable", {});
+        }
+        const auto fm = frontmatter::parse_inline(*input.content);
+        source = fm.body;
+    }
+    std::vector<std::string> inherited;
+    if (slot_index < parent_code->slot_scopes.size())
+        inherited = parent_code->slot_scopes[slot_index];
+    const auto child = add(source, path, dependency, false, inherited);
+    if (child == none) {
+        failure.admission = false;
+        slot_failed_ = true;
+        return false;
+    }
+    if (!prepare_nodes(child)) {
+        failure.admission = false;
+        slot_failed_ = true;
+        return false;
+    }
+    sync_template_globals();
     nodes_[parent].slot_state[slot_index] = 1;
     nodes_[parent].slot_dependency[slot_index] = std::move(dependency);
     nodes_[parent].children[slot_index] = child;
@@ -353,7 +429,7 @@ bool Invocation::prepare(std::string_view source, const fs::path& path,
     if (add(source, path, {}, source_is_page) == none) return false;
     if (!prepare_nodes(0)) return false;
     require_content_ = require_content;
-    if (require_content && static_contents_ == 0 && lazy_input_slots_ == 0)
+    if (require_content && static_contents_ == 0 && lazy_input_slots_ == 0 && lazy_content_slots_ == 0)
         return reject(path, source, 0, "templated tracked items must execute exactly one @content; add @content through the template/input graph or omit the tracked template field");
     return true;
 }
@@ -369,10 +445,13 @@ bool Invocation::insert_slot(std::uint16_t slot_index, std::string& text) {
     if (current_node_ >= nodes_.size()) return false;
     if (slot_index >= nodes_[current_node_].code->slots.size()) return false;
     if (slot_index >= nodes_[current_node_].slot_state.size()) return false;
-    if (nodes_[current_node_].slot_state[slot_index] == 5) {
+    const auto pending_state = nodes_[current_node_].slot_state[slot_index];
+    if (pending_state == 5) {
         if (!resolve_input_slot(current_node_, slot_index, true)) return false;
+    } else if (pending_state == 6) {
+        if (!resolve_content_slot(current_node_, slot_index)) return false;
     }
-    // resolve_input_slot may append child nodes and reallocate nodes_.
+    // Runtime slot resolution may append child nodes; re-fetch parent.
     auto& parent = nodes_[current_node_];
     const auto& slot = parent.code->slots[slot_index];
     for (const auto& path : parent.slot_absent[slot_index]) observer_.presence(path, false, {});
@@ -396,7 +475,13 @@ bool Invocation::insert_slot(std::uint16_t slot_index, std::string& text) {
     std::vector<rt::Value> saved_globals;
     if (restore_scope) saved_globals = template_globals_;
     if (!execute_node(child_index)) return false;
-    if (restore_scope) template_globals_ = std::move(saved_globals);
+    if (restore_scope) {
+        sync_template_globals();
+        for (std::size_t i = 0; i < saved_globals.size() && i < template_globals_.size(); ++i)
+            template_globals_[i] = std::move(saved_globals[i]);
+        for (std::size_t i = saved_globals.size(); i < template_globals_.size(); ++i)
+            template_globals_[i] = rt::Value{};
+    }
     text = nodes_[child_index].output;
     return true;
 }
@@ -500,7 +585,8 @@ bool Invocation::execute() {
     // Admission is complete before page attribution or any VM/Host expression;
     // child templates execute at their lexical @content/@input site so
     // host-observation and error ordering match the legacy renderer.
-    template_globals_.assign(cache_.variable_slot_count(), rt::Value{});
+    template_globals_.clear();
+    sync_template_globals();
     if (!execute_node(0)) return false;
     if (require_content_ && executed_contents_ != 1)
         return reject(nodes_[0].code->path, nodes_[0].code->source, 0,

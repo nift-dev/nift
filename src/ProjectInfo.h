@@ -62,7 +62,7 @@ public:
                                   std::size_t* total_count = nullptr) const;
     bool lightweight_conflict(const TrackedInfo& candidate, bool& conflict, bool& indexed_ok) const;
     bool lightweight_mutate(const std::vector<project_read::TrackingMutation>& mutations,
-                            std::string* error = nullptr) const;
+                            std::string* error = nullptr, bool* unsupported = nullptr) const;
     bool prune_failed_names(const std::vector<std::string>& removed) const;
     bool load_config();
     bool load_tracking();

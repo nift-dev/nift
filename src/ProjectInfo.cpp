@@ -1664,8 +1664,8 @@ bool ProjectInfo::lightweight_conflict(const TrackedInfo& candidate, bool& confl
     return project_read::tracking_conflicts_with_path(root, config, candidate, std::string{}, conflict, indexed_ok);
 }
 bool ProjectInfo::lightweight_mutate(const std::vector<project_read::TrackingMutation>& mutations,
-                                     std::string* error) const {
-    return project_read::mutate_tracking_registry(root, config, mutations, error);
+                                     std::string* error, bool* unsupported) const {
+    return project_read::mutate_tracking_registry(root, config, mutations, error, unsupported);
 }
 bool ProjectInfo::prune_failed_names(const std::vector<std::string>& removed) const {
     if (removed.empty()) return true;
@@ -1907,14 +1907,24 @@ bool ProjectInfo::save_tracking() const {
     if (partial_tracked_ && !ensure_full_tracked_loaded()) return false;
     if (!pending_tracking_mutations_.empty()) {
         bool unsupported = false;
+        std::string mutation_error;
         const bool overlay_ok = project_read::mutate_tracking_registry(
-            root, config, pending_tracking_mutations_, nullptr, &unsupported);
+            root, config, pending_tracking_mutations_, &mutation_error, &unsupported);
         if (overlay_ok) {
             pending_tracking_mutations_.clear();
             return true;
         }
-        if (!unsupported) return false;
+        if (!unsupported) {
+            if (!mutation_error.empty()) console::error(mutation_error);
+            return false;
+        }
         pending_tracking_mutations_.clear();
+    }
+    for (const auto& info : tracked) {
+        if (project_read::tracking_template_conflicts(root, config, info)) {
+            console::error("tracked template path cannot be the same as its content or output path");
+            return false;
+        }
     }
     rebuild_tracked_index();
     invalidate_hierarchy();

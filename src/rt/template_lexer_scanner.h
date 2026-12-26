@@ -27,6 +27,8 @@ struct Scanner {
     std::size_t open_pre = 0;
     int pre = 0, comment = 0;
     bool deferred_context = false;
+    int loop_depth = 0;
+    std::set<std::string> local_variables;
 
     std::size_t origin_of(std::size_t local) const;
     void append_text(std::size_t at, std::string_view bytes);
@@ -38,7 +40,7 @@ struct Scanner {
     bool special(std::size_t& at, std::set<std::string>& variables);
     bool insertion(std::size_t& at, std::set<std::string>& variables);
     void lower_fragment(std::string_view fragment, const std::vector<std::uint32_t>& map,
-                        std::set<std::string> variables);
+                        std::set<std::string> variables, int loop_increment = 0);
     bool parse_block(std::size_t after_header, std::size_t& block_open, std::size_t& block_close);
     // Normalize one control block body with the legacy structural-line rules
     // and return the offset map back to this scanner's source coordinates.

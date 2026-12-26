@@ -13,8 +13,9 @@ are unchanged. The legacy template renderer remains the default.
   (`track`) and `ensure` additions plus `remove` (`untrack`) operations with
   atomic validation of names, aliases, prerequisites and template paths, then
   rewrites the compact registry once. Interrupted mutations recover to a
-  consistent committed state. Read-side validation no longer creates a lock,
-  avoiding first-access races.
+  consistent committed state. Read-side validation shares an existing lock
+  read-only and creates it only when absent and writable, closing the
+  first-access race while remaining usable on read-only trees.
 - **V6 tracked metadata cache and validation witnesses.** V6 caches use a fast
   four-lane checksum and chunked full-source digest, sorted name-hash/index
   blocks with covering block checksums, bounded `pread` lookups and a cached

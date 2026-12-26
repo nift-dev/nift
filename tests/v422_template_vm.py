@@ -269,6 +269,43 @@ with tempfile.TemporaryDirectory(prefix="nift-v422-tvm-") as td:
         check(f"{label}: observations equal", observations(vm) == observations(legacy),
               (observations(vm), observations(legacy)))
         check(f"{label}: VM admitted", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+    # Lazy conditional/loop partials may declare template variables and read
+    # loop metadata; separately compiled partials may shadow inherited names.
+    lazy_cases = [
+        ("lazy-vars", "@if(true){@input('parts/p.html')}@content", "body-PAGE\n", "$[y := 'hi']$[y]"),
+        ("loop-partial-meta", "@for(x : ['a','b']){@input('parts/p.html')}@content", "body-PAGE\n", "$[loop.index]:$[x]"),
+        ("partial-shadow", "@for(item : ['a','b']){@input('parts/p.html')}@content", "body-PAGE\n", "@for(item : ['c']){$[item]}"),
+    ]
+    for label, template, content, partial in lazy_cases:
+        legacy, vm = base / (label + "-legacy"), base / (label + "-vm")
+        for root in (legacy, vm):
+            setup(root, template, content=content)
+            write(root, "templates/parts/p.html", partial)
+        run(legacy, "legacy", "build", "--all")
+        _, vev = run(vm, "vm", "build", "--all")
+        check(f"{label}: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+        check(f"{label}: observations equal", observations(vm) == observations(legacy),
+              (observations(vm), observations(legacy)))
+        check(f"{label}: VM admitted", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+    # A conditional @content inside an inserted page body is resolved lazily.
+    legacy, vm = base / "lazy-content-legacy", base / "lazy-content-vm"
+    for root in (legacy, vm):
+        setup(root, "@content", content="@if(false){@content}OK\n")
+    run(legacy, "legacy", "build", "--all")
+    _, vev = run(vm, "vm", "build", "--all")
+    check("lazy content: bytes equal", outputs(vm) == outputs(legacy), (outputs(vm), outputs(legacy)))
+    check("lazy content: VM admitted", len(vev) == 2 and all(e["vm_executions"] >= 1 for e in vev), vev)
+    # Selected unsupported lazy child executes after root VM work; fallback is
+    # refused to avoid repeating potential host effects, as documented.
+    legacy, vm = base / "lazy-selected-refusal-legacy", base / "lazy-selected-refusal-vm"
+    for root in (legacy, vm):
+        setup(root, "@if(true){@input('parts/p.html')}@content", pages=1)
+        write(root, "templates/parts/p.html", "@script { return 1 }")
+    run(legacy, "legacy", "build", "--all")
+    p, sev = run(vm, "fallback", "build", "--all", ok=False)
+    check("lazy selected refusal: fallback guarded", p.returncode != 0 and "template-directive-unadmitted" in p.stderr, p.stderr)
+    check("lazy selected refusal: no silent fallback", sev and all(not e["fallback"] for e in sev), sev)
+
     # @script remains a controlled fallback in fallback mode and matches legacy.
     sl, sv = base / "script-directive-legacy", base / "script-directive-vm"
     for root in (sl, sv):

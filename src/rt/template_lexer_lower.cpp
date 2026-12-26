@@ -208,11 +208,13 @@ namespace nift::rt::template_detail {
     }
 
     void Scanner::lower_fragment(std::string_view fragment, const std::vector<std::uint32_t>& map,
-                        std::set<std::string> variables) {
+                        std::set<std::string> variables, int loop_increment) {
         Scanner nested;
         nested.source = fragment;
         nested.origins = &map;
         nested.deferred_context = true;
+        nested.loop_depth = loop_depth + loop_increment;
+        nested.local_variables = local_variables;
         nested.out = out;
         nested.website = website;
         if (fragment.empty()) return;

@@ -177,8 +177,8 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
         if (!s.out->reason.empty()) return true;
     }
     bool collection_host = false;
-    if (!identifier_text(binding) || collection.empty() ||
-        variables.count(binding) || binding == "page" || metadata_slot_key(binding) ||
+    if (!identifier_text(binding) || collection.empty() || binding == "loop" ||
+        s.local_variables.count(binding) || binding == "page" || metadata_slot_key(binding) ||
         !expression_allowed(collection, variables, &collection_host)) {
         s.refuse("template-for-header-unadmitted", at);
         return true;
@@ -188,6 +188,12 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
     if (!s.parse_block(close_paren + 1, block_open, block_close)) {
         s.refuse("template-control-block-unadmitted", at);
         return true;
+    }
+    const std::string loop_save = "__nift_loop_save" + std::to_string(s.loop_depth);
+    if (s.loop_depth > 0) {
+        s.out->template_variables.insert(loop_save);
+        s.out->mapped(loop_save, s.origin_of(at));
+        s.out->append(" = loop;\n", s.origin_of(at));
     }
     s.out->marker(TemplateMarkerKind::LoopInit, s.origin_of(at));
     s.out->append("for (", s.origin_of(at));
@@ -209,12 +215,26 @@ static bool lower_for_control(Scanner& s, std::size_t& at, std::set<std::string>
     s.out->append(" = ", s.origin_of(open_paren + 1 + b_first));
     s.out->append(loop_local, s.origin_of(open_paren + 1 + b_first));
     s.out->append(";\n", s.origin_of(open_paren + 1 + b_first));
+    s.out->template_variables.insert("loop");
+    s.out->template_variables.insert("__nift_loop_export");
+    s.out->mapped("__nift_loop_export", s.origin_of(open_paren + 1 + b_first));
+    s.out->append(" = loop;\n", s.origin_of(open_paren + 1 + b_first));
     std::set<std::string> body_vars = variables;
     body_vars.insert(binding);
     body_vars.insert("loop");
-    s.lower_fragment(body_text, body_map, body_vars);
+    const auto saved_locals = s.local_variables;
+    s.local_variables.insert(binding);
+    s.local_variables.insert("loop");
+    s.lower_fragment(body_text, body_map, body_vars, 1);
+    s.local_variables = saved_locals;
     s.out->marker(TemplateMarkerKind::BlockEnd, s.origin_of(block_close));
     s.out->append("}\n", s.origin_of(block_close));
+    if (s.loop_depth > 0) {
+        s.out->mapped("__nift_loop_export", s.origin_of(block_close));
+        s.out->append(" = ", s.origin_of(block_close));
+        s.out->append(loop_save, s.origin_of(block_close));
+        s.out->append(";\n", s.origin_of(block_close));
+    }
     s.out->marker(TemplateMarkerKind::LoopDone, s.origin_of(at));
     at = block_close + 1;
     return true;

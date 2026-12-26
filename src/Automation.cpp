@@ -53,8 +53,13 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
     info.name = name;
     info.title = title;
     info.template_path = template_path;
+    if (name.empty() || title.empty() || template_path.empty()) { r.ok = false; r.exit_code = 1; r.errors.push_back("name, title and template path must be non-empty"); return r; }
+    if (project_read::tracking_template_conflicts(project.root, project.config, info)) {
+        r.ok = false; r.exit_code = 1;
+        r.errors.push_back("tracked template path cannot be the same as its content or output path");
+        return r;
+    }
     if (project.lightweight_tracking()) {
-        if (name.empty() || title.empty() || template_path.empty()) { r.ok = false; r.exit_code = 1; r.errors.push_back("name, title and template path must be non-empty"); return r; }
         TrackedInfo existing; bool found = false; std::size_t total = 0; bool conflict = false, indexed_ok = false;
         const bool looked = project.lightweight_lookup(name, existing, found, &total);
         const bool checked = looked && !found && project.lightweight_conflict(info, conflict, indexed_ok);
@@ -65,15 +70,22 @@ NiftOperationResult automation_track(ProjectInfo& project, const std::string& na
             mutation.kind = project_read::TrackingMutation::Kind::Add;
             mutation.info = info;
             std::string mutation_error;
-            r.ok = project.lightweight_mutate({mutation}, &mutation_error);
-            r.exit_code = r.ok ? 0 : 1;
-            if (!r.ok) { r.errors.push_back(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error); return r; }
-            const fs::path content = project.content_path(info);
-            if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
-            r.affected.push_back(name);
-            return r;
-        }
-        if (!project.open()) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not reopen project"); return r; }
+            bool unsupported = false;
+            if (!project.lightweight_mutate({mutation}, &mutation_error, &unsupported)) {
+                if (!unsupported) {
+                    r.ok = false; r.exit_code = 1;
+                    r.errors.push_back(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
+                    return r;
+                }
+                if (!project.open()) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not reopen project"); return r; }
+            } else {
+                const fs::path content = project.content_path(info);
+                if (!filesystem::path_exists(content) && !filesystem::write_file(content, "")) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not create tracked content file"); return r; }
+                r.ok = true; r.exit_code = 0;
+                r.affected.push_back(name);
+                return r;
+            }
+        } else if (!project.open()) { r.ok = false; r.exit_code = 1; r.errors.push_back("could not reopen project"); return r; }
     }
     if (project.conflicts_with_tracked_path(info)) { r.ok = false; r.exit_code = 1; r.errors.push_back("name resolves to a path already managed by another tracked name"); return r; }
     const fs::path content = project.content_path(info);
@@ -119,7 +131,16 @@ NiftOperationResult automation_untrack(ProjectInfo& project, const std::vector<s
             filesystem::remove_owned_file(filesystem::hash_file_path(project.root, project.content_path(value)));
         }
         std::string mutation_error;
-        const bool mutated = mutations.empty() || project.lightweight_mutate(mutations, &mutation_error);
+        bool unsupported = false;
+        const bool mutated = mutations.empty() || project.lightweight_mutate(mutations, &mutation_error, &unsupported);
+        if (!mutated && unsupported) {
+            ownership.finish();
+            if (!project.open()) {
+                r.ok = false; r.exit_code = 1; r.errors.push_back("could not reopen project");
+                return r;
+            }
+            goto automation_untrack_full;
+        }
         const bool ok = mutated && project.prune_failed_names(names_touched);
         if (ok) ownership.finish();
         r.ok = ok; r.exit_code = ok ? 0 : 1;
@@ -127,6 +148,7 @@ NiftOperationResult automation_untrack(ProjectInfo& project, const std::vector<s
         if (!ok) r.errors.push_back(mutation_error.empty() ? "could not write .nift/tracked.json" : mutation_error);
         return r;
     }
+automation_untrack_full:
     ProjectOwnership ownership(project.root / ".nift/.unfinished");
     const ProjectOwnership::State state = ownership.acquire();
     if (state == ProjectOwnership::State::Live) { r.ok = false; r.exit_code = 1; r.errors.push_back("another build appears to be running; refusing to mutate build state"); return r; }
