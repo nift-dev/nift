@@ -21,9 +21,9 @@
     "nift_docs_pages": 110,
     "nift_docs_vm_pages": 99,
     "nift_docs_fallback": 11,
-    "openai_lab_pages": 30,
-    "openai_lab_vm_pages": 26,
-    "openai_lab_fallback": 4,
+    "nift_labs_pages": 30,
+    "nift_labs_vm_pages": 26,
+    "nift_labs_fallback": 4,
     "output_equal": true
   }
 }

@@ -1,0 +1,7 @@
+{
+  "v4.20": "5ad21fd3eb4346be7e91ab160e75ee284c76de317036e3c7f96da50ee91a0d31",
+  "v4.21_base": "8bec42717de322d4ef30ff1021558810574bb92b19ea5045cf2f26d0a768b6e2",
+  "v4.22_global_scale_build": "774b0ace6399638907472237d3339e890593494d53a9ee57b07440afed818d6c",
+  "v4.22_final_vm_build": "34219e6b1062a8d4d0cc229ef4efe5e88ed3c1ef6cf9a679ee397760c911cab9",
+  "notes": "global_scale/first_pass_probe used 774b before VM-only template/compiler changes; final VM matrix and targeted compare used 34219e."
+}

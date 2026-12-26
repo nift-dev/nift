@@ -152,9 +152,11 @@ Small real sites on local (formal output-equivalence evidence):
   literal documentation examples and one script-specific page), output
   byte-identical; VM 45 ms vs legacy 40 ms (compile overhead exceeds benefit at
   this tiny size).
-- OpenAI Labs site: 30 pages, 26 VM / 4 fallback (86.7%; dynamic-interpolated
-  `@path('$[var]')` unsupported), output byte-identical; VM 39 ms vs legacy
-  18 ms.
+- Nift Labs site (misleading local directory `openai-docs-work/lab-wt`, not the
+  OpenAI SDK documentation projects): 30 pages, 26 VM / 4 fallback (86.7%;
+  dynamic-interpolated `@path('$[var]')` unsupported), output byte-identical;
+  VM 39 ms vs legacy 18 ms. The OpenAI TypeScript/Python SDK projects were not
+  benchmarked this round.
 - Art Institute checkout: 166,512 pages evaluated; all templates were admitted
   to the VM without fallback, but the repo checkout lacks generated route
   contexts, so full output equivalence could not be certified there.
@@ -193,6 +195,26 @@ v4.20 on targeted rebuilds.
   runs, independent reviews, real 7.2M NHM / 17.36M Smithsonian end-to-end
   publication and search/index measurements, 10M post-mutation status, and
   any merge/tag/release.
+
+## Audit adjustments and follow-ups
+
+- The small fixture previously labelled `openai_lab` is the **Nift Labs** site
+  and is renamed `nift_labs`; it is not evidence for the OpenAI SDK docs.
+- The clean 1M/2M RSS result is parity with v4.21; the earlier 51% memory claim
+  is withdrawn. No further reduction is claimed without an implementation.
+- Binary identities are recorded in `round5/binary-hashes.json`. Global scaling
+  and first-pass probe used the pre-VM-only build `774b0a...`; the VM matrix
+  and final targeted comparison used `34219e...`. Full-build parity also has
+  local 100k/1M measurements, while the three-way Linode 100k full times were
+  single-sample and candidate +4.8% over v4.21 there (not reproduced as a CPU
+  regression in controlled tmpfs/clean runs).
+- The 1M single-edit 4,155 ms value remains a single-sample outlier: 100k and
+  2M dirty edits improve, and 1M ten-page edits improve -16.5%; repeat when
+  large-host budget permits rather than claiming a regression from one sample.
+- First-pass validation/witness work remains inside the first incremental
+  (7.97 s vs 2.82 s at 2M); we did not bypass the race-window contract.
+  Moving witness creation into full build is a safe-future-work item, not a
+  correctness shortcut.
 
 ## Files and evidence
 
