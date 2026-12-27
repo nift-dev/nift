@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <string>
 
@@ -114,7 +115,12 @@ int main() {
     CHECK(size_add(kSizeOverflow / 2 + 1, kSizeOverflow / 2 + 1) == kSizeOverflow);
     CHECK(size_mul(0, kSizeOverflow) == 0);
     CHECK(size_mul(kSizeOverflow, 0) == 0);
-    CHECK(size_mul(std::size_t(1) << 32, std::size_t(1) << 32) == kSizeOverflow);
+    static_assert(kMaxResultBytes ==
+                      (std::size_t{1} << (std::numeric_limits<std::size_t>::digits - 2)),
+                  "result limit must be architecture-aware");
+    CHECK(kMaxResultBytes < kSizeOverflow / 2 + 1);
+    const std::size_t overflow_half = std::size_t{1} << (std::numeric_limits<std::size_t>::digits / 2 + 1);
+    CHECK(size_mul(overflow_half, overflow_half) == kSizeOverflow);
     Context unlimited;
     CHECK(reserve_result(unlimited, 1000));
     CHECK(!reserve_result(unlimited, kSizeOverflow));          // overflowed: refused even unbudgeted

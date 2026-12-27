@@ -57,6 +57,30 @@ jobs:
       - name: macOS runner-policy consistency guard
         run: make test-macos-runner-policy
 
+  i386-compile-smoke:
+    name: 32-bit i386 compile and smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install i386 multilib toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib g++-multilib file
+      - name: Build 32-bit i386 Nift
+        run: |
+          set -euo pipefail
+          mkdir -p .build/i386-tools
+          printf '%s\n' '#!/bin/sh' 'exec gcc -m32 "$@"' > .build/i386-tools/gcc32
+          printf '%s\n' '#!/bin/sh' 'exec g++ -m32 "$@"' > .build/i386-tools/g++32
+          chmod +x .build/i386-tools/gcc32 .build/i386-tools/g++32
+          make -j2 CC="$PWD/.build/i386-tools/gcc32" CXX="$PWD/.build/i386-tools/g++32"
+      - name: Verify i386 binary, runtime and budget guards
+        run: |
+          set -euo pipefail
+          file nift
+          python3 tests/rt/i386_smoke.py --nift "$PWD/nift" --cc "$PWD/.build/i386-tools/gcc32"
+          make -j2 CC="$PWD/.build/i386-tools/gcc32" CXX="$PWD/.build/i386-tools/g++32" .build/rt/native-budget
+          .build/rt/native-budget
+          python3 tests/runtime2/vm_builtins.py --nift "$PWD/nift" --jobs 2
+
   fast-suites:
     name: Fast deterministic contract suites
     needs: static-integrity
