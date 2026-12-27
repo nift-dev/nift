@@ -99,17 +99,21 @@ Value& child_at(HeapObject* o, std::size_t i) noexcept {
 
 // A dying aggregate's header is free once it is untallied and its refcount is
 // 0: refcount and the three `counted` bytes hold the child index to resume at
-// (56 bits). The tag byte (kind) is kept.
+// (up to 56 bits; 32 bits when std::size_t is 32-bit, with the high bytes
+// zero). The tag byte (kind) is kept.
 void set_resume(HeapObject* o, std::size_t i) noexcept {
-    o->refcount = static_cast<std::uint32_t>(i);
-    o->counted[0] = static_cast<std::uint8_t>(i >> 32);
-    o->counted[1] = static_cast<std::uint8_t>(i >> 40);
-    o->counted[2] = static_cast<std::uint8_t>(i >> 48);
+    const std::uint64_t value = static_cast<std::uint64_t>(i);
+    o->refcount = static_cast<std::uint32_t>(value);
+    o->counted[0] = static_cast<std::uint8_t>(value >> 32);
+    o->counted[1] = static_cast<std::uint8_t>(value >> 40);
+    o->counted[2] = static_cast<std::uint8_t>(value >> 48);
 }
 
 std::size_t get_resume(const HeapObject* o) noexcept {
-    return std::size_t(o->refcount) | (std::size_t(o->counted[0]) << 32) | (std::size_t(o->counted[1]) << 40) |
-           (std::size_t(o->counted[2]) << 48);
+    const std::uint64_t value =
+        static_cast<std::uint64_t>(o->refcount) | (static_cast<std::uint64_t>(o->counted[0]) << 32) |
+        (static_cast<std::uint64_t>(o->counted[1]) << 40) | (static_cast<std::uint64_t>(o->counted[2]) << 48);
+    return static_cast<std::size_t>(value);
 }
 
 void delete_untallied(HeapObject* o) noexcept {
