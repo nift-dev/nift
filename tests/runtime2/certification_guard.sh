@@ -32,6 +32,7 @@ import certify
 # Scripts CI runs that have no local equivalent, with the reason.
 CI_ONLY = {
     'scripts/compare_checkpoint10.py': 'compares the Linux, macOS and Windows corpus outputs produced by three CI runners',
+    'tests/rt/i386_smoke.py': 'requires a 32-bit i386 build of nift from the multilib CI job',
 }
 
 args = sys.argv[1:]; sep = args.index('--')
