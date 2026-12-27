@@ -47,21 +47,19 @@ Use this compact shape for new entries:
 
 ## Open items
 
-### v4.23.0 configuration, hybrid and batch-tracking documentation
+None open for v4.23.0 or v4.22.0. The v4.23.0 website publication is complete:
+generated `public/main` commit `f108202` was pushed before authoritative source
+`stage` merge `dcfd796` (built with final candidate v4.23.0, 110 files; remote
+`origin/stage` `27a6502` / generated `origin/main` `8f44103` reconciled;
+backups `backup-v423-website-source`/`backup-v423-website-public` retained).
+Live `/docs/configuration` and `/docs/incremental-builds` contain the v4.23
+metadata-filtered `hybrid`/`hybrid-exp` alias guidance, and live `/install`
+matches canonical `packaging/install.sh` SHA-256
+`a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`. Checks
+passed: agent readiness (101 sitemap URLs), canonical display, script extensions,
+syntax highlighting, about example and direct candidate fixture comparison.
 
-- Status: prepared locally, pending release publication (website public `bdf7a77`, source `84ac661`; built with final candidate v4.23.0 binary)
-- Earliest release: 4.23.0
-- Website scope: `content/docs/configuration.html`, `incremental-builds.html`,
-  `templating.html`, `ai-agents.html`, `commands.html`, `installing.html`,
-  `changelog.html`, `how-nift-works.html`
-- Required update: document project-level `template-engine`
-  (`legacy`/`vm`/`vm-strict`, environment override, cache invalidation),
-  metadata-filtered `hybrid` and `hybrid-exp` alias/migration, net-delta batch
-  tracking and explicit maintenance compaction, and v4.23.0 release notes/link.
-- Timing: publish only with the v4.23.0 release because it describes behavior
-  absent from v4.22.0.
-
-None open for v4.23.0 or v4.22.0. The v4.22.0 release website preparation is complete in
+The v4.22.0 release website preparation is complete in
 website generated `public/main` commit `a40fbe5` and authoritative source
 `stage` commit `cff22ac` (in required generated-before-source order), built
 with the exact final candidate executable. It updates installation/version

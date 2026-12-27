@@ -20,81 +20,57 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a website generator and dependency-aware website build layer.
-- Active unreleased **v4.23 engineering campaign** work is in
-  `docs/handover/V4.23-CAMPAIGN.md` (uncommitted worktree base `4f473694`).
-  No v4.23 tag, merge or release is authorized; the published release remains
-  v4.22.0. The campaign covers FreeBSD whole-read reliability, Smithsonian VM
-  indentation, project-level `template-engine`, hybrid consolidation, batch
-  tracking additions, global incremental scaling (directory-fd cache fix and
-  authoritative validation fast path) and focused certification; release
-  certification, full 17M-scale synthetic reruns and cross-platform/Linode
-  reruns remain outstanding.
-- Current executable identity: `Nift v4.22.0` (published release; v4.21.0 is
-  the preceding published targeted-build release).
+- Current release: **Nift v4.23.0**, published at annotated tag object
+  `333eb7c686d9f3d3b948cefff505f9aafbdaa960` targeting release commit
+  `5f36485683ba80ed1f7af64c178b8f87f5e4ab07` on `main`; the campaign record is
+  `docs/handover/V4.23-CAMPAIGN.md`.
+- Current executable identity: `Nift v4.23.0`.
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main`; v4.22.0 is published at annotated tag object
-  `82a30bb34a7873063f24adfdeca061bfe9a7ff97` targeting release commit
-  `fb45607e4e402bb405615f393f30b00a02fb6f27`. Published v4.21.0 is at tag object
-  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting release commit
-  `adce4c27ecf288fc12db2bd703cef23657564d91`; v4.20.0 remains at tag object
+- Current branch: `main`. Preceding releases remain v4.22.0 (tag object
+  `82a30bb34a7873063f24adfdeca061bfe9a7ff97` targeting
+  `fb45607e4e402bb405615f393f30b00a02fb6f27`), v4.21.0 (tag object
+  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting
+  `adce4c27ecf288fc12db2bd703cef23657564d91`), and v4.20.0 (tag object
   `0afbb87c304103e1cd89c460dec888421004e62c` targeting
-  `5e64ee87735c25f991770c3750d883ff372bbc40`.
-- Current project phase: **v4.22.0 published and verified.** It adds
-  transactional indexed tracking mutations and `nift track --batch`, a V6
-  tracked cache with legacy V5 checksum/digest acceptance and one-time upgrade,
-  source-validation and page-cache witnesses, streaming checksums, page-cache
-  delta preservation for dirty global builds, and an opt-in Runtime 2.0
-  bytecode template renderer; `hybrid-exp` remains experimental and opt-in.
-  Public language, template, filesystem and C ABI contracts are unchanged, and
-  the legacy template renderer remains the default. All 15 pre-release
-  workflows, npm-style release rehearsal and tag workflow `51985943222` passed
-  on exact commit `fb45607e`; local full test-all, 37/37 release certification,
-  NRS 95/95, PRS 12/12, focused sanitizers, two independent review tracks,
-  final Linode measurements, published artifact checks and website deployment
-  are recorded in `docs/evidence/release-4.22.0/release-verification.md`.
-  - Website `a40fbe5`/`cff22ac` is published and live; v4.21.0 publication and
-    exact-final benchmark evidence are in
-    `docs/evidence/release-4.21.0/release-verification.md` and
-    `docs/evidence/v421-targeted-scaling/EXACT-FINAL-ADCE4C27.md`. Chocolatey
-    v4.22.0 was submitted in run `51988632143` and is **pending automated
-    review** (`docs/evidence/release-4.22.0/chocolatey-submission.md`);
-    v4.21.0 Chocolatey remains pending review too. Homebrew and Snap
-    propagation remain follow-up; no new optimisation or language campaign is
-    authorized.
+  `5e64ee87735c25f991770c3750d883ff372bbc40`).
+- Current project phase: **v4.23.0 published and verified.** It adds FreeBSD/POSIX
+  whole-read reliability, Smithsonian VM indentation correction, project-level
+  `template-engine`, mature metadata-filtered `hybrid` (`hybrid-exp` alias),
+  transactional net-delta batch tracking and explicit compaction, directory-fd
+  cache scaling, and the authoritative global incremental validation fast path.
+  Public language, template, filesystem and C ABI contracts are unchanged;
+  the legacy template renderer remains the default. All 15 exact-commit
+  pre-release workflows, release rehearsal `52134861838` and tag workflow
+  `52138544306` passed on `5f364856`; final `release_certify` 38/38, clean Linux
+  test-all, NRS runtime-2 `7247af3` 95/95, PRS 12/12, warnings, sanitizers,
+  FreeBSD, final Linode measurements, published artifact checks and website
+  deployment are recorded in `docs/evidence/release-4.23.0/release-verification.md`.
+  The final source rebuild refreshed the generated Runtime 2 legacy-name table
+  (binary `4e95752f...`); benchmark evidence was captured on the immediately
+  preceding `4549e55f...` binary from the same source before that generated-table
+  refresh, as documented in the release verification.
+  - Website generated `public/main` `f108202` / source `stage` `dcfd796` was
+    published generated-before-source and live docs/install verified. Chocolatey
+    v4.23.0 was submitted in run `52148745716` and is **pending automated
+    review** (`docs/evidence/release-4.23.0/chocolatey-submission.md`);
+    Homebrew tag formula validation passed in run `52148739486`; Snap
+    non-publishing build passed in run `52116694346` and Store promotion remains
+    maintainer-managed by Nick.
+  - v4.22.0 remains the preceding published release (transactional tracking,
+    `nift track --batch`, V6 tracked cache, opt-in Runtime 2.0 bytecode template
+    renderer; evidence in `docs/evidence/release-4.22.0/release-verification.md`).
   - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
-    G9 are complete; G2 (`native::` qualification) and G6 (aggregate-held thread
-    handles) remain intentional/documented boundaries.
-  - DX1 conventional script function declarations (`fn name(args) { ... }`) and
-    DX2 named project tasks (`nift run`) are implemented and certified.
-  - The value-destruction struct live-counter defect is fixed and independently
-    reviewed at `a3731594`.
-  - Four-platform certification is green at `49dff6dd` (see
-    `docs/runtime-2/evidence/cross-platform-20261214.md`); the non-publishing
-    rehearsal `49293141021` passed and Deep guards `49308292930` passed all eight
-    jobs.
-  - Post-publication CI stabilization is complete at source head `44659245`
-    (`446592453beb4f5f9ecdca3275e834682043f6a9`): all 11 push workflows and
-    exact-head Homebrew `49492483067`, Stage-1B `49492488699` and Deep guards
-    `49492555309` are green. No runtime behavior changed; v4.15.0 is not
-    required. Benchmarks remain deferred.
-  - Historical v4.14.0 record: v4.14.0 is published at
-    <https://github.com/nift-dev/nift/releases/tag/v4.14.0>; annotated tag object
-    `49485e8dfde234ed5fdd6a1e56b5eb4910553f50` peels to release commit
-    `b748a5d639cd7f22bea00c3efe914c0fe823934b` on `main`.
-  - v4.22 candidate external contracts: NRS runtime-2 `2eba2c7` (95/95 with
-    `NIFT_VM=0`; compact tracked JSON + batch smoke); PRS `1da43659` 12/12.
-    The legacy NRS main branch `6da9912` does not contain runtime-2 fixes.
-  - v4.21 website source `fc09855` documents the targeted-build V5 metadata
-    release; v4.22 website preparation is generated `a40fbe5` / source
-    `cff22ac`, built with the exact final candidate and queued for publication
-    with the release.
-  - Distribution: Chocolatey submitted (pending moderation); Snap builds passed
-    but Store promotion is manual/pending; Homebrew formula passed on macOS
-    arm64 and Linux x86_64 in exact-head run `49492483067` (the mixed-
-    configuration follow-up is fixed).
-  - Competitive benchmark publication is the next campaign and is not authorized
-    by this release closeout. Do not move the immutable tag.
+    G9 are complete from the v4.22 cycle; G2 (`native::` qualification) and G6
+    (aggregate-held thread handles) remain intentional/documented boundaries.
+  - External contracts: NRS runtime-2 `7247af3` (95/95, metadata-filtered
+    hybrid timestamp-only no-op semantics); PRS `1da43659` 12/12.
+  - Distribution: Chocolatey v4.23.0 pending moderation; Snap Store promotion
+    manual/pending; Homebrew formula validated from tag archive on Linux x86_64
+    and macOS arm64. Flathub is legacy/out of scope.
+  - Deferred scope: full 17.36M synthetic reruns, 32/64 GiB host sweeps and the
+    existing eight-suite Nift Labs benchmark matrix remain separate campaigns.
+    Do not move the immutable v4.23.0 tag.
 
 Historical release provenance follows.
 

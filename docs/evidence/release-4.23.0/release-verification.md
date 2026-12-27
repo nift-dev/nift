@@ -1,9 +1,12 @@
 # Nift v4.23.0 release verification
 
-Status: **final certification and publication record in progress**. The published
-release before this one is v4.22.0. This file is completed after the exact
-candidate commit passes CI and the release workflow; pre-publication
-measurements below are from the final combined candidate.
+Status: **published and verified**. Nift v4.23.0 was released from exact
+candidate commit `5f36485683ba80ed1f7af64c178b8f87f5e4ab07` (annotated tag
+`v4.23.0` object `333eb7c686d9f3d3b948cefff505f9aafbdaa960`) on
+2026-12-27. The published release before this one is v4.22.0. Pre-publication
+measurements below are from the final combined candidate; the final generated
+legacy-name table refresh is documented under “Fresh-checkout
+determinism”.
 
 ## Candidate identity
 
@@ -187,33 +190,119 @@ projected full-scale value is reported as measured.
 - Interrupted recovery: `build_recovery.py` 996 checks and
   `build_recovery_random.py` 80×1×3 modes, 0 problems on final Linode binary.
 
-## Local/full certification and hosted CI (to append)
+## Local/full certification and hosted CI
 
-Pending final `make test-all`, `scripts/release_certify.py`, warnings,
-sanitizers, external NRS/PRS, FreeBSD, packaging and exact-commit GitHub Actions;
-these will be recorded with run URLs and exact commit SHA below after completion.
+Final local validation on exact commit `5f364856...` with binary SHA-256
+`4e95752f63ea45a8fcadb89300677423030ea364307ae02e897d2decec6a74a0`:
 
-## Website publication preparation
+- `scripts/release_certify.py --summary docs/evidence/release-4.23.0/release-cert-summary.json`:
+  **38/38 passed, 0 failed, 0 skipped** (`release-cert-summary.json`, candidate
+  `5f364856...`, tree `e2b7814d...`).
+- `make test-warnings` passed for GCC and Clang; focused ASan/UBSan suites
+  passed; `v422_hybrid_exp.py` 111, `v423_authoritative_fast.py` 50,
+  `test-sha256` 89, `test-runtime2-host-deps.py` all checks,
+  `tools/rt-vm/legacy_names.py --check` and the runtime2 certification guard
+  passed.
+- Local full-suite `make -j2 test-all` was exercised repeatedly; the only local
+  failures were pre-existing `test-serve` stop-timeout snippets under full-run
+  load, while `test-serve` passes 51/51 standalone. The hosted clean Linux
+  `test-all`, load-sensitive and build-boundary steps all passed on the exact
+  candidate in Test integrity run
+  [`52116266788`](https://github.com/nift-dev/nift/actions/runs/52116266788).
+- NRS runtime-2 was updated to commit `7247af3372288033277c6e4d652cdcc7ea170f66`
+  for metadata-filtered hybrid timestamp-only no-op semantics; local NRS ran
+  95/95 and hosted Deep guards passed NRS 95/95 plus package ecosystem 12/12.
+- The host-components guard restored the conservative same-tick expectation for
+  metadata-filtered hybrid in `tests/runtime2/host_deps.py`, matching
+  `test-sha256` and the historical hybrid race contract; the stale generated
+  `src/rt/legacy_names.cpp` was regenerated after the campaign's new legacy
+  source strings (see “Fresh-checkout determinism”).
 
-- `nift-dev.github.io` generated `public/main` commit `f108202` and
-  authoritative source merge `stage` commit `dcfd796` (generated-before-source),
-  built with the final candidate binary (`Nift v4.23.0`, 110 files built).
-  The local branch also merges remote `origin/stage` `27a6502` and reconciles
-  generated `origin/main` `8f44103`; the pre-merge v4.23 backups remain
-  `backup-v423-website-source`/`backup-v423-website-public`.
+Exact-commit GitHub Actions runs for `5f364856...`:
+
+| Required workflow | Run | Result |
+|---|---:|---|
+| Process hardening contracts | 52116717412 | success |
+| Init targets | 52116266700 | success (macOS runner retried) |
+| Performance regression guards | 52116266765 | success |
+| Hosted certification diagnostic | 52116266777 | success |
+| Gate 6B bytes value semantics | 52116266804 | success (macOS runner retried) |
+| Checkpoint 10 cross-platform equivalence | 52116266809 | success |
+| Stage-1B identity native certification | 52116711629 | success |
+| Gate 6A-R vendored libffi | 52116705614 | success |
+| v4.4/v4.5 cross-platform | 52116266825 | success (macOS runner retried) |
+| packaging matrix (build-only, non-publishing) | 52116266811 | success (macOS arm64 runner retried) |
+| Test integrity guards | 52116266788 | success (static scan, clean Linux test-all, load-sensitive and build-boundary passed) |
+| FreeBSD | 52116266786 | success (after regenerated legacy-name table; 93 run, 0 failed) |
+| Homebrew | 52116723462 | success (candidate `source_commit`; macOS runner retried) |
+| Snap | 52116694346 | success (non-publishing) |
+| Deep guards | 52116700059 | success (NRS runtime-2 `7247af3` 95/95; package ecosystem 12/12; parser fuzz/lifecycle/watch/incremental guards) |
+| Release artifacts rehearsal | 52134861838 | success (macOS arm64 retried) |
+| Release artifacts tag workflow | 52138544306 | success (macOS arm64 retries; publish plus all three public-installer smokes) |
+
+`scripts/check_release_certification.py --version 4.23.0 --commit
+5f364856... --require-rehearsal` reported PASS for all required workflows plus
+the rehearsal. The before/after FreeBSD and test-integrity failures were real
+guards caught and fixed before the final exact-commit run; no guard was
+weakened.
+
+## Website publication
+
+- `nift-dev.github.io` generated `public/main` commit `f108202` was pushed
+  before authoritative source merge `stage` commit `dcfd796`; the build used
+  the final candidate binary (`Nift v4.23.0`, 110 files built). The merge
+  reconciled remote `origin/stage` `27a6502` and generated `origin/main`
+  `8f44103`; backups remain `backup-v423-website-source` and
+  `backup-v423-website-public`.
 - Source docs cover project-level `template-engine`, the replacement
   metadata-filtered `hybrid` and `hybrid-exp` alias, compatibility/cache upgrade
   behavior, batch tracking and explicit compaction, FreeBSD/POSIX hardening,
   global validation scaling and limitations/fallback behavior. No homepage
   promotional release panel was added.
-- Checks: agent readiness (101 sitemap URLs), canonical display/mirror checks,
-  script-extension and syntax-highlight checks, about-example render, and
-  `check_transformation_docs` route/reference checks passed. The website script's
+- Checks passed: agent readiness (101 sitemap URLs), canonical display/mirror
+  checks, script-extension and syntax-highlight checks, about-example render,
+  and `check_transformation_docs` route/reference checks. The website script's
   final fixture comparison resolves a hardcoded sibling `nift/` checkout (legacy
   tree); direct byte comparison of `public/MIGRATION.md` and
   `public/HANDOVER.md` against the candidate `tests/fixtures/` files passes.
-  Website branches are committed locally and will be pushed in
-  generated-before-source order with the release publication.
+  Live <https://nift.dev/docs/incremental-builds> and
+  `/docs/configuration` expose the v4.23 hybrid guidance; live `/install`
+  SHA-256 `a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`
+  matches canonical `packaging/install.sh` and `public/install`.
+
+## Publication verification
+
+- GitHub release: <https://github.com/nift-dev/nift/releases/tag/v4.23.0>
+  (non-draft, non-prerelease, published 2026-12-27T17:55:51Z); annotated tag
+  `v4.23.0` object `333eb7c686d9f3d3b948cefff505f9aafbdaa960` targets
+  `5f36485683ba80ed1f7af64c178b8f87f5e4ab07` on `main`.
+- Release workflow `52138544306` published exactly five assets; downloads were
+  verified against `SHA256SUMS` (`sha256sum -c` all OK):
+  - `48bc477cf44857c3d6e801afb22d3f0665c19896a8bedc892df5c52f41b205c2` `nift-4.23.0-linux-x86_64.tar.gz`
+  - `ae878842da3cec18957064b6ba72d45bff3f7959d50d6d57bdcf1c5a314f71f8` `nift-4.23.0-macos-arm64.tar.gz`
+  - `b15fed166c372eaa3ee0cf5c4941d0f9551a466931772d9ee2f496980ea7860e` `nift-4.23.0-macos-x86_64.tar.gz`
+  - `98986ca4e4ae9a03b7d9ab362c28f184a0a73543c3988a71c53107dd751ae1d7` `nift-4.23.0-windows-x86_64.zip`
+  - `SHA256SUMS` (390 bytes)
+- Linux archive layout was `nift-4.23.0-linux-x86_64/{nift,README.md,LICENSE,THIRD_PARTY_NOTICES.md}`;
+  extracted `nift version` reported `Nift v4.23.0`; `nift about`, fresh
+  `nift init`, `nift build` and `nift status` succeeded. Public-installer smoke
+  jobs passed on Ubuntu, macOS x86_64 and macOS arm64.
+- Homebrew workflow `52148739486` validated `version=4.23.0` from the public tag
+  archive: formula source URL
+  `https://github.com/nift-dev/nift/archive/refs/tags/v4.23.0.tar.gz`, source
+  SHA-256 `9df33300d198ae783b9ee8d0cc12a8aa5126c78bc81ceb502b1c4c96ecdc3ddd`,
+  version `4.23.0`; both Linux x86_64 and macOS arm64 builds/tests passed
+  (macOS arm64 after runner-capacity retry).
+- Chocolatey workflow `52148745716` validated `version=4.23.0`, authenticated the
+  official Windows artifact (`98986ca4...`), built `nift.4.23.0.nupkg` (SHA-256
+  `ed53bd6b816e74affeac62f254ed253daed4bc7c2e988cfe0af0385e39f7489a`),
+  reported `nift.4.23.0.nupkg was pushed successfully to
+  https://push.chocolatey.org/`, and the public package page
+  <https://community.chocolatey.org/packages/nift/4.23.0> returned HTTP 200.
+  Submission is pending automated/human moderation, not yet approved; see
+  `chocolatey-submission.md`.
+- Snap workflow `52116694346` built and verified the non-publishing Snap; store
+  promotion remains maintainer-managed by Nick. Flathub is legacy/out of scope.
 
 ## Fresh-checkout determinism
 

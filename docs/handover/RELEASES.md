@@ -7,32 +7,34 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The current published release is **v4.22.0** at
+The current published release is **v4.23.0** at
+<https://github.com/nift-dev/nift/releases/tag/v4.23.0>: annotated tag object
+`333eb7c686d9f3d3b948cefff505f9aafbdaa960` targets release commit
+`5f36485683ba80ed1f7af64c178b8f87f5e4ab07` on `main` (published
+2026-12-27T17:55:51Z). It adds FreeBSD/POSIX whole-read reliability, Smithsonian
+VM indentation correction, project-level `template-engine`, mature
+metadata-filtered `hybrid` (`hybrid-exp` alias), net-delta batch tracking and
+explicit compaction, directory-fd cache scaling and the authoritative global
+incremental validation fast path. All 15 exact-commit pre-release workflows,
+rehearsal `52134861838` and tag workflow `52138544306` passed; final local
+`release_certify` 38/38, clean Linux test-all, NRS `7247af3` 95/95, PRS 12/12,
+warnings, sanitizers, FreeBSD, final Linode measurements, artifact verification
+and website deployment are recorded in
+`docs/evidence/release-4.23.0/release-verification.md`. Chocolatey v4.23.0 was
+submitted in run `52148745716` and is **pending automated review**, not yet
+approved (`docs/evidence/release-4.23.0/chocolatey-submission.md`). Homebrew tag
+formula validation passed in run `52148739486`; website generated `public/main`
+`f108202` / source `stage` `dcfd796` was published generated-before-source.
+Snap Store promotion remains maintainer-managed by Nick.
+
+The preceding published release is **v4.22.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.22.0>: annotated tag object
 `82a30bb34a7873063f24adfdeca061bfe9a7ff97` targets release commit
-`fb45607e4e402bb405615f393f30b00a02fb6f27` on `main`. It adds transactional
-indexed tracking mutations and `nift track --batch`, a V6 tracked metadata
-cache (accepting and upgrading legacy v4.21 V5 checksums/digests),
-source-validation and page-cache witnesses, streaming cache checksums,
-page-cache delta preservation for dirty global builds, and an opt-in Runtime 2.0
-bytecode template renderer; `hybrid-exp` remains experimental and opt-in.
-Public language, template, filesystem and C ABI contracts are unchanged, and
-the legacy template renderer remains the default. All 15 pre-release workflows,
-the non-publishing rehearsal `51983160051`, and tag-triggered release workflow
-`51985943222` passed on the exact commit; local full test-all, 37/37 release
-certification, independent reviews, final Linode measurements, artifact
-verification and website deployment are recorded in
-`docs/evidence/release-4.22.0/release-verification.md`. Chocolatey v4.22.0 was
-submitted in run `51988632143` and is **pending automated review**, not yet
-approved (`docs/evidence/release-4.22.0/chocolatey-submission.md`). Homebrew
-formula propagation and Snap Store promotion remain follow-up.
-
-Unreleased **v4.23 engineering campaign** work is tracked in
-`docs/handover/V4.23-CAMPAIGN.md` and
-`docs/evidence/v423-campaign/REPORT.md`. No v4.23 release candidate, tag or
-publication is authorized; do not tag or publish until full certification,
-cross-platform checks, dedicated performance reruns and independent sign-off
-are complete. The current published release remains v4.22.0.
+`fb45607e4e402bb405615f393f30b00a02fb6f27` on `main`. It added transactional
+indexed tracking mutations and `nift track --batch`, V6 tracked metadata and
+witnesses, and the opt-in Runtime 2.0 bytecode template renderer. Its evidence
+is in `docs/evidence/release-4.22.0/release-verification.md`; Chocolatey
+v4.22.0 remains pending automated review.
 
 The preceding published release is **v4.21.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.21.0>: annotated tag object
