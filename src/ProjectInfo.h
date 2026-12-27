@@ -534,6 +534,9 @@ private:
     mutable std::unordered_map<std::string, std::optional<TrackedInfo>> lazy_lookup_cache_;
     void load_pack_delta_entries() const;
     bool packed_metadata_header_for_targets(std::size_t& tracked_count, bool& authoritative) const;
+    bool packed_metadata_header_identity(std::size_t& tracked_count, bool& authoritative,
+                                         std::uint64_t& header_hash, std::uint64_t& payload_hash,
+                                         std::uint64_t& append_size) const;
     bool activate_authoritative_metadata(bool cleanup_required);
     bool finalize_authoritative_metadata();
     void retire_authoritative_metadata_if_disabled();

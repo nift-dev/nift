@@ -887,8 +887,18 @@ void ProjectInfo::release_pack_record_range(std::size_t first, std::size_t count
 }
 
 bool ProjectInfo::packed_metadata_header_for_targets(std::size_t& tracked_count, bool& authoritative) const {
+    std::uint64_t header_hash = 0, payload_hash = 0, append_size = 0;
+    return packed_metadata_header_identity(tracked_count, authoritative, header_hash, payload_hash, append_size);
+}
+
+bool ProjectInfo::packed_metadata_header_identity(std::size_t& tracked_count, bool& authoritative,
+                                                  std::uint64_t& header_hash, std::uint64_t& payload_hash,
+                                                  std::uint64_t& append_size) const {
     tracked_count = 0;
     authoritative = false;
+    header_hash = 0;
+    payload_hash = 0;
+    append_size = 0;
 #ifndef _WIN32
     const fs::path path = root / ".nift/public/page-cache.bin";
     int fd;
@@ -932,6 +942,9 @@ bool ProjectInfo::packed_metadata_header_for_targets(std::size_t& tracked_count,
         h.append_offset + h.append_size != total) return false;
     tracked_count = static_cast<std::size_t>(h.tracked_count);
     authoritative = (h.reserved & 1u) != 0;
+    header_hash = h.header_hash;
+    payload_hash = h.payload_hash;
+    append_size = h.append_size;
     return true;
 #else
     return false;
@@ -1035,6 +1048,11 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     std::lock_guard<std::mutex> lock(info_pack_mutex_);
     if (info_pack_checked_) return;
     info_pack_checked_ = true;
+    const bool pack_stats = [] {
+        const char* value = std::getenv("NIFT_PACK_STATS");
+        return value && *value && std::string(value) != "0";
+    }();
+    bool full_index_built = false;
     compact_cache_.reset();
     if (!info_pack_enabled()) return;
     const fs::path path = root / ".nift/public/page-cache.bin";
@@ -1229,6 +1247,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     cache->aligned = !authoritative_fast_loaded_ && h.sequence_hash == compact_sequence_hash(
         tracked, (h.reserved & CompactCache::kHeaderGenericSequence) != 0);
     if (!authoritative_fast_loaded_ && !cache->aligned) {
+        full_index_built = true;
         std::size_t capacity = 1;
         while (capacity < static_cast<std::size_t>(h.tracked_count) * 2) capacity <<= 1;
         if (capacity > (1ull << 30)) return;
@@ -1248,6 +1267,11 @@ void ProjectInfo::ensure_info_pack_loaded() const {
     }
     compact_cache_ = std::move(cache);
     load_pack_delta_entries();
+    if (pack_stats) {
+        std::fprintf(stderr, "NIFT_PACK_STATS loaded=1 tracked_count=%llu full_index=%d\n",
+                     static_cast<unsigned long long>(compact_cache_->header.tracked_count),
+                     full_index_built ? 1 : 0);
+    }
 }
 
 void ProjectInfo::load_pack_delta_entries() const {
@@ -2034,16 +2058,30 @@ bool ProjectInfo::write_authoritative_fast_sidecar() const {
         fs::remove(path, ec);
         return true;
     };
-    if (!authoritative_metadata_ || !compact_cache_ || !compact_cache_->authoritative ||
-        compact_cache_->header.append_size != 0 || !compact_delta_clean_) return discard();
+    if (!authoritative_metadata_) return discard();
+    std::size_t packed_count = 0;
+    bool packed_authoritative = false;
+    std::uint64_t page_header_hash = 0, page_payload_hash = 0, base_append_size = 0;
+    if (compact_cache_) {
+        if (!compact_cache_->authoritative || compact_cache_->header.append_size != 0 || !compact_delta_clean_)
+            return discard();
+        packed_count = static_cast<std::size_t>(compact_cache_->header.tracked_count);
+        packed_authoritative = true;
+        page_header_hash = compact_cache_->header.header_hash;
+        page_payload_hash = compact_cache_->header.payload_hash;
+    } else if (!packed_metadata_header_identity(packed_count, packed_authoritative,
+                                                page_header_hash, page_payload_hash, base_append_size) ||
+               !packed_authoritative || base_append_size != 0) {
+        return discard();
+    }
     project_read::TrackedCacheSource source;
     if (!project_read::validate_tracked_cache_source(root, config, source)) return discard();
-    if (source.tracked_count != compact_cache_->header.tracked_count) return discard();
+    if (source.tracked_count != packed_count) return discard();
     AuthFastSidecar side{};
     std::memcpy(side.magic, kAuthFastMagic, sizeof(side.magic));
     side.version = 1;
-    side.page_header_hash = compact_cache_->header.header_hash;
-    side.page_payload_hash = compact_cache_->header.payload_hash;
+    side.page_header_hash = page_header_hash;
+    side.page_payload_hash = page_payload_hash;
     side.source_hash = source.source_hash;
     side.config_hash = source.config_hash;
     side.source_size = source.source_size;
@@ -6738,9 +6776,13 @@ int ProjectInfo::build_names(const std::vector<std::string>& names, bool, bool e
             return finish_if_epoch_complete(ownership, 1, /*repair=*/false);
         }
         if (authoritative_metadata_ && partial_tracked_) {
-            ensure_info_pack_loaded();
             (void)write_authoritative_fast_sidecar();
         }
+    }
+    if (const char* stats = std::getenv("NIFT_TARGETED_STATS"); stats && *stats && std::string(stats) != "0") {
+        std::fprintf(stderr, "NIFT_TARGETED_STATS targeted=1 success=%d partial=%d materialized=%zu total=%zu pack_materialized=%d\n",
+                     result == 0 ? 1 : 0, partial_tracked_ ? 1 : 0, tracked.size(), total_tracked_count_,
+                     compact_cache_ ? 1 : 0);
     }
     test_crash_point("post-hooks");
     return finish_if_epoch_complete(ownership, result, /*repair=*/false);
