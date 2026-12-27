@@ -8,7 +8,7 @@ For documentation, examples and downloads, visit **[nift.dev](https://nift.dev)*
 
 ## Project status
 
-Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility and cross-platform certification campaign. Nift v4.16.0 is a large-scale website generation performance release on the Runtime 2.0 foundation. It removes quadratic hierarchy-fingerprint recomputation from incremental builds/status, adds fast metadata and sidecar discovery paths, and is certified through 500,000 pages with a 1,000,000-page exploratory run. See the [v4.16.0 release notes](docs/evidence/release-4.16.0/release-notes-4.16.0.md) for performance, certification and compatibility details. The v4.10 performance and v4.12 prepared-filesystem-pipeline campaigns are historical and closed; no new feature or performance implementation is authorized by this version transition. Existing regression, sanitizer, filesystem, parser, incremental, cross-platform, performance and packaging gates remain maintained; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
+Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility, cross-platform, and v4.19–v4.23 performance and incremental metadata campaigns. Nift v4.24.0 is a focused 32-bit build portability maintenance release on the v4.23.0 foundation: it makes the Runtime 2.0 result-size limit architecture-aware, fixes a related width-dependent heap-resume shift, and adds a permanent i386 compile/smoke CI gate. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md) for details and contributor credit. The closed performance campaigns remain historical; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
 
 ## Features
 
@@ -271,6 +271,8 @@ Nift requires a C++17-capable compiler and GNU Make. The supported build uses th
 ```bash
 make
 ```
+
+Linux i386 (32-bit) builds are covered by a compile and smoke CI job; other 32-bit architectures have not been certified. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md).
 
 The focused parser/data tests can be run with:
 

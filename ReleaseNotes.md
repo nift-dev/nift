@@ -1,5 +1,18 @@
 # Nift release notes
 
+## v4.24.0 — 32-bit build portability maintenance release
+
+Nift v4.24.0 is a focused portability and maintenance release. It fixes
+compilation on 32-bit architectures by making the Runtime 2.0 result-size limit
+architecture-aware (`2^62` bytes on 64-bit, `2^30` on 32-bit), and corrects a
+related width-dependent shift in the heap-destruction resume state discovered
+during the portability audit. A permanent i386 compile/smoke CI job guards the
+32-bit build path. Public language, template, filesystem and Runtime 2.0/VM
+default contracts are unchanged; no performance campaign is reopened. See the
+[v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md).
+Thanks to [@NuLL3rr0r](https://github.com/NuLL3rr0r) for reporting and fixing the
+32-bit build issue ([#7](https://github.com/nift-dev/nift/pull/7)).
+
 ## v4.23.0 — Batch tracking scaling, VM configuration and mature hybrid
 
 Nift v4.23.0 consolidates the experimental improvements from v4.22 and removes
