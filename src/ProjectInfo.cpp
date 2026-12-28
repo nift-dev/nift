@@ -3193,6 +3193,7 @@ void mem_stat(const char* phase) {
         return value && *value && std::string(value) != "0";
     }();
     if (!enabled) return;
+    (void)phase;
 #ifndef _WIN32
     auto read_metric = [](const char* file, const char* key) -> long long {
         std::FILE* in = std::fopen(file, "r");
