@@ -7,25 +7,33 @@ approved release is packaged and published.
 
 ## Authority and current state
 
-The current published release is **v4.23.0** at
+The current published release is **v4.24.0** at
+<https://github.com/nift-dev/nift/releases/tag/v4.24.0>: annotated tag object
+`c585f543114bb051b42a305e28f3e2734375cc4f` targets release commit
+`b1c5d875d00fba06e6851f54e579c109468250ec` on `main` (published
+2026-12-28T16:34:38Z). It adds the PR #7 32-bit portability fix and width-safety
+follow-ups, the v4.23 targeted-build regression fix, safe build
+cancellation/resume, and the v4.23 full-build memory regression fixes. All 15
+exact-commit pre-release workflows and rehearsal `52253153201` passed; tag
+workflow `52326557282` (completed successfully with all three public-installer
+smokes), local `release_certify` 42/42, clean Linux test-all,
+warnings, sanitizers, FreeBSD, i386, final Linode targeted/cancellation/memory
+measurements, public artifact/checksum verification and website deployment are
+recorded in `docs/evidence/release-4.24.0/release-verification.md`. Chocolatey
+v4.24.0 was submitted in run `52338473830` and is **pending automated review**,
+not yet approved (`docs/evidence/release-4.24.0/chocolatey-submission.md`).
+Homebrew tag formula validation passed in run `52330412042`; website generated
+`public/main` `104fc23` / source `stage` `3543c61` was published
+generated-before-source and live-verified. Snap Store promotion remains
+maintainer-managed by Nick.
+
+The preceding published release is **v4.23.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.23.0>: annotated tag object
 `333eb7c686d9f3d3b948cefff505f9aafbdaa960` targets release commit
 `5f36485683ba80ed1f7af64c178b8f87f5e4ab07` on `main` (published
-2026-12-27T17:55:51Z). It adds FreeBSD/POSIX whole-read reliability, Smithsonian
-VM indentation correction, project-level `template-engine`, mature
-metadata-filtered `hybrid` (`hybrid-exp` alias), net-delta batch tracking and
-explicit compaction, directory-fd cache scaling and the authoritative global
-incremental validation fast path. All 15 exact-commit pre-release workflows,
-rehearsal `52134861838` and tag workflow `52138544306` passed; final local
-`release_certify` 38/38, clean Linux test-all, NRS `7247af3` 95/95, PRS 12/12,
-warnings, sanitizers, FreeBSD, final Linode measurements, artifact verification
-and website deployment are recorded in
-`docs/evidence/release-4.23.0/release-verification.md`. Chocolatey v4.23.0 was
-submitted in run `52148745716` and is **pending automated review**, not yet
-approved (`docs/evidence/release-4.23.0/chocolatey-submission.md`). Homebrew tag
-formula validation passed in run `52148739486`; website generated `public/main`
-`f108202` / source `stage` `dcfd796` was published generated-before-source.
-Snap Store promotion remains maintainer-managed by Nick.
+2026-12-27T17:55:51Z). Its evidence is in
+`docs/evidence/release-4.23.0/release-verification.md`; Chocolatey v4.23.0
+remains pending automated review.
 
 The preceding published release is **v4.22.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.22.0>: annotated tag object

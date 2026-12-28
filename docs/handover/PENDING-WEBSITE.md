@@ -47,15 +47,18 @@ Use this compact shape for new entries:
 
 ## Open items
 
-### v4.24 safe build cancellation and resumable recovery
+None open for v4.24.0, v4.23.0 or v4.22.0. The v4.24.0 website update was
+published generated-before-source after the v4.24.0 tag: generated
+`public/main` commit `104fc23` (history `2f06326`, `e47c4c8`) before
+authoritative source `stage` commit `3543c61` (history `fb45940`, `87f1c71`),
+built with the exact v4.24.0 candidate executable. It documents the v4.24
+portability/targeted/cancellation/memory changes, version/install/Homebrew/Snap
+references and contributor credit. Live `/docs/changelog` and
+`/docs/installing` show v4.24.0; live `/install` matches canonical
+`packaging/install.sh` SHA-256
+`a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`.
 
-- Status: pending
-- Earliest release: 4.24.0
-- Website scope: `/docs/incremental-builds`, `/docs/changelog`, `/docs/installing`
-- Required update: document Ctrl+C/SIGINT/SIGTERM safe cancellation, exit statuses, ordinary `nift build` resume, pending pages in `.nift/failed.json`, targeted/global coordination, hook/external-process behavior, `.unfinished` conservative recovery for SIGKILL/OOM/power loss and `--repair`, the full-build memory regression investigation/fixes and controlled measurements, plus the v4.24 targeted-build regression fix and performance numbers; update release/version references.
-- Timing: must not be published before the v4.24.0 release tag.
-
-None open for v4.23.0 or v4.22.0. The v4.23.0 website publication is complete:
+The v4.23.0 website publication is complete:
 generated `public/main` commit `f108202` was pushed before authoritative source
 `stage` merge `dcfd796` (built with final candidate v4.23.0, 110 files; remote
 `origin/stage` `27a6502` / generated `origin/main` `8f44103` reconciled;
@@ -87,6 +90,8 @@ targeted-build tables, metadata tradeoff and verification). Both live sites
 were verified after deployment.
 
 ## Completed items
+
+The v4.24.0 website update was published as recorded in Open items (generated `public/main` `104fc23` before source `stage` `3543c61`).
 
 Move durable historical context to the relevant release record when useful; do
 not let this file become a second changelog.

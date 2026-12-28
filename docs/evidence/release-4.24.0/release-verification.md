@@ -1,8 +1,10 @@
 # Nift v4.24.0 release verification
 
-Status: **release certification in progress**; the exact final candidate commit
-and tag are recorded by the annotated tag and in the post-release closeout
-below. The published release before this one is v4.23.0. This is a focused
+Status: **published and verified**. Nift v4.24.0 is the current release at
+<https://github.com/nift-dev/nift/releases/tag/v4.24.0>; annotated tag object
+`c585f543114bb051b42a305e28f3e2734375cc4f` targets release commit
+`b1c5d875d00fba06e6851f54e579c109468250ec` on `main` (published
+2026-12-28T16:34:38Z). The preceding release is v4.23.0. This is a focused
 portability, reliability and scaling maintenance release incorporating PR #7,
 the v4.23 targeted-build regression fix, safe build cancellation/resume and
 the v4.23 full-build memory regression fix.
@@ -225,16 +227,97 @@ under `memory/`):
   `a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`.
   `check_transformation_docs.py` fails only because the sibling fixture path is
   absent in this environment.
-- Website `stage`/`public/main` local commits are unpushed; publication follows
-  generated-before-source order after final certification and tag. No homepage
-  promotional panel was added.
+- Published generated-before-source after the tag: `public/main` `104fc23`
+  then source `stage` `3543c61`; live site verified. No homepage promotional
+  panel was added.
 
-## Hosted certification and publication (to append)
+## Hosted certification and publication
 
-Exact candidate commit, tag object, required workflow run IDs/results, release
-artifacts/checksums, public installer smokes, Homebrew/Chocolatey/Snap states,
-website push hashes and release certification guard result are appended below
-after the exact final candidate passes CI and publication completes.
+- Exact candidate commit: `b1c5d875d00fba06e6851f54e579c109468250ec`. Annotated
+  tag: `v4.24.0` (tag object `c585f543114bb051b42a305e28f3e2734375cc4f`).
+  Published release: <https://github.com/nift-dev/nift/releases/tag/v4.24.0>
+  at 2026-12-28T16:34:38Z. Five expected assets are attached and their
+  `SHA256SUMS` verified by download:
+  - `nift-4.24.0-linux-x86_64.tar.gz` `704d397fd8b7c1a41c6f0eb39b211e19b94f6b0acac6b208bacb10f297f2e642`
+  - `nift-4.24.0-macos-arm64.tar.gz` `17f111956f19218f47ddd0a16a71c7e8cf08e7f6b99356a24b86aca78a7fa645`
+  - `nift-4.24.0-macos-x86_64.tar.gz` `8afe2982c7ea1266c6d9efe678b802eab9d6e58f097432834b61116b9f3d7bd3`
+  - `nift-4.24.0-windows-x86_64.zip` `243537eaa8aed360c27de1c42b734dfa1437283f7f9a69df8546c465354c8bd5`
+  - `SHA256SUMS` (390 bytes).
+- Pre-release certification guard on the exact commit passed all 15 required
+  workflows plus the `workflow_dispatch` Release artifacts rehearsal
+  (`52253153201`). Runs: Process hardening contracts `52319019773`; Init
+  targets `52253110866`; Performance regression guards `52253110963`; Hosted
+  certification diagnostic `52253110862`; Gate 6B bytes value semantics
+  `52253110934`; Checkpoint 10 cross-platform equivalence `52253110891`;
+  Stage-1B identity native certification `52263026904`; Gate 6A-R vendored
+  libffi `52253147455`; v4.4/v4.5 cross-platform `52253110941`; packaging
+  matrix `52253111005`; Test integrity guards `52253110929`; FreeBSD
+  `52253111019`; Homebrew `52253129998`; Snap `52253135728`; Deep guards
+  `52253142501`. Local `scripts/release_certify.py` passed 42/42 on the
+  candidate (and the committed summary records the candidate tree/binary
+  `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`).
+- Tag-triggered Release artifacts run
+  [`52326557282`](https://github.com/nift-dev/nift/actions/runs/52326557282)
+  completed successfully: all four archives were built, the release was
+  published at 2026-12-28T16:34:38Z, and all three public-installer smokes
+  passed (Linux x86_64, macOS x86_64 and macOS arm64; the last completed at
+  2026-12-28T17:00:29Z after a capacity-cancelled queue retry).
+- Homebrew tag formula validation run
+  [`52330412042`](https://github.com/nift-dev/nift/actions/runs/52330412042)
+  passed both macOS arm64 and Linux x86_64 formula jobs after retrying a
+  capacity-cancelled macOS job.
+- Chocolatey submission run
+  [`52338473830`](https://github.com/nift-dev/nift/actions/runs/52338473830)
+  pushed `nift.4.24.0.nupkg` successfully; it is **pending automated review**,
+  not approved. Details and package SHA-256 are in `chocolatey-submission.md`.
+- Website published generated-before-source: `public/main` commit `104fc23`
+  (`2f06326`/`f108202` history) then source `stage` commit `3543c61`
+  (`fb45940`/`87f1c71` history). Live `/docs/changelog` and
+  `/docs/installing` show v4.24.0; live `/install` matched canonical
+  `packaging/install.sh` SHA-256
+  `a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`.
+  Snap Store promotion remains maintainer-managed by Nick.
+
+## Certification duration and incident review (2026-12-28)
+
+- Hosted `Clean Linux test-all aggregate` durations on the same
+  `ubuntu-26.04`/runner `2.338.2` image: v4.22.0 `8328.8 s` (2h18m49s),
+  v4.23.0 `8759.5 s` (2h26m02s), and the successful v4.24.0 attempt
+  `8678 s` (2h24m38s, 12:19:27–14:44:05Z). First-test/compile milestones are
+  also comparable (~13 min to `rt-lint` in all three). v4.24 adds only three
+  short test targets (`v4.24-cancel-resume`, `v4.24-cancel-smoke`,
+  `v4.24-memory-regression`; plus targeted-scaling) to the aggregate, under a
+  minute locally; no regression in workflow duration was found.
+- Normal successful v4.22/v4.23 logs contain long silent periods (for example
+  ~36–38 min in `build_boundary_nondestructive`, ~22 min in `async-memory`,
+  ~6.7 min in value regression) and the current job's apparently short log
+  was GitHub's delayed/incomplete live log streaming/UI, not process silence:
+  the API log blob was fixed at 2,103,683 bytes (through 13:10:01Z) while the
+  completed log is 3,414,066 bytes. Attempt 2's log also appeared to end at
+  11:08Z when fetched during the run, but its completed log contains events
+  through 12:18Z; that attempt was actually healthy and was cancelled while
+  inside the normal long `async-memory`/later test window. The third attempt
+  finished normally.
+- Original failure (attempt 1, job `161588794558`): one timing failure in
+  `tests/rt/host_process_unit.cpp:1430` (`orphan_zombie_at_destroy: CHECK
+  failed: reaped`) after 4229 ms against the 3000 ms bound; the same test took
+  1209 ms (v4.22), 1220 ms (v4.23), 1235 ms (attempt 2) and 1219 ms
+  (successful attempt 3). `host-process-unit` reported 1469 checks, 1 failure;
+  all other printed `FAIL` lines were intentional version-consistency/mutation/
+  control self-tests. Reaper/process-unit sources are unchanged from v4.23 and
+  the v4.24 cancellation checks are inactive outside `build_cancel::Scope`; the
+  failure was an isolated parallel-load timing flake, not a reproducible
+  v4.24 regression. Attempt 3 passed both `host-process-unit` invocations
+  (1469 + 10002 checks, zero failures). No tests were skipped, weakened or
+  removed.
+- Other infrastructure delays were GitHub macOS arm64 runner capacity:
+  cancellation annotations say "The job was not acquired by Runner of type
+  hosted even after multiple attempts"; retrying failed jobs only (never
+  restarting the candidate) eventually produced green results for every
+  affected job. Diagnostic/progress-reporting improvements (writer-level suite
+  timestamps, heartbeat/process/RSS/disk snapshots, watchdog diagnostics) are
+  recommended for a separate post-release workflow change rather than
+  invalidating this candidate.
 
 ## Deferred / non-core scope
 
