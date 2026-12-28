@@ -31,11 +31,11 @@ the v4.23 full-build memory regression fix.
     recorded by the annotated tag.
 - Current Linux x86_64 working-tree candidate binary SHA-256 (cancellation
   bounded-fold/deferred-compaction state):
-  `e71220e02f29c47354f0ee2e6c055e6a6412caf55c611f0795820f0f35563665`.
+  `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`.
   The final committed candidate is rebuilt and its hash recorded during final
   certification below.
 - Final i386 binary SHA-256:
-  `e2748e041108602c0599246b41f018dc93e620ff47f4f87e31c218b035243af8`
+  `ca695f39c67cbc3c7a9cec9edc6fd959bd6b35dae780ff2b5fb5e84bebfb9e48`
   (clean rebuild zero warnings, 24-check i386 smoke, cancellation smoke and
   25-check memory regression pass); earlier portability-only i386 verification
   hash was `4b8b1a991304c6d2edcec0d3d0eb99511eb2efe1ea4549d3d91c93b23c22e24c`.
@@ -198,7 +198,7 @@ under `memory/`):
 ## 64-bit and local certification
 
 - Current host x86_64 build succeeded (`Nift v4.24.0`, binary
-  `e71220e02f29c47354f0ee2e6c055e6a6412caf55c611f0795820f0f35563665`).
+  `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`).
 - `scripts/release_certify.py` passed **42/42** (0 failed, 0 skipped) on the
   final working tree; `release-cert-summary.json` records the exact candidate
   commit after the final candidate commit is created.

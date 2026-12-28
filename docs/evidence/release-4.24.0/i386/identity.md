@@ -15,12 +15,12 @@
   width-safety fix):
   `4b8b1a991304c6d2edcec0d3d0eb99511eb2efe1ea4549d3d91c93b23c22e24c`.
 - Final candidate i386 binary SHA-256 (includes targeted-fix, cancellation and
-  memory changes): `e2748e041108602c0599246b41f018dc93e620ff47f4f87e31c218b035243af8`;
-  clean rebuild with zero warnings (`final7-build.log`), passes
+  memory changes): `ca695f39c67cbc3c7a9cec9edc6fd959bd6b35dae780ff2b5fb5e84bebfb9e48`;
+  clean rebuild with zero warnings (`final8-build.log`), passes
   i386 smoke 24 checks, portable cancellation smoke and memory regression
-  25 checks (`final7-smoke.log`).
+  25 checks (`final8-smoke.log`).
 - Final x86_64 Linux candidate binary SHA-256:
-  `e71220e02f29c47354f0ee2e6c055e6a6412caf55c611f0795820f0f35563665`.
+  `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`.
 - Measured width limits:
   - 64-bit: `std::numeric_limits<size_t>::digits=64`,
     `std::string::max_size()=9223372036854775806`,
