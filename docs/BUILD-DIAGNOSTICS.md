@@ -56,12 +56,80 @@ non-interactive use (a service, a background job), stop the process.
   your fix rebuilds it, and `--auto` does this on its own. The watcher never
   runs `--repair`.
 - **Stopping the watcher.** Press `q` in a terminal, or send SIGINT
-  (Ctrl-C) or SIGTERM. A build in progress finishes first, so no
+  (Ctrl-C) or SIGTERM. A build pass in progress finishes first, so no
   interrupted-build state is left. The watcher then prints `build --auto
-  stopped` and exits 0.
+  stopped` and exits 0. For an ordinary `nift build`, Ctrl-C cancels safely as
+  described below.
 - **Limitation.** While a build is failing, the watcher does not watch inputs
   outside the project root (for example, files read through `--fs-root`). Save
   any project file to retry.
+
+## Cancelling and resuming a build
+
+For an ordinary build (`nift build`, `nift build --all`, `nift build --repair`
+or a targeted `nift build <name>`), press **Ctrl-C** or send **SIGINT** /
+**SIGTERM** (POSIX), or **Ctrl-C** / **Ctrl-Break** (Windows).
+
+```text
+warning: Cancelling build safely...
+
+12 pages completed.
+5 pages remaining.
+
+Build state saved successfully.
+Run 'nift build' to continue.
+```
+
+- The first interruption requests cooperative cancellation. Nift stops
+  scheduling new pages, lets short in-flight work finish, or abandons it before
+  committing incomplete page metadata, commits metadata for completed pages,
+  records unfinished pages as `pending` in `.nift/failed.json`, removes
+  `.nift/.unfinished` and releases the lock. The exit status is `130` for
+  SIGINT/Ctrl-C and `143` for SIGTERM (Windows Ctrl-Break also uses `130`).
+  Completed pages stay completed and are not rebuilt by the next ordinary
+  `nift build`.
+- Resume with the normal command:
+
+  ```bash
+  nift build
+  ```
+
+  Unfinished pages are rebuilt once, including forced/`--all` pages whose
+  outputs were already clean. Pending global work survives a subsequent
+  targeted `nift build <name>`; targeted builds record their own unfinished
+  targets while preserving unrelated pending entries.
+- A page abandoned before metadata commit keeps its last-good scripted outputs
+  and remains dirty or pending. Ordinary failed pages remain listed in
+  `.nift/failed.json` alongside pending pages. Source, template, configuration
+  or dependency changes made between cancellation and resumption are detected
+  and rebuilt normally.
+- External programs launched by hooks or build scripts are terminated on
+  cancellation. Nift's interruptible `sleep()` and template/script loops stop
+  promptly. An uncooperative in-process call can delay the first interruption;
+  a second Ctrl-C/SIGTERM forces immediate termination, and a bounded grace
+  fallback also aborts a worker that does not stop. Either forced path leaves
+  `.nift/.unfinished`, so the next build runs the conservative automatic repair.
+- Interrupting during automatic or explicit `--repair` keeps
+  `.nift/.unfinished` (repair deletes and reconstructs derived state, so it is
+  not resumed as a normal partial build); the next `nift build` recovers
+  automatically. The lock/marker is released cleanly on graceful cancellation
+  only when Nift can confirm the completed work is consistent.
+
+### Unexpected termination and crash recovery
+
+Graceful cancellation is a bounded normal-shutdown guarantee. **Unexpected
+termination** — SIGKILL, an out-of-memory kill, an agent/terminal crash, an OS
+crash, or power loss — cannot run the cancellation path. `.nift/.unfinished`
+remains and the next `nift build` detects it and runs the conservative
+full-rebuilding recovery (the same as `nift build --repair`), with the loud
+`unfinished build detected` message. `nift build --repair` remains the explicit
+comprehensive distrust/reconstruct command. This is intentional: the existing
+atomic page writes, checksummed consolidated metadata and `.unfinished` marker
+make conservative recovery safe. Finer-grained SIGKILL checkpoint recovery
+would require a periodic cross-worker metadata checkpoint protocol and is not
+claimed in v4.24. `nift build --auto` keeps its documented watcher contract: a
+signal while it is watching stops it cleanly with exit 0; a signal during a
+pass is handled by the pass's existing finish-then-stop behavior.
 
 ## Build warnings
 

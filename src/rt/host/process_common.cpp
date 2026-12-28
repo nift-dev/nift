@@ -1,5 +1,6 @@
 // CP16 Host layer: printable names of process-model states.
 #include "rt/host/process_common.h"
+#include "BuildCancel.h"
 #include "rt/host/process.h"
 #include "rt/host/process_runtime.h"
 
@@ -34,6 +35,8 @@ const char* group_state_name(GroupState state) {
 
 HostStatus ProcessGroup::validate(const SpawnRequest& req, HostError& error) {
     const std::string& b = req.builtin;
+    if (build_cancel::active() && build_cancel::requested())
+        return make_error(error, "build.cancelled", b + ": build cancelled");
     if (runtime::shutting_down())
         return make_error(error, "host.shutting_down",
                           b + ": Nift is shutting down (signal received); no new process is started");

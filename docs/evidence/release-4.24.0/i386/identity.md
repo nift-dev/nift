@@ -11,10 +11,16 @@
 - Original failure reproduced on `kMaxResultBytes = static_cast<std::size_t>(1) << 62`:
   `right operand of shift expression '(1 << 62)' is greater than or equal to the precision 32 of the left operand`.
 - Contributor-fix build: clean, no errors; generated `ELF 32-bit LSB pie executable, Intel i386`.
-- Final i386 binary SHA-256 (after `src/rt/value.cpp` width-safety fix):
+- Earlier portability-only i386 binary SHA-256 (after `src/rt/value.cpp`
+  width-safety fix):
   `4b8b1a991304c6d2edcec0d3d0eb99511eb2efe1ea4549d3d91c93b23c22e24c`.
-- Final x86_64 Linux release candidate binary SHA-256:
-  `d880a8b362b7804c28b6960adc5181b29944f6acee1536d42bd310006f815e05`.
+- Final candidate i386 binary SHA-256 (includes targeted-fix, cancellation and
+  memory changes): `0ee595750569231649058d81855d1b7893d7bb569474cd73f3d9d86c53466b7a`;
+  clean incremental rebuild with zero warnings (`final6-build.log`), passes
+  i386 smoke 24 checks, portable cancellation smoke and memory regression
+  25 checks (`final6-smoke.log`).
+- Final x86_64 Linux candidate binary SHA-256:
+  `a34d21ce8a4f455840ed3b39705cb71578b5f06536d307bb4ec43c5348f94c2b`.
 - Measured width limits:
   - 64-bit: `std::numeric_limits<size_t>::digits=64`,
     `std::string::max_size()=9223372036854775806`,

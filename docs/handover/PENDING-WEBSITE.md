@@ -47,6 +47,14 @@ Use this compact shape for new entries:
 
 ## Open items
 
+### v4.24 safe build cancellation and resumable recovery
+
+- Status: pending
+- Earliest release: 4.24.0
+- Website scope: `/docs/incremental-builds`, `/docs/changelog`, `/docs/installing`
+- Required update: document Ctrl+C/SIGINT/SIGTERM safe cancellation, exit statuses, ordinary `nift build` resume, pending pages in `.nift/failed.json`, targeted/global coordination, hook/external-process behavior, `.unfinished` conservative recovery for SIGKILL/OOM/power loss and `--repair`, the full-build memory regression investigation/fixes and controlled measurements, plus the v4.24 targeted-build regression fix and performance numbers; update release/version references.
+- Timing: must not be published before the v4.24.0 release tag.
+
 None open for v4.23.0 or v4.22.0. The v4.23.0 website publication is complete:
 generated `public/main` commit `f108202` was pushed before authoritative source
 `stage` merge `dcfd796` (built with final candidate v4.23.0, 110 files; remote

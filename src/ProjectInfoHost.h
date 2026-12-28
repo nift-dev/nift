@@ -1,5 +1,6 @@
 #pragma once
 #include "RenderHost.h"
+#include <mutex>
 #include "ProjectInfo.h"
 #include "FileSystem.h"
 #include "Environment.h"
@@ -180,6 +181,27 @@ public:
     }
 
     HostSource read_shared_source(const std::filesystem::path& path) const override {
+        if (!page_content_path.empty()) {
+            // Exact path identity only: no per-read allocation/syscalls on
+            // shared templates/data. A different spelling safely falls back to
+            // the project cache (correctness unchanged).
+            const bool is_page_content = path == page_content_path;
+            if (is_page_content) {
+                std::lock_guard<std::mutex> lock(page_content_mutex);
+                if (!page_content_buffer) {
+                    filesystem::DependencyStatus status;
+                    const bool capture_status = observe_dependencies && capture_observation_status;
+                    if (capture_status) status = filesystem::dependency_status(path);
+                    auto bytes = filesystem::read_file_checked(path);
+                    if (!bytes) return {nift::HostStatus::NotFound, nullptr, ""};
+                    page_content_buffer = std::make_unique<const std::string>(std::move(*bytes));
+                    if (observe_dependencies)
+                        observe_dependency_hash(path, filesystem::hash_bytes(*page_content_buffer),
+                                                capture_status ? &status : nullptr);
+                }
+                return {nift::HostStatus::Found, page_content_buffer.get(), ""};
+            }
+        }
         const std::string* content = project_.read_shared_source(path);
         if (content == nullptr) return {nift::HostStatus::NotFound, nullptr, ""};
         if (observe_dependencies) {
@@ -217,6 +239,14 @@ public:
     bool source_exists(const std::filesystem::path& path) const override { return filesystem::path_exists(path); }
     bool source_readable(const std::filesystem::path& path) const override { return filesystem::file_readable(path); }
 
+    // The current page's content source is read once per page attempt and is
+    // not a shared template/data dependency. Keep it in this per-page host
+    // rather than filling the build-wide shared_source_cache with every unique
+    // page body (a major full-build RSS contributor at tens of millions of
+    // pages). Templates and shared data continue to use the project cache.
+    std::filesystem::path page_content_path;
+    mutable std::mutex page_content_mutex;
+    mutable std::unique_ptr<const std::string> page_content_buffer;
     std::map<std::string,std::string> build_environment;
     nift::HostResult environment(const std::string& name) const override {
         auto found=build_environment.find(name);

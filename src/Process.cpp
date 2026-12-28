@@ -1,4 +1,5 @@
 #include "Proc.h"
+#include "BuildCancel.h"
 #include "ReadLimit.h"
 #include "ProcessTestHooks.h"
 #include "PreparedProcessPOSIX.h"
@@ -181,6 +182,7 @@ extern "C" void forward_foreground_signal(int sig) {
 }
 #endif
 ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool capture,bool stream,std::uint64_t capture_limit){
+    if(build_cancel::active()&&build_cancel::requested()){ProcessResult cancelled;cancelled.error="build cancelled";return cancelled;}
     nift_trace_spawn(specs);
     std::unique_lock<std::mutex> launch_lock(nift_process_launch_mutex());
     ProcessResult r;if(specs.empty()){r.error="empty pipeline";return r;}std::string op,ep;int ofd=-1,efd=-1;if(capture){ofd=open_temp(op,0);efd=open_temp(ep,1);if(ofd<0||efd<0){if(ofd>=0)close(ofd);if(efd>=0)close(efd);r.error="cannot create capture files";return r;}}
@@ -281,6 +283,12 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
                 killed = true;
                 continue;
             }
+            if (build_cancel::active() && build_cancel::requested()) {
+                r.error = "build cancelled";
+                for (std::size_t index = 0; index < pids.size(); ++index) if (!reaped[index]) kill_stage_tree(pids[index]);
+                killed = true;
+                continue;
+            }
             bool waited = false;
 #if defined(__linux__) && defined(SYS_pidfd_open)
             for (std::size_t index = 0; index < pids.size() && !waited; ++index) {
@@ -305,6 +313,30 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
             }
             stage_status[0] = st;
             break;
+        }
+    } else if (build_cancel::active()) {
+        std::vector<bool> reaped(pids.size(), false);
+        std::size_t running = pids.size();
+        bool cancelled = false;
+        while (running) {
+            for (std::size_t index = 0; index < pids.size(); ++index) {
+                if (reaped[index]) continue;
+                int st = 0;
+                const pid_t done = waitpid(pids[index], &st, WNOHANG);
+                if (done == pids[index] || (done < 0 && errno != EINTR)) {
+                    reaped[index] = true;
+                    stage_status[index] = st;
+                    --running;
+                }
+            }
+            if (!running) break;
+            if (!cancelled && build_cancel::requested()) {
+                cancelled = true;
+                r.error = "build cancelled";
+                for (std::size_t index = 0; index < pids.size(); ++index)
+                    if (!reaped[index]) kill_stage_tree(pids[index]);
+            }
+            usleep(2000);
         }
     } else {
         for (std::size_t index = 0; index < pids.size(); ++index)
@@ -490,6 +522,7 @@ HANDLE managed_job() {
 ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capture, bool stream, std::uint64_t capture_limit) {
     nift_trace_spawn(specs);
     ProcessResult r;
+    if (build_cancel::active() && build_cancel::requested()) { r.error = "build cancelled"; return r; }
     int exec_failure_code = 0;
     if (specs.empty()) { r.error = "empty pipeline"; return r; }
     std::wstring ow, ew; std::string op, ep; HANDLE okeep = INVALID_HANDLE_VALUE, ekeep = INVALID_HANDLE_VALUE;
@@ -633,23 +666,31 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capt
     r.stages.assign(specs.size(), ProcessStageResult{});
     for (std::size_t i = 0; i < procs.size(); ++i) {
         DWORD waited;
-        if (ok && capture && capture_limit && r.capture_limit_exceeded.empty()) {
-            do {
+        const bool capture_watch = ok && capture && capture_limit && r.capture_limit_exceeded.empty();
+        const bool cancel_watch = ok && build_cancel::active();
+        if (capture_watch || cancel_watch) {
+            bool cancel_killed = false;
+            for (;;) {
                 waited = WaitForSingleObject(procs[i], 20);
                 if (waited != WAIT_TIMEOUT) break;
-                const auto exceeds_limit = [capture_limit](HANDLE file) {
-                    LARGE_INTEGER size{};
-                    return GetFileSizeEx(file, &size) && size.QuadPart >= 0 &&
-                           static_cast<std::uint64_t>(size.QuadPart) > capture_limit;
-                };
-                if (exceeds_limit(okeep)) r.capture_limit_exceeded = "stdout";
-                else if (exceeds_limit(ekeep)) r.capture_limit_exceeded = "stderr";
-                if (!r.capture_limit_exceeded.empty()) {
-                    for (std::size_t j = i; j < procs.size(); ++j) TerminateProcess(procs[j], 126);
-                    waited = WaitForSingleObject(procs[i], 5000);
-                    break;
+                if (capture && capture_limit && r.capture_limit_exceeded.empty()) {
+                    const auto exceeds_limit = [capture_limit](HANDLE file) {
+                        LARGE_INTEGER size{};
+                        return GetFileSizeEx(file, &size) && size.QuadPart >= 0 &&
+                               static_cast<std::uint64_t>(size.QuadPart) > capture_limit;
+                    };
+                    if (exceeds_limit(okeep)) r.capture_limit_exceeded = "stdout";
+                    else if (exceeds_limit(ekeep)) r.capture_limit_exceeded = "stderr";
+                    if (!r.capture_limit_exceeded.empty()) {
+                        for (std::size_t j = i; j < procs.size(); ++j) TerminateProcess(procs[j], 126);
+                    }
                 }
-            } while (waited == WAIT_TIMEOUT);
+                if (cancel_watch && !cancel_killed && build_cancel::requested()) {
+                    cancel_killed = true;
+                    r.error = "build cancelled";
+                    for (std::size_t j = i; j < procs.size(); ++j) TerminateProcess(procs[j], 130);
+                }
+            }
         } else {
             waited = WaitForSingleObject(procs[i], ok && r.capture_limit_exceeded.empty() ? INFINITE : 5000);
         }

@@ -1,0 +1,142 @@
+{
+  "meta": {
+    "host": "localhost",
+    "kernel": "6.8.0-155-generic",
+    "binaries": {
+      "v4.24.0-fix": {
+        "path": "/root/in/bin/nift-4.24.0-fix",
+        "sha256": "bb328817f92016afaffc34f0f53f9e9dc124412578b2c02bafecff7e3a02d571"
+      },
+      "v4.24.0-cancel": {
+        "path": "/root/in/bin/nift-4.24.0-cancel",
+        "sha256": "0d17fdf29266e6b97c7b822218cabfc53c630fcabcf6995ee925cbc019607e82"
+      },
+      "v4.24.0-final": {
+        "path": "/root/in/bin/nift-4.24.0-final",
+        "sha256": "64bd524b3755af2d60ae0015008ab60934342e46cf61349dbb3404e2c3bee9ee"
+      },
+      "v4.24.0-final2": {
+        "path": "/root/in/bin/nift-4.24.0-final2",
+        "sha256": "914d18e348a19cffc94ae2c5e900a06ae2884f47ccb51ad091eb0a966f7af0c0"
+      },
+      "v4.24.0-final3": {
+        "path": "/root/in/bin/nift-4.24.0-final3",
+        "sha256": "b8496e5d56ac4c216369bbd829246ef0a7c349272b43c66ab32982c1b6736da3"
+      },
+      "v4.24.0-final4": {
+        "path": "/root/in/bin/nift-4.24.0-final4",
+        "sha256": "abc864236ce38aa34242ab70b10fdd602997455f253e0f2fa58eaa6c12396d96"
+      },
+      "v4.24.0-final5": {
+        "path": "/root/in/bin/nift-4.24.0-final5",
+        "sha256": "35fc9819b638c7c1b1a3da3a518a3d5e3c58c3a1876d57f10afe169bab4ba94f"
+      },
+      "v4.23.0": {
+        "path": "/root/in/bin/nift-4.23.0",
+        "sha256": "0cc22a835dc22474f8b38bbfccf24e72a770856741715495fc9756d45088d2a9"
+      }
+    }
+  },
+  "fixtures": {
+    "nhm-100000": {
+      "pages": 100000,
+      "points": {
+        "50%": {
+          "cancel": {
+            "binary": "nift-4.24.0-final5",
+            "args": [
+              "build",
+              "--all"
+            ],
+            "fraction": 0.5,
+            "wall_ms": 4784.882121002738,
+            "signal_to_exit_ms": 488.7707020025118,
+            "peak_rss_kib": 79488,
+            "exit_code": 143,
+            "progress_done": 50661,
+            "progress_total": 100000,
+            "summary_completed": 50655,
+            "summary_remaining": 49345,
+            "stdout_tail": "building 16980/100000  16%\r  \u2838 building 18170/100000  18%\r  \u283c building 19410/100000  19%\r  \u2834 building 20610/100000  20%\r  \u2826 building 21767/100000  21%\r  \u2827 building 22972/100000  22%\r  \u2807 building 24202/100000  24%\r  \u280f building 25410/100000  25%\r  \u280b building 26576/100000  26%\r  \u2819 building 27801/100000  27%\r  \u2839 building 29000/100000  29%\r  \u2838 building 30224/100000  30%\r  \u283c building 31390/100000  31%\r  \u2834 building 32529/100000  32%\r  \u2826 building 33545/100000  33%\r  \u2827 building 34557/100000  34%\r  \u2807 building 35695/100000  35%\r  \u280f building 37043/100000  37%\r  \u280b building 38464/100000  38%\r  \u2819 building 39857/100000  39%\r  \u2839 building 41055/100000  41%\r  \u2838 building 42214/100000  42%\r  \u283c building 43233/100000  43%\r  \u2834 building 44239/100000  44%\r  \u2826 building 45355/100000  45%\r  \u2827 building 46621/100000  46%\r  \u2807 building 47962/100000  47%\r  \u280f building 49316/100000  49%\r  \u280b building 50650/100000  50%\r  \u2819 building 50661/100000  50%\r  \u2839 building 50661/100000  50%\r  \u2838 building 50661/100000  50%\r  \u283c building 50661/100000  50%\rwarning: Cancelling build safely...\r\n\r\n50655 pages completed.\r\n49345 pages remaining.\r\n\r\nBuild state saved successfully.\r\nRun nift build to continue.\r\ntime taken: 4.768159 seconds\r\n",
+            "stderr_tail": "",
+            "failed_count": 0,
+            "pending_count": 49345,
+            "failed_list_bytes": 1134973,
+            "metadata_before": 31359928,
+            "metadata_after_cancel": 51215092,
+            "marker_exists": false
+          },
+          "resume": {
+            "binary": "nift-4.24.0-final5",
+            "args": [
+              "build"
+            ],
+            "wall_ms": 5770.117115996982,
+            "cpu_ms": 23997.504,
+            "peak_rss_kib": 101480,
+            "exit_code": 0,
+            "built": 49345,
+            "signaled": false,
+            "stdout_tail": "rebuild causes:\n  \u21b3 previous build was interrupted before this page completed \u2192 49345 files\naffected files: specimens/50654, specimens/50655, specimens/50656, specimens/50658, specimens/50659  +49340 more\n\ud83d\udce6 49345 files rebuilt successfully\ntime taken: 5.75634 seconds\n",
+            "stderr_tail": "",
+            "metadata_after_resume": 31359928
+          },
+          "actual_rebuilt": 49345,
+          "pages_preserved": 50655,
+          "pages_pending": 49345,
+          "unnecessary_rebuilt": 0,
+          "combined_ms": 10554.99923699972,
+          "overhead_vs_full_ms": -134.6946689991455,
+          "noop": {
+            "binary": "nift-4.24.0-final5",
+            "args": [
+              "build"
+            ],
+            "wall_ms": 115.78192799788667,
+            "cpu_ms": 446.21299999999997,
+            "peak_rss_kib": 33100,
+            "exit_code": 0,
+            "built": 0,
+            "signaled": false,
+            "stdout_tail": "\u2713 100000 tracked files are up to date\ntime taken: 0.107635 seconds\n",
+            "stderr_tail": ""
+          },
+          "targeted": {
+            "binary": "nift-4.24.0-final5",
+            "args": [
+              "build",
+              "specimens/1"
+            ],
+            "wall_ms": 13.16977199894609,
+            "cpu_ms": 8.622,
+            "peak_rss_kib": 33100,
+            "exit_code": 0,
+            "built": 1,
+            "signaled": false,
+            "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.006879 seconds\n",
+            "stderr_tail": ""
+          },
+          "failed_list_cleared": true,
+          "marker_after_resume": false,
+          "metadata_after_resume": 31360346
+        }
+      },
+      "uninterrupted_full": {
+        "binary": "nift-4.24.0-final5",
+        "args": [
+          "build",
+          "--all"
+        ],
+        "wall_ms": 10689.693905998865,
+        "cpu_ms": 47339.03200000001,
+        "peak_rss_kib": 71096,
+        "exit_code": 0,
+        "built": 100000,
+        "signaled": false,
+        "stdout_tail": "\ud83d\udce6 100000 files built successfully\ntime taken: 10.674567 seconds\n",
+        "stderr_tail": ""
+      },
+      "metadata_after_full": 31359928
+    }
+  }
+}

@@ -398,14 +398,19 @@ private:
     // ("previous build of this page failed") whatever selected them. Absent
     // when empty, so a healthy project pays one stat per command.
     std::unordered_set<std::string> failed_pages_;
+    std::unordered_set<std::string> pending_pages_;
     bool failed_pages_dirty_ = false;
     std::mutex failed_mutex_;
     std::unordered_set<std::string> failed_now_;
     std::filesystem::path failed_pages_path() const;
     void load_failed_pages();
-    // Merges this build's outcome into the list on disk and rewrites it.
+    // Merges this build's outcome into the failed/pending lists on disk and
+    // rewrites them. pending_pages_ names pages whose build was interrupted
+    // before they completed; they are rebuilt by the next build just like
+    // failed pages, while preserving pending global work across targeted runs.
     bool save_failed_pages(const std::unordered_set<std::string>& succeeded,
-                           const std::unordered_set<std::string>& failed);
+                           const std::unordered_set<std::string>& failed,
+                           const std::unordered_set<std::string>& pending = {});
 public:
     // feature-host-deps (D-006 decision): the tracked page that owns `path` as
     // a build output (its output file or one of its pagination outputs), or
@@ -461,11 +466,12 @@ private:
     bool content_parent_skip_user_dependencies(std::string_view parent, DependencyStatusCache* cache) const;
     bool output_parent_checked(std::string_view parent, DependencyStatusCache* cache) const;
     void collect_dir_parents(const TrackedInfo& info, std::unordered_set<std::string>& dirs) const;
-    void ensure_info_pack_loaded() const;
+    void ensure_info_pack_loaded(bool load_delta = true) const;
     void reset_info_pack() const;
     bool write_authoritative_fast_sidecar() const;
     bool info_pack_enabled() const;
-    bool merge_pack_shards(bool replace_all);
+    bool merge_pack_shards(bool replace_all, bool allow_missing_placeholders = false, bool skip_delta_compaction = false);
+    bool fold_authoritative_delta();
     void release_pack_record_range(std::size_t first, std::size_t count) const;
     void invalidate_tracked_indexes() const;
     mutable std::unordered_map<std::string, std::size_t> tracked_index_;
@@ -583,5 +589,6 @@ private:
     std::map<std::string, std::vector<BuildWarning>> site_warnings_by_page_;
     void print_build_warning(const BuildWarning& warning) const;
     void report_build_error(const BuildError& error, std::optional<BuildError>* out_error) const;
-    int build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count);
+    int build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count,
+                   bool record_unfinished_pending = false, bool defer_delta_compaction = false);
 };

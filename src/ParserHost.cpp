@@ -1,6 +1,7 @@
 // CP16: legacy Host operations through the Host layer (src/rt/host).
 // See ParserHost.h and docs/runtime-2/checkpoints/cp16-host-ops-impl.md §9.
 #include "ParserHost.h"
+#include "BuildCancel.h"
 
 #include "FileSystem.h"
 #include "HostTrace.h"
@@ -89,6 +90,11 @@ ProcessResult legacy_result(const host::ProcessResult& r) {
 
 bool Parser::run_host_pipeline(const std::vector<ProcessSpec>& specs, std::uint64_t capture_limit, ProcessResult& out,
                                std::string& error) {
+    if (build_cancel::active() && build_cancel::requested()) {
+        out = ProcessResult{};
+        out.error = "build cancelled";
+        return true;
+    }
 #ifdef _WIN32
     // The Host process layer is POSIX-only so far (process_win.cpp reports
     // process.unsupported): Windows keeps the legacy launcher, unchanged.

@@ -1,14 +1,29 @@
 # Nift release notes
 
-## v4.24.0 — 32-bit build portability maintenance release
+## v4.24.0 — portability, targeted-scaling and safe-cancellation maintenance release
 
-Nift v4.24.0 is a focused portability and maintenance release. It fixes
+Nift v4.24.0 is a focused portability, reliability and scaling maintenance
+release. It fixes
 compilation on 32-bit architectures by making the Runtime 2.0 result-size limit
-architecture-aware (`2^62` bytes on 64-bit, `2^30` on 32-bit), and corrects a
+architecture-aware (`2^62` bytes on 64-bit, `2^30` on 32-bit), corrects a
 related width-dependent shift in the heap-destruction resume state discovered
-during the portability audit. A permanent i386 compile/smoke CI job guards the
-32-bit build path. Public language, template, filesystem and Runtime 2.0/VM
-default contracts are unchanged; no performance campaign is reopened. See the
+during the portability audit, and fixes a v4.23 targeted-build performance
+regression in which refreshing the authoritative-fast sidecar materialised the
+full consolidated page-cache by-name index. Targeted builds stay on the partial
+tracked path again while v4.23's global incremental and tracking improvements
+are retained. It also fixes a v4.23 full-build memory regression (removing unconditional
+per-source status retention in modified/hash builds, keeping unique page bodies
+in a per-page buffer instead of the build-wide source cache, avoiding full
+page-cache scans when no per-page metadata files exist, and releasing worker
+read caches before metadata consolidation), and adds safe Ctrl-C/SIGINT/SIGTERM
+build cancellation: completed pages and metadata are preserved, unfinished pages
+stay pending, the lock is released, and an ordinary `nift build` resumes
+outstanding work; forced termination retains the conservative
+`.unfinished`/`--repair` recovery. Permanent i386 compile/smoke,
+targeted-architecture, memory-regression and cancellation/recovery CI guards
+protect these changes. Public language, template, filesystem and
+Runtime 2.0/VM default contracts are unchanged; the broad benchmark campaigns
+are not reopened. See the
 [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md).
 Thanks to [@NuLL3rr0r](https://github.com/NuLL3rr0r) for reporting and fixing the
 32-bit build issue ([#7](https://github.com/nift-dev/nift/pull/7)).

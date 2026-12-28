@@ -1,4 +1,5 @@
 #include "FeatureFlags.h"
+#include "BuildCancel.h"
 #include "ProcessEnvironment.h"
 #include "CLI.h"
 #include "FileSystem.h"
@@ -3686,6 +3687,7 @@ int run_cli(int argc, char** argv) {
                                                   : project.open())) return 1;
 
     if (command == "build") {
+        build_cancel::Scope cancel_scope;
         // Modes are mutually exclusive: positional names, --all, --auto,
         // --repair. -p (explain rebuild reasons) is orthogonal and combinable.
         // --no-process extends the script process restriction to build hooks.

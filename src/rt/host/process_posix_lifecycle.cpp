@@ -3,6 +3,7 @@
 #include "rt/host/process_posix_lifecycle.h"
 
 #include "rt/host/process_posix_loop.h"
+#include "BuildCancel.h"
 #include "rt/host/process_posix_sys.h"
 
 #include <algorithm>
@@ -82,12 +83,15 @@ bool run_loop(State& s, const void* key, std::unique_lock<std::mutex>& lk, std::
     for (;;) {
         if (step(s, key)) return true;
         if (stop && stop()) return false;
+        if (!s.detached && s.phase == State::Phase::None && build_cancel::active() && build_cancel::requested())
+            begin_cancel(s, CancelScope::Tree, CancelReason::Explicit, s.req.kill_after);
         const auto now = Clock::now();
         Clock::time_point wake = Clock::time_point::max();
         if (until) wake = std::min(wake, *until);
         if (s.deadline && s.phase == State::Phase::None) wake = std::min(wake, *s.deadline);
         if (s.phase == State::Phase::Term) wake = std::min(wake, s.phase_at + s.kill_after);
         if (s.phase == State::Phase::Kill) wake = std::min(wake, s.phase_at + s.req.post_kill_wait);
+        if (build_cancel::active()) wake = std::min(wake, now + Millis(20));
         const bool tick = !s.pidfds_ok || s.req.mode == OutputMode::FileCapture || s.leftover_started || s.all_reaped();
         if (tick) wake = std::min(wake, now + Millis(s.req.mode == OutputMode::FileCapture ? 20 : 10));
         std::vector<pollfd> fds;

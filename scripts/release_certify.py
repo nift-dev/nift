@@ -29,6 +29,9 @@ REQUIRED = [
     "test-v422-template-vm", "test-v422-tracked-cache-compat",
     "test-v423-authoritative-fast",
     "test-v424-targeted-scaling",
+    "test-v424-cancel-resume",
+    "test-v424-cancel-smoke",
+    "test-v424-memory-regression",
 ]
 
 # Mandatory suites above: a failure fails certification.

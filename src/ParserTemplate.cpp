@@ -1,4 +1,5 @@
 #include "HostTrace.h"
+#include "BuildCancel.h"
 #include "P4Plan.h"
 #include "RuntimeJson.h"
 #include "rt/thread_owned.h"
@@ -1064,12 +1065,23 @@ RenderResult Parser::parse(const std::string& input, const fs::path& source_path
         ~SourceContextGuard() { stack.pop_back(); paths.pop_back(); }
     } source_context_guard{source_context_stack_,source_path_stack_};
 
+    if (build_cancel::requested()) {
+        result_.ok = false;
+        result_.error = {tracked_info_.name, source_path, 0, "build cancelled"};
+        return result_;
+    }
     const int base_code_block_depth = code_block_depth_;
     std::size_t open_code_offset = 0;
     std::string output;
     output.reserve(source.size() + 64);
+    std::size_t cancel_poll = 0;
 
     for (std::size_t i = 0; i < source.size() && result_.ok;) {
+        if ((++cancel_poll & 1023u) == 0 && build_cancel::requested()) {
+            result_.ok = false;
+            result_.error = {tracked_info_.name, source_path, 0, "build cancelled"};
+            break;
+        }
         expression_failure_view_ = {};
         if (pending_control_.kind != ControlFlow::None) break;
         if (in_fragment_body_ && source_starts_at(source, i, "return") &&
@@ -2010,7 +2022,7 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
             }
             if(name=="module_path"||name=="package_path") return resolve_owned_resource_path(name,args,out,e) || !e.empty();
             if(name=="sleep"){
-                if(args.size()!=1){e="sleep: expected one millisecond duration";return true;}std::int64_t ms=0;if(!nift::runtime_number_to_i64(args[0],ms)||ms<0){e="sleep: milliseconds must be a non-negative signed 64-bit integer";return true;}using Rep=std::chrono::milliseconds::rep;if(static_cast<std::uint64_t>(ms)>static_cast<std::uint64_t>(std::numeric_limits<Rep>::max())){e="sleep: millisecond duration is unsupported on this platform";return true;}std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<Rep>(ms)));out=nift::RuntimeValue(nullptr);return true;
+                if(args.size()!=1){e="sleep: expected one millisecond duration";return true;}std::int64_t ms=0;if(!nift::runtime_number_to_i64(args[0],ms)||ms<0){e="sleep: milliseconds must be a non-negative signed 64-bit integer";return true;}using Rep=std::chrono::milliseconds::rep;if(static_cast<std::uint64_t>(ms)>static_cast<std::uint64_t>(std::numeric_limits<Rep>::max())){e="sleep: millisecond duration is unsupported on this platform";return true;}if(!build_cancel::interruptible_sleep_ms(static_cast<long long>(ms))){e="build cancelled";return true;}out=nift::RuntimeValue(nullptr);return true;
             }
             if(name=="timer") return make_timer(args,out,e) || !e.empty();
             if(name=="secure_random_bytes"){
@@ -2382,8 +2394,8 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
                 if(st.op=="first"||st.op=="last"||st.op=="pop"){if(!av.empty()){e=st.op+": expected no arguments";return false;}if(arr.empty()){e=st.op+": array is empty";return false;}if(st.op=="pop"){if(!rb->mutable_binding){e="cannot mutate const array: "+st.name;return false;}arr.pop_back();last_expression_mutation_=true;}else last_expression_mutation_=false;return true;}
                 if(st.op=="clear"){if(!av.empty()){e="clear: expected no arguments";return false;}if(!rb->mutable_binding){e="cannot mutate const array: "+st.name;return false;}arr.clear();last_expression_mutation_=true;return true;}
                 {nift::RuntimeValue lege;return c.legacy(st.text,lege,e);}};
-        execute_body=[&](const std::vector<std::unique_ptr<nift::ast::Stmt>>& body,std::string& e)->bool{for(const auto& s:body){if(pending_control_.kind!=ControlFlow::None)return true;if(!execute_prepared(*s,e))return false;}return true;};
-        execute_prepared=[&](const nift::ast::Stmt& st,std::string& e)->bool{struct SpanGuard { nift::ast::SourceSpan& target; nift::ast::SourceSpan previous; ~SpanGuard(){target=previous;} } span_guard{prepared_statement_span,prepared_statement_span};prepared_statement_span=st.span;struct LiteralReturnGuard { bool& target;bool previous;~LiteralReturnGuard(){target=previous;} } literal_return_guard{prepared_return_literal,prepared_return_literal};prepared_return_literal=st.kind==nift::ast::StmtKind::Return;auto& c=ast_context();nift::RuntimeValue rhs,oldv,next;if(st.kind==nift::ast::StmtKind::Legacy){return c.legacy(st.text,rhs,e);}if(st.kind==nift::ast::StmtKind::Import){const fs::path owner_source=active_module_env_?active_module_env_->source_path:(source_path_stack_.empty()?fs::path{}:source_path_stack_.back());auto imported=parse(st.text,owner_source,1,source_provenance,prepared_view->slice(st.span.begin,st.text.size()));if(!imported.ok){e=imported.error.message;return false;}return true;}if(st.kind==nift::ast::StmtKind::If){auto fact=p4_conditions_.find(&st);if(fact!=p4_conditions_.end()){const auto& chosen=fact->second?st.body:st.else_body;if(chosen.empty())return true;push_json_scope();const bool ok=execute_body(chosen,e);pop_json_scope();return ok;}nift::RuntimeValue cv;if(!st.condition){e="unsupported prepared if condition";return false;}if(!nift::ast::evaluate(*st.condition,c,cv,e))return false;push_json_scope();const bool branch_ok=execute_body(nift::ast::truthy(cv)?st.body:st.else_body,e);pop_json_scope();return branch_ok;}if(st.kind==nift::ast::StmtKind::While){DiagnosticModeGuard diagnostic_mode(project_source_locations,st.source_location_diagnostics);nift::RuntimeValue cv;while(true){if(pending_control_.kind!=ControlFlow::None)return true;if(!st.condition){e="unsupported prepared while condition";return false;}if(!nift::ast::evaluate(*st.condition,c,cv,e))return false;if(!nift::ast::truthy(cv))return true;push_json_scope();++loop_depth_;const bool wok=execute_body(st.body,e);--loop_depth_;pop_json_scope();if(!wok)return false;if(pending_control_.kind==ControlFlow::Break){pending_control_={};return true;}if(pending_control_.kind==ControlFlow::Continue){pending_control_={};continue;}}return true;}if(st.kind==nift::ast::StmtKind::For){DiagnosticModeGuard diagnostic_mode(project_source_locations,st.source_location_diagnostics);std::shared_ptr<const nift::RuntimeValue> col;nift::RuntimeValue colv;if(st.iterable&&st.iterable->kind==nift::ast::Kind::Binding){if(!c.resolve_ref(st.iterable->name,col,e))return false;}else if(st.iterable){if(!nift::ast::evaluate(*st.iterable,c,colv,e))return false;col=std::make_shared<const nift::RuntimeValue>(std::move(colv));}else{e="unsupported prepared for iterable";return false;}if(!col->is_array()){e="for iteration requires an array";return false;}// Match canonical For's selector/read metadata environment. Restore
+        execute_body=[&](const std::vector<std::unique_ptr<nift::ast::Stmt>>& body,std::string& e)->bool{for(const auto& s:body){if(pending_control_.kind!=ControlFlow::None)return true;if(build_cancel::requested()){e="build cancelled";return false;}if(!execute_prepared(*s,e))return false;}return true;};
+        execute_prepared=[&](const nift::ast::Stmt& st,std::string& e)->bool{struct SpanGuard { nift::ast::SourceSpan& target; nift::ast::SourceSpan previous; ~SpanGuard(){target=previous;} } span_guard{prepared_statement_span,prepared_statement_span};prepared_statement_span=st.span;struct LiteralReturnGuard { bool& target;bool previous;~LiteralReturnGuard(){target=previous;} } literal_return_guard{prepared_return_literal,prepared_return_literal};prepared_return_literal=st.kind==nift::ast::StmtKind::Return;auto& c=ast_context();nift::RuntimeValue rhs,oldv,next;if(st.kind==nift::ast::StmtKind::Legacy){return c.legacy(st.text,rhs,e);}if(st.kind==nift::ast::StmtKind::Import){const fs::path owner_source=active_module_env_?active_module_env_->source_path:(source_path_stack_.empty()?fs::path{}:source_path_stack_.back());auto imported=parse(st.text,owner_source,1,source_provenance,prepared_view->slice(st.span.begin,st.text.size()));if(!imported.ok){e=imported.error.message;return false;}return true;}if(st.kind==nift::ast::StmtKind::If){auto fact=p4_conditions_.find(&st);if(fact!=p4_conditions_.end()){const auto& chosen=fact->second?st.body:st.else_body;if(chosen.empty())return true;push_json_scope();const bool ok=execute_body(chosen,e);pop_json_scope();return ok;}nift::RuntimeValue cv;if(!st.condition){e="unsupported prepared if condition";return false;}if(!nift::ast::evaluate(*st.condition,c,cv,e))return false;push_json_scope();const bool branch_ok=execute_body(nift::ast::truthy(cv)?st.body:st.else_body,e);pop_json_scope();return branch_ok;}if(st.kind==nift::ast::StmtKind::While){DiagnosticModeGuard diagnostic_mode(project_source_locations,st.source_location_diagnostics);nift::RuntimeValue cv;while(true){if(pending_control_.kind!=ControlFlow::None)return true;if(build_cancel::requested()){e="build cancelled";return false;}if(!st.condition){e="unsupported prepared while condition";return false;}if(!nift::ast::evaluate(*st.condition,c,cv,e))return false;if(!nift::ast::truthy(cv))return true;push_json_scope();++loop_depth_;const bool wok=execute_body(st.body,e);--loop_depth_;pop_json_scope();if(!wok)return false;if(pending_control_.kind==ControlFlow::Break){pending_control_={};return true;}if(pending_control_.kind==ControlFlow::Continue){pending_control_={};continue;}}return true;}if(st.kind==nift::ast::StmtKind::For){DiagnosticModeGuard diagnostic_mode(project_source_locations,st.source_location_diagnostics);std::shared_ptr<const nift::RuntimeValue> col;nift::RuntimeValue colv;if(st.iterable&&st.iterable->kind==nift::ast::Kind::Binding){if(!c.resolve_ref(st.iterable->name,col,e))return false;}else if(st.iterable){if(!nift::ast::evaluate(*st.iterable,c,colv,e))return false;col=std::make_shared<const nift::RuntimeValue>(std::move(colv));}else{e="unsupported prepared for iterable";return false;}if(!col->is_array()){e="for iteration requires an array";return false;}// Match canonical For's selector/read metadata environment. Restore
             // outer names on every normal, control-flow and failure exit.
             struct LoopReadBindings {
                 decltype(json_bindings_)& bindings;
@@ -2395,7 +2407,7 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
             if(read_guard.had_selector)read_guard.old_selector=json_bindings_.at(st.name);
             if(read_guard.had_loop)read_guard.old_loop=json_bindings_.at("loop");
             const auto count=col->array.size();
-            for(std::size_t k=0;k<count;++k){if(pending_control_.kind!=ControlFlow::None)break;
+            for(std::size_t k=0;k<count;++k){if(pending_control_.kind!=ControlFlow::None)break;if(build_cancel::requested()){e="build cancelled";return false;}
             // P3C-F1 shrink-safety: materialize the element only while the live
             // backing collection still contains index k (in-body pop/clear/splice
             // can shrink the iterated array below the snapshot count). The
@@ -2427,6 +2439,7 @@ c.arg_is_location=[&](const std::string& call_name,const std::string& arg)->bool
             std::vector<std::unique_ptr<nift::ast::Stmt>> prepared_body; const bool prepared_body_ok=prepare_loop_body(body.text,prepared_body);
 
             while(result_.ok){bool yes=false;std::string e;if(prepared_condition.supported){prepared_view=&condition_view;expression_failure_view_={};auto& c=ast_context();nift::RuntimeValue cv;if(!nift::ast::evaluate(*prepared_condition.expr,c,cv,e)){fail(source_path,source,i,e);break;}yes=nift::ast::truthy(cv);last_expression_mutation_=false;}else if(!evaluate_condition(condition,yes,e)){fail(source_path,source,i,e);break;}if(!yes)break;
+                if(build_cancel::requested()){fail(source_path,source,i,"build cancelled");break;}
                 push_json_scope(); ++loop_depth_; RenderResult nested;if(prepared_body_ok){auto execution=execute_mapped_body(prepared_body,body.view);if(execution.kind()==nift::detail::ExecOutcome::Kind::Fatal){nested.ok=false;nested.diagnostic=execution.diagnostic();nested.error.message=nift::detail::project_diagnostic(execution.diagnostic());}else if(execution.kind()==nift::detail::ExecOutcome::Kind::Recoverable){active_recoverable_=execution.error();nested.ok=false;nested.error.message=execution.error().error?execution.error().error->message:"recoverable failure";}}else nested=parse(body.text,source_path,depth+1,source_provenance,body.view); --loop_depth_; pop_json_scope();if(!nested.ok){if(nested.diagnostic)active_diagnostic_=nested.diagnostic;fail(source_path,source,i,nested.error.message);break;}append_indented(output,nested.output,"",code_block_depth_);
                 if (pending_control_.kind == ControlFlow::Continue) { pending_control_ = {}; continue; }
                 if (pending_control_.kind == ControlFlow::Break) { pending_control_ = {}; break; }

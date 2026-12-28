@@ -2,8 +2,10 @@
 
 Status: **release certification in progress**; the exact final candidate commit
 and tag are recorded by the annotated tag and in the post-release closeout
-below. The published release before this one is v4.23.0. This release is a
-focused portability and maintenance release incorporating PR #7.
+below. The published release before this one is v4.23.0. This is a focused
+portability, reliability and scaling maintenance release incorporating PR #7,
+the v4.23 targeted-build regression fix, safe build cancellation/resume and
+the v4.23 full-build memory regression fix.
 
 ## Candidate identity and contribution
 
@@ -15,29 +17,48 @@ focused portability and maintenance release incorporating PR #7.
   GPG signature/author preserved) merged through GitHub PR
   [#7](https://github.com/nift-dev/nift/pull/7) in merge commit
   `d7a04d09506b2789046289739887a6e9c8d02158` (state: MERGED).
-- Follow-up portability commits on top of the merge:
+- Follow-up committed work on top of the merge:
   - `e7c498c2` — avoid width-dependent shifts in Runtime 2.0 heap-destruction
     resume state (`src/rt/value.cpp`).
   - `1a022a96` — width-independent native budget test, permanent i386
     compile/smoke CI job, and `tests/rt/i386_smoke.py`.
   - `45f4569c` — v4.24.0 version metadata, README, release notes and changelog
     preparation.
-- Final Linux x86_64 release candidate binary SHA-256 (built from the final
-  source tree):
-  `d880a8b362b7804c28b6960adc5181b29944f6acee1536d42bd310006f815e05`.
-- Independent i386 binary SHA-256:
-  `4b8b1a991304c6d2edcec0d3d0eb99511eb2efe1ea4549d3d91c93b23c22e24c`.
+  - `264c5fa0` — fix the v4.23 targeted-build full page-cache materialisation
+    regression in the authoritative sidecar refresh.
+  - `bc03b835` — permanent targeted-scaling regression suite.
+  - Budget/memory/cancellation changes are in the final candidate commit
+    recorded by the annotated tag.
+- Current Linux x86_64 working-tree candidate binary SHA-256 (cancellation
+  bounded-fold/deferred-compaction state):
+  `a34d21ce8a4f455840ed3b39705cb71578b5f06536d307bb4ec43c5348f94c2b`.
+  The final committed candidate is rebuilt and its hash recorded during final
+  certification below.
+- Final i386 binary SHA-256:
+  `0ee595750569231649058d81855d1b7893d7bb569474cd73f3d9d86c53466b7a`
+  (clean rebuild zero warnings, 24-check i386 smoke, cancellation smoke and
+  25-check memory regression pass); earlier portability-only i386 verification
+  hash was `4b8b1a991304c6d2edcec0d3d0eb99511eb2efe1ea4549d3d91c93b23c22e24c`.
 
 ## Scope
 
-The release incorporates the external 32-bit build fix and focused follow-up
-portability maintenance only. It makes the Runtime 2.0 result-size limit
-architecture-aware, fixes a related width-dependent shift in the heap-resume
-state found during the audit, adds a permanent i386 compile/smoke CI job, and
-updates tests/docs/version metadata. No language features, template changes,
-architectural rewrites, performance campaigns, benchmark refreshes or
-distribution-architecture expansion were added. The v4.23.0 benchmark/migration
-evidence remains the reference for large-scale execution paths.
+This release combines four focused changes, with no new language features or
+intentional template semantics changes:
+
+1. The external 32-bit build fix and follow-up width-safety audit (PR #7).
+2. A targeted-build scaling regression fix: one-page targeted builds no longer
+   materialise the full page-cache by-name table when refreshing the
+   authoritative sidecar.
+3. Safe Ctrl-C/SIGINT/SIGTERM (and Windows Ctrl-C/Ctrl-Break) cancellation with
+   resumable recovery through the normal `nift build` command, pending page
+   tracking and conservative fallback for ungraceful termination.
+4. The v4.23 full-build memory regression investigation and fixes, validated on
+   controlled 100k/1M/5M-page fixtures with projections/limits recorded for the
+   ~17.5M-page Smithsonian project.
+
+Default incremental/VM/legacy behaviour and clean-build outputs are preserved;
+the v4.23.0 benchmark/migration evidence remains the reference for unrelated
+execution paths.
 
 ## Result-size limit review
 
@@ -88,55 +109,125 @@ under `i386/`.
 
 - Clean i386 build of PR #7 commit (ELF 32-bit i386), then clean rebuild after
   the heap-resume fix with zero warnings.
-- `Nift v4.24.0` `version`/`about`, project init, full build, status,
-  incremental one-page rebuild, targeted build, hybrid no-op and
-  timestamp-preserving edit, Runtime 2.0 strings/bytes/scripting, legacy and
-  `vm`/`vm-strict` templating, bundled libffi FFI with a 32-bit fixture, and
-  budget overflow/disabled-budget checks (24-check `i386_smoke.py`, 106-check
-  `native-budget`) passed.
-- Runtime 2.0 regression runs on i386:
-  - `vm_builtins.py`: 79 supported programs, 41 error programs, 22 refusals,
-    2 budget stops, 0 failures.
-  - `vm_int_bounds.py`: 2,682 programs, 0 failures.
-  - `vm_subset.py`: 98 supported + 48 refusal programs, 0 failures.
+- Earlier portability verification covered `Nift v4.24.0` `version`/`about`,
+  project init, full build, status, incremental one-page rebuild, targeted
+  build, hybrid no-op and timestamp-preserving edit, Runtime 2.0
+  strings/bytes/scripting, legacy and `vm`/`vm-strict` templating, bundled libffi
+  FFI with a 32-bit fixture, budget overflow/disabled-budget checks (24-check
+  `i386_smoke.py`, 106-check `native-budget`), plus Runtime 2.0 regressions:
+  `vm_builtins.py` (79 supported, 41 errors, 22 refusals, 2 budget stops),
+  `vm_int_bounds.py` (2,682 programs), and `vm_subset.py` (98 supported + 48
+  refusal programs), all passing.
 - The permanent CI job `32-bit i386 compile and smoke` was validated on
   intermediate commit `1a022a96` in Test integrity run
   [`52156216168`](https://github.com/nift-dev/nift/actions/runs/52156216168)
   (job `161278418653`, completed success) before the final candidate freeze.
+- Final i386 rebuild, `i386_smoke.py`, cancellation smoke and memory regression
+  smoke on the final candidate are recorded in the post-release closeout below.
+
+## Targeted-build regression fix
+
+Root cause: the v4.23 post-targeted sidecar refresh called
+`ensure_info_pack_loaded()` on a partial tracked model, mmap'ing/parsing the
+full page-cache and building the full by-name table just to refresh
+`authoritative-fast.bin`. v4.24 adds `ProjectInfo::packed_metadata_header_identity`
+and reads/validates only the packed header when the compact cache is not loaded;
+the full load is removed from the partial post-hook. Instrumentation:
+`NIFT_PACK_STATS=1`, `NIFT_TARGETED_STATS=1`.
+
+- Permanent `tests/v424_targeted_scaling.py` pins deterministic stats
+  (`partial=1 pack_materialized=0`), tolerant 10k-vs-100k scaling and negative
+  controls; `test-v421-targeted-metadata` runs the targeted mode/delta/
+  portability guards in `release_certify.py`.
+- Linode large-fixture results are in `targeted/benchmark.md` and raw JSON
+  `targeted/linode_targeted_results_{core,large}.json`: at 10M pages a
+  targeted clean build is ~9.6 ms / ~22 MiB versus v4.23's 1729 ms / ~1.3 GiB;
+  edit/restore is ~20/19 ms versus 1657/2121 ms; 10M global no-op/status remains
+  ~65–67 s / ~730 MiB.
+
+## Safe cancellation and resumable recovery
+
+The contract and implementation details are in
+`docs/handover/V424-CANCELLATION-RECOVERY.md`; benchmark evidence is in
+`cancellation/benchmark.md` with raw JSON alongside it.
+
+- First SIGINT/SIGTERM/Ctrl-C requests cooperative cancellation; completed pages
+  and output metadata are committed, unfinished pages are saved as `pending` in
+  `.nift/failed.json`, `.nift/.unfinished`/lock are released, and Nift exits
+  130/143. Plain `nift build` resumes pending work; targeted builds preserve
+  pending global work. A second signal or bounded grace fallback force-aborts
+  and leaves `.unfinished` for conservative recovery; unexpected termination
+  keeps the existing `--repair` fallback.
+- Permanent `tests/v424_cancel_resume.py` (247 checks) and portable
+  `tests/v424_cancel_smoke.py` cover pause points, authoritative placeholders,
+  repeated cancellation, changed inputs, damaged lists, failed/pending
+  interaction, hooks/external processes, targeted/global coordination, repair
+  cancellation and incremental/hash/hybrid modes.
+- Cancellation preserves targeted fast-path timing after recovery (streamed
+  fold of the delta overlay), records zero unnecessary rebuilds, and bounds
+  recovery memory by validating/appending the overlay in place, streaming the
+  fold in two passes and using bounded fold shards. Final candidate at 100k:
+  cancel 282.6 ms, resume 5.3 s, 0 unnecessary rebuilds, peaks 80,148/98,372 KiB
+  (full 70,960 KiB); at 1M (50%): cancel 8,752 ms, resume 163.0 s, 0
+  unnecessary rebuilds, peaks 781,764/1,007,756 KiB (full 598,408 KiB).
+  Combined 1M time was 302.8 s vs 270.8 s full on the fast-cache run;
+  recovery remains heavier than an uninterrupted full build and 17.5M
+  cancellation/resume was not measured.
+
+## Full-build memory regression
+
+Root causes/fixes and controlled measurements are in
+`docs/handover/V424-FULLBUILD-MEMORY.md` and `memory/benchmark.md` (raw JSON
+under `memory/`):
+
+- Unconditional per-source `DependencyStatus` map is now hybrid-only; unique
+  page bodies are held per-attempt instead of in the global source cache;
+  finalisation scans existing metadata files instead of walking the full mapped
+  page-cache; worker read caches are released and the heap trimmed before
+  metadata consolidation; recovery folds release mapped caches and use bounded
+  shards.
+- Linode controlled results: 100k pages 113,976 KiB (v4.23) ->
+  64,480 KiB (v4.24, below v4.22's 99,476 KiB); 1M pages 837,348 KiB ->
+  501,400 KiB; 5M pages 5,281,352 KiB (5.04 GiB) -> 2,940,044 KiB (2.80 GiB,
+  -44.3%). The 17.5M ~7.6–10 GiB figures are projections documented as such; a
+  direct 17.5M full rerun was not practical (10M prepared full took ~86 min).
+- Permanent `tests/v424_memory_regression.py` (25 checks) asserts bounded cache
+  accounting across modified/hash/hybrid full builds; cross-version output
+  equivalence was checked on controlled fixtures.
 
 ## 64-bit and local certification
 
-- Host x86_64 build succeeded (`Nift v4.24.0`, binary
-  `d880a8b362b7804c28b6960adc5181b29944f6acee1536d42bd310006f815e05`).
-- `scripts/release_certify.py` passed 38/38 (0 failed, 0 skipped);
-  `release-cert-summary.json` is retained in this directory after the final
-  candidate commit.
-- `make test-warnings` passed with GCC and Clang (zero first-party warnings).
-- `native-budget` passed 106 checks on x86_64; sanitized value unit passed 83
-  checks; ASan/UBSan destroy-OOM tests passed 100,870 checks and 135,332 checks
-  (including the tiny in-frame buffer configuration).
-- `tests/sha256_builtins.sh` (89), `tests/runtime2/host_deps.py`,
-  `tests/hybrid_exp.py` (111), `tests/v423_authoritative_fast.py` (50),
-  `tools/rt-vm/legacy_names.py --check` and the focused template/incremental
-  suites passed on the candidate.
-- Full clean Linux `test-all`, load-sensitive and build-boundary gates, plus
-  64-bit cross-platform and FreeBSD certification, are recorded from the hosted
-  exact-candidate CI runs in the post-release closeout below.
+- Current host x86_64 build succeeded (`Nift v4.24.0`, binary
+  `a34d21ce8a4f455840ed3b39705cb71578b5f06536d307bb4ec43c5348f94c2b`).
+- `scripts/release_certify.py` passed **42/42** (0 failed, 0 skipped) on the
+  final working tree; `release-cert-summary.json` records the exact candidate
+  commit after the final candidate commit is created.
+- Final changed TU (`src/ProjectInfo.cpp`) passes `-Wall -Wextra -pedantic
+  -Werror` with GCC and Clang; the full GCC/Clang `make test-warnings` pass had
+  passed earlier in the release campaign and the hosted exact-candidate job
+  re-runs it.
+- Final i386 rebuild (zero warnings), i386 smoke (24), cancellation smoke and
+  memory guard (25) passed; final logs are under `i386/final6-*.log`.
+- The exact final candidate must also pass the required hosted Linux/Windows/
+  macOS/FreeBSD/i386 workflows and release rehearsal before tagging.
 
 ## Website preparation
 
-- `nift-dev.github.io` source `stage` commit `87f1c71` and generated
-  `public/main` commit `e47c4c8` update the v4.24.0 changelog (including
-  contributor credit to @NuLL3rr0r and PR #7), installing page release
-  references, Homebrew/Snap version references and the v4.24.0 release link.
-  Built with the final v4.24.0 candidate executable (110 files). No homepage
-  promotional panel was added.
-- Local checks passed: agent readiness (101 sitemap URLs), canonical
-  display/mirror checks, script-extension, syntax-highlight, about-example
-  render; `public/install` matches canonical `packaging/install.sh` SHA-256
+- `nift-dev.github.io` source `stage` commits `87f1c71`, `fb45940` and
+  `3543c61` (v4.24 changelog, installing/Homebrew/Snap version references and
+  incremental-builds guidance for cancellation, recovery and the memory
+  regression) and generated `public/main` commits `e47c4c8`, `2f06326` and
+  `104fc23` (refined installation summary) are ready locally.
+- Built with the v4.24 candidate executable (110 files). Local checks passed:
+  agent readiness (101 sitemap URLs), canonical display, script-extension,
+  syntax-highlight and about-example render; `public/install` matches canonical
+  `packaging/install.sh` SHA-256
   `a98bdf72c2c5bd3aed0181f16e0361220b15cf02a2b96d183d98702be6d90708`.
-  Publication will follow generated-before-source order after final
-  certification.
+  `check_transformation_docs.py` fails only because the sibling fixture path is
+  absent in this environment.
+- Website `stage`/`public/main` local commits are unpushed; publication follows
+  generated-before-source order after final certification and tag. No homepage
+  promotional panel was added.
 
 ## Hosted certification and publication (to append)
 
@@ -147,8 +238,11 @@ after the exact final candidate passes CI and publication completes.
 
 ## Deferred / non-core scope
 
-- No multi-million-page benchmark campaign, Nift Labs benchmark refresh or
-  migration rerun is part of this maintenance release; v4.23.0 remains the
-  reference for those execution paths.
+- No direct ~17.5M-page full-build measurement was run in this window; the
+  controlled 100k/1M/5M evidence and documented projections replace it.
+- No Nift Labs benchmark refresh or migration rerun is part of this maintenance
+  release; v4.23.0 remains the reference for unrelated execution paths.
+- SIGKILL/OOM recovery remains conservative whole-project `--repair`; finer
+  checkpointing is deliberately not claimed in v4.24.
 - Snap Store promotion remains maintainer-managed by Nick; Chocolatey and
   Homebrew states will be recorded in their own post-release evidence.

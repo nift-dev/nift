@@ -1,0 +1,47 @@
+{
+  "label": "",
+  "cmd": [
+    "/root/in/bin/nift-4.22.0",
+    "build",
+    "--all"
+  ],
+  "cwd": "/data/scale/nhm-100000",
+  "env": {
+    "NIFT_VM_TEMPLATES": "fallback"
+  },
+  "rc": 0,
+  "wall_s": 40.632,
+  "user_s": 36.91,
+  "sys_s": 43.43,
+  "max_rss_kib": 99476,
+  "major_faults": 87,
+  "minor_faults": 22579,
+  "fs_inputs": 941416,
+  "fs_outputs": 896248,
+  "voluntary_ctx": 110679,
+  "involuntary_ctx": 451,
+  "sampled_peak_rss_kib": 1540,
+  "samples": 797,
+  "stdout_tail": "\ud83d\udce6 100000 files built successfully\ntime taken: 40.418431 seconds\n",
+  "stderr_tail": "",
+  "vm_delta": {
+    "pgmajfault": 88,
+    "pgfault": 23660,
+    "pgsteal_kswapd": 0,
+    "pgsteal_direct": 0,
+    "pgscan_kswapd": 0,
+    "pgscan_direct": 0,
+    "workingset_refault_file": 3,
+    "workingset_refault_anon": 0,
+    "workingset_activate_file": 3,
+    "workingset_activate_anon": 0
+  },
+  "meminfo_final": {
+    "MemTotal": 16376308,
+    "MemAvailable": 15054564,
+    "Cached": 2440056,
+    "SwapCached": 3104,
+    "Dirty": 7216,
+    "Writeback": 0
+  }
+}

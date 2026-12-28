@@ -1,0 +1,48 @@
+{
+  "label": "",
+  "cmd": [
+    "/root/in/bin/nift-4.24.0-mem7",
+    "build",
+    "--all"
+  ],
+  "cwd": "/data/scale/nhm-1000000",
+  "env": {
+    "NIFT_VM_TEMPLATES": "fallback",
+    "NIFT_MEM_STATS": "1"
+  },
+  "rc": 0,
+  "wall_s": 464.459,
+  "user_s": 493.66,
+  "sys_s": 485.67,
+  "max_rss_kib": 501400,
+  "major_faults": 5,
+  "minor_faults": 266604,
+  "fs_inputs": 8998568,
+  "fs_outputs": 8969904,
+  "voluntary_ctx": 1026180,
+  "involuntary_ctx": 5021,
+  "sampled_peak_rss_kib": 1544,
+  "samples": 9080,
+  "stdout_tail": "\ud83d\udce6 1000000 files built successfully\ntime taken: 464.355156 seconds\n",
+  "stderr_tail": "NIFT_MEM_STATS phase=open:tracked+watch rss_kib=229908 hwm_kib=307456 anon_kib=223956 file_kib=5952 resident_kib=229908\nNIFT_MEM_STATS phase=open:page-cache+dir-snapshot rss_kib=230036 hwm_kib=307456 anon_kib=223956 file_kib=6080 resident_kib=230036\nNIFT_MEM_STATS phase=build:after-activate rss_kib=230128 hwm_kib=307456 anon_kib=223956 file_kib=6172 resident_kib=230128\nNIFT_MEM_STATS phase=build:jobs-ready rss_kib=269384 hwm_kib=307456 anon_kib=263020 file_kib=6364 resident_kib=269384\nNIFT_MEM_STATS phase=build_many:enter rss_kib=269384 hwm_kib=307456 anon_kib=263020 file_kib=6364 resident_kib=269384\nNIFT_MEM_STATS phase=build_many:after-info-pack rss_kib=269384 hwm_kib=307456 anon_kib=263020 file_kib=6364 resident_kib=269384\nNIFT_MEM_STATS phase=build_many:workers-started rss_kib=281952 hwm_kib=307456 anon_kib=272548 file_kib=9392 resident_kib=281940\nNIFT_MEM_STATS phase=build_many:workers-joined rss_kib=281884 hwm_kib=307456 anon_kib=272492 file_kib=9392 resident_kib=281884\nNIFT_MEM_STATS phase=build_many:worker-caches-released rss_kib=281308 hwm_kib=307456 anon_kib=271916 file_kib=9392 resident_kib=281308\nNIFT_MEM_STATS phase=merge_shards:enter rss_kib=281312 hwm_kib=307456 anon_kib=271920 file_kib=9392 resident_kib=281312\nNIFT_MEM_STATS phase=merge_shards:done rss_kib=443172 hwm_kib=501400 anon_kib=433780 file_kib=9392 resident_kib=443172\nNIFT_MEM_STATS phase=build_many:after-merge-pack-shards rss_kib=300412 hwm_kib=501400 anon_kib=291020 file_kib=9392 resident_kib=300412\nNIFT_MEM_STATS phase=build_many:done rss_kib=448460 hwm_kib=501400 anon_kib=439068 file_kib=9392 resident_kib=448460\nNIFT_MEM_STATS phase=build:after-build-many rss_kib=439664 hwm_kib=501400 anon_kib=430272 file_kib=9392 resident_kib=439664\nNIFT_MEM_STATS phase=build:before-finalize rss_kib=439664 hwm_kib=501400 anon_kib=430272 file_kib=9392 resident_kib=439664\nNIFT_MEM_STATS phase=build:after-finalize rss_kib=441092 hwm_kib=501400 anon_kib=430272 file_kib=10820 resident_kib=441092\n",
+  "vm_delta": {
+    "pgmajfault": 35,
+    "pgfault": 340666,
+    "pgsteal_kswapd": 2355775,
+    "pgsteal_direct": 5363,
+    "pgscan_kswapd": 2355963,
+    "pgscan_direct": 5788,
+    "workingset_refault_file": 57371,
+    "workingset_refault_anon": 12,
+    "workingset_activate_file": 57363,
+    "workingset_activate_anon": 12
+  },
+  "meminfo_final": {
+    "MemTotal": 16376308,
+    "MemAvailable": 15027072,
+    "Cached": 2806336,
+    "SwapCached": 3188,
+    "Dirty": 3928,
+    "Writeback": 0
+  }
+}

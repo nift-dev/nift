@@ -8,7 +8,7 @@ For documentation, examples and downloads, visit **[nift.dev](https://nift.dev)*
 
 ## Project status
 
-Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility, cross-platform, and v4.19–v4.23 performance and incremental metadata campaigns. Nift v4.24.0 is a focused 32-bit build portability maintenance release on the v4.23.0 foundation: it makes the Runtime 2.0 result-size limit architecture-aware, fixes a related width-dependent heap-resume shift, and adds a permanent i386 compile/smoke CI gate. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md) for details and contributor credit. The closed performance campaigns remain historical; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
+Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility, cross-platform, and v4.19–v4.23 performance and incremental metadata campaigns. Nift v4.24.0 is a focused portability, reliability and maintenance release on the v4.23.0 foundation: it makes the Runtime 2.0 result-size limit architecture-aware, fixes a width-dependent heap-resume shift, restores near-constant targeted-build scaling by avoiding full page-cache materialisation during sidecar refresh, fixes the v4.23 full-build memory regression (unconditional per-source status retention, full per-page body caching and finalisation page-cache scanning), adds safe Ctrl-C/SIGTERM build cancellation with ordinary-`nift build` resumption, and adds permanent i386, targeted-build, memory and cancellation/recovery regression CI guards. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md) for details and contributor credit. The closed performance campaigns remain historical; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
 
 ## Features
 
@@ -85,17 +85,34 @@ A new project contains a persistent `.nift/.lock` file. It is Nift's normal
 concurrency infrastructure: it exists so simultaneous Nift commands serialize
 safely, and it stays after every build. Its presence does **not** mean a command
 is running and never requires repair — unlike `.nift/.unfinished`, which is
-evidence that a mutating operation was interrupted (crash, forced termination)
-or left state Nift could not confirm. The next `nift build` recovers it
-automatically, the same as `nift build --repair`. An ordinary build error
-(a template or expression error, a missing file, a failing script or hook)
-never leaves it: the build fails with a non-zero status, failed pages are
-listed in `.nift/failed.json` and rebuilt by the next build once the problem
-is fixed. A failed page keeps its last good output, except when it had none,
-when a page without build scripts fails after its output was written (or its
-own inline `@script` wrote it), or for files a script wrote outside the page's
-outputs. A killed build (including Ctrl-C) costs one full rebuild on the next
-build.
+evidence that a mutating operation was interrupted before Nift could confirm
+its derived state. The next `nift build` recovers `.unfinished` automatically,
+the same as `nift build --repair`. An ordinary build error (a template or
+expression error, a missing file, a failing script or hook) never leaves it:
+the build fails with a non-zero status, failed pages are listed in
+`.nift/failed.json` and rebuilt by the next build once the problem is fixed. A
+failed page keeps its last good output, except when it had none, when a page
+without build scripts fails after its output was written (or its own inline
+`@script` wrote it), or for files a script wrote outside the page's outputs.
+
+**Safe cancellation and resumption.** In v4.24, pressing Ctrl-C during an
+ordinary `nift build` (or sending SIGINT/SIGTERM on POSIX; Ctrl+C/Ctrl+Break on
+Windows) requests a graceful cancellation instead of killing the build. Nift
+stops scheduling pages, finishes or safely abandons in-flight work, commits
+completed pages, records unfinished pages as pending in `.nift/failed.json`,
+releases the lock and `.unfinished`, and exits with status 130 (SIGINT/Ctrl-C)
+or 143 (SIGTERM). A plain `nift build` then resumes only the remaining work;
+targeted builds keep normal targeted semantics while preserving pending global
+work. A second signal (or a worker that does not stop within the bounded grace
+period) terminates immediately and leaves `.unfinished` for conservative
+automatic recovery. External build commands are terminated on cancellation;
+Nift hooks using the built-in interruptible sleep or template loops unwind
+promptly. **Unexpected termination** (SIGKILL, out-of-memory kill, terminal or
+OS crash, power loss) still leaves `.unfinished` and is recovered by the next
+build with the full conservative repair path (`nift build --repair` remains
+available explicitly). See [docs/BUILD-DIAGNOSTICS.md](docs/BUILD-DIAGNOSTICS.md#cancelling-and-resuming-a-build)
+for details and limits.
+
 `.nift/.lock` is automatically ignored by the generated `.gitignore`, so it is
 never committed. Do not delete it while Nift may be running, and do not create
 it by hand — older projects acquire it automatically on their next build.

@@ -1,0 +1,100 @@
+{
+  "v4.22.0": {
+    "samples": [
+      {
+        "exit": 0,
+        "wall_ms": 7.997619919478893,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 9396,
+        "stderr": "WALL=0.00 RSS=9396\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.003911 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 5.986346863210201,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 9580,
+        "stderr": "WALL=0.00 RSS=9580\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002582 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 5.2162399515509605,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 9420,
+        "stderr": "WALL=0.00 RSS=9420\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002358 seconds\n"
+      }
+    ],
+    "median_ms": 5.986346863210201,
+    "median_rss_kib": 9420
+  },
+  "v4.23.0": {
+    "samples": [
+      {
+        "exit": 0,
+        "wall_ms": 127.83664022572339,
+        "tool_wall_ms": 120.0,
+        "peak_rss_kib": 131080,
+        "stderr": "WALL=0.12 RSS=131080\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.124804 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 121.70507293194532,
+        "tool_wall_ms": 120.0,
+        "peak_rss_kib": 130780,
+        "stderr": "WALL=0.12 RSS=130780\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.117935 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 124.4623230304569,
+        "tool_wall_ms": 120.0,
+        "peak_rss_kib": 130904,
+        "stderr": "WALL=0.12 RSS=130904\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.120652 seconds\n"
+      }
+    ],
+    "median_ms": 124.4623230304569,
+    "median_rss_kib": 130904
+  },
+  "v4.24.0-fix": {
+    "samples": [
+      {
+        "exit": 0,
+        "wall_ms": 8.428389905020595,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 9388,
+        "stderr": "WALL=0.00 RSS=9388\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002679 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 5.3156830836087465,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 9224,
+        "stderr": "WALL=0.00 RSS=9224\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002347 seconds\n"
+      },
+      {
+        "exit": 0,
+        "wall_ms": 5.665842909365892,
+        "tool_wall_ms": 0.0,
+        "peak_rss_kib": 8988,
+        "stderr": "WALL=0.00 RSS=8988\n",
+        "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002564 seconds\n"
+      }
+    ],
+    "median_ms": 5.665842909365892,
+    "median_rss_kib": 9224
+  },
+  "final_stats": {
+    "exit": 0,
+    "wall_ms": 4.457371076568961,
+    "tool_wall_ms": 0.0,
+    "peak_rss_kib": 9268,
+    "stderr": "NIFT_TARGETED_STATS targeted=1 success=1 partial=1 materialized=1 total=1000000 pack_materialized=0\nWALL=0.00 RSS=9268\n",
+    "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.002126 seconds\n"
+  }
+}

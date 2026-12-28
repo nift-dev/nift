@@ -2,6 +2,7 @@
 #include "IdentityPublication.h"
 #include <condition_variable>
 #include "ProjectInfo.h"
+#include "BuildCancel.h"
 #include "rt/thread_owned.h"
 #include "ReadObservation.h"
 #include "RuntimeJson.h"
@@ -30,6 +31,9 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #endif
 #include <chrono>
 #include <charconv>
@@ -55,7 +59,11 @@
 #endif
 
 namespace fs = std::filesystem;
-namespace { bool read_failed_list(const fs::path&, std::unordered_set<std::string>&); }
+namespace {
+void mem_stat(const char* phase);
+bool read_failed_list(const fs::path&, std::unordered_set<std::string>&, std::unordered_set<std::string>* = nullptr);
+std::string page_list_json(const std::unordered_set<std::string>&, const std::unordered_set<std::string>&);
+}
 #ifndef _WIN32
 namespace { std::string simple_relative_directory(const std::string& directory); }
 #endif
@@ -188,7 +196,11 @@ struct ProjectInfo::CompactCache {
     bool aligned = false;
     bool authoritative = false;
     std::unordered_map<std::string_view, RawEntry> append_entries;
-    std::vector<std::unique_ptr<std::string>> delta_payloads;
+#ifdef _WIN32
+    std::string delta_fallback;
+#endif
+    void* delta_mapping = nullptr;
+    std::size_t delta_size = 0;
     std::vector<std::uint32_t> by_name_table;
     std::size_t by_name_mask = 0;
     bool find_record_by_name(std::string_view name, std::uint32_t& index) const {
@@ -206,6 +218,7 @@ struct ProjectInfo::CompactCache {
     ~CompactCache() {
 #ifndef _WIN32
         if (mapping) ::munmap(mapping, size);
+        if (delta_mapping) ::munmap(delta_mapping, delta_size);
 #endif
     }
     std::string_view string(std::uint32_t id) const {
@@ -620,6 +633,57 @@ void read_pack_delta_entries(const fs::path& root, std::vector<std::string>& pay
     }
 }
 
+// Validates a complete delta file without retaining its payloads. Used by the
+// in-place append path during cancellation and deferred compaction so large
+// overlays do not need a second in-memory copy of every record.
+bool validate_pack_delta_file(const fs::path& path, std::uint64_t expected_total,
+                              std::uint64_t expected_hash, std::uint64_t& entry_count) {
+    entry_count = 0;
+    std::error_code ec;
+    const std::uint64_t file_size = static_cast<std::uint64_t>(fs::file_size(path, ec));
+    if (ec) return false;
+    std::FILE* in = std::fopen(path.string().c_str(), "rb");
+    if (!in) return false;
+    unsigned char header[kPackDeltaHeaderSize]{};
+    bool ok = std::fread(header, 1, sizeof(header), in) == sizeof(header);
+    if (ok) {
+        if (std::memcmp(header, kPackDeltaMagic, 16) != 0) ok = false;
+        std::uint64_t stored_header_hash = 0;
+        std::memcpy(&stored_header_hash, header + 48, 8);
+        if (ok && stored_header_hash != pack_delta_header_hash(header)) ok = false;
+        std::uint64_t base_total = 0, base_hash = 0, valid_size = 0, count = 0;
+        std::memcpy(&base_total, header + 16, 8);
+        std::memcpy(&base_hash, header + 24, 8);
+        std::memcpy(&valid_size, header + 32, 8);
+        std::memcpy(&count, header + 40, 8);
+        if (ok && (base_total != expected_total || base_hash != expected_hash)) ok = false;
+        if (ok && (valid_size != file_size || valid_size < kPackDeltaHeaderSize)) ok = false;
+        std::uint64_t pos = kPackDeltaHeaderSize;
+        std::uint64_t parsed = 0;
+        std::vector<unsigned char> buffer;
+        while (ok && pos < valid_size) {
+            if (pos + 12 > valid_size) { ok = false; break; }
+            std::uint32_t length = 0; std::uint64_t checksum = 0;
+            unsigned char entry_header[12]{};
+            if (std::fread(entry_header, 1, 12, in) != 12) { ok = false; break; }
+            std::memcpy(&length, entry_header, 4);
+            std::memcpy(&checksum, entry_header + 4, 8);
+            if (length > (1u << 24) || length > valid_size - pos - 12) { ok = false; break; }
+            buffer.resize(length);
+            if (length != 0 && std::fread(buffer.data(), 1, length, in) != length) { ok = false; break; }
+            if (filesystem::hash_bytes_update(filesystem::kHashBytesSeed, buffer.data(), length) != checksum) {
+                ok = false; break;
+            }
+            pos += 12 + length;
+            ++parsed;
+        }
+        if (ok && (pos != valid_size || parsed != count)) ok = false;
+        if (ok) entry_count = count;
+    }
+    if (std::fclose(in) != 0) ok = false;
+    return ok;
+}
+
 bool write_pack_delta_file(const fs::path& root, std::uint64_t base_total, std::uint64_t base_hash,
                            const std::vector<std::string>& payloads) {
     std::error_code ec;
@@ -694,7 +758,7 @@ std::vector<std::string> compact_pack_delta_payloads(std::vector<std::string>&& 
     return out;
 }
 
-bool append_pack_delta_entries(const fs::path& root, const std::vector<std::string>& payloads) {
+bool append_pack_delta_entries(const fs::path& root, const std::vector<std::string>& payloads, bool compact = true) {
     if (payloads.empty()) return true;
     std::uint64_t base_total = 0, base_hash = 0;
     if (!pack_delta_base_identity(root, base_total, base_hash)) return false;
@@ -702,12 +766,23 @@ bool append_pack_delta_entries(const fs::path& root, const std::vector<std::stri
     std::error_code ec;
     const bool exists = fs::exists(path, ec) && !ec;
     std::vector<std::string> existing;
+    std::uint64_t existing_count = 0;
     bool clean = true;
-    if (exists) read_pack_delta_entries(root, existing, &clean, base_total, base_hash);
+    if (exists) {
+        if (compact) {
+            read_pack_delta_entries(root, existing, &clean, base_total, base_hash);
+            existing_count = existing.size();
+        } else {
+            clean = validate_pack_delta_file(path, base_total, base_hash, existing_count);
+            if (!clean) {
+                read_pack_delta_entries(root, existing, nullptr, base_total, base_hash);
+            }
+        }
+    }
     if (!exists || !clean) {
         existing.insert(existing.end(), payloads.begin(), payloads.end());
-        auto compacted = compact_pack_delta_payloads(std::move(existing));
-        return write_pack_delta_file(root, base_total, base_hash, compacted);
+        if (compact) existing = compact_pack_delta_payloads(std::move(existing));
+        return write_pack_delta_file(root, base_total, base_hash, existing);
     }
     // The committed delta is fully valid. Append in place; the existing file
     // is bounded by compaction (<=1 MiB), so validation above is cheap.
@@ -743,7 +818,7 @@ bool append_pack_delta_entries(const fs::path& root, const std::vector<std::stri
         std::memcpy(header, kPackDeltaMagic, 16);
         std::memcpy(header + 16, &base_total, 8);
         std::memcpy(header + 24, &base_hash, 8);
-        const std::uint64_t new_count = existing.size() + added;
+        const std::uint64_t new_count = existing_count + added;
         std::memcpy(header + 32, &new_size, 8);
         std::memcpy(header + 40, &new_count, 8);
         const std::uint64_t header_hash = pack_delta_header_hash(header);
@@ -771,7 +846,7 @@ bool append_pack_delta_entries(const fs::path& root, const std::vector<std::stri
         }
         return false;
     }
-    if (new_size <= kPackDeltaCompactThreshold) return true;
+    if (new_size <= kPackDeltaCompactThreshold || !compact) return true;
     existing.insert(existing.end(), payloads.begin(), payloads.end());
     // If the in-place append wrote the records, reloading is unnecessary:
     // compact from the validated prefix + new payloads.
@@ -784,6 +859,42 @@ namespace {
 // SIGKILLs the process at a named point of the build epoch, so tests can prove
 // recovery from every distinguishable interruption deterministically. Unset in
 // normal use (one getenv per process).
+// v4.24 cancellation test seam: pause at a named build point until the test
+// writes the ready marker and sends SIGINT/SIGTERM (or the timeout elapses).
+// Unset in normal use; the ready path comes from NIFT_TEST_PAUSE_READY.
+void test_cancel_pause(const char* point, const std::string& page = std::string()) {
+    static const char* const spec = std::getenv("NIFT_TEST_PAUSE_AT");
+    if (!spec || !*spec) return;
+    const std::string value(spec);
+    const std::size_t colon = value.find(':');
+    if (value.substr(0, colon) != point) return;
+    if (colon != std::string::npos && value.substr(colon + 1) != page) return;
+    const char* ready = std::getenv("NIFT_TEST_PAUSE_READY");
+    if (ready && *ready) {
+        std::ofstream out(ready, std::ios::binary | std::ios::trunc);
+        out << point << '\n';
+    }
+    const char* timeout_text = std::getenv("NIFT_TEST_PAUSE_MS");
+    long long wait_ms = 30000;
+    if (timeout_text && *timeout_text) {
+        char* end = nullptr;
+        const long long parsed = std::strtoll(timeout_text, &end, 10);
+        if (end && *end == '\0' && parsed > 0) wait_ms = parsed;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
+    while (!build_cancel::requested() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+}
+
+void test_hold_cancelled() {
+    const char* setting = std::getenv("NIFT_TEST_HOLD_CANCEL_MS");
+    if (!setting || !*setting) return;
+    char* end = nullptr;
+    const long long ms = std::strtoll(setting, &end, 10);
+    if (end && *end == '\0' && ms > 0 && build_cancel::requested())
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
 void test_crash_point(const char* point, const std::string& page = std::string()) {
     static const char* const spec = std::getenv("NIFT_TEST_CRASH_AT");
     if (!spec || !*spec) return;
@@ -1044,7 +1155,7 @@ void write_page_cache_witness(const fs::path& root, const struct stat& st,
 #endif
 } // namespace
 
-void ProjectInfo::ensure_info_pack_loaded() const {
+void ProjectInfo::ensure_info_pack_loaded(bool load_delta) const {
     std::lock_guard<std::mutex> lock(info_pack_mutex_);
     if (info_pack_checked_) return;
     info_pack_checked_ = true;
@@ -1266,7 +1377,7 @@ void ProjectInfo::ensure_info_pack_loaded() const {
         }
     }
     compact_cache_ = std::move(cache);
-    load_pack_delta_entries();
+    if (load_delta) load_pack_delta_entries(); else compact_delta_clean_ = true;
     if (pack_stats) {
         std::fprintf(stderr, "NIFT_PACK_STATS loaded=1 tracked_count=%llu full_index=%d\n",
                      static_cast<unsigned long long>(compact_cache_->header.tracked_count),
@@ -1278,17 +1389,80 @@ void ProjectInfo::load_pack_delta_entries() const {
     if (!compact_cache_) return;
     CompactCache& cache = *compact_cache_.get();
     compact_delta_clean_ = true;
-    std::vector<std::string> payloads;
     std::error_code delta_ec;
-    if (fs::exists(pack_delta_path(root), delta_ec) && !delta_ec)
-        read_pack_delta_entries(root, payloads, &compact_delta_clean_, cache.header.total_size, cache.header.payload_hash);
-    for (auto& payload : payloads) {
-        auto stored = std::make_unique<std::string>(std::move(payload));
-        std::size_t pos = 0;
+    const fs::path delta_path = pack_delta_path(root);
+    if (!fs::exists(delta_path, delta_ec) || delta_ec) return;
+    std::error_code size_ec;
+    const std::uint64_t file_size = static_cast<std::uint64_t>(fs::file_size(delta_path, size_ec));
+    if (size_ec || file_size < kPackDeltaHeaderSize) { compact_delta_clean_ = false; return; }
+    const char* data = nullptr;
+    std::size_t data_size = 0;
+#ifndef _WIN32
+    const int fd = ::open(delta_path.string().c_str(), O_RDONLY);
+    if (fd < 0) { compact_delta_clean_ = false; return; }
+    struct stat before{};
+    if (::fstat(fd, &before) != 0 || static_cast<std::uint64_t>(before.st_size) != file_size) {
+        ::close(fd); compact_delta_clean_ = false; return;
+    }
+    unsigned char header[kPackDeltaHeaderSize]{};
+    std::size_t header_read = 0;
+    while (header_read < sizeof(header)) {
+        const ssize_t n = ::read(fd, header + header_read, sizeof(header) - header_read);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ::close(fd); compact_delta_clean_ = false; return; }
+        header_read += static_cast<std::size_t>(n);
+    }
+    void* mapped = ::mmap(nullptr, static_cast<std::size_t>(file_size), PROT_READ, MAP_PRIVATE, fd, 0);
+    ::close(fd);
+    if (mapped == MAP_FAILED) { compact_delta_clean_ = false; return; }
+    data = static_cast<const char*>(mapped);
+    data_size = static_cast<std::size_t>(file_size);
+    cache.delta_mapping = mapped;
+    cache.delta_size = data_size;
+#else
+    auto bytes = filesystem::read_file_checked(delta_path);
+    if (!bytes || bytes->size() != file_size) { compact_delta_clean_ = false; return; }
+    cache.delta_fallback = std::move(*bytes);
+    data = cache.delta_fallback.data();
+    data_size = cache.delta_fallback.size();
+#endif
+    if (data_size < kPackDeltaHeaderSize || std::memcmp(data, kPackDeltaMagic, 16) != 0) {
+        compact_delta_clean_ = false; return;
+    }
+    const unsigned char* header_ptr = reinterpret_cast<const unsigned char*>(data);
+    std::uint64_t stored_header_hash = 0;
+    std::memcpy(&stored_header_hash, header_ptr + 48, 8);
+    if (stored_header_hash != pack_delta_header_hash(header_ptr)) { compact_delta_clean_ = false; return; }
+    std::uint64_t base_total = 0, base_hash = 0, valid_size = 0, entry_count = 0;
+    std::memcpy(&base_total, header_ptr + 16, 8);
+    std::memcpy(&base_hash, header_ptr + 24, 8);
+    std::memcpy(&valid_size, header_ptr + 32, 8);
+    std::memcpy(&entry_count, header_ptr + 40, 8);
+    if (base_total != cache.header.total_size || base_hash != cache.header.payload_hash ||
+        valid_size < kPackDeltaHeaderSize || valid_size > file_size) {
+        compact_delta_clean_ = false; return;
+    }
+    if (valid_size != file_size) compact_delta_clean_ = false;
+    std::size_t pos = kPackDeltaHeaderSize;
+    const std::size_t limit = static_cast<std::size_t>(valid_size);
+    std::uint64_t parsed = 0;
+    while (pos < limit) {
+        if (pos + 12 > limit) { compact_delta_clean_ = false; break; }
+        std::uint32_t length = 0; std::uint64_t checksum = 0;
+        std::memcpy(&length, data + pos, 4);
+        std::memcpy(&checksum, data + pos + 4, 8);
+        pos += 12;
+        if (length > (1u << 24) || length > limit - pos) { compact_delta_clean_ = false; break; }
+        if (filesystem::hash_bytes_update(filesystem::kHashBytesSeed, data + pos, length) != checksum) {
+            compact_delta_clean_ = false; break;
+        }
         RawRecordHeader raw_header{};
         const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
-        if (!compact_parse_raw_header(stored->data(), stored->size(), pos, raw_header, name, deps, reqs, absent) ||
-            pos != stored->size()) continue;
+        std::size_t raw_pos = 0;
+        if (!compact_parse_raw_header(data + pos, length, raw_pos, raw_header, name, deps, reqs, absent) ||
+            raw_pos != length) {
+            compact_delta_clean_ = false; break;
+        }
         CompactCache::RawEntry entry;
         entry.name = name; entry.name_length = raw_header.name_length;
         entry.tracked_hash = raw_header.tracked_hash; entry.hooks_hash = raw_header.hooks_hash;
@@ -1297,8 +1471,10 @@ void ProjectInfo::load_pack_delta_entries() const {
         entry.dep_count = raw_header.dep_count; entry.req_count = raw_header.req_count; entry.absent_count = raw_header.absent_count;
         entry.deps = deps; entry.reqs = reqs; entry.absent = absent;
         cache.append_entries[std::string_view(name, raw_header.name_length)] = entry;
-        cache.delta_payloads.push_back(std::move(stored));
+        pos += length;
+        ++parsed;
     }
+    if (pos != limit || parsed != entry_count) compact_delta_clean_ = false;
 }
 
 void ProjectInfo::reset_info_pack() const {
@@ -1309,7 +1485,7 @@ void ProjectInfo::reset_info_pack() const {
 }
 
 
-bool ProjectInfo::merge_pack_shards(bool replace_all) {
+bool ProjectInfo::merge_pack_shards(bool replace_all, bool allow_missing_placeholders, bool skip_delta_compaction) {
     std::vector<std::string> shards;
     {
         std::lock_guard<std::mutex> lock(pack_shards_mutex_);
@@ -1323,6 +1499,7 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
         reset_info_pack();
     };
     if (!info_pack_enabled()) { cleanup(); return true; }
+    mem_stat("merge_shards:enter");
     const std::string db_path_native = db_path.string();
     auto validate_shard = [](const std::string& buffer) -> bool {
         std::size_t pos = 0;
@@ -1354,7 +1531,7 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
         const bool valid = collect_shard_payloads(payloads);
         cleanup();
         if (!valid) return false;
-        return append_pack_delta_entries(root, payloads);
+        return append_pack_delta_entries(root, payloads, !skip_delta_compaction);
     }
     if (tracked.size() > (1ull << 27)) { cleanup(); return false; }
     // Flat tracked-name lookup (index only; no duplicated string keys).
@@ -1507,7 +1684,23 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
         }
         if (pos != buffer.size()) ok = false;
     }
-    if (ok) for (const auto byte : seen) if (!byte) { ok = false; break; }
+    if (ok) {
+        const std::uint32_t empty_list = intern_list(std::vector<std::uint32_t>{});
+        for (std::size_t i = 0; i < seen.size(); ++i) {
+            if (seen[i]) continue;
+            if (!allow_missing_placeholders) { ok = false; break; }
+            // Graceful cancellation of an initial authoritative build: the
+            // completed pages keep their real records; pending pages get a
+            // complex placeholder with no .info.json, so the next build treats
+            // exactly those pages as needing a rebuild.
+            auto& rec = records[i];
+            rec.name_id = append_name(tracked[i].name);
+            rec.flags = CompactCache::kComplex;
+            rec.reqs_list = empty_list;
+            rec.absent_list = empty_list;
+            if (!ok) break;
+        }
+    }
     if (!ok) { cleanup(); return false; }
     CompactCache::Header header{};
     std::memcpy(header.magic, kCompactMagic, sizeof(kCompactMagic));
@@ -1610,7 +1803,228 @@ bool ProjectInfo::merge_pack_shards(bool replace_all) {
         std::error_code ec; fs::remove(temp_path, ec);
     }
     cleanup();
+    mem_stat("merge_shards:done");
     return write_ok;
+}
+
+bool ProjectInfo::fold_authoritative_delta() {
+    if (!authoritative_metadata_ || !info_pack_enabled() || partial_tracked_) return false;
+    const fs::path delta_path = pack_delta_path(root);
+    std::error_code delta_ec;
+    if (!fs::exists(delta_path, delta_ec) || delta_ec) return true;
+    // Load only the base compact cache. The delta overlay is streamed twice
+    // below (validate/latest offsets, then copy the winning raw records), so
+    // the fold never retains an all-pages delta payload copy or overlay map.
+    reset_info_pack();
+    ensure_info_pack_loaded(false);
+    if (!compact_cache_ || !compact_cache_->authoritative) return false;
+    const CompactCache& cc = *compact_cache_;
+    if (!cc.aligned || cc.header.tracked_count != tracked.size()) return false;
+    std::unordered_map<std::string_view, std::size_t> tracked_index;
+    tracked_index.reserve(tracked.size() * 2 + 1);
+    for (std::size_t i = 0; i < tracked.size(); ++i) tracked_index.emplace(std::string_view(tracked[i].name), i);
+    std::error_code size_ec;
+    const std::uint64_t file_size = static_cast<std::uint64_t>(fs::file_size(delta_path, size_ec));
+    if (size_ec || file_size < kPackDeltaHeaderSize) { reset_info_pack(); return false; }
+    std::FILE* delta = std::fopen(delta_path.string().c_str(), "rb");
+    if (!delta) { reset_info_pack(); return false; }
+    auto close_delta = [&]() {
+        if (delta) { std::fclose(delta); delta = nullptr; }
+    };
+    unsigned char header[kPackDeltaHeaderSize]{};
+    if (std::fread(header, 1, sizeof(header), delta) != sizeof(header) ||
+        std::memcmp(header, kPackDeltaMagic, 16) != 0) {
+        close_delta(); reset_info_pack(); return false;
+    }
+    std::uint64_t stored_header_hash = 0;
+    std::memcpy(&stored_header_hash, header + 48, 8);
+    if (stored_header_hash != pack_delta_header_hash(header)) {
+        close_delta(); reset_info_pack(); return false;
+    }
+    std::uint64_t base_total = 0, base_hash = 0, valid_size = 0, entry_count = 0;
+    std::memcpy(&base_total, header + 16, 8);
+    std::memcpy(&base_hash, header + 24, 8);
+    std::memcpy(&valid_size, header + 32, 8);
+    std::memcpy(&entry_count, header + 40, 8);
+    if (base_total != cc.header.total_size || base_hash != cc.header.payload_hash ||
+        valid_size != file_size || valid_size < kPackDeltaHeaderSize) {
+        close_delta(); reset_info_pack(); return false;
+    }
+    std::vector<std::uint64_t> latest_entry(tracked.size(), std::numeric_limits<std::uint64_t>::max());
+    std::vector<unsigned char> payload;
+    std::uint64_t pos = kPackDeltaHeaderSize, parsed = 0;
+    bool valid = true;
+    while (valid && pos < valid_size) {
+        if (pos + 12 > valid_size) { valid = false; break; }
+        const std::uint64_t entry_start = pos;
+        unsigned char entry_header[12]{};
+        if (std::fread(entry_header, 1, 12, delta) != 12) { valid = false; break; }
+        std::uint32_t length = 0; std::uint64_t checksum = 0;
+        std::memcpy(&length, entry_header, 4);
+        std::memcpy(&checksum, entry_header + 4, 8);
+        if (length > (1u << 24) || length > valid_size - pos - 12) { valid = false; break; }
+        payload.resize(length);
+        if (length != 0 && std::fread(payload.data(), 1, length, delta) != length) { valid = false; break; }
+        if (filesystem::hash_bytes_update(filesystem::kHashBytesSeed, payload.data(), length) != checksum) {
+            valid = false; break;
+        }
+        RawRecordHeader raw_header{};
+        const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
+        std::size_t raw_pos = 0;
+        if (!compact_parse_raw_header(reinterpret_cast<const char*>(payload.data()), length, raw_pos,
+                                      raw_header, name, deps, reqs, absent) || raw_pos != length) {
+            valid = false; break;
+        }
+        const auto found = tracked_index.find(std::string_view(name, raw_header.name_length));
+        if (found != tracked_index.end()) latest_entry[found->second] = entry_start;
+        pos += 12 + length;
+        ++parsed;
+    }
+    if (!valid || pos != valid_size || parsed != entry_count) {
+        close_delta(); reset_info_pack(); return false;
+    }
+    const fs::path dir = root / ".nift/public";
+    const unsigned long long fold_pid = static_cast<unsigned long long>(
+#ifdef _WIN32
+        ::_getpid()
+#else
+        ::getpid()
+#endif
+    );
+    std::vector<fs::path> shard_paths;
+    std::size_t shard_index = 0;
+    std::size_t shard_records = 0;
+    std::FILE* out = nullptr;
+    auto current_shard_path = [&]() {
+        return dir / (".fold-shard-" + std::to_string(fold_pid) + "-" + std::to_string(shard_index) + ".tmp");
+    };
+    auto open_shard = [&]() -> bool {
+        out = std::fopen(current_shard_path().string().c_str(), "wb");
+        if (!out) return false;
+        std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
+        return true;
+    };
+    auto close_shard = [&]() -> bool {
+        if (!out) return true;
+        const bool closed = std::fclose(out) == 0;
+        out = nullptr;
+        if (closed) { shard_paths.push_back(current_shard_path()); return true; }
+        std::error_code ec; fs::remove(current_shard_path(), ec);
+        return false;
+    };
+    auto cleanup_shards = [&]() {
+        if (out) { std::fclose(out); out = nullptr; }
+        for (const auto& path : shard_paths) { std::error_code ec; fs::remove(path, ec); }
+        std::error_code ec; fs::remove(current_shard_path(), ec);
+    };
+    auto rotate_if_needed = [&]() -> bool {
+        if (shard_records < 16384) return true;
+        if (!close_shard()) return false;
+        ++shard_index;
+        shard_records = 0;
+        return open_shard();
+    };
+    bool ok = open_shard();
+    std::string buffer;
+    auto append_u32 = [&](std::uint32_t value) {
+        const char* p = reinterpret_cast<const char*>(&value);
+        buffer.append(p, sizeof(value));
+    };
+    auto append_string = [&](std::string_view value) {
+        append_u32(static_cast<std::uint32_t>(value.size()));
+        buffer.append(value.data(), value.size());
+    };
+    auto append_list = [&](std::uint32_t list_id) -> bool {
+        if (list_id >= cc.header.list_count) return false;
+        const auto& list = cc.lists[list_id];
+        if (list.offset > cc.header.list_id_count || list.count > cc.header.list_id_count - list.offset)
+            return false;
+        for (std::uint32_t i = 0; i < list.count; ++i) {
+            const std::uint32_t id = cc.list_ids[list.offset + i];
+            if (id >= cc.header.string_count) return false;
+            append_string(cc.string(id));
+        }
+        return true;
+    };
+    // Base records for pages not overridden by the delta overlay.
+    for (std::size_t i = 0; i < tracked.size() && ok; ++i) {
+        if (latest_entry[i] != std::numeric_limits<std::uint64_t>::max()) continue;
+        const std::string& name = tracked[i].name;
+        RawRecordHeader hdr{};
+        hdr.name_length = static_cast<std::uint32_t>(name.size());
+        const auto& rec = cc.records[i];
+        if (rec.name_id >= cc.header.string_count || cc.string(rec.name_id) != name) { ok = false; break; }
+        if (rec.deps_offset > cc.header.dep_count || rec.deps_count > cc.header.dep_count - rec.deps_offset ||
+            rec.reqs_list >= cc.header.list_count || rec.absent_list >= cc.header.list_count) { ok = false; break; }
+        hdr.flags = rec.flags;
+        hdr.tracked_hash = rec.tracked_hash;
+        hdr.hooks_hash = rec.hooks_hash;
+        hdr.mtime_seconds = rec.mtime_seconds;
+        hdr.mtime_nanoseconds = rec.mtime_nanoseconds;
+        hdr.info_size = rec.info_size;
+        hdr.dep_count = rec.deps_count;
+        hdr.req_count = cc.lists[rec.reqs_list].count;
+        hdr.absent_count = cc.lists[rec.absent_list].count;
+        buffer.resize(sizeof(hdr));
+        std::memcpy(buffer.data(), &hdr, sizeof(hdr));
+        buffer.append(name);
+        for (std::uint32_t d = 0; d < rec.deps_count; ++d) {
+            const std::uint32_t id = cc.dep_ids[rec.deps_offset + d];
+            if (id >= cc.header.string_count) { ok = false; break; }
+            append_string(cc.string(id));
+        }
+        if (ok) ok = append_list(rec.reqs_list) && append_list(rec.absent_list);
+        if (ok && !rotate_if_needed()) { ok = false; break; }
+        if (ok && std::fwrite(buffer.data(), 1, buffer.size(), out) != buffer.size()) ok = false;
+        if (ok) ++shard_records;
+    }
+    // Winning delta records copied verbatim (already checksum/format validated).
+    if (ok && std::fseek(delta, static_cast<long>(kPackDeltaHeaderSize), SEEK_SET) != 0) ok = false;
+    pos = kPackDeltaHeaderSize;
+    parsed = 0;
+    while (ok && pos < valid_size) {
+        const std::uint64_t entry_start = pos;
+        unsigned char entry_header[12]{};
+        if (std::fread(entry_header, 1, 12, delta) != 12) { ok = false; break; }
+        std::uint32_t length = 0; std::uint64_t checksum = 0;
+        std::memcpy(&length, entry_header, 4);
+        std::memcpy(&checksum, entry_header + 4, 8);
+        if (length > (1u << 24) || length > valid_size - pos - 12) { ok = false; break; }
+        payload.resize(length);
+        if (length != 0 && std::fread(payload.data(), 1, length, delta) != length) { ok = false; break; }
+        if (filesystem::hash_bytes_update(filesystem::kHashBytesSeed, payload.data(), length) != checksum) {
+            ok = false; break;
+        }
+        RawRecordHeader raw_header{};
+        const char* name = nullptr; const char* deps = nullptr; const char* reqs = nullptr; const char* absent = nullptr;
+        std::size_t raw_pos = 0;
+        if (!compact_parse_raw_header(reinterpret_cast<const char*>(payload.data()), length, raw_pos,
+                                      raw_header, name, deps, reqs, absent) || raw_pos != length) {
+            ok = false; break;
+        }
+        const auto found = tracked_index.find(std::string_view(name, raw_header.name_length));
+        if (found != tracked_index.end() && latest_entry[found->second] == entry_start) {
+            if (!rotate_if_needed()) { ok = false; break; }
+            if (length != 0 && std::fwrite(payload.data(), 1, length, out) != length) { ok = false; break; }
+            ++shard_records;
+        }
+        pos += 12 + length;
+        ++parsed;
+    }
+    if (ok && (pos != valid_size || parsed != entry_count)) ok = false;
+    close_delta();
+    if (ok) ok = close_shard();
+    else cleanup_shards();
+    if (!ok) { cleanup_shards(); reset_info_pack(); return false; }
+    {
+        std::lock_guard<std::mutex> lock(pack_shards_mutex_);
+        pack_shard_paths_.insert(pack_shard_paths_.end(), shard_paths.begin(), shard_paths.end());
+    }
+    reset_info_pack();
+#if defined(__GLIBC__)
+    ::malloc_trim(0);
+#endif
+    return merge_pack_shards(true);
 }
 
 void ProjectInfo::ensure_dir_snapshot_loaded() const {
@@ -1761,26 +2175,20 @@ bool ProjectInfo::lightweight_mutate(const std::vector<project_read::TrackingMut
 }
 bool ProjectInfo::prune_failed_names(const std::vector<std::string>& removed) const {
     if (removed.empty()) return true;
-    std::unordered_set<std::string> current;
-    if (!read_failed_list(failed_pages_path(), current)) {
+    std::unordered_set<std::string> current, pending;
+    if (!read_failed_list(failed_pages_path(), current, &pending)) {
         // Damaged list: leave recovery to the next full build.
         return true;
     }
     bool changed = false;
-    for (const auto& name : removed) if (current.erase(name)) changed = true;
+    for (const auto& name : removed) {
+        if (current.erase(name)) changed = true;
+        if (pending.erase(name)) changed = true;
+    }
     if (!changed) return true;
     const fs::path path = failed_pages_path();
-    if (current.empty()) return filesystem::remove_owned_file(path);
-    std::set<std::string> sorted(current.begin(), current.end());
-    std::string output = "{\n  \"failed\": [";
-    std::size_t index = 0;
-    for (const auto& name : sorted) {
-        output += index++ ? ",\n    \"" : "\n    \"";
-        output += name;
-        output += '"';
-    }
-    output += sorted.empty() ? "]}\n" : "\n  ]}\n";
-    return filesystem::write_file(path, output);
+    if (current.empty() && pending.empty()) return filesystem::remove_owned_file(path);
+    return filesystem::write_readonly_file(path, page_list_json(current, pending));
 }
 
 bool ProjectInfo::open() { return open_impl(nullptr); }
@@ -1854,9 +2262,10 @@ bool ProjectInfo::open_authoritative_fast() {
     ensure_dir_snapshot_loaded();
     if (!dir_snapshot_loaded_ || dir_snapshot_.empty()) return fail();
     {
-        std::unordered_set<std::string> failed;
-        if (!read_failed_list(failed_pages_path(), failed) || !failed.empty()) return fail();
+        std::unordered_set<std::string> failed, pending;
+        if (!read_failed_list(failed_pages_path(), failed, &pending) || !failed.empty() || !pending.empty()) return fail();
         failed_pages_.clear();
+        pending_pages_.clear();
         failed_pages_dirty_ = false;
     }
     AuthFastSidecar side{};
@@ -1962,7 +2371,9 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
     }
     bool ok=load_config() && load_tracking() && watch_->load(root);
     if(ok){
+        mem_stat("open:tracked+watch");
         reload_identity_catalogue();load_failed_pages();ensure_info_pack_loaded();ensure_dir_snapshot_loaded();
+        mem_stat("open:page-cache+dir-snapshot");
         if (info_pack_enabled() && !config.strict_values) {
             const fs::path marker = root / ".nift/public/authoritative-metadata";
             if (filesystem::path_exists(marker)) {
@@ -2047,7 +2458,8 @@ bool ProjectInfo::finalize_authoritative_metadata() {
     const fs::path marker = root / ".nift/public/authoritative-metadata";
     if (!filesystem::write_file(marker, "NIFT authoritative metadata v1\n")) return false;
     converted_authoritative_ = false;
-    (void)write_authoritative_fast_sidecar();
+    test_cancel_pause("before-sidecar");
+    if (!build_cancel::requested()) (void)write_authoritative_fast_sidecar();
     return true;
 }
 
@@ -2774,6 +3186,42 @@ std::string ProjectInfo::relative(const fs::path& path) const {
     return project_read::relative_of(root, path);
 }
 
+namespace {
+void mem_stat(const char* phase) {
+    static const bool enabled = [] {
+        const char* value = std::getenv("NIFT_MEM_STATS");
+        return value && *value && std::string(value) != "0";
+    }();
+    if (!enabled) return;
+#ifndef _WIN32
+    auto read_metric = [](const char* file, const char* key) -> long long {
+        std::FILE* in = std::fopen(file, "r");
+        if (!in) return -1;
+        char line[256]{};
+        long long value = -1;
+        const std::size_t keylen = std::strlen(key);
+        while (std::fgets(line, sizeof(line), in)) {
+            if (std::strncmp(line, key, keylen) == 0) {
+                const char* q = line + keylen;
+                while (*q == ' ' || *q == '\t' || *q == ':') ++q;
+                value = std::strtoll(q, nullptr, 10);
+                break;
+            }
+        }
+        std::fclose(in);
+        return value;
+    };
+    const long long rss = read_metric("/proc/self/status", "VmRSS:");
+    const long long hwm = read_metric("/proc/self/status", "VmHWM:");
+    const long long anon = read_metric("/proc/self/smaps_rollup", "Anonymous:");
+    const long long resident = read_metric("/proc/self/smaps_rollup", "Rss:");
+    const long long shared_clean = read_metric("/proc/self/smaps_rollup", "Shared_Clean:");
+    const long long private_clean = read_metric("/proc/self/smaps_rollup", "Private_Clean:");
+    std::fprintf(stderr, "NIFT_MEM_STATS phase=%s rss_kib=%lld hwm_kib=%lld anon_kib=%lld file_kib=%lld resident_kib=%lld\n",
+                 phase, rss, hwm, anon, shared_clean + private_clean, resident);
+#endif
+}
+}
 const std::string* ProjectInfo::read_shared_source(const fs::path& path) const {
     if (content_root_absent_ && !content_root_prefix_.empty()) {
 #ifndef _WIN32
@@ -2785,18 +3233,20 @@ const std::string* ProjectInfo::read_shared_source(const fs::path& path) const {
             path_text.compare(0, content_root_prefix_.size(), content_root_prefix_) == 0) return nullptr;
     }
     const std::string key = build_cache_key(path, has_build_dependencies);
+    const bool capture_status = config.incremental_mode == "hybrid" || config.incremental_mode == "hybrid-exp";
     if (has_build_dependencies) {
         // Keep an in-flight read from publishing old output bytes after a
         // producer has invalidated that identity at scheduler completion.
         std::lock_guard<std::mutex> lock(source_cache_mutex_);
         const auto existing = shared_source_cache_.find(key);
         if (existing != shared_source_cache_.end()) return existing->second.get();
-        const auto observed = filesystem::dependency_status(path);
+        filesystem::DependencyStatus observed;
+        if (capture_status) observed = filesystem::dependency_status(path);
         const auto read = filesystem::read_file_checked(path);
         if (!read) return nullptr;
         auto contents = std::make_unique<const std::string>(*read);
         const auto result = contents.get();
-        observed_source_statuses_.emplace(result, observed);
+        if (capture_status) observed_source_statuses_.emplace(result, observed);
         shared_source_cache_.emplace(key, std::move(contents));
         return result;
     }
@@ -2810,7 +3260,11 @@ const std::string* ProjectInfo::read_shared_source(const fs::path& path) const {
     // (only successful reads are cached; the error path re-probes per render).
     // Do not convert a failed read into an empty file: that would silently
     // render unreadable content as empty instead of reporting it.
-    const auto observed = filesystem::dependency_status(path);
+    // Pre-read metadata status is only needed by hybrid metadata
+    // certification; retaining it for modified/hash builds duplicated one
+    // DependencyStatus per unique source (the v4.23 full-build RSS regression).
+    filesystem::DependencyStatus observed;
+    if (capture_status) observed = filesystem::dependency_status(path);
     const auto read = filesystem::read_file_checked(path);
     if (!read.has_value()) return nullptr;
     auto contents = std::make_unique<const std::string>(*read);
@@ -2819,7 +3273,7 @@ const std::string* ProjectInfo::read_shared_source(const fs::path& path) const {
         std::lock_guard<std::mutex> lock(source_cache_mutex_);
         auto [it, inserted] = shared_source_cache_.emplace(key, std::move(contents));
         if (!inserted) result = it->second.get();
-        else observed_source_statuses_.emplace(result, observed);
+        else if (capture_status) observed_source_statuses_.emplace(result, observed);
     }
     return result;
 }
@@ -4272,6 +4726,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
         if (fast_paths_ready) {
             std::vector<std::string> reasons;
             if (!failed_pages_.empty() && failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+            if (!pending_pages_.empty() && pending_pages_.count(info.name)) reasons.push_back("previous build was interrupted before this page completed");
             {
               const std::string_view output_parent_view = relative_parent_view(fast_output_rel);
               bool output_checked = false;
@@ -4596,7 +5051,7 @@ std::vector<std::string> ProjectInfo::build_reasons(const TrackedInfo& info, Dep
 bool ProjectInfo::authoritative_fast_validate() {
 #ifndef _WIN32
     if (!authoritative_fast_loaded_ || !compact_cache_ || !compact_cache_->authoritative) return false;
-    if (!failed_pages_.empty() || failed_pages_dirty_ || !compact_delta_clean_) return false;
+    if (!failed_pages_.empty() || !pending_pages_.empty() || failed_pages_dirty_ || !compact_delta_clean_) return false;
     const CompactCache& cc = *compact_cache_;
     if (cc.header.append_size != 0 || cc.header.tracked_count != total_tracked_count_) return false;
     const std::uint64_t empty_generic = compact_hooks_hash(std::string_view{}, true);
@@ -4701,6 +5156,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         if (output_rel.empty()) output_rel = relative(output_path(info));
         if (auto authoritative_reasons = authoritative_page_reasons(info, content_rel, output_rel, cache)) {
             if (!failed_pages_.empty() && failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+            if (!pending_pages_.empty() && pending_pages_.count(info.name)) reasons.push_back("previous build was interrupted before this page completed");
             if (!filesystem::path_exists(output_path(info))) reasons.push_back("generated output is missing");
             reasons.insert(reasons.end(), authoritative_reasons->begin(), authoritative_reasons->end());
             return reasons;
@@ -4719,6 +5175,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
     // D-020: a page whose last build failed keeps its last-good output and
     // page-info, and is rebuilt whatever else is (un)changed.
     if (failed_pages_.count(info.name)) reasons.push_back("previous build of this page failed");
+    if (pending_pages_.count(info.name)) reasons.push_back("previous build was interrupted before this page completed");
 
 #ifndef _WIN32
     if (!fast_output.empty() && !fast_page_info.empty()) {
@@ -5229,10 +5686,61 @@ void ProjectInfo::read_observation_reasons(const json::Document& document, std::
 
 void ProjectInfo::remove_obsolete_info_files() {
     if (!authoritative_metadata_) return;
+    // Collect the existing per-page metadata files from the metadata output
+    // tree instead of probing every tracked path or faulting the whole mapped
+    // page-cache on a large authoritative project. Most pages have no
+    // .info.json; on 17.5M pages the old unconditional record walk added the
+    // full page-cache size to RSS and 17.5M useless unlink calls.
+    std::unordered_set<fs::path> info_files;
+    bool scanned = false;
+    bool overflow = false;
+    const fs::path configured_output(config.output_dir);
+    if (!configured_output.is_absolute()) {
+        fs::path relative_output = configured_output.lexically_normal();
+        const fs::path meta_root = (root / ".nift" / relative_output).lexically_normal();
+        if (!relative_output.empty() && relative_output != "." && filesystem::path_within(root, meta_root)) {
+            std::error_code ec;
+            if (fs::is_directory(meta_root, ec) && !ec) {
+                for (fs::recursive_directory_iterator it(meta_root, fs::directory_options::skip_permission_denied, ec), last;
+                     !ec && it != last; it.increment(ec)) {
+                    std::error_code entry_ec;
+                    if (!it->is_regular_file(entry_ec) || entry_ec) continue;
+                    const fs::path path = it->path().lexically_normal();
+                    const std::string filename = path.filename().generic_string();
+                    constexpr const char* suffix = ".info.json";
+                    if (filename.size() > std::char_traits<char>::length(suffix) &&
+                        filename.compare(filename.size() - std::char_traits<char>::length(suffix),
+                                         std::char_traits<char>::length(suffix), suffix) == 0) {
+                        if (info_files.size() >= 65536) { overflow = true; break; }
+                        info_files.insert(path);
+                    }
+                }
+                if (!ec) scanned = true;
+            } else if (!ec) {
+                scanned = true; // metadata output directory does not exist: no info files
+            }
+            if (ec) {
+                info_files.clear();
+                scanned = false;
+            }
+        }
+    }
+    auto page_info_path = [&](const TrackedInfo& info) -> fs::path { return info_path(info).lexically_normal(); };
+    if (overflow) { info_files.clear(); scanned = false; }
+    auto present = [&](const TrackedInfo& info) -> bool {
+        if (scanned) return info_files.count(page_info_path(info)) != 0;
+        return filesystem::path_exists(page_info_path(info));
+    };
+    bool any_info = false;
+    for (const auto& info : tracked) {
+        if (present(info)) { any_info = true; break; }
+    }
+    if (!any_info) return;
     ensure_info_pack_loaded();
     if (!compact_cache_ || !compact_cache_->authoritative) return;
     const CompactCache& cache = *compact_cache_;
     for (const auto& info : tracked) {
+        if (!present(info)) continue;
         bool found = false;
         bool complex = false;
         const auto appended = cache.append_entries.find(info.name);
@@ -5254,7 +5762,7 @@ void ProjectInfo::remove_obsolete_info_files() {
         }
         if (found && !complex) {
             std::error_code ec;
-            filesystem::remove_owned_file(info_path(info));
+            filesystem::remove_owned_file(page_info_path(info));
         }
     }
 }
@@ -5475,10 +5983,14 @@ struct ProjectInfo::PageAttempt {
 fs::path ProjectInfo::failed_pages_path() const { return root / ".nift/failed.json"; }
 
 namespace {
-// Reads .nift/failed.json: {"failed": ["<tracked name>", ...]}. Returns false
-// when the file exists but is not exactly that shape (damaged).
-bool read_failed_list(const fs::path& path, std::unordered_set<std::string>& names) {
+// Reads .nift/failed.json:
+//   {"failed": ["<tracked name>", ...], "pending": ["<tracked name>", ...]}
+// "pending" is optional (older files contain only "failed"). Returns false when
+// the file exists but is not exactly that shape (damaged).
+bool read_failed_list(const fs::path& path, std::unordered_set<std::string>& names,
+                      std::unordered_set<std::string>* pending) {
     names.clear();
+    if (pending) pending->clear();
     if (!filesystem::path_exists(path)) return true;
     json::Document document;
     std::string error;
@@ -5486,10 +5998,41 @@ bool read_failed_list(const fs::path& path, std::unordered_set<std::string>& nam
         !document.has("failed") || !document["failed"].is_array())
         return false;
     for (const auto& value : document["failed"].array) {
-        if (!value.is_string()) { names.clear(); return false; }
+        if (!value.is_string()) { names.clear(); if (pending) pending->clear(); return false; }
         names.insert(value.string);
     }
+    if (pending && document.has("pending")) {
+        if (!document["pending"].is_array()) { names.clear(); pending->clear(); return false; }
+        for (const auto& value : document["pending"].array) {
+            if (!value.is_string()) { names.clear(); pending->clear(); return false; }
+            pending->insert(value.string);
+        }
+    }
     return true;
+}
+
+std::string page_list_json(const std::unordered_set<std::string>& failed,
+                           const std::unordered_set<std::string>& pending) {
+    auto write_array = [](std::string& out, const char* key,
+                          const std::unordered_set<std::string>& names, bool comma) {
+        if (comma) out += ",\n";
+        out += "  \"";
+        out += key;
+        out += "\": [";
+        std::set<std::string> sorted(names.begin(), names.end());
+        std::size_t index = 0;
+        for (const auto& name : sorted) {
+            out += index++ ? ",\n    \"" : "\n    \"";
+            json::Document::append_escaped_string(out, name);
+            out += "\"";
+        }
+        out += sorted.empty() ? "]" : "\n  ]";
+    };
+    std::string output = "{\n";
+    write_array(output, "failed", failed, false);
+    if (!pending.empty()) write_array(output, "pending", pending, true);
+    output += "\n}\n";
+    return output;
 }
 
 // Puts a backed-up last-good output back. A symlinked output is written back
@@ -5513,58 +6056,61 @@ bool restore_output(const fs::path& backup, const fs::path& path, bool recover_s
 
 void ProjectInfo::load_failed_pages() {
     failed_pages_dirty_ = false;
-    if (!read_failed_list(failed_pages_path(), failed_pages_)) {
+    if (!read_failed_list(failed_pages_path(), failed_pages_, &pending_pages_)) {
         // Damaged list: conservatively treat every tracked page as failed (a
         // full rebuild) and rewrite the list on the next build.
         failed_pages_.clear();
+        pending_pages_.clear();
         for (const auto& info : tracked) failed_pages_.insert(info.name);
         failed_pages_dirty_ = true;
     }
 }
 
 bool ProjectInfo::save_failed_pages(const std::unordered_set<std::string>& succeeded,
-                                    const std::unordered_set<std::string>& failed) {
-    // Merge with the list as it is on disk now (a long-lived ProjectInfo, such
-    // as the automation API's, must not overwrite entries another process
+                                    const std::unordered_set<std::string>& failed,
+                                    const std::unordered_set<std::string>& pending) {
+    // Merge with the lists as they are on disk now (a long-lived ProjectInfo,
+    // such as the automation API's, must not overwrite entries another process
     // recorded), apply this build's outcome, and drop names no longer tracked.
-    std::unordered_set<std::string> merged;
-    if (!read_failed_list(failed_pages_path(), merged)) {
+    std::unordered_set<std::string> merged_failed, merged_pending;
+    if (!read_failed_list(failed_pages_path(), merged_failed, &merged_pending)) {
         if (partial_tracked_) return false;
-        for (const auto& info : tracked) merged.insert(info.name);
+        for (const auto& info : tracked) merged_failed.insert(info.name);
+        merged_pending.clear();
     }
-    for (const auto& name : succeeded) merged.erase(name);
-    merged.insert(failed.begin(), failed.end());
+    for (const auto& name : succeeded) { merged_failed.erase(name); merged_pending.erase(name); }
+    merged_failed.insert(failed.begin(), failed.end());
+    merged_pending.insert(pending.begin(), pending.end());
     if (!partial_tracked_) {
-        for (auto it = merged.begin(); it != merged.end();)
-            it = find(*it) ? std::next(it) : merged.erase(it);
+        for (auto it = merged_failed.begin(); it != merged_failed.end();)
+            it = find(*it) ? std::next(it) : merged_failed.erase(it);
+        for (auto it = merged_pending.begin(); it != merged_pending.end();)
+            it = find(*it) ? std::next(it) : merged_pending.erase(it);
     }
-    failed_pages_ = merged;
+    failed_pages_ = merged_failed;
+    pending_pages_ = merged_pending;
     failed_pages_dirty_ = false;
     const fs::path path = failed_pages_path();
-    if (merged.empty()) return filesystem::remove_owned_file(path);
-    std::set<std::string> sorted(merged.begin(), merged.end());
-    std::string output = "{\n  \"failed\": [";
-    std::size_t index = 0;
-    for (const auto& name : sorted) {
-        output += index++ ? ",\n    \"" : "\n    \"";
-        json::Document::append_escaped_string(output, name);
-        output += "\"";
-    }
-    output += "\n  ]\n}\n";
-    return filesystem::write_readonly_file(path, output);
+    if (merged_failed.empty() && merged_pending.empty()) return filesystem::remove_owned_file(path);
+    return filesystem::write_readonly_file(path, page_list_json(merged_failed, merged_pending));
 }
 
 bool ProjectInfo::prune_failed_pages() {
     if (partial_tracked_) return true;
     // Keeps "absent when empty" and drops untracked names on every build and
     // on untrack/rm/mv, so a re-tracked name starts clean.
-    std::unordered_set<std::string> current;
-    const bool readable = read_failed_list(failed_pages_path(), current);
-    if (readable && current.empty()) { failed_pages_.clear(); return true; }
+    std::unordered_set<std::string> current_failed, current_pending;
+    const bool readable = read_failed_list(failed_pages_path(), current_failed, &current_pending);
+    if (readable && current_failed.empty() && current_pending.empty()) {
+        failed_pages_.clear();
+        pending_pages_.clear();
+        return true;
+    }
     bool stale = !readable;
-    for (const auto& name : current) if (!find(name)) stale = true;
+    for (const auto& name : current_failed) if (!find(name)) stale = true;
+    for (const auto& name : current_pending) if (!find(name)) stale = true;
     if (!stale) return true;
-    return save_failed_pages({}, {});
+    return save_failed_pages({}, {}, {});
 }
 
 void ProjectInfo::settle_failed_page(const TrackedInfo& info, const PageAttempt& attempt) {
@@ -5611,6 +6157,9 @@ std::size_t recorded_pagination_pages(const fs::path& page_info) {
 
 bool ProjectInfo::build_one(TrackedInfo& info, std::optional<BuildError>* out_error, std::vector<std::string>* identities) {
     PageAttempt attempt;
+    if (build_cancel::requested()) return false;
+    test_cancel_pause("page-start", info.name);
+    if (build_cancel::requested()) return false;
     // The previous pagination page count is historical state required for
     // stale-output cleanup: when pagination is removed or its page count
     // decreases, page-2..N outputs from the previous build must be removed.
@@ -5650,11 +6199,29 @@ bool ProjectInfo::build_one(TrackedInfo& info, std::optional<BuildError>* out_er
         test_crash_point("page-done", info.name);
         return true;
     }
+    if (build_cancel::requested()) {
+        // Cancelled page: abandon it without certifying metadata. Restore the
+        // last-good scripted outputs and remove new pagination pages, but do
+        // not record a build failure; the page remains dirty/pending.
+        bool consistent = true;
+        if (attempt.scripted) {
+            for (const auto& [path, backup] : attempt.backups)
+                if (backup && !restore_output(*backup, path, !partial_tracked_)) consistent = false;
+        }
+        for (std::size_t page = std::max<std::size_t>(2, attempt.previous_pages + 1); page <= attempt.written_pages; ++page)
+            if (!filesystem::remove_owned_file(pagination_output_path(info, page))) consistent = false;
+        if (has_build_dependencies)
+            for (std::size_t page = 1; page <= std::max({std::size_t(1), attempt.previous_pages, attempt.written_pages}); ++page)
+                invalidate_output_caches(pagination_output_path(info, page));
+        if (!consistent) mark_unresolved();
+        return false;
+    }
     settle_failed_page(info, attempt);
     return false;
 }
 
 bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>* out_error, std::vector<std::string>* identities, PageAttempt& attempt) {
+    if (build_cancel::requested()) return false;
     const nift::trace::ContextGuard trace_context(info.name);
     std::map<std::string,std::string> snapshots;
     const bool hashing = config.incremental_mode != "modified";
@@ -5664,7 +6231,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     if (hashing) for (const auto& path : declared) snapshots[path] = std::to_string(filesystem::hash_path(root/path));
     std::set<std::string> legacy_dependencies;
     std::string legacy_error;
-    if(!nift_hooks::run_file_hooks(root,info,"pre",current_hook_mode_,legacy_error,&legacy_dependencies,hashing ? &snapshots : nullptr,&declared)){report_build_error({info.name,{},0,legacy_error},out_error);return false;}
+    if(!nift_hooks::run_file_hooks(root,info,"pre",current_hook_mode_,legacy_error,&legacy_dependencies,hashing ? &snapshots : nullptr,&declared)){if(build_cancel::requested())return false;report_build_error({info.name,{},0,legacy_error},out_error);return false;}
+    if(build_cancel::requested())return false;
 
     // The previous pagination page count is historical state required for
     // stale-output cleanup: when pagination is removed or its page count
@@ -5676,6 +6244,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     const fs::path content = content_path(info);
 
     ProjectInfoHost host(*this);
+    host.page_content_path = content.lexically_normal();
     host.observe_dependencies = hashing;
     host.capture_observation_status = config.incremental_mode == "hybrid" || config.incremental_mode == "hybrid-exp";
     std::set<std::string> hook_dependencies;
@@ -5695,6 +6264,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         }
     };
     auto item_script = [&](const std::string& phase, RenderResult* returned=nullptr) {
+        if(build_cancel::requested())return false;
         auto it=info.build_hooks_value().find(phase); std::string path;
         if(it!=info.build_hooks_value().end())path=it->second;
         else {auto found=info.pipeline().discovered_hooks.find(phase);if(found!=info.pipeline().discovered_hooks.end())path=found->second;}
@@ -5718,6 +6288,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
             // default for build scripts; keep the invocation binding equal.
             if (nift::rt::run_script_on_vm(source_bytes, source, "<repl>", {}, vm_exit, &vm_host.env)) {
                 if (vm_exit != 0) {
+                    if(build_cancel::requested())return false;
                     report_build_error({info.name, source, 0, "build script failed on the VM"}, out_error);
                     return false;
                 }
@@ -5730,7 +6301,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
             Parser script(host,info);
             rr=script.run_script(source_bytes,source,true);
         }
-        if(!rr.ok){report_build_error(rr.error,out_error);return false;}
+        if(!rr.ok){if(build_cancel::requested())return false;report_build_error(rr.error,out_error);return false;}
         hook_dependencies.insert(relative(source));hook_dependencies.insert(rr.dependencies.begin(),rr.dependencies.end());
         // CP02: dynamic reads in build scripts invalidate the page like reads in it.
         hook_reqs.insert(rr.reqs.begin(),rr.reqs.end());hook_observed.merge(rr.observed);
@@ -5738,6 +6309,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
         return true;
     };
     if(!item_script("pre-build"))return false;
+    if(build_cancel::requested())return false;
     std::error_code content_status_error;
     const fs::file_status content_status = content_root_absent_ ? fs::file_status(fs::file_type::not_found) : fs::status(content, content_status_error);
     const bool content_exists = !content_root_absent_ && !content_status_error && fs::exists(content_status);
@@ -5749,7 +6321,7 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     const bool custom=info.build_hooks_value().count("build")||info.pipeline().discovered_hooks.count("build");
     RenderResult result;
     PageSiteRecord site_record;
-    if(custom){attempt.written_pages=1;if(!item_script("build",&result))return false;if(filesystem::path_exists(content))result.dependencies.insert(relative(content));}
+    if(custom){attempt.written_pages=1;if(!item_script("build",&result))return false;if(build_cancel::requested())return false;if(filesystem::path_exists(content))result.dependencies.insert(relative(content));}
     else {
         // Parse inline metadata and render from the same observed bytes.
         // Hooks still read after any preceding hook edits.
@@ -5764,7 +6336,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     }
     result.dependencies.insert(hook_dependencies.begin(),hook_dependencies.end());
     result.dependencies.insert(legacy_dependencies.begin(),legacy_dependencies.end());
-    if (!result.ok) { report_build_error(result.error, out_error); return false; }
+    if (!result.ok) { if(build_cancel::requested())return false; report_build_error(result.error, out_error); return false; }
+    if (build_cancel::requested()) return false;
     absorb_hook_observations(result);
     if (content_root_absent_ && !content_root_relative_.empty()) {
         result.observed.absent.insert(content_root_relative_);
@@ -5817,6 +6390,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     // First recovery-relevant derived mutation of this page (outputs). The
     // flag is set BEFORE the write: an interruption during the write is
     // precisely the case the marker must protect.
+    test_cancel_pause("page-rendered", info.name);
+    if (build_cancel::requested()) return false;
     test_crash_point("page-rendered", info.name);
     mark_mutation();
     attempt.written_pages = std::max<std::size_t>(1, result.pagination_outputs.size());
@@ -5849,8 +6424,11 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     }
 
     test_crash_point("page-output", info.name);
+    test_cancel_pause("page-output", info.name);
+    if (build_cancel::requested()) return false;
     if(!item_script("post-build"))return false;
-    if(!nift_hooks::run_file_hooks(root,info,"post",current_hook_mode_,legacy_error,&legacy_dependencies,hashing ? &snapshots : nullptr,&result.dependencies)){report_build_error({info.name,{},0,legacy_error},out_error);return false;}
+    if(!nift_hooks::run_file_hooks(root,info,"post",current_hook_mode_,legacy_error,&legacy_dependencies,hashing ? &snapshots : nullptr,&result.dependencies)){if(build_cancel::requested())return false;report_build_error({info.name,{},0,legacy_error},out_error);return false;}
+    if (build_cancel::requested()) return false;
     if(custom){std::error_code ec;if(!filesystem::path_within(root,output)||!fs::is_regular_file(output,ec)||ec){report_build_error({info.name,output,0,"custom post-build removed the tracked output"},out_error);return false;}}
     if (!custom) {
         for (std::size_t page = 1; page <= std::max<std::size_t>(1,result.pagination_outputs.size()); ++page) {
@@ -5901,6 +6479,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     }
 
     test_crash_point("page-post", info.name);
+    test_cancel_pause("page-post", info.name);
+    if (build_cancel::requested()) return false;
     fs::path sidecar_path=content_path(info);sidecar_path.replace_extension(".deps.json");
     bool certificate_valid=false;
     if(authoritative_sidecar.present){
@@ -5931,7 +6511,8 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     return true;
 }
 
-int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count) {
+int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targeted, bool full_detail, std::size_t requested_count,
+                            bool record_unfinished_pending, bool defer_delta_compaction) {
     last_build_settled_ = false;
     content_root_absent_ = false;
     content_root_prefix_.clear();
@@ -5957,7 +6538,9 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         }
     }
     const bool content_root_started_absent = content_root_absent_;
+    mem_stat("build_many:enter");
     if (!partial_tracked_) ensure_info_pack_loaded();
+    mem_stat("build_many:after-info-pack");
     { std::lock_guard<std::mutex> lock(output_listing_mutex_); output_dir_listings_.clear(); }
     std::vector<BuildJob> expanded_jobs;
     if(has_build_dependencies) {
@@ -5968,10 +6551,13 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         if(!targeted)for(auto& info:tracked)if(included.insert(info.name).second)jobs.push_back({&info,{},true});
         DependencyStatusCache prerequisite_cache;
         // Iterate closure; up-to-date prerequisites require no execution.
-        for(std::size_t i=0;i<jobs.size();++i) for(const auto& name:jobs[i].info->pipeline().depends) {
-            auto* prerequisite=find(name);
-            if(!prerequisite){console::error("unknown build prerequisite '"+name+"'");return 1;}
-            if(included.insert(name).second){auto reasons=build_reasons(*prerequisite,&prerequisite_cache);const bool clean=reasons.empty();jobs.push_back({prerequisite,std::move(reasons),clean});}
+        for(std::size_t i=0;i<jobs.size();++i) {
+            if ((i & 1023u) == 0 && build_cancel::requested()) break;
+            for(const auto& name:jobs[i].info->pipeline().depends) {
+                auto* prerequisite=find(name);
+                if(!prerequisite){console::error("unknown build prerequisite '"+name+"'");return 1;}
+                if(included.insert(name).second){auto reasons=build_reasons(*prerequisite,&prerequisite_cache);const bool clean=reasons.empty();jobs.push_back({prerequisite,std::move(reasons),clean});}
+            }
         }
     }
     const auto& jobs=has_build_dependencies?expanded_jobs:initial_jobs;
@@ -6068,9 +6654,10 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     auto worker = [&] {
         DependencyStatusCache worker_cache;
         while (true) {
+            if (build_cancel::requested()) break;
             std::size_t index;
-            if(has_build_dependencies){const auto lock_started=scheduler_stats?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};std::unique_lock<std::mutex> lock(scheduler_mutex);if(scheduler_stats){lock_wait_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-lock_started).count();}while(ready_cursor==ready.size()&&remaining!=0){scheduler_cv.wait(lock);if(scheduler_stats)++wakeups;}if(!remaining)break;index=ready[ready_cursor++];if(scheduler_stats){++active;peak_active=std::max(peak_active,active);}}
-            else {index=next.fetch_add(1);if(index>=jobs.size())break;}
+            if(has_build_dependencies){const auto lock_started=scheduler_stats?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};std::unique_lock<std::mutex> lock(scheduler_mutex);if(scheduler_stats){lock_wait_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-lock_started).count();}while(ready_cursor==ready.size()&&remaining!=0&&!build_cancel::requested()){scheduler_cv.wait_for(lock,std::chrono::milliseconds(20));if(scheduler_stats)++wakeups;}if(build_cancel::requested()||!remaining)break;index=ready[ready_cursor++];if(scheduler_stats){++active;peak_active=std::max(peak_active,active);}}
+            else {index=next.fetch_add(1);if(index>=jobs.size()||build_cancel::requested())break;}
             if(has_build_dependencies&&blocked[index]){complete_job(index);continue;}
             if(jobs[index].validation_only) {
                 if(prerequisite_executed[index]) {
@@ -6094,6 +6681,9 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     };
 
     std::atomic<unsigned long long> pack_shard_counter{0};
+    std::atomic<std::size_t> finished_workers{0};
+    std::mutex finished_mutex;
+    std::condition_variable finished_cv;
     auto pack_worker = [&] {
         ActivePackShard shard;
         shard.project = this;
@@ -6106,11 +6696,90 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
             std::lock_guard<std::mutex> lock(pack_shards_mutex_);
             pack_shard_paths_.push_back(shard.path);
         }
+        finished_workers.fetch_add(1, std::memory_order_release);
+        finished_cv.notify_all();
     };
     std::vector<std::thread> workers;
     workers.reserve(thread_count);
     for (std::size_t i = 0; i < thread_count; ++i) workers.emplace_back(pack_worker);
+    {
+        long long grace_ms = 5000;
+        if (const char* configured = std::getenv("NIFT_CANCEL_GRACE_MS"); configured && *configured) {
+            char* end = nullptr;
+            const long long parsed = std::strtoll(configured, &end, 10);
+            if (end && *end == '\0' && parsed > 0) grace_ms = parsed;
+        }
+        std::unique_lock<std::mutex> lock(finished_mutex);
+        bool cancel_deadline_started = false;
+        auto cancel_deadline = std::chrono::steady_clock::time_point{};
+        while (finished_workers.load(std::memory_order_acquire) < workers.size()) {
+            if (build_cancel::requested()) {
+                scheduler_cv.notify_all();
+                const auto now = std::chrono::steady_clock::now();
+                if (!cancel_deadline_started) {
+                    cancel_deadline = now + std::chrono::milliseconds(grace_ms);
+                    cancel_deadline_started = true;
+                }
+                if (now >= cancel_deadline) build_cancel::force_abort();
+                finished_cv.wait_until(lock, std::min(cancel_deadline, now + std::chrono::milliseconds(50)));
+            } else {
+                finished_cv.wait_for(lock, std::chrono::milliseconds(50));
+            }
+        }
+    }
+    mem_stat("build_many:workers-started");
     for (auto& worker_thread : workers) worker_thread.join();
+    mem_stat("build_many:workers-joined");
+    if (const char* cache_stats = std::getenv("NIFT_CACHE_STATS"); cache_stats && *cache_stats && std::string(cache_stats) != "0") {
+        std::size_t source_entries = 0, source_bytes = 0, status_entries = 0, hash_entries = 0;
+        {
+            std::lock_guard<std::mutex> lock(source_cache_mutex_);
+            source_entries = shared_source_cache_.size();
+            for (const auto& entry : shared_source_cache_) source_bytes += entry.second ? entry.second->size() : 0;
+            status_entries = observed_source_statuses_.size();
+            hash_entries = observed_source_hashes_.size();
+        }
+        std::size_t json_entries = 0;
+        {
+            std::lock_guard<std::mutex> lock(json_cache_mutex_);
+            json_entries = shared_json_cache_.size() + shared_runtime_json_cache_.size();
+        }
+        std::fprintf(stderr, "NIFT_CACHE_STATS phase=workers-joined source_entries=%zu source_bytes=%zu status_entries=%zu hash_entries=%zu json_entries=%zu\n",
+                     source_entries, source_bytes, status_entries, hash_entries, json_entries);
+    }
+    // Rendering caches (all unique source bytes, observed hashes/statuses, JSON
+    // values and dependency hashes) are no longer needed once every worker has
+    // joined. Release them before metadata consolidation so the peak of the
+    // merge/finalisation phase does not retain the entire per-page read cache;
+    // on million-page full builds this is hundreds of MiB (several GiB at
+    // Smithsonian scale). Warnings/site records needed for the summary remain.
+    {
+        std::lock_guard<std::mutex> lock(source_cache_mutex_);
+        shared_source_cache_.clear();
+        observed_source_hashes_.clear();
+        observed_source_statuses_.clear();
+        retired_sources_.clear();
+    }
+    {
+        std::lock_guard<std::mutex> lock(json_cache_mutex_);
+        shared_json_cache_.clear();
+        shared_runtime_json_cache_.clear();
+    }
+    {
+        std::lock_guard<std::mutex> lock(hash_mutex_);
+        current_hash_cache_.clear();
+        refreshed_hashes_.clear();
+    }
+#if defined(__GLIBC__)
+    // Return the released per-page read-cache pages to the OS before the
+    // metadata merge allocates its consolidation tables; otherwise glibc keeps
+    // the freed arenas resident and merge peak RSS includes both phases.
+    ::malloc_trim(0);
+#endif
+    mem_stat("build_many:worker-caches-released");
+    test_hold_cancelled();
+    const bool cancelled = build_cancel::requested();
+    const int cancel_code = build_cancel::exit_code();
     bool content_root_race = false;
     if (content_root_started_absent) {
         const fs::path content_root = (root / config.content_dir).lexically_normal();
@@ -6124,14 +6793,36 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
             content_root_prefix_.clear();
         }
     }
-    bool pack_replace_all = !partial_tracked_ && jobs.size() >= tracked.size() && !jobs.empty();
+    bool pack_replace_all = !cancelled && !partial_tracked_ && jobs.size() >= tracked.size() && !jobs.empty();
     if (pack_replace_all) {
         for (std::size_t i = 0; i < jobs.size(); ++i)
             if (!succeeded[i] || jobs[i].validation_only) { pack_replace_all = false; break; }
     }
-    const bool metadata_committed = merge_pack_shards(pack_replace_all);
+    bool metadata_committed = true;
+    if (cancelled && !partial_tracked_ && authoritative_metadata_ && info_pack_enabled() &&
+        !filesystem::path_exists(root / ".nift/public/page-cache.bin")) {
+        // An initial authoritative build has no base page-cache to append a
+        // partial delta to. Commit completed records plus complex placeholders
+        // for pending pages; the next build treats exactly those as pending.
+        metadata_committed = merge_pack_shards(true, true);
+    } else {
+        // During cancellation and while a recovery fold is pending, append the
+        // validated records in place without building a large compaction map;
+        // the fold rewrites the base cache and removes the overlay next.
+        metadata_committed = merge_pack_shards(pack_replace_all, false, cancelled || defer_delta_compaction);
+    }
     const bool metadata_commit_failed = authoritative_metadata_ && !metadata_committed;
+    mem_stat("build_many:after-merge-pack-shards");
     if (metadata_commit_failed) mark_unresolved();
+    if (cancelled && authoritative_metadata_ && info_pack_enabled()) {
+        // Mark the authoritative epoch as interrupted. The next successful
+        // build folds completed delta records back into the base cache once
+        // pending work is empty; unlike a stale sidecar, this marker is only
+        // written by cancellation and never by an ordinary mixed/missing
+        // targeted command.
+        (void)filesystem::write_file(root / ".nift/public/authoritative-metadata",
+                                     "NIFT authoritative metadata pending\n");
+    }
     std::vector<std::string> snapshot_parents;
     bool snapshot_refresh_all = false;
     bool snapshot_should_refresh = false;
@@ -6154,22 +6845,24 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     // even when it was selected by --all or --repair). Validation-only jobs
     // were clean and are re-validated next time, so they are left alone.
     {
-        bool changed = failed_pages_dirty_ || !failed_now_.empty() || content_root_race;
-        std::unordered_set<std::string> succeeded_names, failed_names(failed_now_);
+        bool changed = failed_pages_dirty_ || !failed_now_.empty() || content_root_race || cancelled;
+        std::unordered_set<std::string> succeeded_names, failed_names(failed_now_), pending_names;
         for (std::size_t i = 0; i < jobs.size(); ++i) {
             const std::string& name = jobs[i].info->name;
             if (succeeded[i] && (!has_build_dependencies || executed[i])) {
-                if (failed_pages_.count(name)) changed = true;
+                if (failed_pages_.count(name) || pending_pages_.count(name)) changed = true;
                 succeeded_names.insert(name);
                 if (content_root_race) failed_names.insert(name);
             } else if (has_build_dependencies && blocked[i] && !jobs[i].validation_only) {
                 failed_names.insert(name);
                 changed = true;
+            } else if (cancelled && record_unfinished_pending && !jobs[i].validation_only) {
+                pending_names.insert(name);
             }
         }
         failed_now_.clear();
         if (changed) {
-            if (!save_failed_pages(succeeded_names, failed_names)) {
+            if (!save_failed_pages(succeeded_names, failed_names, pending_names)) {
                 mark_unresolved();
                 std::lock_guard<std::mutex> lock(console::output_mutex);
                 std::cerr << console::error_label() << " could not record failed pages in "
@@ -6178,7 +6871,7 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
             test_crash_point("failed-list");
         }
     }
-    last_build_settled_ = true;
+    last_build_settled_ = !cancelled;
 
     // Deterministic shutdown: stop the renderer, join it, erase the transient
     // line and flush — only then may diagnostics and the summary be written.
@@ -6237,7 +6930,15 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
     }
 
     const bool detailed = full_detail || (has_rebuild_reasons && jobs.size() <= detailed_build_output_limit);
-    if (!console::build_quiet()) {
+    if (!console::build_quiet() && cancelled) {
+        const std::size_t completed_pages = successful_count;
+        const std::size_t remaining_pages = jobs.size() - successful_count - validated_count + missing_requested;
+        std::cout << console::warning_label() << " Cancelling build safely...\n\n";
+        std::cout << completed_pages << " page" << (completed_pages == 1 ? "" : "s") << " completed.\n";
+        std::cout << remaining_pages << " page" << (remaining_pages == 1 ? "" : "s") << " remaining.\n\n";
+        std::cout << console::good("Build state saved successfully.") << '\n';
+        std::cout << "Run " << console::good("nift build") << " to continue.\n";
+    } else if (!console::build_quiet()) {
     if (detailed) {
         for (std::size_t i = 0; i < jobs.size(); ++i) {
             if (!succeeded[i] || (has_build_dependencies&&!executed[i])) continue;
@@ -6294,8 +6995,10 @@ int ProjectInfo::build_many(const std::vector<BuildJob>& initial_jobs, bool targ
         if (metadata_commit_failed)
             std::cerr << console::error_label() << " failed to commit consolidated page metadata\n";
     }
-    if (snapshot_should_refresh && failed_count == 0 && !content_root_race && !metadata_commit_failed)
+    if (snapshot_should_refresh && failed_count == 0 && !content_root_race && !metadata_commit_failed && !cancelled)
         refresh_dir_snapshot(snapshot_refresh_all, snapshot_parents);
+    mem_stat("build_many:done");
+    if (cancelled) return cancel_code;
     return failed_count == 0 && !content_root_race && !metadata_commit_failed ? 0 : 1;
 }
 
@@ -6353,12 +7056,21 @@ int ProjectInfo::build_all(bool force, bool explain, bool repair) {
 }
 
 int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool explain, bool repair) {
+    auto early_cancel = [&]() -> int {
+        if (!build_cancel::requested()) return -1;
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+    };
+    if (build_cancel::requested()) return early_cancel();
     if (partial_tracked_ && !authoritative_fast_loaded_ && !ensure_full_tracked_loaded()) {
         return finish_if_epoch_complete(ownership, 1, repair);
     }
     if (authoritative_fast_loaded_ && (force || repair)) {
         if (!ensure_full_tracked_loaded()) return finish_if_epoch_complete(ownership, 1, repair);
     }
+    if (build_cancel::requested()) return early_cancel();
+    const bool initial_large_authoritative = info_pack_enabled() && fresh_metadata_ &&
+        !filesystem::path_exists(root / ".nift/public/page-cache.bin");
     retire_authoritative_metadata_if_disabled();
     if (info_pack_enabled() && !config.strict_values) {
         bool cleanup_required = converted_authoritative_;
@@ -6376,7 +7088,9 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
             if (cleanup_required) converted_authoritative_ = true;
         }
     }
+    if (build_cancel::requested()) return early_cancel();
     flush_pending_sidecar_cache();
+    mem_stat("build:after-activate");
     mutation_started_.store(false, std::memory_order_relaxed);
     unresolved_mutation_.store(false, std::memory_order_relaxed);
     last_build_settled_ = false;
@@ -6390,22 +7104,30 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
         return finish_if_epoch_complete(ownership, 1, repair);
     }
     test_crash_point("reconciled");
+    if (build_cancel::requested()) return early_cancel();
     reset_build_caches();
     // The failed list on disk is authoritative inside the epoch (another
     // process may have changed it since this ProjectInfo was opened).
     load_failed_pages();
     if (!prune_failed_pages()) mark_unresolved();
-
+    if (build_cancel::requested()) return early_cancel();
+    const bool had_pending_before = !pending_pages_.empty();
+    bool marker_pending = false;
+    if (const auto marker_contents = filesystem::read_file_checked(root / ".nift/public/authoritative-metadata")) {
+        marker_pending = *marker_contents != "NIFT authoritative metadata v1\n";
+    }
     const std::string mode = nift_hooks::effective_mode(force, repair, build_mode_hint_);
     // Project pre-hooks run before the affected-set calculation so generated
     // inputs can change dependencies for this invocation.
     { std::string hook_error;
       if (!nift_hooks::run_project_hooks(root, config, "pre", mode, hook_error)) {
+          if (build_cancel::requested()) return early_cancel();
           std::lock_guard<std::mutex> lock(console::output_mutex);
           std::cerr << console::error_label() << ' ' << hook_error << '\n';
           return finish_if_epoch_complete(ownership, 1, repair);
       }
     }
+    if (build_cancel::requested()) return early_cancel();
     test_crash_point("pre-hooks");
     current_hook_mode_ = mode;
 
@@ -6426,7 +7148,9 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
     } else {
     jobs.reserve(tracked.size());
     if (force || tracked.size() < 2) {
-        for (auto& info : tracked) {
+        for (std::size_t index = 0; index < tracked.size(); ++index) {
+            if ((index & 4095u) == 0 && build_cancel::requested()) return early_cancel();
+            auto& info = tracked[index];
             if (force) jobs.push_back({&info, {}});
             else {
                 auto reasons = build_reasons(info, nullptr, true);
@@ -6447,6 +7171,7 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
             workers.emplace_back([&, begin, end] {
                 DependencyStatusCache cache;
                 for (std::size_t index = begin; index < end; ++index) {
+                    if (build_cancel::requested()) break;
                     reasons[index] = build_reasons(tracked[index], &cache, true);
                     if (tracked.size() >= (1u << 15) && ((index - begin + 1) & 4095u) == 0)
                         release_pack_record_range(index + 1 - 4096, 4096);
@@ -6459,14 +7184,51 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
     }
     }
 
-    int result = build_many(jobs, false, explain, fast_jobs_clean ? total_tracked_count_ : tracked.size());
+    if (build_cancel::requested()) return early_cancel();
+    test_cancel_pause("before-pages");
+    if (build_cancel::requested()) return early_cancel();
+    const bool record_pending = !repair && ((force && !initial_large_authoritative));
+    mem_stat("build:jobs-ready");
+    int result = build_many(jobs, false, explain, fast_jobs_clean ? total_tracked_count_ : tracked.size(), record_pending,
+                            had_pending_before || marker_pending);
+    mem_stat("build:after-build-many");
     test_crash_point("pages-done");
+    if (build_cancel::requested()) {
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+    }
+    test_cancel_pause("before-post-hooks");
+    if (build_cancel::requested()) {
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+    }
     if (result == 0) {
         std::string hook_error;
         if (!nift_hooks::run_project_hooks(root, config, "post", mode, hook_error)) {
+            if (build_cancel::requested()) {
+                if (repair) mark_unresolved();
+                return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+            }
             std::lock_guard<std::mutex> lock(console::output_mutex);
             std::cerr << console::error_label() << ' ' << hook_error << '\n';
             result = 1;
+        }
+    }
+    if (result == 0 && build_cancel::requested()) {
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+    }
+    test_cancel_pause("before-finalize");
+    if (result == 0 && build_cancel::requested()) {
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
+    }
+    mem_stat("build:before-finalize");
+    if (result == 0 && authoritative_metadata_ && (had_pending_before || marker_pending) &&
+        pending_pages_.empty() && filesystem::path_exists(pack_delta_path(root))) {
+        if (!fold_authoritative_delta()) {
+            std::lock_guard<std::mutex> lock(console::output_mutex);
+            std::cerr << console::warning_label() << " recovered page metadata was kept as a delta overlay; a later full build will fold it\n";
         }
     }
     if (result == 0 && authoritative_metadata_) {
@@ -6483,9 +7245,16 @@ int ProjectInfo::build_all_owned(ProjectOwnership& ownership, bool force, bool e
                 mark_unresolved();
                 std::lock_guard<std::mutex> lock(console::output_mutex);
                 std::cerr << console::error_label() << " could not finalise authoritative page metadata\n";
+            } else if (build_cancel::requested()) {
+                if (repair) mark_unresolved();
+                return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
             }
         }
+    } else if (build_cancel::requested()) {
+        if (repair) mark_unresolved();
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), repair);
     }
+    mem_stat("build:after-finalize");
     test_crash_point("post-hooks");
     return finish_if_epoch_complete(ownership, result, repair);
 }
@@ -6515,9 +7284,15 @@ int ProjectInfo::finish_if_epoch_complete(ProjectOwnership& ownership, int resul
     }
     if (unresolved_mutation()) {
         std::lock_guard<std::mutex> lock(console::output_mutex);
-        std::cerr << console::error_label() << " build state could not be confirmed consistent after the errors above;"
-                  << " kept .nift/.unfinished, so the next " << console::good("nift build")
-                  << " recovers automatically once they are fixed\n";
+        if (repair && build_cancel::requested()) {
+            std::cerr << console::warning_label() << " build cancelled during recovery; kept .nift/.unfinished,"
+                      << " so the next " << console::good("nift build")
+                      << " recovers automatically\n";
+        } else {
+            std::cerr << console::error_label() << " build state could not be confirmed consistent after the errors above;"
+                      << " kept .nift/.unfinished, so the next " << console::good("nift build")
+                      << " recovers automatically once they are fixed\n";
+        }
         return result ? result : 1;
     }
     ownership.finish(); // remove marker strictly after the final mutation
@@ -6719,6 +7494,10 @@ int ProjectInfo::build_names(const std::vector<std::string>& names, bool, bool e
         announce_automatic_recovery();
         return build_all_owned(ownership, /*force=*/true, explain, /*repair=*/true);
     }
+    if (build_cancel::requested()) {
+        ownership.finish();
+        return build_cancel::exit_code();
+    }
 
     retire_authoritative_metadata_if_disabled();
     flush_pending_sidecar_cache();
@@ -6731,9 +7510,11 @@ int ProjectInfo::build_names(const std::vector<std::string>& names, bool, bool e
         return finish_if_epoch_complete(ownership, 1, /*repair=*/false);
     }
     test_crash_point("reconciled");
+    if (build_cancel::requested()) return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
     reset_build_caches();
     load_failed_pages();
     if (!prune_failed_pages()) mark_unresolved();
+    if (build_cancel::requested()) return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
 
     // CP3.2 lifetime invariant: TrackedInfo* jobs are obtained ONLY after the
     // last operation that can structurally modify `tracked` for this pass
@@ -6758,23 +7539,33 @@ int ProjectInfo::build_names(const std::vector<std::string>& names, bool, bool e
     const std::string mode = "names";
     { std::string hook_error;
       if (!nift_hooks::run_project_hooks(root, config, "pre", mode, hook_error)) {
+          if (build_cancel::requested())
+              return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
           std::lock_guard<std::mutex> lock(console::output_mutex);
           std::cerr << console::error_label() << ' ' << hook_error << '\n';
           return finish_if_epoch_complete(ownership, 1, /*repair=*/false);
       }
     }
+    if (build_cancel::requested())
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
     test_crash_point("pre-hooks");
     current_hook_mode_ = mode;
 
-    const int result = build_many(jobs, true, explain, names.size());
+    const int result = build_many(jobs, true, explain, names.size(), true);
     test_crash_point("pages-done");
+    if (build_cancel::requested())
+        return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
     if (result == 0) {
         std::string hook_error;
         if (!nift_hooks::run_project_hooks(root, config, "post", mode, hook_error)) {
+            if (build_cancel::requested())
+                return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
             std::lock_guard<std::mutex> lock(console::output_mutex);
             std::cerr << console::error_label() << ' ' << hook_error << '\n';
             return finish_if_epoch_complete(ownership, 1, /*repair=*/false);
         }
+        if (build_cancel::requested())
+            return finish_if_epoch_complete(ownership, build_cancel::exit_code(), false);
         if (authoritative_metadata_ && partial_tracked_) {
             (void)write_authoritative_fast_sidecar();
         }

@@ -193,7 +193,7 @@ jobs:
       # A failed VM entry should leave its job red and still let independent gates run.
       - name: Subset make targets (embedding, value layer, kind bits, source map)
         if: ${{ !cancelled() && steps.build-unix.outcome == 'success' }}
-        run: make -k test-v45-embed-contracts test-rt-value test-runtime2-kind-bits test-rt-source-map
+        run: make -k test-v45-embed-contracts test-rt-value test-runtime2-kind-bits test-rt-source-map test-v424-cancel-smoke
       # D-090: the certification guard is a required gate. It checks the certify plan, which is platform independent,
       # so it runs on the Linux job only (platform-subsets.md gives the macOS and Windows reasons).
       - name: Certification guard (required gate, D-090)
@@ -206,4 +206,4 @@ jobs:
         shell: msys2 {0}
         run: |
           export PATH="$PATH:$(cygpath -u "$pythonLocation")"
-          make -k test-v45-embed-contracts test-rt-value test-runtime2-kind-bits test-rt-source-map-unit
+          make -k test-v45-embed-contracts test-rt-value test-runtime2-kind-bits test-rt-source-map-unit test-v424-cancel-smoke

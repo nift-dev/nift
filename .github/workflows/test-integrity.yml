@@ -89,6 +89,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Build Nift
         run: make -j2
+      - name: v4.24 safe build cancellation and resumable recovery
+        run: make test-v424-cancel-resume
+      - name: v4.24 full-build memory regression guards
+        run: make test-v424-memory-regression
       - name: v4.21 targeted metadata fast-path suite
         run: make test-v421-targeted-metadata
       - name: v4.22 tracking, cache and template VM suites

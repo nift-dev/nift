@@ -57,6 +57,8 @@ while IFS= read -r t; do
 done < "$LIST"
 if timeout 900 gmake test-source-map > "$OUT/test-source-map.log" 2>&1; then pass=$((pass + 1))
 else fail=$((fail + 1)); failed="$failed test-source-map"; tail -20 "$OUT/test-source-map.log"; fi
+if timeout 120 python3 tests/v424_cancel_smoke.py --nift "$NIFT_BIN" > "$OUT/v424-cancel-smoke.log" 2>&1; then pass=$((pass + 1))
+else fail=$((fail + 1)); failed="$failed v424-cancel-smoke"; tail -20 "$OUT/v424-cancel-smoke.log"; fi
 
 notrun=""; nr=0
 while IFS= read -r line; do
