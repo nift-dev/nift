@@ -1,7 +1,7 @@
 {
-  "candidate": "18cb4ff33c26317f8a87bcafcc8981a93233174a",
-  "candidate_tree": "1ab8504524ae07fb06fb11156a5a560c3f6d0264",
-  "binary_sha256": "a34d21ce8a4f455840ed3b39705cb71578b5f06536d307bb4ec43c5348f94c2b",
+  "candidate": "dc39cf4166f54d6ead407f88b40d3ed17d39859f",
+  "candidate_tree": "768745bd15b0f393c960832e5e8bfe3c3a4993b6",
+  "binary_sha256": "e71220e02f29c47354f0ee2e6c055e6a6412caf55c611f0795820f0f35563665",
   "platform": "Linux",
   "passed": 42,
   "failed": 0,
@@ -10,151 +10,151 @@
     {
       "suite": "test-call-semantics",
       "status": "passed",
-      "seconds": 95.34,
+      "seconds": 2.85,
       "detail": ""
     },
     {
       "suite": "test-conformance",
       "status": "passed",
-      "seconds": 11.15,
+      "seconds": 6.6,
       "detail": ""
     },
     {
       "suite": "test-control-flow",
       "status": "passed",
-      "seconds": 3.72,
+      "seconds": 3.59,
       "detail": ""
     },
     {
       "suite": "test-prepared-method-parity",
       "status": "passed",
-      "seconds": 2.73,
+      "seconds": 2.64,
       "detail": ""
     },
     {
       "suite": "test-v48-bytes-index-parity",
       "status": "passed",
-      "seconds": 2.74,
+      "seconds": 2.72,
       "detail": ""
     },
     {
       "suite": "test-v48-comparison-parity",
       "status": "passed",
-      "seconds": 2.81,
+      "seconds": 2.58,
       "detail": ""
     },
     {
       "suite": "test-v48-callable-parity",
       "status": "passed",
-      "seconds": 2.82,
+      "seconds": 2.74,
       "detail": ""
     },
     {
       "suite": "test-v48-map-set-index",
       "status": "passed",
-      "seconds": 2.99,
+      "seconds": 2.84,
       "detail": ""
     },
     {
       "suite": "test-cp17-bytes",
       "status": "passed",
-      "seconds": 2.85,
+      "seconds": 2.75,
       "detail": ""
     },
     {
       "suite": "test-cp18-bytes",
       "status": "passed",
-      "seconds": 7.13,
+      "seconds": 6.86,
       "detail": ""
     },
     {
       "suite": "test-cp19-bytes",
       "status": "passed",
-      "seconds": 2.86,
+      "seconds": 2.73,
       "detail": ""
     },
     {
       "suite": "test-cp20-bytes",
       "status": "passed",
-      "seconds": 2.77,
+      "seconds": 2.8,
       "detail": ""
     },
     {
       "suite": "test-cp21-bytes",
       "status": "passed",
-      "seconds": 14.4,
+      "seconds": 14.43,
       "detail": ""
     },
     {
       "suite": "test-parser-hardening",
       "status": "passed",
-      "seconds": 3.07,
+      "seconds": 2.92,
       "detail": ""
     },
     {
       "suite": "test-v42-language",
       "status": "passed",
-      "seconds": 3.09,
+      "seconds": 3.0,
       "detail": ""
     },
     {
       "suite": "test-v43-language",
       "status": "passed",
-      "seconds": 15.52,
+      "seconds": 16.89,
       "detail": ""
     },
     {
       "suite": "test-v49-selector-parity",
       "status": "passed",
-      "seconds": 3.21,
+      "seconds": 3.3,
       "detail": ""
     },
     {
       "suite": "test-v49-json-preflight-guard",
       "status": "passed",
-      "seconds": 2.51,
+      "seconds": 2.57,
       "detail": ""
     },
     {
       "suite": "test-v49-glob-key-guard",
       "status": "passed",
-      "seconds": 5.84,
+      "seconds": 5.59,
       "detail": ""
     },
     {
       "suite": "test-v49-glob-order",
       "status": "passed",
-      "seconds": 2.74,
+      "seconds": 2.65,
       "detail": ""
     },
     {
       "suite": "test-v410-filesystem-recipe-parity",
       "status": "passed",
-      "seconds": 3.29,
+      "seconds": 3.18,
       "detail": ""
     },
     {
       "suite": "test-project-state",
       "status": "passed",
-      "seconds": 7.4,
+      "seconds": 7.15,
       "detail": ""
     },
     {
       "suite": "test-project-host",
       "status": "passed",
-      "seconds": 10.72,
+      "seconds": 10.26,
       "detail": ""
     },
     {
       "suite": "test-incremental-modified-immediate",
       "status": "passed",
-      "seconds": 2.98,
+      "seconds": 3.04,
       "detail": ""
     },
     {
       "suite": "test-pagination-ordering",
       "status": "passed",
-      "seconds": 2.71,
+      "seconds": 2.62,
       "detail": ""
     },
     {
@@ -166,97 +166,97 @@
     {
       "suite": "test-large-site-performance",
       "status": "passed",
-      "seconds": 10.21,
+      "seconds": 10.0,
       "detail": ""
     },
     {
       "suite": "test-v419-consolidated-metadata",
       "status": "passed",
-      "seconds": 8.15,
+      "seconds": 7.25,
       "detail": ""
     },
     {
       "suite": "test-v421-targeted-metadata",
       "status": "passed",
-      "seconds": 11.65,
+      "seconds": 11.54,
       "detail": ""
     },
     {
       "suite": "test-v422-hybrid-exp",
       "status": "passed",
-      "seconds": 3.59,
+      "seconds": 3.62,
       "detail": ""
     },
     {
       "suite": "test-v422-targeted-validation",
       "status": "passed",
-      "seconds": 20.89,
+      "seconds": 20.71,
       "detail": ""
     },
     {
       "suite": "test-v422-template-plan",
       "status": "passed",
-      "seconds": 2.91,
+      "seconds": 2.84,
       "detail": ""
     },
     {
       "suite": "test-v422-template-emission",
       "status": "passed",
-      "seconds": 2.98,
+      "seconds": 2.65,
       "detail": ""
     },
     {
       "suite": "test-v422-tracking-registry",
       "status": "passed",
-      "seconds": 2.89,
+      "seconds": 2.85,
       "detail": ""
     },
     {
       "suite": "test-v422-tracking-overlay",
       "status": "passed",
-      "seconds": 9.71,
+      "seconds": 9.42,
       "detail": ""
     },
     {
       "suite": "test-v422-template-vm",
       "status": "passed",
-      "seconds": 3.83,
+      "seconds": 4.28,
       "detail": ""
     },
     {
       "suite": "test-v422-tracked-cache-compat",
       "status": "passed",
-      "seconds": 4.93,
+      "seconds": 4.97,
       "detail": ""
     },
     {
       "suite": "test-v423-authoritative-fast",
       "status": "passed",
-      "seconds": 3.11,
+      "seconds": 3.06,
       "detail": ""
     },
     {
       "suite": "test-v424-targeted-scaling",
       "status": "passed",
-      "seconds": 15.92,
+      "seconds": 15.71,
       "detail": ""
     },
     {
       "suite": "test-v424-cancel-resume",
       "status": "passed",
-      "seconds": 9.88,
+      "seconds": 9.78,
       "detail": ""
     },
     {
       "suite": "test-v424-cancel-smoke",
       "status": "passed",
-      "seconds": 18.23,
+      "seconds": 18.22,
       "detail": ""
     },
     {
       "suite": "test-v424-memory-regression",
       "status": "passed",
-      "seconds": 2.88,
+      "seconds": 2.81,
       "detail": ""
     }
   ]
