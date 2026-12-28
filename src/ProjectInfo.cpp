@@ -2018,7 +2018,7 @@ bool ProjectInfo::fold_authoritative_delta() {
     if (!ok) { cleanup_shards(); reset_info_pack(); return false; }
     {
         std::lock_guard<std::mutex> lock(pack_shards_mutex_);
-        pack_shard_paths_.insert(pack_shard_paths_.end(), shard_paths.begin(), shard_paths.end());
+        for (const auto& shard_path : shard_paths) pack_shard_paths_.push_back(shard_path.string());
     }
     reset_info_pack();
 #if defined(__GLIBC__)
