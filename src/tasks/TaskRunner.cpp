@@ -2224,6 +2224,18 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     cv.notify_all();
     for (auto& thread : threads) if (thread.joinable()) thread.join();
 
+    if (max_bytes > 0 && !options.dry_run) {
+        std::error_code cache_ec;
+        if (fs::exists(runner.cache().root(), cache_ec)) {
+            std::string prune_error;
+            const auto prune_result = runner.cache().prune(max_bytes, false, prune_error);
+            if (!prune_error.empty())
+                runner.diagnostic("automatic task cache prune failed: " + prune_error);
+            for (const auto& warning : prune_result.warnings)
+                runner.diagnostic("task cache prune: " + warning);
+        }
+    }
+
     std::vector<TaskReport> reports;
     reports.reserve(graph.topo_order.size());
     for (int idx : graph.topo_order)

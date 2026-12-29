@@ -1,0 +1,470 @@
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" python3 tests/build_recovery.py
+PASS build recovery (D-020): 996 checks, modes modified,hash,hybrid; 0 confirmed equal-timestamp extra rebuild(s) allowed
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" python3 tests/build_recovery_random.py
+modified 20261018 {'steps': 80, 'builds': 23, 'failbuilds': 11, 'kills': 2, 'recoveries': 1, 'compares': 17, 'problems': 0, 'targeted': 7, 'all': 6, 'vcompares': 16}
+hash 20262018 {'steps': 80, 'builds': 21, 'failbuilds': 18, 'kills': 7, 'recoveries': 5, 'compares': 3, 'problems': 0, 'targeted': 5, 'all': 5, 'vcompares': 35}
+hybrid 20263018 {'steps': 80, 'builds': 27, 'failbuilds': 7, 'kills': 7, 'recoveries': 4, 'compares': 35, 'problems': 0, 'targeted': 9, 'all': 7, 'vcompares': 9}
+PASS build recovery randomized: 80 steps x 1 seeds x 3 modes; 0 confirmed equal-timestamp extra rebuild(s) allowed
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v424_cancel_resume.py
+PASS v4.24 cancellation/resume: 247 checks
+"/usr/bin/python3" tests/v424_cancel_smoke.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v4.24 cancellation smoke (cancel/resume, hook interrupt)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v424_memory_regression.py
+PASS v4.24 memory regression: 25 checks
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v424_targeted_scaling.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v424 targeted build architecture and scaling (223 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/hybrid_exp.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS hybrid mode (111 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_targeted_validation.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v422 targeted validation (52 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_template_plan.py
+PASS v422 template plan
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_template_emission.py
+PASS v422 template emission (20 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_tracking_registry.py
+PASS v422 tracking registry (29 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_tracking_overlay.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v422 tracking overlay (91 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_template_vm.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v422 template VM (232 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v422_tracked_cache_compat.py
+PASS v422 tracked-cache V5 compatibility (17 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v423_authoritative_fast.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v423 authoritative fast validation (50 checks)
+"/usr/bin/python3" tests/sidecar_cache_contracts.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS: sidecar discovery cache contracts
+"/usr/bin/python3" benchmarks/directory_topology_benchmark.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift" --sizes 100 --samples 1 --warmups 0
+[run] flat 100 pages
+{
+  "topology": "flat",
+  "pages": 100,
+  "dirs": {
+    "content": 1,
+    "public": 1,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0227,
+    "nift_internal_s": 0.0189,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 9.53,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.018882 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0057,
+    "nift_internal_s": 0.0027,
+    "user_s": 0.0,
+    "sys_s": 0.0,
+    "peak_rss_mib": 13.5,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.002727 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.005,
+        "nift_internal_s": 0.0025,
+        "user_s": 0.0,
+        "sys_s": 0.0,
+        "peak_rss_mib": 13.73,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.002523 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.005,
+    "min_wall_s": 0.005,
+    "max_wall_s": 0.005,
+    "median_peak_rss_mib": 13.73
+  },
+  "status": {
+    "median_wall_s": 0.0049,
+    "min_wall_s": 0.0049,
+    "max_wall_s": 0.0049
+  },
+  "single_edit": {
+    "wall_s": 0.0093,
+    "nift_internal_s": 0.0061,
+    "user_s": 0.0,
+    "sys_s": 0.0,
+    "peak_rss_mib": 15.22,
+    "stdout_tail": "built p0\n    \u21b3 dependency changed: content/p0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.006094 seconds\n"
+  }
+}
+[run] shallow 100 pages
+{
+  "topology": "shallow",
+  "pages": 100,
+  "dirs": {
+    "content": 16,
+    "public": 16,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0247,
+    "nift_internal_s": 0.0218,
+    "user_s": 0.0,
+    "sys_s": 0.02,
+    "peak_rss_mib": 9.35,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.021814 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0083,
+    "nift_internal_s": 0.0042,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 14.67,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.004218 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0085,
+        "nift_internal_s": 0.0043,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 13.73,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.004301 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0085,
+    "min_wall_s": 0.0085,
+    "max_wall_s": 0.0085,
+    "median_peak_rss_mib": 13.73
+  },
+  "status": {
+    "median_wall_s": 0.0092,
+    "min_wall_s": 0.0092,
+    "max_wall_s": 0.0092
+  },
+  "single_edit": {
+    "wall_s": 0.011,
+    "nift_internal_s": 0.007,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 15.18,
+    "stdout_tail": "built g0/p0\n    \u21b3 dependency changed: content/g0/p0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.007048 seconds\n"
+  }
+}
+[run] sharded 100 pages
+{
+  "topology": "sharded",
+  "pages": 100,
+  "dirs": {
+    "content": 100,
+    "public": 100,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0382,
+    "nift_internal_s": 0.0344,
+    "user_s": 0.03,
+    "sys_s": 0.04,
+    "peak_rss_mib": 9.43,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.034421 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0107,
+    "nift_internal_s": 0.006,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 13.88,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.006034 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0117,
+        "nift_internal_s": 0.0058,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 15.37,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.005765 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0117,
+    "min_wall_s": 0.0117,
+    "max_wall_s": 0.0117,
+    "median_peak_rss_mib": 15.37
+  },
+  "status": {
+    "median_wall_s": 0.0084,
+    "min_wall_s": 0.0084,
+    "max_wall_s": 0.0084
+  },
+  "single_edit": {
+    "wall_s": 0.0166,
+    "nift_internal_s": 0.0097,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 15.0,
+    "stdout_tail": "built s0/p0\n    \u21b3 dependency changed: content/s0/p0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.009658 seconds\n"
+  }
+}
+[run] deep 100 pages
+{
+  "topology": "deep",
+  "pages": 100,
+  "dirs": {
+    "content": 64,
+    "public": 64,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0569,
+    "nift_internal_s": 0.0518,
+    "user_s": 0.02,
+    "sys_s": 0.04,
+    "peak_rss_mib": 9.49,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.051818 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0128,
+    "nift_internal_s": 0.0068,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 15.86,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.00681 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0115,
+        "nift_internal_s": 0.0055,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 14.68,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.005522 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0115,
+    "min_wall_s": 0.0115,
+    "max_wall_s": 0.0115,
+    "median_peak_rss_mib": 14.68
+  },
+  "status": {
+    "median_wall_s": 0.0107,
+    "min_wall_s": 0.0107,
+    "max_wall_s": 0.0107
+  },
+  "single_edit": {
+    "wall_s": 0.0115,
+    "nift_internal_s": 0.0072,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 16.44,
+    "stdout_tail": "built l1/l2/l3/l4/g0/p0\n    \u21b3 dependency changed: content/l1/l2/l3/l4/g0/p0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.007178 seconds\n"
+  }
+}
+[run] directory_heavy 100 pages
+{
+  "topology": "directory_heavy",
+  "pages": 100,
+  "dirs": {
+    "content": 100,
+    "public": 100,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0545,
+    "nift_internal_s": 0.0503,
+    "user_s": 0.03,
+    "sys_s": 0.02,
+    "peak_rss_mib": 10.39,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.050347 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0105,
+    "nift_internal_s": 0.0053,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 16.66,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.005342 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0087,
+        "nift_internal_s": 0.0047,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 14.23,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.004687 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0087,
+    "min_wall_s": 0.0087,
+    "max_wall_s": 0.0087,
+    "median_peak_rss_mib": 14.23
+  },
+  "status": {
+    "median_wall_s": 0.0071,
+    "min_wall_s": 0.0071,
+    "max_wall_s": 0.0071
+  },
+  "single_edit": {
+    "wall_s": 0.0132,
+    "nift_internal_s": 0.0084,
+    "user_s": 0.0,
+    "sys_s": 0.02,
+    "peak_rss_mib": 16.59,
+    "stdout_tail": "built d0/p0\n    \u21b3 dependency changed: content/d0/p0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.008376 seconds\n"
+  }
+}
+[run] artic_like 100 pages
+{
+  "topology": "artic_like",
+  "pages": 100,
+  "dirs": {
+    "content": 100,
+    "public": 100,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.038,
+    "nift_internal_s": 0.034,
+    "user_s": 0.02,
+    "sys_s": 0.03,
+    "peak_rss_mib": 9.97,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.034013 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.0089,
+    "nift_internal_s": 0.0047,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 14.99,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.004719 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0085,
+        "nift_internal_s": 0.0042,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 13.43,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.004227 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0085,
+    "min_wall_s": 0.0085,
+    "max_wall_s": 0.0085,
+    "median_peak_rss_mib": 13.43
+  },
+  "status": {
+    "median_wall_s": 0.0073,
+    "min_wall_s": 0.0073,
+    "max_wall_s": 0.0073
+  },
+  "single_edit": {
+    "wall_s": 0.016,
+    "nift_internal_s": 0.0101,
+    "user_s": 0.01,
+    "sys_s": 0.01,
+    "peak_rss_mib": 16.3,
+    "stdout_tail": "built artworks/0/page-0\n    \u21b3 dependency changed: content/artworks/0/page-0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.010079 seconds\n"
+  }
+}
+[run] fitz_like 100 pages
+{
+  "topology": "fitz_like",
+  "pages": 100,
+  "dirs": {
+    "content": 8,
+    "public": 8,
+    "metadata": 1
+  },
+  "full": {
+    "wall_s": 0.0184,
+    "nift_internal_s": 0.0152,
+    "user_s": 0.01,
+    "sys_s": 0.01,
+    "peak_rss_mib": 8.67,
+    "stdout_tail": "\ud83d\udce6 100 files built successfully\ntime taken: 0.015232 seconds\n"
+  },
+  "immediate_post_full_noop": {
+    "wall_s": 0.008,
+    "nift_internal_s": 0.0037,
+    "user_s": 0.0,
+    "sys_s": 0.0,
+    "peak_rss_mib": 12.97,
+    "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.003684 seconds\n"
+  },
+  "warm_noop": {
+    "samples": [
+      {
+        "wall_s": 0.0107,
+        "nift_internal_s": 0.0057,
+        "user_s": 0.0,
+        "sys_s": 0.01,
+        "peak_rss_mib": 13.34,
+        "stdout_tail": "\u2713 100 tracked files are up to date\ntime taken: 0.005709 seconds\n"
+      }
+    ],
+    "median_wall_s": 0.0107,
+    "min_wall_s": 0.0107,
+    "max_wall_s": 0.0107,
+    "median_peak_rss_mib": 13.34
+  },
+  "status": {
+    "median_wall_s": 0.0103,
+    "min_wall_s": 0.0103,
+    "max_wall_s": 0.0103
+  },
+  "single_edit": {
+    "wall_s": 0.013,
+    "nift_internal_s": 0.0087,
+    "user_s": 0.0,
+    "sys_s": 0.01,
+    "peak_rss_mib": 14.78,
+    "stdout_tail": "built id/object/0\n    \u21b3 dependency changed: content/id/object/0.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.008698 seconds\n"
+  }
+}
+DONE 7 cells
+"/usr/bin/python3" tests/large_site_scaling_gate.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift" --small 2000 --large 8000
+hierarchy no-op: 2000=0.0785s 8000=0.0904s ratio=1.15x (limit 8.0x)
+dirty lifecycle (8000 pages): noop=0.0945s forced=0.2516s dirty=0.2458s ratio=0.710 (limit 1.35) equal=True
+single update: 0.1017s noop=0.0945s equal=True
+PASS: large-site incremental scaling gates
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" tests/control_flow_smoke.sh
+warning: templates/template.html:3:7: unknown value $[item] published literally; write \$[ for literal text [unknown-value]
+    AFTER=$[item]
+          ^~~~~~~
+Control-flow smoke test passed
+warning: templates/template.html:13:7: unknown value $[loop.index] published literally; write \$[ for literal text [unknown-value]
+    AFTER=$[loop.index]
+          ^~~~~~~~~~~~~
+warning: templates/template.html:4:6: unknown value $[loop.index] published literally; write \$[ for literal text [unknown-value]
+    LOOP=$[loop.index]
+         ^~~~~~~~~~~~~
+Control-flow loop metadata/sorting extensions passed
+warning: templates/template.html:4:13: unknown value $[loop.index] published literally; write \$[ for literal text [unknown-value]
+    EMPTY-AFTER=$[loop.index]
+                ^~~~~~~~~~~~~
+Control-flow adversarial boundary extensions passed
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" tests/template_optional_smoke.sh
+Optional tracked template smoke test passed
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" tests/init_targets_smoke.sh
+init targets smoke test passed
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" tests/init_migration_smoke.sh
+init-migration smoke test passed: full scaffold deterministic + canonical; guidance content; README/investigation non-destructive; error/keep/append/replace policies; AGENTS create/augment/replace/idempotent/malformed-safe; whitespace clean; plain init unchanged
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v419_consolidated_metadata.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v419 consolidated metadata: thresholds
+PASS v419 consolidated metadata: mixed/features
+PASS v419 consolidated metadata: modes
+PASS v419 consolidated metadata: corruption/markers
+PASS v419 consolidated metadata: structural corruption
+PASS v419 consolidated metadata: page-cache witness
+PASS v419 consolidated metadata: conversion interruptions
+PASS v419 consolidated metadata: crash recovery
+PASS v419 consolidated metadata: optional/hooks
+PASS v419 consolidated metadata: random differential
+PASS v419 consolidated metadata (163 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v421_targeted_scaling.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v421 targeted scaling (62 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v421_targeted_modes.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v421 targeted modes (57 checks)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v421_delta_stress.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift" --builds 1000
+stress 1000 builds: total=5.37s avg=5.37ms first10%=4.08ms last10%=6.55ms delta=119176
+PASS v421 delta stress/faults (26 checks, 1000 builds)
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v421_portability.py --nift "/home/nick/Repositories/nift/v425-work/dev/nift"
+PASS v421 portability (30 checks)

@@ -905,6 +905,25 @@ def test_scheduler_stress_and_cancellation_edges():
         p.close()
 
 
+def test_automatic_cache_limit_prune():
+    p = Project()
+    try:
+        p.config({"big": {"command": "mkdir -p out && printf payload > out/a.txt",
+                          "outputs": ["out/a.txt"], "cache": True}},
+                 **{"task-cache-max-bytes": 1})
+        r, d = p.json_run(["run", "big", "--json"])
+        check(r.returncode == 0 and p.read("out/a.txt") == "payload", f"auto-prune task output: {d}")
+        r, st = p.json_run(["cache", "status", "--json"])
+        check(st.get("entries") == 0 and st.get("objects") == 0,
+              f"automatic prune did not enforce configured limit: {st}")
+        # The task output remains valid even when its cache entry was evicted.
+        r, d = p.json_run(["run", "big", "--json"])
+        check(r.returncode == 0 and d.get("status") in ("up-to-date", "executed") and
+              p.read("out/a.txt") == "payload", f"post-auto-prune run: {d}")
+    finally:
+        p.close()
+
+
 def test_empty_directory_and_waiting_cancellation():
     p = Project()
     try:
@@ -1112,6 +1131,7 @@ def main():
         ("more security/params", test_more_cache_security_and_params),
         ("git worktrees/maintenance", test_git_worktrees_and_concurrent_maintenance),
         ("scheduler stress/cancellation", test_scheduler_stress_and_cancellation_edges),
+        ("auto cache prune", test_automatic_cache_limit_prune),
         ("empty dirs/waiting cancel", test_empty_directory_and_waiting_cancellation),
         ("adversarial manifests/secrets", test_adversarial_manifests_and_secrets),
         ("cache stress", test_cache_stress_multi_process),

@@ -275,8 +275,12 @@ nift cache clean [--json] [--all-namespaces]
 - `clean` removes entries/failures for the current namespace (or all with
   `--all-namespaces`) and garbage-collects unreferenced objects.
 
-`task-cache-max-bytes` sets the default storage bound (0 = unlimited); users
-always control where caches live and how much disk space they consume.
+`task-cache-max-bytes` sets the default storage bound (0 = unlimited). When a
+positive limit is configured, a successful task invocation runs an automatic
+`prune` pass after all tasks finish (still under maintenance/key locks, skipping
+active entries); `nift cache prune` remains available for explicit maintenance
+and byte-limit overrides. Users always control where caches live and how much
+disk space they consume.
 
 ## Reports, dry-run and explainability
 
@@ -405,6 +409,29 @@ Allowed task-cache policy keys in `config`:
 
 Environment overrides: `NIFT_TASK_CACHE_DIR`, `NIFT_TASK_CACHE_MAX_BYTES`.
 CLI: `--cache-dir`, `--max-bytes`, `--jobs`/`--workers`.
+
+## Remote caching (deferred architecture)
+
+Remote/distributed caching is not implemented in v4.25. The local cache was
+designed so a future backend can be added without changing local correctness:
+
+- Manifests and objects are content-addressed and versioned under `v1/`;
+  integrity checks bind object bytes to SHA-256 digests and manifest identity.
+- A remote backend would be a separate transport behind the same
+  lookup/store/manifest operations, never a replacement for local locking or
+  atomic publication.
+- Shared remote caches introduce trust boundaries that local filesystem locks
+  do not solve: transport TLS and authentication, explicit read-only versus
+  read/write policies, namespace/tenant isolation, write credentials withheld
+  from untrusted pull requests, platform/portability restrictions, and
+  rejection of malformed paths or incomplete downloads.
+- Content-addressed integrity is not provenance: a cache must not be treated as
+  proof that a trusted execution produced an artifact. Remote deployments need
+  explicit trust policy for writers and consumers.
+
+Remote caching and distributed execution are therefore deferred until the local
+cache and concurrency foundations have completed independent security and
+cross-platform certification.
 
 ## Limitations and deferred work
 

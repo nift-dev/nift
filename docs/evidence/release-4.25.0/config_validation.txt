@@ -1,0 +1,1 @@
+config validation PASS: unknown config keys are rejected loudly

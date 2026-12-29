@@ -322,7 +322,7 @@ Nift requires a C++17-capable compiler and GNU Make. The supported build uses th
 make
 ```
 
-Linux i386 (32-bit) builds are covered by a compile and smoke CI job; other 32-bit architectures have not been certified. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md).
+Linux i386 (32-bit) builds are covered by a compile and smoke CI job; v4.25 additionally passed the i386 task-runner suite (557 checks) and website smoke under the i386 rootfs. Other 32-bit architectures and non-Linux platforms require the platform certification matrix before release claims. See the [v4.25.0 release notes](docs/evidence/release-4.25.0/release-notes-4.25.0.md) and [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md).
 
 The focused parser/data tests can be run with:
 

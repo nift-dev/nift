@@ -1,0 +1,1 @@
+PASS i386 smoke (24 checks)

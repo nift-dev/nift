@@ -1,0 +1,2 @@
+tasks smoke test passed
+CLI grammar smoke test passed
