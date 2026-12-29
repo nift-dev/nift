@@ -539,6 +539,28 @@ def test_shared_worktrees_and_dedup():
         statuses = sorted(d.get("status") for d in data)
         check(statuses == ["cache-hit", "cache-hit", "executed"], f"dedup statuses: {statuses} {data}")
         check(all(p.read("out/result") == "done" for _ in [0]), "dedup restore output")
+        # Higher concurrency in one worktree: restore staging must not collide.
+        p.config({"many": {"command": "printf x >> manyruns && sleep 0.5 && printf done > many.out",
+                           "inputs": ["in"], "outputs": ["many.out"], "cache": True}},
+                 **{"task-cache-dir": str(shared)})
+        def run_many(_):
+            return p.run(["run", "many", "--json"], timeout=20)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+            many_results = list(ex.map(run_many, range(12)))
+        many_data = []
+        for x in many_results:
+            try:
+                many_data.append(json.loads(x.stdout))
+            except Exception:
+                pass
+        check(all(x.returncode == 0 for x in many_results) and len(many_data) == 12,
+              f"12-way dedup rc/data: {[x.returncode for x in many_results]}")
+        check(p.exists("manyruns") and p.read("manyruns") == "x",
+              f"12-way dedup executed more than once: {p.read('manyruns') if p.exists('manyruns') else 'none'}")
+        many_statuses = sorted(d.get("status") for d in many_data)
+        check(many_statuses.count("executed") == 1 and many_statuses.count("cache-hit") == 11,
+              f"12-way dedup statuses: {many_statuses}")
         # concurrent different tasks both run
         p.config({"one": {"command": "sleep 0.7; printf one >> diff", "cache": True}, "two": {"command": "sleep 0.7; printf two >> diff", "cache": True}}, **{"task-cache-dir": str(shared)})
         t0 = time.monotonic()
@@ -883,6 +905,45 @@ def test_scheduler_stress_and_cancellation_edges():
         p.close()
 
 
+def test_empty_directory_and_waiting_cancellation():
+    p = Project()
+    try:
+        p.config({"d": {"command": "mkdir -p out/empty/sub && printf x > out/f",
+                        "outputs": ["out"], "cache": True}})
+        r, d = p.json_run(["run", "d", "--json"], timeout=30)
+        check(r.returncode == 0 and (p.root / "out/empty/sub").is_dir(), f"empty dir create: {d}")
+        shutil.rmtree(p.root / "out")
+        r, d = p.json_run(["run", "d", "--json"], timeout=30)
+        check(d.get("status") == "cache-hit" and (p.root / "out/empty/sub").is_dir() and
+              (p.root / "out/f").read_text() == "x", f"empty dir restore: {d}")
+    finally:
+        p.close()
+
+    p = Project()
+    try:
+        p.config({"w": {"command": "printf x >> wruns; printf start > started; sleep 1.5; printf ok > w.out",
+                        "inputs": ["in"], "outputs": ["w.out"], "cache": True}})
+        p.write("in", "1")
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        producer = subprocess.Popen([NIFT, "run", "w", "--json"], cwd=p.root, env=e,
+                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not p.exists("started"):
+            time.sleep(0.02)
+        check(p.exists("started"), "lock waiter producer did not start")
+        waiter = subprocess.Popen([NIFT, "run", "w", "--json"], cwd=p.root, env=e,
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.25)
+        waiter.send_signal(signal.SIGINT)
+        out_w, err_w = waiter.communicate(timeout=10)
+        check(waiter.returncode == 130, f"lock waiter cancellation rc: {waiter.returncode} {err_w[:200]}")
+        out_p, err_p = producer.communicate(timeout=15)
+        check(producer.returncode == 0, f"producer after waiter cancel: {producer.returncode} {err_p[:200]}")
+        check(p.read("wruns") == "x" and p.read("w.out") == "ok", "waiter ran the task or broke producer")
+    finally:
+        p.close()
+
+
 def test_adversarial_manifests_and_secrets():
     p = Project()
     try:
@@ -903,16 +964,19 @@ def test_adversarial_manifests_and_secrets():
         base = json.loads(raw)
         variants = []
         for field in ("platform", "commandSha", "configSha", "durationMs", "exitCode", "outputless"):
-            m = json.loads(json.dumps(base)); m.pop(field, None); variants.append((f"missing {field}", m))
-        m = json.loads(json.dumps(base)); m["configSha"] = "xyz"; variants.append(("bad configSha", m))
+            m = json.loads(json.dumps(base)); m.pop(field, None); variants.append((f"missing {field}", m, True))
+        m = json.loads(json.dumps(base)); m["configSha"] = "xyz"; variants.append(("bad configSha", m, True))
+        m = json.loads(json.dumps(base)); m["platform"] = "not-a-platform"
+        variants.append(("wrong platform", m, False))
         m = json.loads(json.dumps(base)); m["outputs"].append(dict(m["outputs"][0]))
-        variants.append(("duplicate output", m))
+        variants.append(("duplicate output", m, True))
         m = json.loads(json.dumps(base)); m["outputs"][0]["path"] = "../escape.txt"
-        variants.append(("traversal output", m))
-        for name, man in variants:
+        variants.append(("traversal output", m, True))
+        for name, man, verify_rejects in variants:
             entry.write_text(json.dumps(man))
-            r, st = p.json_run(["cache", "verify", "--json"], expect_rc=1)
-            check(st.get("ok") is False and st.get("problems"), f"verify failed to reject {name}: {st}")
+            r, st = p.json_run(["cache", "verify", "--json"], expect_rc=1 if verify_rejects else 0)
+            if verify_rejects:
+                check(st.get("ok") is False and st.get("problems"), f"verify failed to reject {name}: {st}")
             if p.exists("m.txt"):
                 (p.root / "m.txt").unlink()
             r, d = p.json_run(["run", "m", "--json"])
@@ -1048,6 +1112,7 @@ def main():
         ("more security/params", test_more_cache_security_and_params),
         ("git worktrees/maintenance", test_git_worktrees_and_concurrent_maintenance),
         ("scheduler stress/cancellation", test_scheduler_stress_and_cancellation_edges),
+        ("empty dirs/waiting cancel", test_empty_directory_and_waiting_cancellation),
         ("adversarial manifests/secrets", test_adversarial_manifests_and_secrets),
         ("cache stress", test_cache_stress_multi_process),
     ]

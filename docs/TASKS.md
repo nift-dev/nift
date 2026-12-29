@@ -1,0 +1,427 @@
+# Nift tasks
+
+Nift's task runner coordinates existing command-line tools, scripts and build
+steps. It is deliberately lightweight and language-agnostic: a task is still a
+shell command or a native Nift script, and Nift adds dependency ordering,
+incremental skipping, content-addressed result reuse, shared caches and
+structured reports around it.
+
+> **Guiding principle:** simple workflows should be easy to configure; complex
+> workflows remain programmable. Cacheable tasks must be deterministic and
+> correctly declared by their author.
+
+## Quick start
+
+Create a task-only project (no website content, templates or tracked registry
+required):
+
+```bash
+nift init --tasks
+```
+
+`init --tasks` writes `.nift/config.json` and a `.gitignore` covering
+`.nift/.lock`, `.nift/task-cache/` and `.nift/tasks/`. Existing `nift init`
+behaviour is unchanged.
+
+Declare tasks in `.nift/config.json` (under `config.tasks`, or top-level
+`tasks` when there is no `config` object):
+
+```json
+{
+  "config": {
+    "tasks": {
+      "build": {
+        "command": "cmake --build build",
+        "inputs": ["src/**", "include/**", "CMakeLists.txt"],
+        "outputs": ["build/bin/**"],
+        "cache": true
+      },
+      "test": {
+        "command": "ctest --test-dir build",
+        "dependsOn": ["build"],
+        "inputs": ["tests/**", "build/bin/**"],
+        "cache": true
+      },
+      "deploy": {
+        "script": "scripts/deploy.f",
+        "dependsOn": ["test"],
+        "cache": false
+      }
+    }
+  }
+}
+```
+
+Run and inspect tasks:
+
+```bash
+nift tasks                 # list configured tasks
+nift tasks --json
+nift tasks --graph
+nift run build
+nift run build test        # multiple root tasks in one invocation
+nift run test --force
+nift run test --dry-run
+nift run test --explain
+nift run test --json
+```
+
+String task values remain backward compatible:
+
+```json
+{"config": {"tasks": {"hello": "printf 'hello\\n'"}}}
+```
+
+## Task schema
+
+A task value is either a shell command string (shorthand) or an object with
+exactly one of `command` or `script`, plus optional fields:
+
+| Field | Meaning |
+|---|---|
+| `command` | Shell command run from the project root (or `cwd`). |
+| `script` | Project-relative native Nift script path, executed with the running Nift binary. |
+| `dependsOn` | Array of task names that must succeed first. |
+| `inputs` | Project-relative files, directories or glob patterns (`*`, `?`, `**`). |
+| `outputs` | Project-relative declared outputs (files, directories, globs). |
+| `cwd` | Project-relative working directory. |
+| `args` | Declared arguments passed before any CLI-forwarded arguments. |
+| `env` | Environment variables set for the task (values are hashed into the cache key and never written to reports/manifests). |
+| `envInputs` | Environment variable names whose values affect the result and participate in the cache key. |
+| `toolchain` | Commands whose combined stdout/stderr/exit status are fingerprinted (for example `gcc --version`). |
+| `cache` | Opt-in content-addressed result caching (`false` by default). |
+| `portable` | Whether the cache key excludes the absolute project root (default `true`). Set `false` for tasks whose outputs embed absolute paths. |
+| `description` | Optional human-readable description shown by `nift tasks`. |
+| `resources` | `{"cpu": N, "memoryMb": N}` scheduling estimates/budgets. |
+
+Task names must be non-empty and free of control characters. Inputs, outputs,
+script paths and working directories must stay inside the project; `.nift` and
+`.git` paths are rejected for declared outputs and recursive scans skip them.
+Overlapping task output declarations are not rejected automatically: keep
+ownership boundaries disjoint between tasks.
+
+### Parameters
+
+Declared `args` are passed first, followed by forwarded CLI arguments. For
+shell commands the arguments are appended as quoted words when the command is a
+single simple command, or passed positionally (`$1`, `$2`, ... with `"$@"` for
+all) when the command is more complex:
+
+```bash
+nift run test -- unit
+nift run test -- integration
+nift run build -- release
+```
+
+Both declared and forwarded arguments are part of the task's cache identity.
+For native Nift scripts they arrive as script arguments.
+
+## Dependencies and scheduling
+
+Task graphs are validated before execution:
+
+- Unknown task names and dependency cycles produce a diagnostic before any work
+  starts (cycles show the route, e.g. `a -> b -> c -> a`).
+- Shared prerequisites run once per invocation.
+- Independent tasks run concurrently; `--jobs N`/`--workers N` and
+  `task-workers` cap concurrency (default: hardware concurrency, or 1 if
+  unknown).
+- Multiple root tasks may be requested in one `nift run` invocation.
+- Failures prevent dependants from running. The default is fail-fast;
+  `--keep-going` lets independent work finish. Exit codes propagate.
+- `task-cpu-budget` and `task-memory-budget-mb` schedule ready tasks against
+  declared resource estimates. These are **estimates for scheduling**, not
+  enforced OS memory limits or cgroups.
+- SIGINT/SIGTERM request cooperative cancellation, terminate child process
+  groups, leave no successful cache entry and exit 130/143. A second signal
+  terminates immediately. Kernel file locks are released automatically after
+  SIGKILL, so a later invocation recovers without manual lock cleanup.
+
+A simple, uncached string task with no graph or advanced options keeps the
+v4.24 fast path and forwarding semantics.
+
+## Inputs, incremental state and result caching
+
+Incremental execution and content-addressed result caching are separate and
+complementary:
+
+- **Incremental state** (`.nift/tasks/state/`) lets a task whose previous
+  success matches the current fingerprint and whose outputs still exist be
+  skipped as `up-to-date`. This is the fast local no-change path.
+- **Result cache** (`.nift/task-cache/` by default, or `task-cache-dir`) stores
+  successful results keyed by a hash of all declared execution inputs. If the
+  inputs revert to a previously seen state — or a different worktree requests
+  the same state — Nift restores the verified artifacts (or outputless success)
+  instead of running the task again.
+
+Caching is opt-in with `"cache": true`. Tasks with declared `inputs` or
+`outputs` also gain incremental state even when caching is disabled.
+
+### Cache key
+
+The key is deterministic across file discovery order, Git branch names and
+irrelevant timestamps. It includes:
+
+- task name and configuration (command/script, cwd, input/output patterns,
+  cache/portable flags);
+- command text or script path and script file content;
+- declared and forwarded arguments;
+- hashes of `env` values and `envInputs` values (values are not stored);
+- declared `toolchain` probe output hashes;
+- every input path, type, size and content hash (symlink target for symlinks);
+- dependency result fingerprints;
+- host platform/architecture/pointer width;
+- the absolute project root only when `portable: false`;
+- a cache format/domain version.
+
+The platform is always part of the key, so entries are not shared between
+Linux, macOS, Windows and FreeBSD. `portable: false` isolates entries per
+project path. Even with `portable: true`, Nift cannot detect absolute paths,
+debug information or machine-specific configuration embedded inside produced
+artifacts: authors are responsible for declaring portability correctly.
+
+### Artifacts and integrity
+
+Declared outputs are snapshotted into a content-addressed object store
+(`v1/objects/<prefix>/<sha256>`) and described by a verified manifest.
+Restoration:
+
+- verifies manifest schema, task/platform/config/command identity and declared
+  output containment;
+- copies objects into temporary siblings while checking size and SHA-256,
+  then installs them atomically;
+- preserves executable file mode bits, directory structure, empty directories
+  and symlinks (as symlinks);
+- removes stale task-owned outputs no longer in the restored manifest, without
+  deleting unrelated files;
+- refuses paths traversing symlinked directories, escaping the project,
+  addressing `.nift`/`.git`, or overlapping non-directory entries;
+- falls back to execution with a `cache-corrupt` reason and removes the invalid
+  entry if verification or restoration fails.
+
+Object writes use temporary files and atomic renames. An interrupted/crashed
+process never publishes a successful result; failed and cancelled tasks are
+never cached. Outputless tasks cache success and original duration. Directory
+mode bits and timestamps are not preserved. Artifacts are copied (not
+hard-linked), so editing restored outputs cannot corrupt cached objects.
+
+Cache manifests do not retain task stdout/stderr by default. Set
+`task-cache-retain-logs: true` to store truncated logs in manifests; do not
+enable this for tasks that may print secrets. Reports returned to the invoking
+command still include the current execution's captured output.
+
+## Shared caches, Git worktrees and multi-agent use
+
+Configure a shared cache explicitly:
+
+```json
+{
+  "config": {
+    "task-cache-dir": "/path/to/shared-cache",
+    "task-cache-namespace": "my-project",
+    "task-cache-max-bytes": 10000000000
+  }
+}
+```
+
+Or use `NIFT_TASK_CACHE_DIR`, `NIFT_TASK_CACHE_MAX_BYTES`, or
+`nift run --cache-dir PATH` / `nift cache --cache-dir PATH`.
+
+Cache namespaces isolate projects sharing one cache directory. Without
+`task-cache-namespace`, the default namespace is derived from the Git common
+directory (so linked worktrees of one repository share entries, while unrelated
+repositories are isolated) or from the canonical project root outside Git.
+Explicitly configuring the same `task-cache-namespace` is the trust decision
+that allows different projects, clones or checkouts to share results.
+
+Concurrent processes are coordinated with per-key file locks:
+
+- A process that misses the cache for a key holds an exclusive lock while
+  executing. Identical concurrent requests wait, then restore the published
+  result (or receive the producer's failure) instead of repeating the work.
+- Waiters use verified restoration into their own worktree; each worktree gets
+  independent files.
+- Hash-named attempts have bounded failure handling; a failed producer's
+  failure record is only propagated to waiters that were already waiting.
+- Cache maintenance (`prune`, `clean`, publication, restoration) uses a
+  maintenance lock with shared/exclusive modes so pruning cannot remove
+  objects or manifests in active use. `prune` also removes unreachable
+  temporary files left by interrupted operations.
+
+Share caches only between trusted projects. Local content-addressed integrity
+proves that an object matches the digest recorded in its manifest, not that a
+particular trusted process produced it. Do not point untrusted pull requests or
+projects at a writable shared cache namespace; use a separate namespace or a
+read-only/isolated CI cache. Remote caching is not implemented in v4.25; the
+cache layout is versioned (`v1/`) so a future remote backend can be added
+without changing local semantics.
+
+### Cache management
+
+```bash
+nift cache status [--json]
+nift cache verify [--json] [--all-namespaces]
+nift cache prune [--max-bytes N] [--json] [--all-namespaces]
+nift cache clean [--json] [--all-namespaces]
+```
+
+- `status` reports entries, objects, sizes, namespace and limit.
+- `verify` checks manifest validity and object digests; exits non-zero and
+  lists problems when corruption is detected. By default it checks the current
+  namespace; `--all-namespaces` checks every namespace in the store.
+- `prune` removes unreferenced objects and least-recently-used entries until
+  the configured/per-command byte limit is met, skipping entries with active
+  key locks.
+- `clean` removes entries/failures for the current namespace (or all with
+  `--all-namespaces`) and garbage-collects unreferenced objects.
+
+`task-cache-max-bytes` sets the default storage bound (0 = unlimited); users
+always control where caches live and how much disk space they consume.
+
+## Reports, dry-run and explainability
+
+`--json` emits a single task object for one root task, or
+`{"status", "exit_code", "duration_ms", "critical_path_ms", "tasks": [...]}`
+for multi-task graphs. Stable fields include:
+
+- `task`, `status`, `cacheable`, `source`, `action`, `cache_key`;
+- `exit_code`, `duration_ms`, `original_duration_ms`,
+  `estimated_saved_ms`, `artifacts_restored`;
+- `bytes_read`, `bytes_written`;
+- `queue_ms`, `hashing_ms`, `cache_lookup_ms`, `restore_ms`, `publish_ms`;
+- `dependencies`, `reasons`, `error`, and captured `stdout`/`stderr` (with
+  truncation flags).
+
+Statuses: `executed`, `up-to-date`, `cache-hit`, `cache-miss` (dry-run),
+`would-restore` (dry-run), `failed`, `blocked`, `skipped`, `cancelled`.
+Reason types include `first-run`, `input-added`, `input-changed`,
+`input-removed`, `output-missing`, `output-modified`, `arguments-changed`,
+`environment-changed`, `toolchain-changed`, `dependency-changed`,
+`task-config-changed`, `platform-changed`, `cache-corrupt`, `dependency-failed`,
+`in-flight-failed`, `fail-fast`, `cancelled` and `unresolved-dependencies`.
+
+`estimated_saved_ms` is the historical duration of reused work; it is **not** a
+claim of wall-clock speedup in a parallel workflow. `critical_path_ms` is a
+post-hoc critical-path estimate from recorded task durations, not a scheduler
+optimisation target.
+
+`--dry-run` previews execution/restoration without running commands, creating
+outputs, task state or cache entries. Toolchain probes are not executed during
+dry-run, so a dry-run classification can differ if a probe result is stale.
+`--explain` prints human-readable cache/execution reasons.
+
+## Examples
+
+### Repeated checks in agentic loops
+
+```json
+{
+  "config": {
+    "tasks": {
+      "lint": {"command": "npm run lint", "inputs": ["src/**", "package.json"], "cache": true},
+      "typecheck": {"command": "npm run typecheck", "inputs": ["src/**", "tsconfig.json"], "cache": true},
+      "test": {
+        "command": "npm test",
+        "dependsOn": ["lint", "typecheck"],
+        "inputs": ["src/**", "tests/**", "package.json"],
+        "cache": true
+      }
+    }
+  }
+}
+```
+
+An agent that edits, runs `nift run test`, reverts the edit and runs again gets
+the previous successful result from cache. A failed test is never cached.
+
+### Verify before packaging
+
+```json
+{
+  "config": {
+    "tasks": {
+      "build": {
+        "command": "cmake --build build --parallel",
+        "inputs": ["src/**", "include/**", "CMakeLists.txt"],
+        "outputs": ["build/bin/**"],
+        "cache": true
+      },
+      "test": {"command": "ctest --test-dir build --output-on-failure", "dependsOn": ["build"], "inputs": ["tests/**", "build/bin/**"], "cache": true},
+      "package": {"command": "cmake --build build --target package", "dependsOn": ["test"], "outputs": ["build/packages/**"], "cache": true},
+      "deploy": {"script": "scripts/deploy.f", "dependsOn": ["package"], "cache": false}
+    }
+  }
+}
+```
+
+Deployment stays uncached because it touches external mutable state.
+
+### CI with a shared cache
+
+```yaml
+env:
+  NIFT_TASK_CACHE_DIR: /cache/nift
+  NIFT_TASK_CACHE_MAX_BYTES: "5000000000"
+steps:
+  - run: nift run lint test
+```
+
+Use a distinct `task-cache-namespace` per trusted project. Do not let
+untrusted pull requests write to a shared namespace whose entries trusted jobs
+consume.
+
+### Git worktrees
+
+Point every worktree at one shared cache directory (config or environment).
+Worktrees of the same repository automatically derive the same default
+namespace from the Git common directory, so their equivalent tasks share
+entries while unrelated repositories stay isolated.
+
+### Native scripts
+
+```json
+{"config": {"tasks": {
+  "release": {"script": "scripts/release.f", "dependsOn": ["test"], "args": ["--verify"]}
+}}}
+```
+
+Native Nift scripts can inspect arguments, environment and files, call
+`nift build`, invoke external tools and implement workflows too dynamic for
+JSON configuration. They remain ordinary Nift programs.
+
+## Configuration reference
+
+Allowed task-cache policy keys in `config`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `task-cache-dir` | `.nift/task-cache` | Project-relative or absolute cache directory. Setting it marks entries as `shared-local`. |
+| `task-cache-max-bytes` | `0` | Byte limit enforced by `prune`; `0` means unlimited. |
+| `task-cache-retain-logs` | `false` | Persist truncated stdout/stderr in cache manifests. |
+| `task-cache-namespace` | repository/root-derived | Namespace within a shared cache store. |
+| `task-workers` | hardware concurrency | Default worker cap (0 = default, max 4096). |
+| `task-cpu-budget` | worker count | Scheduling estimate budget (0 = default, max 4096). |
+| `task-memory-budget-mb` | `0` | Scheduling estimate budget in MiB (0 = unlimited). |
+
+Environment overrides: `NIFT_TASK_CACHE_DIR`, `NIFT_TASK_CACHE_MAX_BYTES`.
+CLI: `--cache-dir`, `--max-bytes`, `--jobs`/`--workers`.
+
+## Limitations and deferred work
+
+- Remote/distributed caching and distributed execution are deferred (not in
+  v4.25). The local cache is versioned for a future backend.
+- Resource declarations are scheduling estimates only; OS-level enforcement is
+  not implemented, and coordination is within one invocation.
+- Directory mode bits/timestamps, ACLs and extended attributes are not
+  preserved by artifact restoration; regular file executable mode bits are.
+- `portable: true` cannot detect absolute paths or machine-specific bytes
+  embedded inside artifacts. Use `portable: false` or a platform/namespace
+  restriction when appropriate.
+- Cache sharing trust is namespace-based; Nift does not authenticate local
+  cache writers.
+- Continuous watch mode for tasks, dynamic graph generation and critical-path
+  scheduling are not implemented. Use `nift build --auto` for website watches
+  and native scripts for dynamic workflows.
+- Non-Linux platforms have implementation paths but require the platform matrix
+  certification before release claims; do not assume cross-platform behaviour
+  beyond the documented Linux certification evidence.

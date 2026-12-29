@@ -8,13 +8,16 @@ For documentation, examples and downloads, visit **[nift.dev](https://nift.dev)*
 
 ## Project status
 
-Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility, cross-platform, and v4.19–v4.23 performance and incremental metadata campaigns. Nift v4.24.0 is a focused portability, reliability and maintenance release on the v4.23.0 foundation: it makes the Runtime 2.0 result-size limit architecture-aware, fixes a width-dependent heap-resume shift, restores near-constant targeted-build scaling by avoiding full page-cache materialisation during sidecar refresh, fixes the v4.23 full-build memory regression (unconditional per-source status retention, full per-page body caching and finalisation page-cache scanning), adds safe Ctrl-C/SIGTERM build cancellation with ordinary-`nift build` resumption, and adds permanent i386, targeted-build, memory and cancellation/recovery regression CI guards. See the [v4.24.0 release notes](docs/evidence/release-4.24.0/release-notes-4.24.0.md) for details and contributor credit. The closed performance campaigns remain historical; new hardening work should be driven by concrete findings or newly justified guarantees rather than arbitrary checkpoint numbers.
+Nift has completed its planned Checkpoints 0–10 deliberate hardening campaign and the v4.2–v4.8 language, runtime, shell, packaging and embedding campaigns, followed by the Runtime 2.0 compatibility, cross-platform, and v4.19–v4.24 performance, cancellation and incremental metadata campaigns. Nift v4.25.0 expands Nift into a dependency-aware, cache-aware task runner for agentic development, CI and monorepos while preserving the website generator's existing build semantics and fast paths: declarative task graphs, parallel and resource-aware scheduling, deterministic content-addressed result caching, verified artifact restoration, outputless task caching, shared caches across Git worktrees with concurrent in-flight deduplication, parameterised tasks, structured JSON reports, dry-run/explain output, and cache inspection/maintenance. See [docs/TASKS.md](docs/TASKS.md) and the [v4.25.0 release notes](docs/evidence/release-4.25.0/release-notes-4.25.0.md).
 
 ## Features
 
 - Fast, multithreaded builds and incremental rebuilds
 - Conventional script function declarations (`fn name(args) { ... }`) alongside `fn(name(args)) { ... }`, including async and variadic forms
-- General-purpose named project tasks in `.nift/config.json`, listed and run with `nift run`
+- General-purpose named tasks and dependency-aware, cache-aware task runner in `.nift/config.json`, with `nift run`, `nift tasks` and `nift cache`
+- Declarative task graphs, parallel/resource-aware scheduling, content-addressed result caching and verified artifact restoration
+- Shared task caches across Git worktrees and in-flight deduplication for concurrent processes
+- Structured JSON reports, dry-run/explain diagnostics and cache maintenance
 - Simple templating with exactly-one rendered `@content`, `@input(...)`, `@path(...)`, `@dep(...)`, `@getenv(...)`, `@ent(...)`, structured inline or file JSON via `@json(...)`, Markdown/AsciiDoc/reStructuredText conversion via `@markup(...)`, project contracts via `$[...]`, bounded `@for` / `@if` control flow, short-circuit logical conditions, lazy ternary rendering, `@join`, UTF-8-safe `@substr`, and opt-in multi-output pagination
 - Modified-time, hash and hybrid incremental build modes
 - File and directory dependency tracking
@@ -175,53 +178,83 @@ for the built-in command reference.
 ## Project tasks
 
 Projects can define named tasks in `.nift/config.json` (the `tasks` object may
-also sit at the top level of that file):
+also sit at the top level of that file). A task value can remain a simple shell
+command string, or declare a structured task with dependencies, inputs,
+outputs and opt-in result caching:
 
 ```json
 {
   "config": {
     "tasks": {
       "dev": "npm run dev",
-      "build": "npm run build",
-      "test": "pytest -q",
-      "compile": "cargo build --release",
-      "generate": "nift build",
-      "benchmark": "nift scripts/benchmark.f",
-      "check": "npm run lint && npm run test"
+      "build": {
+        "command": "npm run build",
+        "inputs": ["src/**", "package.json"],
+        "outputs": ["dist/**"],
+        "cache": true
+      },
+      "test": {
+        "command": "pytest -q",
+        "dependsOn": ["build"],
+        "inputs": ["src/**", "tests/**"],
+        "cache": true
+      },
+      "deploy": {
+        "script": "scripts/deploy.f",
+        "dependsOn": ["test"],
+        "cache": false
+      }
     }
   }
 }
 ```
 
 ```bash
-nift run              # list configured tasks
-nift run dev          # run one task from the project root
+nift init --tasks      # create a task-only project (no website content needed)
+nift tasks             # list configured tasks (--json, --graph)
+nift run               # list configured tasks
+nift run build         # run a task or a dependency graph from the project root
+nift run build test    # run multiple root tasks in one invocation
 nift run test -- -k fast
+nift run test --dry-run --explain
+nift run test --json
+nift cache status      # inspect, verify, prune or clean the local cache
 ```
 
-A task command is a shell command string, so quoting, arguments, pipelines,
-redirection and conditional commands work as they do in the platform shell.
-The task runs in the project root with the current environment and inherits
-standard input, output and error. On POSIX, Ctrl-C, SIGTERM, SIGHUP and
+Tasks run as shell commands or native Nift scripts, so quoting, arguments,
+pipelines, redirection and conditional commands work as they do in the platform
+shell. Declared tasks add dependency ordering, worker/resource-limited parallel
+execution, incremental skipping, deterministic content-addressed result caching
+(including outputless checks), verified artifact restoration, shared caches across
+Git worktrees, in-flight deduplication across concurrent processes, structured
+JSON reports and cache maintenance. Caching is opt-in: tasks that touch external
+mutable state or are non-deterministic must leave `cache` false.
+
+Legacy command-string tasks keep the existing fast path and CLI forwarding
+semantics. The task runs in the project root with the current environment and
+inherits standard input, output and error. On POSIX, Ctrl-C, SIGTERM, SIGHUP and
 Ctrl-Z are forwarded to the task's process group; interactive and long-running
 processes keep their terminal. A task whose command is a single simple command
 receives arguments after the task name appended as quoted words. A command with
 shell operators, comments, newlines or arithmetic receives them as POSIX
 positional parameters (`$@`/`$1`...) instead, so arguments can never become
 shell syntax; on Windows forwarding to a complex command is refused. Exit
-codes and signals propagate. Recursive `nift run`
-invocations for the same task in the same project are detected and refused.
-On Windows, arguments containing spaces and empty arguments are preserved;
-arguments containing embedded double quotes, `%`, `!` or line breaks are
-refused because they cannot be passed safely through `cmd.exe` (a literal `%`
-or `!` would be expanded, and an embedded quote would change the argument
-boundary). The refusal is deliberate and deterministic, never silent
-rewriting. On Windows the task and any descendants it starts belong to a job
-object that is killed when Nift exits, so cancelling or killing Nift cleans up
-the whole task process tree. Windows task behaviour is covered by native
-certification, not the POSIX smoke test.
-A tasks-only `.nift/config.json` does not require `.nift/tracked.json`.
-Standalone scripts still run directly with `nift scripts/build.f`.
+codes and signals propagate. Recursive `nift run` invocations for the same task
+in the same project are detected and refused. On Windows, arguments containing
+spaces and empty arguments are preserved; arguments containing embedded double
+quotes, `%`, `!` or line breaks are refused because they cannot be passed
+safely through `cmd.exe` (a literal `%` or `!` would be expanded, and an
+embedded quote would change the argument boundary). The refusal is deliberate
+and deterministic, never silent rewriting. On Windows the task and any
+descendants it starts belong to a job object that is killed when Nift exits, so
+cancelling or killing Nift cleans up the whole task process tree. Windows task
+behaviour requires native certification, not the POSIX smoke test. A tasks-only
+`.nift/config.json` does not require `.nift/tracked.json`. Standalone scripts
+still run directly with `nift scripts/build.f`.
+
+See [docs/TASKS.md](docs/TASKS.md) for the complete task schema, cache
+correctness and portability rules, shared-cache/worktree guidance, resource
+scheduling, diagnostics and examples.
 
 ## Example
 

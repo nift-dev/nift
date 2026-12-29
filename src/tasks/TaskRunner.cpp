@@ -744,7 +744,7 @@ public:
     bool compute_fingerprint(const GraphNode& node, const TaskState& previous,
                              bool has_previous, TaskReport& report, Fingerprint& fp,
                              std::string& error);
-    EvalResult execute_node(const GraphNode& node, const std::vector<std::string>& chain_names,
+    EvalResult execute_node(const GraphNode& node, const GraphResult& graph,
                             long long queue_ms);
 
 private:
@@ -983,9 +983,22 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     return true;
 }
 
-EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::string>& chain_names,
+EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                 long long queue_ms) {
     const TaskDefinition& task = *node.definition;
+    auto build_chain = [&]() {
+        std::vector<std::string> reversed;
+        std::set<std::string> seen;
+        std::string cursor = node.name;
+        while (!cursor.empty() && seen.insert(cursor).second) {
+            reversed.push_back(cursor);
+            const auto found = graph.index.find(cursor);
+            if (found == graph.index.end()) break;
+            cursor = graph.nodes[static_cast<std::size_t>(found->second)].parent;
+        }
+        std::reverse(reversed.begin(), reversed.end());
+        return reversed;
+    };
     const Clock::time_point node_start = Clock::now();
     EvalResult out;
     out.report.task = node.name;
@@ -1019,7 +1032,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::st
         if (entry == identity) recursive = true;
     }
     if (recursive) {
-        for (const auto& name : chain_names) {
+        for (const auto& name : build_chain()) {
             if (!display_chain.empty()) display_chain += " -> ";
             display_chain += name;
         }
@@ -1360,7 +1373,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::st
     for (const auto& item : task.env) spec.env[item.first] = item.second;
     std::string final_stack;
     for (const auto& entry : outer_stack) final_stack += entry + "\n";
-    for (const auto& name : chain_names) final_stack += task_identity(root_, name) + "\n";
+    for (const auto& name : build_chain()) final_stack += task_identity(root_, name) + "\n";
     final_stack += identity;
     spec.env["NIFT_TASK_STACK"] = final_stack;
 
@@ -1998,20 +2011,6 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         runtime[static_cast<std::size_t>(i)].remaining = static_cast<int>(node.deps.size());
         runtime[static_cast<std::size_t>(i)].report.dependencies = node.deps;
     }
-    std::vector<std::vector<std::string>> chain_names(static_cast<std::size_t>(node_count));
-    for (int i = 0; i < node_count; ++i) {
-        std::vector<std::string> reversed;
-        std::string cursor = graph.nodes[static_cast<std::size_t>(i)].name;
-        std::set<std::string> seen;
-        while (!cursor.empty() && seen.insert(cursor).second) {
-            reversed.push_back(cursor);
-            const int idx = graph.index.at(cursor);
-            cursor = graph.nodes[static_cast<std::size_t>(idx)].parent;
-        }
-        std::reverse(reversed.begin(), reversed.end());
-        chain_names[static_cast<std::size_t>(i)] = std::move(reversed);
-    }
-
     build_cancel::Scope cancel_scope;
     std::mutex mutex;
     std::condition_variable cv;
@@ -2046,8 +2045,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 }
                 const GraphNode& node = graph.nodes[static_cast<std::size_t>(idx)];
                 EvalResult result = runner.execute_node(
-                    node, chain_names[static_cast<std::size_t>(idx)],
-                    runtime[static_cast<std::size_t>(idx)].report.queue_ms);
+                    node, graph, runtime[static_cast<std::size_t>(idx)].report.queue_ms);
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     runtime[static_cast<std::size_t>(idx)].report = std::move(result.report);

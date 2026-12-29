@@ -1,5 +1,42 @@
 # Nift release notes
 
+## v4.25.0 — dependency-aware task runner, content-addressed caching and agentic workflows
+
+Nift v4.25.0 expands Nift beyond website generation while preserving the
+website generator's existing semantics, fast paths, incremental metadata,
+cancellation/recovery and cross-platform behaviour. It adds a declarative,
+dependency-aware and cache-aware task runner built on the existing `.nift/config.json`
+task declarations and native scripting runtime:
+
+- Structured task definitions (command or native script, dependencies, declared
+  inputs and outputs, working directory, arguments, environment, toolchain
+  fingerprints, portability and resource estimates) while preserving legacy
+  command-string tasks and argument forwarding.
+- Validated dependency graphs with cycle/unknown-task diagnostics, parallel
+  scheduling, worker limits, fail-fast/keep-going, multiple roots and CPU/memory
+  budgeting estimates.
+- Deterministic local content-addressed result caching with verified SHA-256
+  artifact objects and manifests, atomic publication/restoration, executable
+  mode preservation, symlink/directory/empty-directory restoration, stale-output
+  removal, outputless task caching, corruption detection/fallback and opt-in
+  cache policy.
+- Shared caches across Git worktrees with repository/root-derived namespace
+  isolation, explicit cross-project namespaces, per-key in-flight deduplication,
+  failure propagation, stale-lock recovery and maintenance coordination for
+  `cache status`, `verify`, `prune` and `clean`.
+- Parameterised tasks, structured JSON reports, `--dry-run`, `--explain`,
+  `nift tasks --graph`, task-only projects (`nift init --tasks`) and
+  cache/log-retention policy controls.
+- Comprehensive POSIX task-runner integration, adversarial manifest/cache,
+  multi-process/worktree, cancellation and scheduler regression coverage
+  registered as `make test-v425-task-runner`.
+
+Remote/distributed caching, OS-enforced resource limits, task watch mode and
+critical-path scheduling are intentionally deferred. Ordinary website builds
+do not initialise task scheduling/cache infrastructure, inspect task caches or
+perform task-related filesystem work. See [docs/TASKS.md](docs/TASKS.md) and the
+[v4.25.0 release notes](docs/evidence/release-4.25.0/release-notes-4.25.0.md).
+
 ## v4.24.0 — portability, targeted-scaling and safe-cancellation maintenance release
 
 Nift v4.24.0 is a focused portability, reliability and scaling maintenance

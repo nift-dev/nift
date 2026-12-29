@@ -10,6 +10,11 @@
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -722,6 +727,13 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         fs::path temp;
     };
     std::vector<StagedFile> staged_files;
+    static std::atomic<unsigned long long> restore_sequence{0};
+    const unsigned long long restore_pid =
+#ifdef _WIN32
+        static_cast<unsigned long long>(GetCurrentProcessId());
+#else
+        static_cast<unsigned long long>(getpid());
+#endif
     unsigned sequence = 0;
     auto cleanup_staged = [&]() {
         for (const auto& staged : staged_files) {
@@ -740,7 +752,9 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
             return false;
         }
         fs::path temp = destination;
-        temp += ".nift-task-restore-" + std::to_string(sequence++);
+        temp += ".nift-task-restore-" + std::to_string(restore_pid) + "-" +
+                std::to_string(restore_sequence.fetch_add(1, std::memory_order_relaxed)) + "-" +
+                std::to_string(sequence++);
         std::string stage_error;
         if (!write_staged_file(temp, cache, entry, bytes_read, stage_error)) {
             cleanup_staged();
