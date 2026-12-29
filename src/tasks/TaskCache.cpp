@@ -70,6 +70,66 @@ fs::path temp_path_in(const fs::path& dir, const char* prefix) {
     return dir / (std::string(prefix) + "-" + std::to_string(pid) + "-" + std::to_string(id));
 }
 
+std::string trim_reference_line(std::string value) {
+    while (!value.empty() && (value.back() == '\n' || value.back() == '\r' ||
+                              value.back() == ' ' || value.back() == '\t'))
+        value.pop_back();
+    std::size_t start = 0;
+    while (start < value.size() && (value[start] == ' ' || value[start] == '\t')) ++start;
+    return value.substr(start);
+}
+
+bool read_first_line(const fs::path& path, std::string& line) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    if (!std::getline(in, line)) return false;
+    line = trim_reference_line(std::move(line));
+    return !line.empty();
+}
+
+fs::path canonical_best_effort(const fs::path& path) {
+    std::error_code ec;
+    fs::path result = fs::weakly_canonical(path, ec);
+    if (ec) result = fs::absolute(path, ec);
+    if (ec) result = path;
+    return result.lexically_normal();
+}
+
+fs::path find_git_common_dir(const fs::path& root) {
+    std::error_code ec;
+    fs::path current = canonical_best_effort(root);
+    while (!current.empty()) {
+        const fs::path dot_git = current / ".git";
+        if (fs::is_directory(dot_git, ec)) return canonical_best_effort(dot_git);
+        if (fs::is_regular_file(dot_git, ec)) {
+            std::string line;
+            if (read_first_line(dot_git, line) && line.rfind("gitdir: ", 0) == 0) {
+                fs::path git_dir(line.substr(8));
+                if (git_dir.is_relative()) git_dir = current / git_dir;
+                git_dir = canonical_best_effort(git_dir);
+                std::string commons;
+                if (read_first_line(git_dir / "commondir", commons)) {
+                    fs::path common_path(commons);
+                    if (common_path.is_relative()) common_path = git_dir / common_path;
+                    return canonical_best_effort(common_path);
+                }
+                return git_dir;
+            }
+        }
+        const fs::path parent = current.parent_path();
+        if (parent == current) break;
+        current = parent;
+    }
+    return {};
+}
+
+std::string derive_default_namespace(const fs::path& root) {
+    const fs::path git_common = find_git_common_dir(root);
+    if (!git_common.empty())
+        return "repo-" + sha256_text(git_common.generic_string()).substr(0, 16);
+    return "dir-" + sha256_text(canonical_best_effort(root).generic_string()).substr(0, 16);
+}
+
 json::Document output_to_json(const OutputEntry& entry, bool include_mtime) {
     json::Document d = json::Document::make_object();
     d["path"] = entry.path;
@@ -219,8 +279,8 @@ void FileLock::unlock() {
     impl_->locked = false;
 }
 
-std::string task_namespace_for(const fs::path&, const std::string& configured) {
-    if (configured.empty()) return "default";
+std::string task_namespace_for(const fs::path& root, const std::string& configured) {
+    if (configured.empty()) return derive_default_namespace(root);
     return "ns-" + sha256_text(configured).substr(0, 16);
 }
 
@@ -274,11 +334,12 @@ bool TaskCache::ensure_layout(std::string& error) const {
     return true;
 }
 
-bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
-                              std::string& error) const {
+namespace {
+bool load_manifest_at(const fs::path& path, const std::string& key,
+                      CacheManifest& manifest, std::string& error) {
     if (!valid_sha256_hex(key)) { error = "invalid cache key"; return false; }
     json::Document d;
-    if (!load_json_file(entry_path(key), d, error)) return false;
+    if (!load_json_file(path, d, error)) return false;
     if (!d.is_object()) { error = "cache manifest is not an object"; return false; }
     if (!d.has("schema") || !d["schema"].is_number() ||
         static_cast<int>(d["schema"].num) != kTaskCacheSchemaVersion) {
@@ -297,16 +358,41 @@ bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
     manifest.schema = kTaskCacheSchemaVersion;
     manifest.key = key;
     manifest.task = d["task"].string;
-    if (d.has("platform") && d["platform"].is_string()) manifest.platform = d["platform"].string;
-    if (d.has("commandSha") && d["commandSha"].is_string()) manifest.command_sha = d["commandSha"].string;
-    if (d.has("configSha") && d["configSha"].is_string()) manifest.config_sha = d["configSha"].string;
-    if (d.has("durationMs") && d["durationMs"].is_number() && d["durationMs"].num >= 0)
-        manifest.original_duration_ms = static_cast<long long>(d["durationMs"].num);
-    if (d.has("exitCode") && d["exitCode"].is_number())
-        manifest.exit_code = static_cast<int>(d["exitCode"].num);
+    if (!d.has("platform") || !d["platform"].is_string() || d["platform"].string.empty()) {
+        error = "cache manifest platform missing";
+        return false;
+    }
+    manifest.platform = d["platform"].string;
+    if (!d.has("commandSha") || !d["commandSha"].is_string() ||
+        !valid_sha256_hex(d["commandSha"].string)) {
+        error = "cache manifest command digest missing or invalid";
+        return false;
+    }
+    manifest.command_sha = d["commandSha"].string;
+    if (!d.has("configSha") || !d["configSha"].is_string() ||
+        !valid_sha256_hex(d["configSha"].string)) {
+        error = "cache manifest configuration digest missing or invalid";
+        return false;
+    }
+    manifest.config_sha = d["configSha"].string;
+    if (!d.has("durationMs") || !d["durationMs"].is_number() || d["durationMs"].num < 0 ||
+        std::floor(d["durationMs"].num) != d["durationMs"].num) {
+        error = "cache manifest duration missing or invalid";
+        return false;
+    }
+    manifest.original_duration_ms = static_cast<long long>(d["durationMs"].num);
+    if (!d.has("exitCode") || !d["exitCode"].is_number() ||
+        std::floor(d["exitCode"].num) != d["exitCode"].num) {
+        error = "cache manifest exit code missing or invalid";
+        return false;
+    }
+    manifest.exit_code = static_cast<int>(d["exitCode"].num);
     if (manifest.exit_code != 0) { error = "cache manifest is not a successful result"; return false; }
-    if (d.has("outputless") && d["outputless"].is_bool()) manifest.outputless = d["outputless"].boolean;
-    else manifest.outputless = true;
+    if (!d.has("outputless") || !d["outputless"].is_bool()) {
+        error = "cache manifest outputless flag missing or invalid";
+        return false;
+    }
+    manifest.outputless = d["outputless"].boolean;
     if (d.has("stdout") && d["stdout"].is_string()) manifest.stdout_log = d["stdout"].string;
     if (d.has("stderr") && d["stderr"].is_string()) manifest.stderr_log = d["stderr"].string;
     if (d.has("stdoutTruncated") && d["stdoutTruncated"].is_bool())
@@ -322,8 +408,20 @@ bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
     for (const auto& item : d["outputs"].array) {
         OutputEntry entry;
         if (!output_from_json(item, entry)) { error = "invalid output entry in cache manifest"; return false; }
-        if (entry.path.empty() || !seen.insert(entry.path).second) {
-            error = "duplicate or empty output path in cache manifest";
+        std::string normalized_path;
+        if (entry.path.empty() || entry.path.find('*') != std::string::npos ||
+            entry.path.find('?') != std::string::npos ||
+            !normalize_relative_pattern(entry.path, normalized_path) ||
+            normalized_path != entry.path || is_private_task_path(entry.path)) {
+            error = "unsafe output path in cache manifest";
+            return false;
+        }
+        if (entry.type == "symlink" && entry.link_target.find('\0') != std::string::npos) {
+            error = "invalid symlink target in cache manifest";
+            return false;
+        }
+        if (!seen.insert(entry.path).second) {
+            error = "duplicate output path in cache manifest";
             return false;
         }
         manifest.outputs.push_back(std::move(entry));
@@ -333,6 +431,12 @@ bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
         return false;
     }
     return true;
+}
+} // namespace
+
+bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
+                              std::string& error) const {
+    return load_manifest_at(entry_path(key), key, manifest, error);
 }
 
 bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error) const {
@@ -620,45 +724,63 @@ TaskCache::Stats TaskCache::stats(std::string& error) const {
     return result;
 }
 
-TaskCache::VerifyResult TaskCache::verify(bool include_objects) const {
+TaskCache::VerifyResult TaskCache::verify(bool include_objects, bool all_namespaces) const {
     VerifyResult result;
     std::error_code ec;
-    const fs::path entries = entries_dir();
-    if (!fs::exists(entries, ec)) return result;
-    for (fs::recursive_directory_iterator it(entries, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec) || it->path().extension() != ".json") continue;
-        const std::string filename = it->path().stem().string();
-        VerifyResult local;
-        CacheManifest manifest;
-        std::string load_error;
-        bool ok = valid_sha256_hex(filename) &&
-                  load_manifest(filename, manifest, load_error);
-        if (ok) {
-            for (const auto& entry : manifest.outputs) {
-                if (entry.type != "file") continue;
-                if (include_objects) {
-                    std::string verify_error;
-                    if (!verify_object(entry.sha256, entry.size, nullptr, verify_error)) {
-                        ok = false;
-                        result.problems.push_back(filename + ": " + verify_error);
-                    }
-                } else if (!fs::exists(object_path(entry.sha256))) {
-                    ok = false;
-                    result.problems.push_back(filename + ": cached artifact is missing: " + entry.sha256);
-                }
+    std::vector<fs::path> entry_dirs;
+    if (all_namespaces) {
+        const fs::path root_versions = root_ / "v1";
+        if (fs::exists(root_versions, ec)) {
+            for (fs::directory_iterator ns_it(root_versions, ec), ns_end;
+                 !ec && ns_it != ns_end; ns_it.increment(ec)) {
+                if (!ns_it->is_directory(ec)) continue;
+                const std::string ns_name = ns_it->path().filename().string();
+                if (ns_name == "objects" || ns_name == "locks" || ns_name == "tmp") continue;
+                if (fs::exists(ns_it->path() / "entries", ec))
+                    entry_dirs.push_back(ns_it->path() / "entries");
             }
-        } else {
-            result.problems.push_back(it->path().filename().string() + ": " +
-                                      (load_error.empty() ? "invalid cache manifest" : load_error));
         }
-        ++result.checked_entries;
-        if (include_objects) {
-            for (const auto& entry : manifest.outputs)
-                if (entry.type == "file") ++result.checked_objects;
-        }
-        if (!ok) {
-            result.ok = false;
-            result.invalid_entries.push_back(filename);
+    } else {
+        const fs::path entries = entries_dir();
+        if (!fs::exists(entries, ec)) return result;
+        entry_dirs.push_back(entries);
+    }
+    for (const auto& entries : entry_dirs) {
+        ec.clear();
+        for (fs::recursive_directory_iterator it(entries, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec) || it->path().extension() != ".json") continue;
+            const std::string filename = it->path().stem().string();
+            CacheManifest manifest;
+            std::string load_error;
+            bool ok = valid_sha256_hex(filename) &&
+                      load_manifest_at(it->path(), filename, manifest, load_error);
+            if (ok) {
+                for (const auto& entry : manifest.outputs) {
+                    if (entry.type != "file") continue;
+                    if (include_objects) {
+                        std::string verify_error;
+                        if (!verify_object(entry.sha256, entry.size, nullptr, verify_error)) {
+                            ok = false;
+                            result.problems.push_back(filename + ": " + verify_error);
+                        }
+                    } else if (!fs::exists(object_path(entry.sha256))) {
+                        ok = false;
+                        result.problems.push_back(filename + ": cached artifact is missing: " + entry.sha256);
+                    }
+                }
+            } else {
+                result.problems.push_back(it->path().filename().string() + ": " +
+                                          (load_error.empty() ? "invalid cache manifest" : load_error));
+            }
+            ++result.checked_entries;
+            if (include_objects) {
+                for (const auto& entry : manifest.outputs)
+                    if (entry.type == "file") ++result.checked_objects;
+            }
+            if (!ok) {
+                result.ok = false;
+                result.invalid_entries.push_back(filename);
+            }
         }
     }
     if (ec) {
@@ -745,7 +867,20 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
         }
     }
     // Maintenance holds the exclusive lock, so no publication or restoration
-    // can be in flight. Remove objects not referenced by any manifest first.
+    // can be in flight. Temporary files left by interrupted cache operations
+    // are unreachable; remove them.
+    const fs::path tmp = tmp_dir();
+    if (fs::exists(tmp, ec)) {
+        for (fs::directory_iterator it(tmp, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code size_ec;
+            const auto bytes = it->is_regular_file(ec) ? it->file_size(size_ec) : 0;
+            std::error_code remove_ec;
+            fs::remove(it->path(), remove_ec);
+            if (!remove_ec) result.freed_bytes += bytes;
+        }
+        ec.clear();
+    }
+    // Remove objects not referenced by any manifest first.
     for (const auto& item : object_sizes) {
         if (object_refs.count(item.first)) continue;
         std::error_code remove_ec;

@@ -1079,10 +1079,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::st
                 validation_error = "cache manifest platform mismatch";
             } else if (manifest.task != node.name) {
                 validation_error = "cache manifest task mismatch";
-            } else if (!manifest.config_sha.empty() && manifest.config_sha != fp.config_sha) {
+            } else if (manifest.config_sha != fp.config_sha) {
                 validation_error = "cache manifest configuration mismatch";
-            } else if (!manifest.command_sha.empty() && !expected_command.empty() &&
-                       manifest.command_sha != expected_command) {
+            } else if (expected_command.empty() || manifest.command_sha != expected_command) {
                 validation_error = "cache manifest command mismatch";
             } else if (!validate_manifest_outputs(task, manifest, validation_error)) {
                 // validation_error set
@@ -1493,12 +1492,14 @@ EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::st
         manifest.outputs = outputs;
         manifest.outputless = outputs.empty();
         manifest.created_unix = std::to_string(unix_seconds());
-        manifest.stdout_log = out.report.stdout_log;
-        manifest.stderr_log = out.report.stderr_log;
-        manifest.stdout_truncated = stdout_truncated;
-        manifest.stderr_truncated = stderr_truncated;
-        trim_log(manifest.stdout_log, kLogCaptureLimit, manifest.stdout_truncated);
-        trim_log(manifest.stderr_log, kLogCaptureLimit, manifest.stderr_truncated);
+        if (config_.task_cache_retain_logs) {
+            manifest.stdout_log = out.report.stdout_log;
+            manifest.stderr_log = out.report.stderr_log;
+            manifest.stdout_truncated = stdout_truncated;
+            manifest.stderr_truncated = stderr_truncated;
+            trim_log(manifest.stdout_log, kLogCaptureLimit, manifest.stdout_truncated);
+            trim_log(manifest.stderr_log, kLogCaptureLimit, manifest.stderr_truncated);
+        }
         std::string publish_error;
         if (!cache_.write_manifest(manifest, publish_error))
             diagnostic("cannot publish task cache entry for '" + node.name + "': " + publish_error);
@@ -2385,7 +2386,7 @@ int run_cache_command(int argc, char** argv) {
         return 0;
     }
     if (subcommand == "verify") {
-        const auto result = cache.verify(true);
+        const auto result = cache.verify(true, all_namespaces);
         if (options.json) {
             json::Document d = json::Document::make_object();
             d["ok"] = result.ok;

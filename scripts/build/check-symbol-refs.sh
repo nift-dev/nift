@@ -20,6 +20,7 @@
 # example) it cannot tell a builder's use from an in-place or forged one;
 # there the compile-time key and the lint are the guards (tooling.md 4.3, 2.4).
 set -u -o pipefail
+export LC_ALL=C
 allow=$1; shift
 [ $# -gt 0 ] || { echo "error: check-symbol-refs.sh: no objects to check" >&2; exit 1; }
 RESTRICTED='^nift::rt::(Storage::|Construction::|mutation::Protocol::(sort_storage|sort_items|commit_permutation|commit_array)\()'

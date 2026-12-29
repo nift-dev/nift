@@ -490,13 +490,24 @@ def test_shared_worktrees_and_dedup():
     base = tempfile.TemporaryDirectory(prefix="nift-v425-shared-")
     shared = pathlib.Path(base.name) / "shared-cache"
     try:
-        def mk(root, portable=True, cmd="printf shared > out.txt", cache_dir=None):
+        def mk(root, portable=True, cmd="printf shared > out.txt", cache_dir=None, namespace="shared-ns"):
             p = Project(root)
-            p.config({"t": {"command": cmd, "inputs": ["in.txt"], "outputs": ["out.txt"], "cache": True, "portable": portable, "args": []}}, **{"task-cache-dir": str(shared) if cache_dir is None else cache_dir})
+            extra = {"task-cache-dir": str(shared) if cache_dir is None else cache_dir}
+            if namespace is not None:
+                extra["task-cache-namespace"] = namespace
+            p.config({"t": {"command": cmd, "inputs": ["in.txt"], "outputs": ["out.txt"], "cache": True, "portable": portable, "args": []}}, **extra)
             p.write("in.txt", "same")
             return p
         a = mk(pathlib.Path(base.name) / "wtA")
         b = mk(pathlib.Path(base.name) / "wtB")
+        # Without an explicit shared namespace, unrelated projects are isolated
+        # even when they point at the same shared cache directory.
+        iso_a = mk(pathlib.Path(base.name) / "isoA", namespace=None)
+        iso_b = mk(pathlib.Path(base.name) / "isoB", namespace=None)
+        r, da = iso_a.json_run(["run", "t", "--json"])
+        check(da.get("status") == "executed", f"unrelated project A isolated: {da}")
+        r, db = iso_b.json_run(["run", "t", "--json"])
+        check(db.get("status") == "executed", f"unrelated project B shared without namespace: {db}")
         r, d = a.json_run(["run", "t", "--json"])
         check(d.get("status") == "executed", f"wtA run: {d}")
         r, d = b.json_run(["run", "t", "--json"])
@@ -605,14 +616,15 @@ def test_cache_management_and_leaks():
 def test_cancellation():
     p = Project()
     try:
-        p.config({"long": {"command": "printf start > started; sleep 30; printf done > done.txt", "outputs": ["done.txt"], "cache": True}})
+        p.config({"long": {"command": "printf start > started; sleep 30 & echo $! > sleeppid; wait $!; printf done > done.txt", "outputs": ["done.txt"], "cache": True}})
         e = os.environ.copy(); e["NIFT_BIN"] = NIFT
         proc = subprocess.Popen([NIFT, "run", "long"], cwd=p.root, env=e, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         for _ in range(100):
-            if p.exists("started"): break
+            if p.exists("started") and p.exists("sleeppid"): break
             time.sleep(0.05)
         check(p.exists("started"), "long task did not start")
         time.sleep(0.2)
+        sleep_pid = int(p.read("sleeppid").strip())
         proc.send_signal(signal.SIGINT)
         try:
             out, err = proc.communicate(timeout=10)
@@ -626,9 +638,15 @@ def test_cancellation():
         entries = [x for x in (p.root / ".nift").rglob("*.json") if "entries" in x.parts]
         check(not entries, f"cancelled task cached manifest: {entries}")
         # child sleep should be gone
-        time.sleep(0.2)
-        ps = subprocess.run(["pgrep", "-f", "sleep 30"], text=True, capture_output=True)
-        check(ps.returncode != 0, f"orphan child sleep remains: {ps.stdout}")
+        gone = False
+        for _ in range(20):
+            try:
+                os.kill(sleep_pid, 0)
+            except ProcessLookupError:
+                gone = True
+                break
+            time.sleep(0.05)
+        check(gone, f"orphan child sleep remains: pid {sleep_pid}")
         # next run should execute cleanly
         p.config({"long": {"command": "printf quick > done.txt", "outputs": ["done.txt"], "cache": True}})
         r, d = p.json_run(["run", "long", "--json"])
@@ -660,7 +678,7 @@ def test_more_cache_security_and_params():
     try:
         # Unicode and nested long paths, parameterized tasks, transitive interruption reuse
         p.config({
-            "p": {"command": "printf '%s' \"$1\" > \"dir space/out-é.txt\"", "args": ["fixed"], "inputs": ["src/**"], "outputs": ["dir space/out-é.txt"], "cache": True},
+            "p": {"command": "mkdir -p \"dir space\" && printf '%s' \"$*\" > \"dir space/out-é.txt\"", "args": ["fixed"], "inputs": ["src/**"], "outputs": ["dir space/out-é.txt"], "cache": True},
             "walk": {"command": "find src -type f -print > files.list && wc -c < files.list > count.txt", "inputs": ["src/**"], "outputs": ["files.list", "count.txt"], "cache": True},
         })
         p.write("src/é.txt", "one")
@@ -669,8 +687,8 @@ def test_more_cache_security_and_params():
         check(r.returncode == 0 and p.read("dir space/out-é.txt") == "fixed", f"unicode output: {d} {r.stderr}")
         r, d = p.json_run(["run", "p", "--json"])
         check(d.get("status") == "up-to-date", f"unicode skip: {d}")
-        r, d = p.json_run(["run", "p", "--", "changed"])
-        check(r.returncode == 0 and p.read("dir space/out-é.txt") == "changed", f"parameterized forwarded arg: {d} {r.stderr}")
+        r, d = p.json_run(["run", "p", "--json", "--", "changed"])
+        check(r.returncode == 0 and p.read("dir space/out-é.txt") == "fixed changed", f"parameterized forwarded arg: {d} {r.stderr}")
         r, d = p.json_run(["run", "p", "--json"])
         check(d.get("status") in ("cache-hit", "up-to-date"), f"param cache current: {d}")
         # ** inputs must ignore .nift task cache/state so cache does not self-invalidate
@@ -747,9 +765,8 @@ def test_more_cache_security_and_params():
         # verify detects malformed manifest
         entry = next(x for x in (p.root/".nift/task-cache/v1").rglob("*.json") if "entries" in x.parts and json.loads(x.read_text()).get("task") == "m")
         entry.write_text("not json")
-        r, st = p.json_run(["cache", "verify", "--json"])
-        # m was republished by fallback? if same path overwritten, now corrupt; okay verify checks
-        check(r.returncode != 0 or st.get("ok") is False, f"verify should detect malformed manifest: {st}")
+        r, st = p.json_run(["cache", "verify", "--json"], expect_rc=1)
+        check(r.returncode == 1 and st.get("ok") is False, f"verify should detect malformed manifest: {st}")
     finally:
         p.close()
 
@@ -794,6 +811,226 @@ def test_git_worktrees_and_concurrent_maintenance():
     finally:
         base.cleanup()
 
+def test_scheduler_stress_and_cancellation_edges():
+    p = Project()
+    try:
+        tasks = {"n0": {"command": "true"}}
+        for i in range(1, 1000):
+            tasks[f"n{i}"] = {"command": "true", "dependsOn": [f"n{i-1}"]}
+        p.config(tasks)
+        for attempt in range(2):
+            r, d = p.json_run(["run", "n999", "--dry-run", "--json"], timeout=30)
+            check(r.returncode == 0 and len(d.get("tasks", [])) == 1000,
+                  f"1000-node chain dry-run {attempt}: rc={r.returncode} n={len(d.get('tasks', []))} {r.stderr[:200]}")
+        indep = {f"p{i}": {"command": f"mkdir -p out && printf x > out/p{i}.txt", "outputs": [f"out/p{i}.txt"]}
+                 for i in range(64)}
+        p.config(indep)
+        t0 = time.monotonic()
+        r, d = p.json_run(["run", *[f"p{i}" for i in range(64)], "--jobs", "16", "--json"], timeout=60)
+        dt = time.monotonic() - t0
+        check(r.returncode == 0 and len(d.get("tasks", [])) == 64 and
+              all(p.exists(f"out/p{i}.txt") for i in range(64)),
+              f"64 independent parallel: rc={r.returncode} dt={dt:.2f} {r.stderr[:200]}")
+        check(dt < 20, f"64 independent parallel too slow: {dt:.2f}s")
+    finally:
+        p.close()
+
+    p = Project()
+    try:
+        p.config({"long": {"command": "printf start > started; sleep 30 & echo $! > sleeppid; wait $!; printf done > done.txt",
+                           "outputs": ["done.txt"], "cache": True}})
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "run", "long"], cwd=p.root, env=e, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not (p.exists("started") and p.exists("sleeppid")):
+            time.sleep(0.05)
+        check(p.exists("started") and p.exists("sleeppid"), "SIGTERM test task did not start")
+        sleep_pid = int(p.read("sleeppid").strip())
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=15)
+        check(proc.returncode == 128 + signal.SIGTERM, f"SIGTERM exit code: {proc.returncode} {err[:200]}")
+        check(not p.exists("done.txt"), "cancelled SIGTERM task wrote output")
+        cache_root = p.root / ".nift/task-cache"
+        entries = [x for x in (cache_root / "v1").rglob("*.json") if "entries" in x.parts] if cache_root.exists() else []
+        check(not entries, f"SIGTERM cancelled task published manifest: {entries}")
+        clean = False
+        for _ in range(20):
+            try:
+                os.kill(sleep_pid, 0)
+            except ProcessLookupError:
+                clean = True
+                break
+            time.sleep(0.05)
+        check(clean, f"orphan child after SIGTERM: pid {sleep_pid}")
+    finally:
+        p.close()
+
+    p = Project()
+    try:
+        p.config({"k": {"command": "sleep 1.2; printf ok > k.out", "inputs": ["in"],
+                        "outputs": ["k.out"], "cache": True}})
+        p.write("in", "1")
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        producer = subprocess.Popen([NIFT, "run", "k", "--json"], cwd=p.root, env=e, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.25)
+        producer.kill(); producer.wait(timeout=5)
+        r, d = p.json_run(["run", "k", "--json"], timeout=20)
+        check(r.returncode == 0 and d.get("status") == "executed" and p.read("k.out") == "ok",
+              f"SIGKILL stale-lock recovery: {d} {r.stderr[:200]}")
+    finally:
+        p.close()
+
+
+def test_adversarial_manifests_and_secrets():
+    p = Project()
+    try:
+        p.config({"m": {"command": "printf secret-output > m.txt && printf TOPSECRET_LOG",
+                        "inputs": ["in"], "outputs": ["m.txt"], "cache": True}})
+        p.write("in", "1")
+        r, d = p.json_run(["run", "m", "--json"])
+        check(r.returncode == 0 and d.get("status") == "executed", f"secret baseline run: {d}")
+        cache = p.root / ".nift/task-cache"
+
+        def entry_for(task):
+            return next(x for x in (cache / "v1").rglob("*.json")
+                        if "entries" in x.parts and json.loads(x.read_text()).get("task") == task)
+
+        entry = entry_for("m")
+        raw = entry.read_text()
+        check("TOPSECRET_LOG" not in raw, "task stdout persisted in cache manifest by default")
+        base = json.loads(raw)
+        variants = []
+        for field in ("platform", "commandSha", "configSha", "durationMs", "exitCode", "outputless"):
+            m = json.loads(json.dumps(base)); m.pop(field, None); variants.append((f"missing {field}", m))
+        m = json.loads(json.dumps(base)); m["configSha"] = "xyz"; variants.append(("bad configSha", m))
+        m = json.loads(json.dumps(base)); m["outputs"].append(dict(m["outputs"][0]))
+        variants.append(("duplicate output", m))
+        m = json.loads(json.dumps(base)); m["outputs"][0]["path"] = "../escape.txt"
+        variants.append(("traversal output", m))
+        for name, man in variants:
+            entry.write_text(json.dumps(man))
+            r, st = p.json_run(["cache", "verify", "--json"], expect_rc=1)
+            check(st.get("ok") is False and st.get("problems"), f"verify failed to reject {name}: {st}")
+            if p.exists("m.txt"):
+                (p.root / "m.txt").unlink()
+            r, d = p.json_run(["run", "m", "--json"])
+            check(r.returncode == 0 and d.get("status") == "executed" and p.read("m.txt") == "secret-output",
+                  f"malformed {name} not recovered: {d} {r.stderr[:120]}")
+            r, st = p.json_run(["cache", "verify", "--json"])
+            check(st.get("ok") is True, f"verify after recovery {name}: {st}")
+            entry = entry_for("m")
+            base = json.loads(entry.read_text())
+
+        p.config({"m": {"command": "printf secret-output > m.txt && printf TOPSECRET_LOG",
+                        "inputs": ["in"], "outputs": ["m.txt"], "cache": True}},
+                 **{"task-cache-retain-logs": True})
+        p.write("in", "2")
+        r, d = p.json_run(["run", "m", "--json"])
+        check(r.returncode == 0, f"retain logs run: {d}")
+        m_entries = [x for x in (cache / "v1").rglob("*.json")
+                     if "entries" in x.parts and json.loads(x.read_text()).get("task") == "m"]
+        check(any("TOPSECRET_LOG" in x.read_text() for x in m_entries), "opt-in logs not retained in manifest")
+
+        # Cross-namespace verification
+        store = p.root / ".nift/shared-verify"
+        p.config({"x": {"command": "printf x > x.txt", "outputs": ["x.txt"], "cache": True}},
+                 **{"task-cache-dir": str(store), "task-cache-namespace": "nsA"})
+        p.json_run(["run", "x", "--json"])
+        p.config({"x": {"command": "printf x > x.txt", "outputs": ["x.txt"], "cache": True}},
+                 **{"task-cache-dir": str(store), "task-cache-namespace": "nsB"})
+        p.json_run(["run", "x", "--json", "--force"])
+        ns_a = store / "v1" / ("ns-" + hashlib.sha256(b"nsA").hexdigest()[:16]) / "entries"
+        bad_entry = next(x for x in ns_a.rglob("*.json"))
+        bad_entry.write_text("{broken")
+        r, st = p.json_run(["cache", "verify", "--json", "--cache-dir", str(store)])
+        check(r.returncode == 0 and st.get("ok") is True, f"current namespace verify affected by other namespace: {st}")
+        r, st = p.json_run(["cache", "verify", "--json", "--cache-dir", str(store), "--all-namespaces"],
+                           expect_rc=1)
+        check(st.get("ok") is False and st.get("problems") and st.get("checked_entries", 0) >= 2,
+              f"all-namespaces verify missed corrupt entry: {st}")
+
+        p.config({"m": "true"}, **{"task-cache-retain-logs": "yes"})
+        r = p.run(["tasks"])
+        check(r.returncode != 0 and "boolean" in (r.stderr + r.stdout).lower(),
+              f"invalid retain-logs config accepted: {r.stderr}")
+    finally:
+        p.close()
+
+    p = Project()
+    try:
+        p.config({"e": {"command": "printf '%s' \"$BUILD_FLAG\" > e.out", "envInputs": ["BUILD_FLAG"],
+                        "inputs": ["in"], "outputs": ["e.out"], "cache": True}})
+        p.write("in", "1")
+        r, d = p.json_run(["run", "e", "--json"], env={"BUILD_FLAG": "alpha_secret"})
+        check(r.returncode == 0 and p.read("e.out") == "alpha_secret", f"envInputs run: {d}")
+        raw = "".join(x.read_text() for x in (p.root / ".nift/task-cache/v1/entries").rglob("*.json"))
+        check("alpha_secret" not in raw, "env value leaked into cache manifest")
+        r, d = p.json_run(["run", "e", "--json"], env={"BUILD_FLAG": "beta_secret"})
+        check(d.get("status") == "executed" and p.read("e.out") == "beta_secret", f"envInputs change: {d}")
+        r, d = p.json_run(["run", "e", "--json"], env={"BUILD_FLAG": "alpha_secret"})
+        check(d.get("status") == "cache-hit" and p.read("e.out") == "alpha_secret", f"envInputs A->B->A: {d}")
+        raw = "".join(x.read_text() for x in (p.root / ".nift/task-cache/v1/entries").rglob("*.json"))
+        check("alpha_secret" not in raw and "beta_secret" not in raw, "env secret leaked in cache entries")
+        r = p.run(["run", "e", "--json"], env={"BUILD_FLAG": "gamma_secret"})
+        check("gamma_secret" not in r.stdout and "gamma_secret" not in r.stderr,
+              f"env value leaked in JSON report: {r.stdout[:300]} {r.stderr[:300]}")
+    finally:
+        p.close()
+
+
+def test_cache_stress_multi_process():
+    base = tempfile.TemporaryDirectory(prefix="nift-v425-stress-")
+    try:
+        root = pathlib.Path(base.name)
+        shared = root / "shared"
+        p = Project(root / "proj")
+        tasks = {}
+        for i in range(6):
+            tasks[f"s{i}"] = {
+                "command": f"sleep 0.12; printf payload{i} > out{i}.dat",
+                "inputs": ["in"],
+                "outputs": [f"out{i}.dat"],
+                "cache": True,
+            }
+        p.config(tasks, **{"task-cache-dir": str(shared), "task-cache-namespace": "stress"})
+        p.write("in", "1")
+
+        def run_task(i):
+            return i, p.run(["run", f"s{i}", "--json"], timeout=30)
+
+        def pruner():
+            results = []
+            for _ in range(8):
+                results.append(p.run(["cache", "prune", "--max-bytes=120", "--json"], timeout=30))
+                time.sleep(0.03)
+            return results
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            task_futures = [ex.submit(run_task, i) for i in range(6)]
+            prune_future = ex.submit(pruner)
+            task_results = [f.result() for f in task_futures]
+            prune_results = prune_future.result()
+        for i, r in task_results:
+            check(r.returncode == 0 and p.read(f"out{i}.dat") == f"payload{i}",
+                  f"stress task s{i}: rc={r.returncode} {r.stderr[:200]}")
+        for r in prune_results:
+            check(r.returncode == 0, f"concurrent prune failed: {r.returncode} {r.stderr[:200]}")
+        r, st = p.json_run(["cache", "verify", "--json"])
+        check(r.returncode == 0 and st.get("ok") is True, f"stress cache verify: {st}")
+
+        # Interrupted temporary residue is cleaned by prune under the maintenance lock
+        tmp = shared / "v1/tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        stale = tmp / "obj-stale"
+        stale.write_text("partial")
+        r, pr = p.json_run(["cache", "prune", "--json"])
+        check(r.returncode == 0 and not stale.exists(), f"prune did not remove stale temporary: {pr}")
+    finally:
+        base.cleanup()
+
+
 def main():
     if not IS_POSIX:
         print("SKIP: v425 task runner POSIX integration suite")
@@ -810,6 +1047,9 @@ def main():
         ("website isolation", test_website_isolation),
         ("more security/params", test_more_cache_security_and_params),
         ("git worktrees/maintenance", test_git_worktrees_and_concurrent_maintenance),
+        ("scheduler stress/cancellation", test_scheduler_stress_and_cancellation_edges),
+        ("adversarial manifests/secrets", test_adversarial_manifests_and_secrets),
+        ("cache stress", test_cache_stress_multi_process),
     ]
     for name, fn in checks:
         print("===", name, flush=True)

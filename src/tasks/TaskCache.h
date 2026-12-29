@@ -172,7 +172,7 @@ public:
         std::vector<std::string> problems;
         std::vector<std::string> invalid_entries;
     };
-    VerifyResult verify(bool include_objects = true) const;
+    VerifyResult verify(bool include_objects = true, bool all_namespaces = false) const;
     struct PruneResult {
         std::uint64_t removed_entries = 0;
         std::uint64_t removed_objects = 0;

@@ -38,6 +38,7 @@ struct Config {
     // v4.25 task-runner policy. Empty/zero values select task-runner defaults.
     std::string task_cache_dir;
     long long task_cache_max_bytes = 0;
+    bool task_cache_retain_logs = false;
     std::string task_cache_namespace;
     int task_workers = 0;
     int task_cpu_budget = 0;

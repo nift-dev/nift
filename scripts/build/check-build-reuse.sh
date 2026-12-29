@@ -27,6 +27,7 @@
 #              dependency file identical to a clean build of its own
 #              configuration, no temporary left
 set -u -o pipefail
+export LC_ALL=C
 out=${1:?usage: check-build-reuse.sh OUTDIR}
 mkdir -p "$out"
 fail=0

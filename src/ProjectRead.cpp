@@ -358,6 +358,13 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
         config.task_cache_max_bytes = static_cast<long long>(item.num);
     }
+    if (value.has("task-cache-retain-logs")) {
+        if (!value["task-cache-retain-logs"].is_bool()) {
+            error = "task-cache-retain-logs must be a boolean";
+            return false;
+        }
+        config.task_cache_retain_logs = value["task-cache-retain-logs"].boolean;
+    }
     if (value.has("task-cache-namespace")) {
         if (!value["task-cache-namespace"].is_string() ||
             value["task-cache-namespace"].string.find('\0') != std::string::npos) {
@@ -401,7 +408,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "content-dir", "content-ext", "output-dir", "output-ext",
         "default-template", "incremental-mode", "template-engine", "build-threads",
         "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "optional-content", "no-warn", "tasks",
-        "task-cache-dir", "task-cache-max-bytes", "task-cache-namespace", "task-workers", "task-cpu-budget", "task-memory-budget-mb",
+        "task-cache-dir", "task-cache-max-bytes", "task-cache-retain-logs", "task-cache-namespace", "task-workers", "task-cpu-budget", "task-memory-budget-mb",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {
