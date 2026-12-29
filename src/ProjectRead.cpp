@@ -12,6 +12,7 @@
 #include "ProjectRead.h"
 #include "FileSystem.h"
 #include "JsonFile.h"
+#include "tasks/TaskModel.h"
 #include <minify/Minify.h>
 
 #include <algorithm>
@@ -187,6 +188,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         error = "invalid project config";
         return false;
     }
+    config.tasks_only = !has_config;
     if (!has_config) {
         for (const auto& entry : document.object)
             if (entry.first != "tasks") {
@@ -320,9 +322,10 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
     }
 
-    // DX2: named task command strings. A task's command is interpreted by the
-    // platform shell from the project root; forwarded arguments are appended
-    // shell-quoted by the CLI, so they never become shell syntax.
+    // Named task declarations. A string value remains the historical shell
+    // command shorthand; an object value declares a structured task. Parsing
+    // is pure configuration validation and performs no task discovery, cache
+    // inspection or filesystem work during ordinary website builds.
     config.tasks.clear();
     const bool config_tasks = value.has("tasks");
     const bool top_tasks = document.has("tasks");
@@ -332,43 +335,64 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     }
     const json::Document* task_table = config_tasks ? &value["tasks"]
         : (top_tasks ? &document["tasks"] : nullptr);
-    if (task_table != nullptr) {
-        if (!task_table->is_object()) {
-            error = "tasks must be an object mapping names to command strings";
+    if (task_table != nullptr &&
+        !nift::tasks::parse_task_table(*task_table, config.tasks, error)) {
+        return false;
+    }
+
+    if (value.has("task-cache-dir")) {
+        if (!value["task-cache-dir"].is_string() || value["task-cache-dir"].string.empty() ||
+            value["task-cache-dir"].string.find('\0') != std::string::npos) {
+            error = "task-cache-dir must be a non-empty string";
             return false;
         }
-        for (const auto& entry : task_table->object) {
-            const std::string& name = entry.first;
-            const auto& command = entry.second;
-            if (name.empty() || std::any_of(name.begin(), name.end(), [](unsigned char c) {
-                    return c < 0x20 || c == 0x7f;
-                })) {
-                error = "task names must be non-empty and cannot contain control characters";
-                return false;
-            }
-            if (!command.is_string() || command.string.empty()) {
-                error = "task '" + name + "' must have a non-empty command string";
-                return false;
-            }
-            if (command.string.find('\0') != std::string::npos) {
-                error = "task '" + name + "' command cannot contain a NUL byte";
-                return false;
-            }
-            bool has_word = false;
-            for (std::size_t k = 0; k < command.string.size(); ++k) {
-                const unsigned char c = static_cast<unsigned char>(command.string[k]);
-                if (std::isspace(c)) continue;
-                if (c == '\\' && k + 1 < command.string.size() && command.string[k + 1] == '\n') {
-                    ++k; continue;
-                }
-                has_word = true; break;
-            }
-            if (!has_word) {
-                error = "task '" + name + "' must contain a command";
-                return false;
-            }
-            config.tasks[name] = command.string;
+        config.task_cache_dir = value["task-cache-dir"].string;
+    }
+    if (value.has("task-cache-max-bytes")) {
+        const auto& item = value["task-cache-max-bytes"];
+        if (!item.is_number() || !std::isfinite(item.num) ||
+            std::floor(item.num) != item.num || item.num < 0 ||
+            item.num > static_cast<double>(std::numeric_limits<long long>::max())) {
+            error = "task-cache-max-bytes must be a non-negative integer";
+            return false;
         }
+        config.task_cache_max_bytes = static_cast<long long>(item.num);
+    }
+    if (value.has("task-cache-namespace")) {
+        if (!value["task-cache-namespace"].is_string() ||
+            value["task-cache-namespace"].string.find('\0') != std::string::npos) {
+            error = "task-cache-namespace must be a string";
+            return false;
+        }
+        config.task_cache_namespace = value["task-cache-namespace"].string;
+    }
+    if (value.has("task-workers")) {
+        const auto& item = value["task-workers"];
+        if (!item.is_number() || !std::isfinite(item.num) ||
+            std::floor(item.num) != item.num || item.num < 0 || item.num > 4096) {
+            error = "task-workers must be an integer between 0 and 4096";
+            return false;
+        }
+        config.task_workers = static_cast<int>(item.num);
+    }
+    if (value.has("task-cpu-budget")) {
+        const auto& item = value["task-cpu-budget"];
+        if (!item.is_number() || !std::isfinite(item.num) ||
+            std::floor(item.num) != item.num || item.num < 0 || item.num > 4096) {
+            error = "task-cpu-budget must be an integer between 0 and 4096";
+            return false;
+        }
+        config.task_cpu_budget = static_cast<int>(item.num);
+    }
+    if (value.has("task-memory-budget-mb")) {
+        const auto& item = value["task-memory-budget-mb"];
+        if (!item.is_number() || !std::isfinite(item.num) ||
+            std::floor(item.num) != item.num || item.num < 1 ||
+            item.num > static_cast<double>(std::numeric_limits<long long>::max())) {
+            error = "task-memory-budget-mb must be a positive integer";
+            return false;
+        }
+        config.task_memory_budget_mb = static_cast<long long>(item.num);
     }
 
     // Unknown config keys fail loudly, exactly like the CLI: a project must
@@ -377,6 +401,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "content-dir", "content-ext", "output-dir", "output-ext",
         "default-template", "incremental-mode", "template-engine", "build-threads",
         "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "optional-content", "no-warn", "tasks",
+        "task-cache-dir", "task-cache-max-bytes", "task-cache-namespace", "task-workers", "task-cpu-budget", "task-memory-budget-mb",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {

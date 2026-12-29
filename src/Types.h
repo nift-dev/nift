@@ -1,5 +1,6 @@
 #pragma once
 #include "Diagnostic.h"
+#include "tasks/TaskDefinition.h"
 #include <filesystem>
 #include <set>
 #include <vector>
@@ -31,9 +32,17 @@ struct Config {
     bool strict_values = false;
     bool optional_content = false;
     std::set<std::string> no_warn;
-    // DX2: named project tasks; the value is a shell command string run from
-    // the project root with inherited environment and standard streams.
-    std::map<std::string, std::string> tasks;
+    // Named task declarations (v4.25); string shorthand commands are still
+    // accepted by the parser and represented as command-only definitions.
+    std::map<std::string, nift::tasks::TaskDefinition> tasks;
+    // v4.25 task-runner policy. Empty/zero values select task-runner defaults.
+    std::string task_cache_dir;
+    long long task_cache_max_bytes = 0;
+    std::string task_cache_namespace;
+    int task_workers = 0;
+    int task_cpu_budget = 0;
+    long long task_memory_budget_mb = 0;
+    bool tasks_only = false;
 };
 
 // feature-site-dx: build warning kinds (stable names; used by --no-warn= and

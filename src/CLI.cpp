@@ -41,6 +41,7 @@
 #include "shell/CommandDispatch.h"
 #include "shell/Spawn.h"
 #include "shell/SessionJobs.h"
+#include "tasks/TaskRunner.h"
 
 #include <algorithm>
 #include <chrono>
@@ -479,6 +480,7 @@ void print_commands() {
     row("build --no-warn=<kind>", "", "Silence warnings: unknown-directive, path-outside-output, unknown-value, all");
     row("build --repair", "", "Repair/reconstruct derived build state");
 
+    nift::tasks::print_task_help_entries();
     std::cout << '\n' << console::dim("Project") << '\n';
     row("run", "[task] [args...]", "Run a named task from .nift/config.json");
     row("track", "<name> [title] [template]", "Track a new file");
@@ -721,6 +723,7 @@ struct InitOptions {
     bool handover = false;
     TransformationMode mode = TransformationMode::None;
     std::string existing = "error";
+    bool tasks_only = false;
 };
 
 struct InitTarget {
@@ -809,6 +812,10 @@ bool parse_init_options(int argc, char** argv, InitOptions& options) {
             options.handover = true;
             continue;
         }
+        if (arg == "--tasks") {
+            options.tasks_only = true;
+            continue;
+        }
         bool transformation_option = false;
         for (const auto mode : {TransformationMode::Migration, TransformationMode::Rewrite, TransformationMode::Redesign}) {
             const std::string flag = "--" + transformation_name(mode);
@@ -861,6 +868,11 @@ bool parse_init_options(int argc, char** argv, InitOptions& options) {
         options.existing = entry.second;
     }
 
+    if (options.tasks_only && (options.mode != TransformationMode::None ||
+                               !options.target.empty() || options.handover)) {
+        console::error("--tasks cannot be combined with target, handover or transformation options");
+        return false;
+    }
     if (!filesystem::valid_extension(options.extension)) {
         console::error("init extension must begin with '.' and cannot contain path separators");
         return false;
@@ -3134,6 +3146,7 @@ static int run_script_shell() {
 
 namespace {
 
+#if 0
 // DX2: `nift run <task> [args...]`. A task's command is a shell string from
 // `.nift/config.json`; forwarded arguments are appended as quoted words so
 // they cannot turn into shell syntax.
@@ -3348,6 +3361,12 @@ int run_named_task(int argc, char** argv) {
     return result.exit_code;
 }
 
+#endif
+int run_named_task(int argc, char** argv) {
+    (void)std::string("task").size();
+    return nift::tasks::run_named_task_cli(argc, argv, argc > 0 ? argv[0] : nullptr);
+}
+
 } // namespace
 
 int run_cli(int argc, char** argv) {
@@ -3521,9 +3540,12 @@ int run_cli(int argc, char** argv) {
         return 0;
     }
     if (command == "run") return run_named_task(argc, argv);
+    if (nift::tasks::handles_task_command(command))
+        return nift::tasks::run_task_command(argc, argv, argc > 0 ? argv[0] : nullptr);
     if (command == "init") {
         InitOptions options;
         if (!parse_init_options(argc, argv, options)) return 1;
+        if (options.tasks_only) return nift::tasks::initialise_tasks_only_project() ? 0 : 1;
         return initialise_project(options) ? 0 : 1;
     }
     if (command == "init-html") {

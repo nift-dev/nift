@@ -1,0 +1,2525 @@
+#include "TaskRunner.h"
+#include "TaskCache.h"
+#include "TaskFiles.h"
+#include "TaskModel.h"
+
+#include "BuildCancel.h"
+#include "Console.h"
+#include "FileSystem.h"
+#include "JsonFile.h"
+#include "Proc.h"
+#include "ProjectOwnership.h"
+#include "ProjectRead.h"
+#include "Sha256.h"
+#include "Types.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <deque>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <thread>
+#include <unordered_map>
+
+#ifndef _WIN32
+#include <limits.h>
+#include <unistd.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#ifdef __FreeBSD__
+#include <sys/sysctl.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace nift::tasks {
+
+namespace {
+
+constexpr char kTaskStackSeparator = '\x1f';
+constexpr std::size_t kLogCaptureLimit = 64 * 1024;
+std::atomic<unsigned long long> runner_temp_counter{0};
+
+using Clock = std::chrono::steady_clock;
+
+long long elapsed_ms(Clock::time_point start) {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+}
+
+long long unix_seconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+long long unix_nanoseconds() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string sha256_text(const std::string& text) {
+    return nift::crypto::sha256_hex(nift::crypto::sha256_bytes(text.data(), text.size()));
+}
+
+class DigestWriter {
+public:
+    explicit DigestWriter(const std::string& domain) { update_field(domain); }
+    void update(const void* data, std::size_t size) { hasher_.update(data, size); }
+    void field(const std::string& label, const std::string& value) {
+        update_field(label);
+        update_field(value);
+    }
+    void field_u64(const std::string& label, std::uint64_t value) {
+        update_field(label);
+        unsigned char encoded[8];
+        for (int i = 0; i < 8; ++i)
+            encoded[i] = static_cast<unsigned char>((value >> (i * 8)) & 0xffu);
+        update(encoded, sizeof encoded);
+    }
+    void update_field(const std::string& value) {
+        const std::uint64_t size = value.size();
+        unsigned char encoded[8];
+        for (int i = 0; i < 8; ++i)
+            encoded[i] = static_cast<unsigned char>((size >> (i * 8)) & 0xffu);
+        update(encoded, sizeof encoded);
+        if (!value.empty()) update(value.data(), value.size());
+    }
+    std::string hex() noexcept { return nift::crypto::sha256_hex(hasher_.finish()); }
+private:
+    nift::crypto::Sha256 hasher_;
+};
+
+struct Reason {
+    std::string type;
+    std::string path;
+    std::string name;
+    std::string message;
+};
+
+struct TaskReport {
+    std::string task;
+    std::string status;
+    std::string source;
+    std::string action;
+    std::string cache_key;
+    std::string error;
+    std::string stdout_log;
+    std::string stderr_log;
+    bool stdout_truncated = false;
+    bool stderr_truncated = false;
+    bool cacheable = false;
+    bool success = false;
+    int exit_code = 0;
+    long long duration_ms = 0;
+    long long original_duration_ms = 0;
+    long long estimated_saved_ms = 0;
+    long long artifacts_restored = 0;
+    long long bytes_read = 0;
+    long long bytes_written = 0;
+    long long queue_ms = 0;
+    long long hashing_ms = 0;
+    long long cache_lookup_ms = 0;
+    long long restore_ms = 0;
+    long long publish_ms = 0;
+    std::vector<std::string> dependencies;
+    std::vector<Reason> reasons;
+};
+
+struct EvalResult {
+    TaskReport report;
+    std::string result_fingerprint;
+    bool success = false;
+};
+
+struct Fingerprint {
+    std::string key;
+    std::string platform;
+    std::string cwd;
+    std::string command_sha;
+    std::string script_sha;
+    std::string script_content_sha;
+    std::string args_sha;
+    std::string config_sha;
+    std::map<std::string, std::string> env_hashes;
+    std::map<std::string, std::string> env_input_hashes;
+    std::map<std::string, std::string> toolchain_hashes;
+    std::map<std::string, std::string> dependencies;
+    std::map<std::string, InputEntry> inputs;
+    std::uint64_t hashed_bytes = 0;
+};
+
+struct RunOptions {
+    bool force = false;
+    bool dry_run = false;
+    bool explain = false;
+    bool json = false;
+    bool no_cache = false;
+    bool keep_going = false;
+    bool fail_fast = true;
+    bool list_only = false;
+    bool graph_only = false;
+    int workers = 0;
+    std::string cache_dir_override;
+    std::vector<std::string> roots;
+    std::vector<std::string> forwarded;
+};
+
+struct GraphNode {
+    std::string name;
+    const TaskDefinition* definition = nullptr;
+    std::vector<std::string> deps;
+    std::vector<std::string> dependents;
+    std::vector<std::string> forwarded;
+    std::string parent;
+    bool is_root = false;
+};
+
+bool parse_positive_int(const std::string& text, int minimum, int maximum, int& out) {
+    if (text.empty()) return false;
+    try {
+        std::size_t used = 0;
+        const long long value = std::stoll(text, &used);
+        if (used != text.size() || value < minimum || value > maximum) return false;
+        out = static_cast<int>(value);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_nonnegative_long(const std::string& text, long long& out) {
+    if (text.empty()) return false;
+    try {
+        std::size_t used = 0;
+        const long long value = std::stoll(text, &used);
+        if (used != text.size() || value < 0) return false;
+        out = value;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+fs::path find_project_root(bool require_tasks) {
+    std::error_code error;
+    fs::path path = fs::absolute(fs::current_path(), error);
+    if (error) return {};
+    while (true) {
+        const bool has_config = filesystem::path_exists(path / ".nift/config.json");
+        const bool has_tracked = filesystem::path_exists(path / ".nift/tracked.json");
+        if (has_config && has_tracked) return path;
+        if (has_config) {
+            Config config;
+            std::string config_error;
+            if (!project_read::load_config(path, config, config_error)) return path;
+            if (!require_tasks || config.tasks_only || !config.tasks.empty()) return path;
+        }
+        const fs::path parent = path.parent_path();
+        if (parent == path) return {};
+        path = parent;
+    }
+}
+
+#ifdef _WIN32
+std::string task_cmd_quote(const std::string& word) { return "\"" + word + "\""; }
+
+bool task_cmd_argument_safe(const std::string& word) {
+    for (unsigned char c : word)
+        if (c == '"' || c == '%' || c == '!' || c == '\0' || c == '\r' || c == '\n') return false;
+    return word.empty() || word.back() != '\\';
+}
+#endif
+
+#ifndef _WIN32
+std::string task_shell_quote(const std::string& word) {
+    std::string out = "'";
+    for (char c : word) {
+        if (c == '\'') out += "'\\''";
+        else out += c;
+    }
+    out += '\'';
+    return out;
+}
+#endif
+
+bool task_command_simple(const std::string& command) {
+    if (command.find_first_not_of(" \t\r\n") == std::string::npos) return false;
+    bool quote_s = false, quote_d = false, slash = false, backtick = false, comment = false;
+    int parens = 0, braces = 0;
+    bool word_start = true;
+    for (std::size_t i = 0; i < command.size(); ++i) {
+        const char c = command[i];
+        if (comment) {
+            if (c == '\n') return false;
+            continue;
+        }
+        if (slash) { slash = false; word_start = false; continue; }
+        if (quote_s) { if (c == '\'') quote_s = false; continue; }
+        if (quote_d) {
+            if (c == '\\') slash = true;
+            else if (c == '"') quote_d = false;
+            else if (c == '`' || c == '$') return false;
+            continue;
+        }
+        if (c == '\\') { slash = true; word_start = false; continue; }
+        if (c == '\'') { quote_s = true; word_start = false; continue; }
+        if (c == '"') { quote_d = true; word_start = false; continue; }
+        if (c == '`' || c == '$') return false;
+        if (c == '#' && word_start) return false;
+        if (c == ')' && parens > 0) { --parens; word_start = false; continue; }
+        if (c == '}' && braces > 0) { --braces; word_start = false; continue; }
+        if (std::string(";|&<>()").find(c) != std::string::npos || c == '\n') return false;
+        word_start = std::isspace(static_cast<unsigned char>(c));
+    }
+    return !quote_s && !quote_d && !slash && !backtick && !comment && parens == 0 && braces == 0;
+}
+
+std::vector<std::string> task_stack() {
+    std::vector<std::string> entries;
+    const char* env = std::getenv("NIFT_TASK_STACK");
+    if (env == nullptr) return entries;
+    std::string stack(env);
+    std::size_t start = 0;
+    while (start <= stack.size()) {
+        const std::size_t end = stack.find('\n', start);
+        const std::string item = stack.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!item.empty()) entries.push_back(item);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return entries;
+}
+
+std::string task_display_name(const std::string& entry) {
+    const std::size_t at = entry.find(kTaskStackSeparator);
+    return at == std::string::npos ? entry : entry.substr(at + 1);
+}
+
+std::string task_identity(const fs::path& root, const std::string& name) {
+    return root.lexically_normal().generic_string() + kTaskStackSeparator + name;
+}
+
+bool append_command_arguments(const std::string& task_name, std::string& command,
+                              const std::vector<std::string>& args,
+                              ProcessSpec& spec, bool& positional, std::string& error) {
+    positional = false;
+#ifdef _WIN32
+    if (args.empty()) return true;
+    const bool simple = task_command_simple(command);
+    if (!simple) {
+        error = "cannot forward arguments to task '" + task_name +
+                "' on Windows: the command is not a single simple command";
+        return false;
+    }
+    for (const auto& arg : args) {
+        if (!task_cmd_argument_safe(arg)) {
+            error = "cannot forward this argument on Windows: it contains an unsafe quote, "
+                    "percent, bang or line break";
+            return false;
+        }
+        command += " " + task_cmd_quote(arg);
+    }
+#else
+    (void)task_name;
+    (void)error;
+    if (args.empty()) return true;
+    const bool simple = task_command_simple(command);
+    if (simple) {
+        for (const auto& arg : args) command += " " + task_shell_quote(arg);
+    } else {
+        positional = true;
+        spec.args.push_back("nift-task");
+        spec.args.insert(spec.args.end(), args.begin(), args.end());
+    }
+#endif
+    return true;
+}
+
+std::string resolve_self_executable(const char* argv0) {
+#ifdef _WIN32
+    wchar_t buffer[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, 32768);
+    if (length > 0 && length < 32768) return fs::path(std::wstring(buffer, length)).string();
+#elif defined(__linux__)
+    char buffer[PATH_MAX + 1];
+    const ssize_t length = ::readlink("/proc/self/exe", buffer, PATH_MAX);
+    if (length > 0) return std::string(buffer, static_cast<std::size_t>(length));
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buffer(size + 1);
+    if (_NSGetExecutablePath(buffer.data(), &size) == 0) {
+        std::error_code ec;
+        const fs::path resolved = fs::weakly_canonical(buffer.data(), ec);
+        if (!ec) return resolved.generic_string();
+        return buffer.data();
+    }
+#elif defined(__FreeBSD__)
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    char buffer[PATH_MAX + 1];
+    std::size_t size = sizeof(buffer) - 1;
+    if (::sysctl(mib, 4, buffer, &size, nullptr, 0) == 0 && size > 0) {
+        buffer[size] = '\0';
+        return buffer;
+    }
+#endif
+    if (argv0 != nullptr) {
+        std::error_code ec;
+        const fs::path absolute = fs::absolute(argv0, ec);
+        if (!ec && filesystem::file_exists(absolute)) return absolute.lexically_normal().generic_string();
+        std::string resolved;
+        if (nift_find_executable(argv0, resolved)) return resolved;
+        return argv0;
+    }
+    return "nift";
+}
+
+fs::path state_path(const fs::path& root, const std::string& task_name) {
+    return root / ".nift" / "tasks" / "state" / (sha256_text(task_name) + ".json");
+}
+
+json::Document output_entry_to_json(const OutputEntry& entry, bool include_mtime) {
+    json::Document d = json::Document::make_object();
+    d["path"] = entry.path;
+    d["type"] = entry.type;
+    if (entry.type == "file") {
+        d["size"] = static_cast<double>(entry.size);
+        d["sha256"] = entry.sha256;
+        d["mode"] = static_cast<double>(entry.mode);
+    } else if (entry.type == "symlink") {
+        d["link"] = entry.link_target;
+        d["linkDirectory"] = entry.link_directory;
+    }
+    if (include_mtime && !entry.local_mtime.empty()) d["mtime"] = entry.local_mtime;
+    return d;
+}
+
+bool output_entry_from_json(const json::Document& d, OutputEntry& entry) {
+    if (!d.is_object() || !d.has("path") || !d.has("type") ||
+        !d["path"].is_string() || !d["type"].is_string()) return false;
+    entry = OutputEntry{};
+    entry.path = d["path"].string;
+    entry.type = d["type"].string;
+    if (entry.type == "file") {
+        if (!d.has("size") || !d["size"].is_number() || d["size"].num < 0 ||
+            !d.has("sha256") || !d["sha256"].is_string()) return false;
+        entry.size = static_cast<std::uint64_t>(d["size"].num);
+        entry.sha256 = d["sha256"].string;
+        if (d.has("mode") && d["mode"].is_number() && d["mode"].num >= 0)
+            entry.mode = static_cast<unsigned>(d["mode"].num);
+    } else if (entry.type == "symlink") {
+        if (!d.has("link") || !d["link"].is_string()) return false;
+        entry.link_target = d["link"].string;
+        if (d.has("linkDirectory") && d["linkDirectory"].is_bool())
+            entry.link_directory = d["linkDirectory"].boolean;
+    } else if (entry.type != "directory") {
+        return false;
+    }
+    if (d.has("mtime") && d["mtime"].is_string()) entry.local_mtime = d["mtime"].string;
+    return true;
+}
+
+bool load_task_state(const fs::path& root, const std::string& task_name, TaskState& state,
+                     bool& found, std::string& error) {
+    found = false;
+    const fs::path path = state_path(root, task_name);
+    json::Document d;
+    if (!load_json_file(path, d, error)) {
+        if (!filesystem::path_exists(path)) { error.clear(); return true; }
+        return false;
+    }
+    if (!d.is_object() || !d.has("schema") || !d["schema"].is_number() ||
+        static_cast<int>(d["schema"].num) != kTaskStateSchemaVersion ||
+        !d.has("task") || !d["task"].is_string() || d["task"].string != task_name ||
+        !d.has("key") || !d["key"].is_string()) {
+        error = "invalid task state";
+        return false;
+    }
+    state = TaskState{};
+    state.schema = kTaskStateSchemaVersion;
+    state.task = task_name;
+    state.key = d["key"].string;
+    if (d.has("platform") && d["platform"].is_string()) state.platform = d["platform"].string;
+    if (d.has("cwd") && d["cwd"].is_string()) state.cwd = d["cwd"].string;
+    if (d.has("commandSha") && d["commandSha"].is_string()) state.command_sha = d["commandSha"].string;
+    if (d.has("scriptSha") && d["scriptSha"].is_string()) state.script_sha = d["scriptSha"].string;
+    if (d.has("scriptContentSha") && d["scriptContentSha"].is_string()) state.script_content_sha = d["scriptContentSha"].string;
+    if (d.has("argsSha") && d["argsSha"].is_string()) state.args_sha = d["argsSha"].string;
+    if (d.has("configSha") && d["configSha"].is_string()) state.config_sha = d["configSha"].string;
+    if (d.has("lastSuccess") && d["lastSuccess"].is_string()) state.last_success_unix = d["lastSuccess"].string;
+    if (d.has("lastDurationMs") && d["lastDurationMs"].is_number())
+        state.last_duration_ms = static_cast<long long>(d["lastDurationMs"].num);
+    auto load_map = [&](const char* key, std::map<std::string, std::string>& target) {
+        if (!d.has(key) || !d[key].is_object()) return;
+        for (const auto& item : d[key].object)
+            if (item.second.is_string()) target[item.first] = item.second.string;
+    };
+    load_map("envHashes", state.env_hashes);
+    load_map("envInputHashes", state.env_input_hashes);
+    load_map("toolchainHashes", state.toolchain_hashes);
+    load_map("dependencies", state.dependencies);
+    if (d.has("inputs") && d["inputs"].is_object()) {
+        for (const auto& item : d["inputs"].object) {
+            const auto& value = item.second;
+            if (!value.is_object() || !value.has("type") || !value["type"].is_string()) continue;
+            InputEntry entry;
+            entry.type = value["type"].string;
+            if (entry.type == "file") {
+                if (!value.has("size") || !value["size"].is_number() || value["size"].num < 0 ||
+                    !value.has("sha256") || !value["sha256"].is_string()) continue;
+                entry.size = static_cast<std::uint64_t>(value["size"].num);
+                entry.sha256 = value["sha256"].string;
+            } else if (value.has("link") && value["link"].is_string()) {
+                entry.link_target = value["link"].string;
+            }
+            state.inputs[item.first] = std::move(entry);
+        }
+    }
+    if (d.has("outputs") && d["outputs"].is_array()) {
+        for (const auto& item : d["outputs"].array) {
+            OutputEntry entry;
+            if (output_entry_from_json(item, entry)) state.outputs.push_back(std::move(entry));
+        }
+    }
+    found = true;
+    return true;
+}
+
+bool write_task_state(const fs::path& root, const TaskState& state, std::string& error) {
+    json::Document d = json::Document::make_object();
+    d["schema"] = kTaskStateSchemaVersion;
+    d["task"] = state.task;
+    d["key"] = state.key;
+    d["platform"] = state.platform;
+    d["cwd"] = state.cwd;
+    d["commandSha"] = state.command_sha;
+    d["scriptSha"] = state.script_sha;
+    d["scriptContentSha"] = state.script_content_sha;
+    d["argsSha"] = state.args_sha;
+    d["configSha"] = state.config_sha;
+    d["lastSuccess"] = state.last_success_unix;
+    d["lastDurationMs"] = static_cast<double>(state.last_duration_ms);
+    auto save_map = [&](const char* key, const std::map<std::string, std::string>& values) {
+        json::Document obj = json::Document::make_object();
+        for (const auto& item : values) obj[item.first] = item.second;
+        d[key] = obj;
+    };
+    save_map("envHashes", state.env_hashes);
+    save_map("envInputHashes", state.env_input_hashes);
+    save_map("toolchainHashes", state.toolchain_hashes);
+    save_map("dependencies", state.dependencies);
+    json::Document inputs = json::Document::make_object();
+    for (const auto& item : state.inputs) {
+        json::Document value = json::Document::make_object();
+        value["type"] = item.second.type;
+        if (item.second.type == "file") {
+            value["size"] = static_cast<double>(item.second.size);
+            value["sha256"] = item.second.sha256;
+        } else if (!item.second.link_target.empty()) {
+            value["link"] = item.second.link_target;
+        }
+        inputs[item.first] = value;
+    }
+    d["inputs"] = inputs;
+    json::Document outputs = json::Document::make_array();
+    for (const auto& entry : state.outputs) outputs.push_back(output_entry_to_json(entry, true));
+    d["outputs"] = outputs;
+    if (!save_json_file(state_path(root, state.task), d)) {
+        error = "cannot write task state for '" + state.task + "'";
+        return false;
+    }
+    return true;
+}
+
+void remove_task_state(const fs::path& root, const std::string& task_name) {
+    std::error_code ec;
+    fs::remove(state_path(root, task_name), ec);
+}
+
+std::string output_digest(const std::vector<OutputEntry>& outputs) {
+    DigestWriter digest("nift-task-output-v1");
+    for (const auto& entry : outputs) {
+        digest.field("path", entry.path);
+        digest.field("type", entry.type);
+        if (entry.type == "file") {
+            digest.field_u64("size", entry.size);
+            digest.field("sha256", entry.sha256);
+        } else if (entry.type == "symlink") {
+            digest.field("link", entry.link_target);
+            digest.field("linkDirectory", entry.link_directory ? "1" : "0");
+        }
+    }
+    return digest.hex();
+}
+
+std::string result_fingerprint_from_outputs(const std::string& key,
+                                            const std::vector<OutputEntry>& outputs) {
+    std::string value = "result:" + key + ":";
+    if (outputs.empty()) value += "outputless";
+    else value += output_digest(outputs);
+    return value;
+}
+
+std::string read_log_capture(const fs::path& path, std::size_t limit, bool& truncated) {
+    truncated = false;
+    std::error_code ec;
+    const auto size = fs::file_size(path, ec);
+    if (ec || size == 0) return {};
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    std::string result;
+    result.resize(static_cast<std::size_t>(std::min<std::uintmax_t>(size, limit)));
+    in.read(&result[0], static_cast<std::streamsize>(result.size()));
+    result.resize(static_cast<std::size_t>(in.gcount()));
+    truncated = size > limit;
+    return result;
+}
+
+void stream_log_file(const fs::path& path, std::ostream& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return;
+    char buffer[16384];
+    while (in) {
+        in.read(buffer, sizeof buffer);
+        const auto got = in.gcount();
+        if (got > 0) out.write(buffer, got);
+    }
+    out.flush();
+}
+
+void trim_log(std::string& text, std::size_t limit, bool& truncated) {
+    if (text.size() <= limit) return;
+    text.resize(limit);
+    truncated = true;
+}
+
+} // namespace
+
+struct GraphResult {
+    bool ok = false;
+    std::string error;
+    std::vector<GraphNode> nodes;
+    std::vector<int> topo_order;
+    std::unordered_map<std::string, int> index;
+};
+
+static GraphResult build_graph(const Config& config, const std::vector<std::string>& roots,
+                               const std::vector<std::string>& forwarded) {
+    GraphResult result;
+    for (const auto& root : roots) {
+        if (!config.tasks.count(root)) {
+            result.error = "unknown task '" + root + "'";
+            return result;
+        }
+    }
+    std::map<std::string, int> color;
+    struct Frame { std::string name; std::size_t next = 0; };
+    std::vector<Frame> stack;
+
+    auto ensure_node = [&](const std::string& name, const std::string& parent, bool is_root) -> int {
+        auto found = result.index.find(name);
+        if (found != result.index.end()) return found->second;
+        GraphNode node;
+        node.name = name;
+        node.definition = &config.tasks.at(name);
+        node.parent = parent;
+        node.is_root = is_root;
+        for (const auto& dep : node.definition->depends_on)
+            if (std::find(node.deps.begin(), node.deps.end(), dep) == node.deps.end())
+                node.deps.push_back(dep);
+        const int idx = static_cast<int>(result.nodes.size());
+        result.nodes.push_back(std::move(node));
+        result.index[name] = idx;
+        return idx;
+    };
+
+    for (const auto& root_name : roots) {
+        if (color[root_name] == 2) continue;
+        const int root_idx = ensure_node(root_name, {}, true);
+        if (roots.size() == 1 && !forwarded.empty())
+            result.nodes[root_idx].forwarded = forwarded;
+        if (color[root_name] == 1) {
+            result.error = "dependency cycle detected: " + root_name + " -> " + root_name;
+            return result;
+        }
+        color[root_name] = 1;
+        stack.push_back(Frame{root_name, 0});
+        while (!stack.empty()) {
+            const std::string current_name = stack.back().name;
+            const std::size_t next = stack.back().next;
+            const int idx = result.index.at(current_name);
+            if (next < result.nodes[static_cast<std::size_t>(idx)].deps.size()) {
+                const std::string dep =
+                    result.nodes[static_cast<std::size_t>(idx)].deps[next];
+                stack.back().next = next + 1;
+                if (!config.tasks.count(dep)) {
+                    result.error = "task '" + current_name + "' depends on unknown task '" + dep + "'";
+                    return result;
+                }
+                if (color[dep] == 1) {
+                    std::string chain;
+                    bool started = false;
+                    for (const auto& item : stack) {
+                        if (item.name == dep) started = true;
+                        if (!started) continue;
+                        if (!chain.empty()) chain += " -> ";
+                        chain += item.name;
+                    }
+                    if (!chain.empty()) chain += " -> ";
+                    chain += dep;
+                    result.error = "dependency cycle detected: " + chain;
+                    return result;
+                }
+                if (color[dep] == 2) continue;
+                ensure_node(dep, current_name, false);
+                color[dep] = 1;
+                stack.push_back(Frame{dep, 0});
+            } else {
+                color[current_name] = 2;
+                result.topo_order.push_back(idx);
+                stack.pop_back();
+            }
+        }
+    }
+    for (auto& node : result.nodes) {
+        for (const auto& dep : node.deps) {
+            const int dep_idx = result.index.at(dep);
+            auto& dependents = result.nodes[static_cast<std::size_t>(dep_idx)].dependents;
+            if (std::find(dependents.begin(), dependents.end(), node.name) == dependents.end())
+                dependents.push_back(node.name);
+        }
+    }
+    result.ok = true;
+    return result;
+}
+
+class Runner {
+public:
+    Runner(fs::path root, Config config, RunOptions options, std::string self_executable,
+           std::string cache_root, bool shared_cache, std::string namespace_id,
+           long long max_bytes)
+        : root_(std::move(root)), config_(std::move(config)), options_(std::move(options)),
+          self_executable_(std::move(self_executable)),
+          cache_(cache_root, shared_cache, namespace_id, max_bytes),
+          cache_enabled_(!options_.no_cache) {}
+
+    const fs::path& root() const { return root_; }
+    const Config& config() const { return config_; }
+    const RunOptions& options() const { return options_; }
+    TaskCache& cache() { return cache_; }
+
+    void diagnostic(const std::string& message) {
+        if (options_.json) {
+            std::lock_guard<std::mutex> guard(diagnostic_mutex_);
+            diagnostics_.push_back(message);
+        } else {
+            std::cerr << console::dim("nift: " + message) << "\n";
+        }
+    }
+
+    std::vector<std::string> diagnostics() {
+        std::lock_guard<std::mutex> guard(diagnostic_mutex_);
+        return diagnostics_;
+    }
+
+    void set_result_fingerprint(const std::string& task, const std::string& value) {
+        std::lock_guard<std::mutex> guard(result_mutex_);
+        result_fingerprints_[task] = value;
+    }
+
+    bool compute_fingerprint(const GraphNode& node, const TaskState& previous,
+                             bool has_previous, TaskReport& report, Fingerprint& fp,
+                             std::string& error);
+    EvalResult execute_node(const GraphNode& node, const std::vector<std::string>& chain_names,
+                            long long queue_ms);
+
+private:
+    fs::path root_;
+    Config config_;
+    RunOptions options_;
+    std::string self_executable_;
+    TaskCache cache_;
+    bool cache_enabled_;
+    std::mutex probe_mutex_;
+    std::map<std::string, std::string> probe_cache_;
+    std::mutex result_mutex_;
+    std::map<std::string, std::string> result_fingerprints_;
+    std::mutex diagnostic_mutex_;
+    std::vector<std::string> diagnostics_;
+
+    std::string run_toolchain_probe(const std::string& command) {
+        {
+            std::lock_guard<std::mutex> guard(probe_mutex_);
+            const auto found = probe_cache_.find(command);
+            if (found != probe_cache_.end()) return found->second;
+        }
+        ProcessSpec spec;
+#ifdef _WIN32
+        spec.program = "cmd.exe";
+        spec.raw_command_line = "cmd.exe /D /S /C \"" + command + "\"";
+#else
+        spec.program = "/bin/sh";
+        spec.args = {"-c", command};
+#endif
+        spec.cwd = root_;
+        const ProcessResult result = nift_run_process(spec, true, false, 1024 * 1024);
+        DigestWriter digest("nift-toolchain-probe-v1");
+        digest.field("command", command);
+        digest.field("launched", result.launched ? "1" : "0");
+        digest.field("exit", std::to_string(result.exit_code));
+        digest.field("stdout", result.out);
+        digest.field("stderr", result.err);
+        digest.field("error", result.error);
+        const std::string value = digest.hex();
+        std::lock_guard<std::mutex> guard(probe_mutex_);
+        probe_cache_[command] = value;
+        return value;
+    }
+
+    static void append_key_reasons(const TaskState& previous, bool has_previous,
+                                   const Fingerprint& current, std::vector<Reason>& reasons) {
+        if (!has_previous) {
+            reasons.push_back(Reason{"first-run", {}, {}, {}});
+            return;
+        }
+        if (previous.key == current.key) return;
+        if (previous.platform != current.platform)
+            reasons.push_back(Reason{"platform-changed", {}, {}, {}});
+        if (previous.config_sha != current.config_sha)
+            reasons.push_back(Reason{"task-config-changed", {}, {}, {}});
+        if (previous.args_sha != current.args_sha)
+            reasons.push_back(Reason{"arguments-changed", {}, {}, {}});
+        for (const auto& item : current.inputs) {
+            const auto old = previous.inputs.find(item.first);
+            if (old == previous.inputs.end()) {
+                reasons.push_back(Reason{"input-added", item.first, {}, {}});
+            } else if (old->second.type != item.second.type ||
+                       old->second.size != item.second.size ||
+                       old->second.sha256 != item.second.sha256 ||
+                       old->second.link_target != item.second.link_target) {
+                reasons.push_back(Reason{"input-changed", item.first, {}, {}});
+            }
+        }
+        for (const auto& item : previous.inputs) {
+            if (!current.inputs.count(item.first))
+                reasons.push_back(Reason{"input-removed", item.first, {}, {}});
+        }
+        for (const auto& item : current.env_hashes) {
+            const auto old = previous.env_hashes.find(item.first);
+            if (old == previous.env_hashes.end() || old->second != item.second)
+                reasons.push_back(Reason{"environment-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.env_hashes) {
+            if (!current.env_hashes.count(item.first))
+                reasons.push_back(Reason{"environment-changed", {}, item.first, {}});
+        }
+        for (const auto& item : current.env_input_hashes) {
+            const auto old = previous.env_input_hashes.find(item.first);
+            if (old == previous.env_input_hashes.end() || old->second != item.second)
+                reasons.push_back(Reason{"environment-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.env_input_hashes) {
+            if (!current.env_input_hashes.count(item.first))
+                reasons.push_back(Reason{"environment-changed", {}, item.first, {}});
+        }
+        for (const auto& item : current.toolchain_hashes) {
+            const auto old = previous.toolchain_hashes.find(item.first);
+            if (old == previous.toolchain_hashes.end() || old->second != item.second)
+                reasons.push_back(Reason{"toolchain-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.toolchain_hashes) {
+            if (!current.toolchain_hashes.count(item.first))
+                reasons.push_back(Reason{"toolchain-changed", {}, item.first, {}});
+        }
+        for (const auto& item : current.dependencies) {
+            const auto old = previous.dependencies.find(item.first);
+            if (old == previous.dependencies.end() || old->second != item.second)
+                reasons.push_back(Reason{"dependency-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.dependencies) {
+            if (!current.dependencies.count(item.first))
+                reasons.push_back(Reason{"dependency-changed", {}, item.first, {}});
+        }
+        if (reasons.empty())
+            reasons.push_back(Reason{"task-config-changed", {}, {}, {}});
+    }
+};
+
+bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previous,
+                                 bool has_previous, TaskReport& report, Fingerprint& fp,
+                                 std::string& error) {
+    const Clock::time_point hash_start = Clock::now();
+    const TaskDefinition& task = *node.definition;
+    fp = Fingerprint{};
+    fp.platform = host_platform_signature();
+    fp.cwd = task.cwd;
+    error.clear();
+
+    std::vector<std::string> effective_args = task.args;
+    effective_args.insert(effective_args.end(), node.forwarded.begin(), node.forwarded.end());
+    {
+        DigestWriter d("nift-task-args-v1");
+        for (const auto& arg : effective_args) d.update_field(arg);
+        fp.args_sha = d.hex();
+    }
+
+    if (task.is_script()) {
+        fp.script_sha = sha256_text("script:" + task.script);
+        const auto content = filesystem::read_file_checked(root_ / task.script);
+        if (!content) {
+            error = "script does not exist or is not readable: " + task.script;
+            return false;
+        }
+        fp.script_content_sha = sha256_text(*content);
+    } else {
+        fp.command_sha = sha256_text("command:" + task.command);
+    }
+
+    for (const auto& entry : task.env)
+        fp.env_hashes[entry.first] = sha256_text(entry.first + "=" + entry.second);
+    for (const auto& name : task.env_inputs) {
+        std::string value;
+        bool set = false;
+        const auto declared = task.env.find(name);
+        if (declared != task.env.end()) {
+            value = declared->second;
+            set = true;
+        } else if (const char* env = std::getenv(name.c_str())) {
+            value = env;
+            set = true;
+        }
+        fp.env_input_hashes[name] = set ? sha256_text(name + "=" + value)
+                                       : sha256_text(name + "=<unset>");
+    }
+
+    for (const auto& probe : task.toolchain) {
+        if (options_.dry_run)
+            fp.toolchain_hashes[probe] = sha256_text("probe-not-executed:" + probe);
+        else
+            fp.toolchain_hashes[probe] = run_toolchain_probe(probe);
+    }
+
+    if (!collect_inputs(root_, task, fp.inputs, error)) return false;
+    for (const auto& item : fp.inputs)
+        if (item.second.type == "file") fp.hashed_bytes += item.second.size;
+
+    {
+        DigestWriter config("nift-task-config-v1");
+        config.field("task", task.name);
+        config.field("command", task.command);
+        config.field("script", task.script);
+        config.field("scriptContent", fp.script_content_sha);
+        config.field("cwd", task.cwd);
+        config.field("cache", task.cache ? "1" : "0");
+        config.field("portable", task.portable ? "1" : "0");
+        for (const auto& pattern : task.inputs) config.field("inputPattern", pattern);
+        for (const auto& pattern : task.outputs) config.field("outputPattern", pattern);
+        fp.config_sha = config.hex();
+    }
+
+    {
+        std::lock_guard<std::mutex> guard(result_mutex_);
+        for (const auto& dependency : node.deps) {
+            const auto found = result_fingerprints_.find(dependency);
+            fp.dependencies[dependency] = found == result_fingerprints_.end()
+                ? "missing" : found->second;
+        }
+    }
+
+    DigestWriter key_digest(kTaskKeyDomain);
+    key_digest.field("task", task.name);
+    key_digest.field("platform", fp.platform);
+    if (!task.portable) {
+        key_digest.field("portable", "0");
+        key_digest.field("root", root_.lexically_normal().generic_string());
+    } else {
+        key_digest.field("portable", "1");
+    }
+    key_digest.field("configSha", fp.config_sha);
+    key_digest.field("commandSha", fp.command_sha);
+    key_digest.field("scriptSha", fp.script_sha);
+    key_digest.field("scriptContentSha", fp.script_content_sha);
+    key_digest.field("argsSha", fp.args_sha);
+    for (const auto& item : fp.env_hashes) key_digest.field("env:" + item.first, item.second);
+    for (const auto& item : fp.env_input_hashes) key_digest.field("envInput:" + item.first, item.second);
+    for (const auto& item : fp.toolchain_hashes) key_digest.field("toolchain:" + item.first, item.second);
+    for (const auto& item : fp.dependencies) key_digest.field("dep:" + item.first, item.second);
+    for (const auto& item : fp.inputs) {
+        key_digest.field("inputPath", item.first);
+        key_digest.field("inputType", item.second.type);
+        if (item.second.type == "file") {
+            key_digest.field_u64("inputSize", item.second.size);
+            key_digest.field("inputSha", item.second.sha256);
+        } else {
+            key_digest.field("inputLink", item.second.link_target);
+            key_digest.field("inputSha", item.second.sha256);
+        }
+    }
+    fp.key = key_digest.hex();
+    report.cache_key = fp.key;
+    report.hashing_ms += elapsed_ms(hash_start);
+    report.bytes_read += static_cast<long long>(fp.hashed_bytes);
+
+    append_key_reasons(previous, has_previous, fp, report.reasons);
+    if (has_previous && previous.key == fp.key) {
+        std::string reason_path, reason_type;
+        if (!outputs_match_state(root_, previous.outputs, reason_path, reason_type))
+            report.reasons.push_back(Reason{reason_type, reason_path, {}, {}});
+    }
+    return true;
+}
+
+EvalResult Runner::execute_node(const GraphNode& node, const std::vector<std::string>& chain_names,
+                                long long queue_ms) {
+    const TaskDefinition& task = *node.definition;
+    const Clock::time_point node_start = Clock::now();
+    EvalResult out;
+    out.report.task = node.name;
+    out.report.cacheable = task.cache;
+    out.report.queue_ms = queue_ms;
+    out.report.dependencies = node.deps;
+    out.report.status = "failed";
+    out.report.exit_code = 1;
+
+    auto elapsed = [&]() { return elapsed_ms(node_start); };
+    auto finish_failure = [&](const std::string& message, int code, const std::string& status) {
+        out.report.status = status;
+        out.report.success = false;
+        out.report.exit_code = code > 0 ? code : 1;
+        out.report.error = message;
+        out.report.duration_ms = elapsed();
+        out.success = false;
+        return out;
+    };
+    auto is_cancelled = [] { return build_cancel::active() && build_cancel::requested(); };
+    if (is_cancelled())
+        return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+
+    const auto outer_stack = task_stack();
+    const std::string identity = task_identity(root_, node.name);
+    bool recursive = false;
+    std::string display_chain;
+    for (const auto& entry : outer_stack) {
+        if (!display_chain.empty()) display_chain += " -> ";
+        display_chain += task_display_name(entry);
+        if (entry == identity) recursive = true;
+    }
+    if (recursive) {
+        for (const auto& name : chain_names) {
+            if (!display_chain.empty()) display_chain += " -> ";
+            display_chain += name;
+        }
+        return finish_failure("recursive task invocation: " + display_chain, 1, "failed");
+    }
+
+    TaskState previous_state;
+    bool has_previous = false;
+    std::string state_error;
+    if (!load_task_state(root_, node.name, previous_state, has_previous, state_error)) {
+        diagnostic("ignoring invalid task state for '" + node.name + "': " + state_error);
+        has_previous = false;
+    }
+
+    Fingerprint fp;
+    std::string fingerprint_error;
+    if (!compute_fingerprint(node, previous_state, has_previous, out.report, fp, fingerprint_error))
+        return finish_failure(fingerprint_error, 1, "failed");
+    if (is_cancelled())
+        return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+
+    const bool incremental_eligible = task.cache || !task.outputs.empty();
+    bool state_outputs_valid = false;
+    if (has_previous && previous_state.key == fp.key) {
+        std::string reason_path, reason_type;
+        state_outputs_valid = outputs_match_state(root_, previous_state.outputs,
+                                                  reason_path, reason_type);
+        if (!state_outputs_valid) {
+            bool already = false;
+            for (const auto& reason : out.report.reasons)
+                if (reason.type == reason_type && reason.path == reason_path) already = true;
+            if (!already) out.report.reasons.push_back(Reason{reason_type, reason_path, {}, {}});
+        }
+    }
+    const bool can_skip = !options_.force && incremental_eligible &&
+                          has_previous && previous_state.key == fp.key && state_outputs_valid;
+    if (can_skip) {
+        out.report.status = "up-to-date";
+        out.report.action = "skip";
+        out.report.source = "incremental-state";
+        out.report.original_duration_ms = previous_state.last_duration_ms;
+        out.report.estimated_saved_ms = previous_state.last_duration_ms;
+        out.report.duration_ms = elapsed();
+        out.report.success = true;
+        out.report.exit_code = 0;
+        out.success = true;
+        out.result_fingerprint = result_fingerprint_from_outputs(fp.key, previous_state.outputs);
+        return out;
+    }
+
+    auto load_manifest_checked = [&](CacheManifest& manifest, std::string& error) -> bool {
+        bool valid = cache_.load_manifest(fp.key, manifest, error);
+        if (valid) {
+            std::string validation_error;
+            const std::string expected_command = fp.command_sha.empty() ? fp.script_sha : fp.command_sha;
+            if (manifest.platform != fp.platform) {
+                validation_error = "cache manifest platform mismatch";
+            } else if (manifest.task != node.name) {
+                validation_error = "cache manifest task mismatch";
+            } else if (!manifest.config_sha.empty() && manifest.config_sha != fp.config_sha) {
+                validation_error = "cache manifest configuration mismatch";
+            } else if (!manifest.command_sha.empty() && !expected_command.empty() &&
+                       manifest.command_sha != expected_command) {
+                validation_error = "cache manifest command mismatch";
+            } else if (!validate_manifest_outputs(task, manifest, validation_error)) {
+                // validation_error set
+            }
+            if (!validation_error.empty()) {
+                error = validation_error;
+                valid = false;
+            }
+        }
+        return valid;
+    };
+
+    const bool cache_lookup = task.cache && cache_enabled_ && !options_.force;
+    if (options_.dry_run) {
+        std::string action = "execute";
+        std::string status = "cache-miss";
+        std::string source = "prediction";
+        long long original = 0;
+        std::vector<OutputEntry> result_outputs;
+        if (cache_lookup) {
+            CacheManifest manifest;
+            std::string load_error;
+            if (load_manifest_checked(manifest, load_error)) {
+                action = "restore";
+                status = "would-restore";
+                source = cache_.source_name();
+                original = manifest.original_duration_ms;
+                result_outputs = manifest.outputs;
+            } else if (!load_error.empty() && load_error != "file does not exist") {
+                out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, load_error});
+            }
+        }
+        out.report.status = status;
+        out.report.action = action;
+        out.report.source = source;
+        out.report.original_duration_ms = original;
+        out.report.estimated_saved_ms = original;
+        out.report.duration_ms = elapsed();
+        out.report.success = true;
+        out.report.exit_code = 0;
+        out.success = true;
+        out.result_fingerprint = result_fingerprint_from_outputs(fp.key, result_outputs) +
+                                 (action == "execute" ? ":predicted-execute" : "");
+        return out;
+    }
+
+    FileLock key_lock;
+    bool key_held = false;
+    bool use_cache = task.cache && cache_enabled_;
+    auto cancelled_cb = [] { return build_cancel::active() && build_cancel::requested(); };
+
+    auto restore_manifest = [&](const CacheManifest& manifest, bool release_key,
+                                bool& restored) -> bool {
+        restored = false;
+        const Clock::time_point restore_start = Clock::now();
+        std::string restore_error;
+        std::uint64_t artifacts = 0, bytes_read = 0, bytes_written = 0;
+        FileLock maintenance;
+        std::string maintenance_error;
+        if (!maintenance.try_lock(cache_.maintenance_lock_path(), LockMode::Shared,
+                                  maintenance_error) &&
+            !maintenance.lock(cache_.maintenance_lock_path(), LockMode::Shared,
+                              cancelled_cb, maintenance_error)) {
+            out.report.restore_ms = elapsed_ms(restore_start);
+            out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, maintenance_error});
+            return false;
+        }
+        if (release_key && key_lock.held()) key_lock.unlock();
+        const bool ok = restore_outputs(root_, task, manifest, cache_,
+                                        has_previous ? previous_state.outputs
+                                                     : std::vector<OutputEntry>{},
+                                        artifacts, bytes_read, bytes_written, restore_error);
+        maintenance.unlock();
+        out.report.restore_ms = elapsed_ms(restore_start);
+        if (!ok) {
+            out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, restore_error});
+            return false;
+        }
+        out.report.artifacts_restored = static_cast<long long>(artifacts);
+        out.report.bytes_read += static_cast<long long>(bytes_read);
+        out.report.bytes_written += static_cast<long long>(bytes_written);
+        TaskState state;
+        state.task = node.name;
+        state.key = fp.key;
+        state.platform = fp.platform;
+        state.cwd = fp.cwd;
+        state.command_sha = fp.command_sha;
+        state.script_sha = fp.script_sha;
+        state.script_content_sha = fp.script_content_sha;
+        state.args_sha = fp.args_sha;
+        state.config_sha = fp.config_sha;
+        state.env_hashes = fp.env_hashes;
+        state.env_input_hashes = fp.env_input_hashes;
+        state.toolchain_hashes = fp.toolchain_hashes;
+        state.dependencies = fp.dependencies;
+        state.inputs = fp.inputs;
+        state.outputs = manifest.outputs;
+        refresh_output_signatures(root_, state.outputs);
+        state.last_success_unix = std::to_string(unix_seconds());
+        state.last_duration_ms = manifest.original_duration_ms;
+        std::string state_write_error;
+        if (!write_task_state(root_, state, state_write_error)) diagnostic(state_write_error);
+        std::string touch_error;
+        cache_.touch_entry(fp.key, unix_seconds(), touch_error);
+        out.report.status = "cache-hit";
+        out.report.action = "restore";
+        out.report.source = cache_.source_name();
+        out.report.original_duration_ms = manifest.original_duration_ms;
+        out.report.estimated_saved_ms = manifest.original_duration_ms;
+        out.report.duration_ms = elapsed();
+        out.report.success = true;
+        out.report.exit_code = 0;
+        out.success = true;
+        out.result_fingerprint = result_fingerprint_from_outputs(fp.key, manifest.outputs);
+        restored = true;
+        return true;
+    };
+
+    auto invalidate_entry = [&]() {
+        if (!use_cache) return;
+        std::string remove_error;
+        cache_.remove_entry(fp.key, remove_error);
+    };
+
+    if (use_cache) {
+        const Clock::time_point lookup_start = Clock::now();
+        std::string lock_error;
+        bool acquired = key_lock.try_lock(cache_.key_lock_path(fp.key), LockMode::Exclusive, lock_error);
+        bool contended = false;
+        const long long wait_begin = unix_nanoseconds();
+        if (!acquired && lock_error.empty()) {
+            contended = true;
+            if (!key_lock.lock(cache_.key_lock_path(fp.key), LockMode::Exclusive,
+                               cancelled_cb, lock_error)) {
+                if (is_cancelled())
+                    return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+                diagnostic("task cache lock unavailable for '" + node.name + "': " + lock_error);
+                use_cache = false;
+            } else {
+                acquired = true;
+            }
+        } else if (!acquired) {
+            diagnostic("task cache lock unavailable for '" + node.name + "': " + lock_error);
+            use_cache = false;
+        }
+        key_held = acquired && key_lock.held();
+        if (key_held) {
+            if (!contended) cache_.clear_failure(fp.key);
+            if (cache_lookup) {
+                CacheManifest manifest;
+                std::string load_error;
+                if (!contended) {
+                    // fall through to the shared lookup below
+                } else {
+                    // A producer finished while we waited.
+                    if (load_manifest_checked(manifest, load_error)) {
+                        bool restored = false;
+                        restore_manifest(manifest, true, restored);
+                        if (restored) {
+                            out.report.cache_lookup_ms = elapsed_ms(lookup_start);
+                            key_held = key_lock.held();
+                            return out;
+                        }
+                        std::string reacquire_error;
+                        if (!key_lock.lock(cache_.key_lock_path(fp.key), LockMode::Exclusive,
+                                           cancelled_cb, reacquire_error)) {
+                            if (is_cancelled())
+                                return finish_failure("task cancelled", build_cancel::exit_code(),
+                                                      "cancelled");
+                            use_cache = false;
+                            key_held = false;
+                        } else {
+                            key_held = true;
+                            invalidate_entry();
+                        }
+                    } else if (!load_error.empty() && load_error != "file does not exist") {
+                        invalidate_entry();
+                    } else {
+                        const auto failure = cache_.read_failure(fp.key);
+                        if (failure.present && failure.finished_unix_ns >= wait_begin &&
+                            (failure.status == "failed" || failure.status == "cancelled")) {
+                            key_lock.unlock();
+                            key_held = false;
+                            const bool was_cancelled = failure.status == "cancelled";
+                            out.report.status = was_cancelled ? "cancelled" : "failed";
+                            out.report.exit_code = failure.exit_code > 0 ? failure.exit_code : 1;
+                            out.report.error = failure.message.empty()
+                                ? "equivalent task failed in another invocation" : failure.message;
+                            out.report.reasons.push_back(
+                                Reason{"in-flight-failed", {}, node.name, failure.message});
+                            out.report.duration_ms = elapsed();
+                            out.success = false;
+                            return out;
+                        }
+                        cache_.clear_failure(fp.key);
+                    }
+                }
+            }
+            if (key_held && cache_lookup) {
+                CacheManifest manifest;
+                std::string load_error;
+                if (load_manifest_checked(manifest, load_error)) {
+                    bool restored = false;
+                    restore_manifest(manifest, true, restored);
+                    if (restored) {
+                        out.report.cache_lookup_ms = elapsed_ms(lookup_start);
+                        key_held = key_lock.held();
+                        return out;
+                    }
+                    std::string reacquire_error;
+                    if (!key_lock.lock(cache_.key_lock_path(fp.key), LockMode::Exclusive,
+                                       cancelled_cb, reacquire_error)) {
+                        if (is_cancelled())
+                            return finish_failure("task cancelled", build_cancel::exit_code(),
+                                                  "cancelled");
+                        use_cache = false;
+                        key_held = false;
+                    } else {
+                        key_held = true;
+                        invalidate_entry();
+                    }
+                } else if (!load_error.empty() && load_error != "file does not exist") {
+                    out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, load_error});
+                    invalidate_entry();
+                }
+            }
+        }
+        out.report.cache_lookup_ms = elapsed_ms(lookup_start);
+    }
+
+    if (is_cancelled())
+        return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+
+    fs::path working_directory = root_;
+    if (!task.cwd.empty()) working_directory = root_ / task.cwd;
+    std::error_code cwd_ec;
+    if (!fs::exists(working_directory, cwd_ec) || !fs::is_directory(working_directory, cwd_ec))
+        return finish_failure("task working directory does not exist: " +
+                              (task.cwd.empty() ? std::string(".") : task.cwd), 1, "failed");
+    if (!filesystem::path_within(root_, working_directory))
+        return finish_failure("task working directory escapes the project: " + task.cwd, 1, "failed");
+
+    ProcessSpec spec;
+    std::vector<std::string> effective_args = task.args;
+    effective_args.insert(effective_args.end(), node.forwarded.begin(), node.forwarded.end());
+    std::string execution_error;
+    if (task.is_script()) {
+        const fs::path script_path = root_ / task.script;
+        if (!filesystem::file_exists(script_path))
+            return finish_failure("script does not exist: " + task.script, 1, "failed");
+        spec.program = self_executable_.empty() ? "nift" : self_executable_;
+        spec.args.push_back(script_path.lexically_normal().generic_string());
+        spec.args.insert(spec.args.end(), effective_args.begin(), effective_args.end());
+    } else {
+        std::string command = task.command;
+        bool positional = false;
+        if (!append_command_arguments(node.name, command, effective_args, spec, positional,
+                                      execution_error))
+            return finish_failure(execution_error, 1, "failed");
+#ifdef _WIN32
+        spec.program = "cmd.exe";
+        std::string shell;
+        if (!nift_find_executable("cmd.exe", shell)) shell = "cmd.exe";
+        spec.raw_command_line = "\"" + shell + "\" /D /S /C \"" + command + "\"";
+#else
+        spec.program = "/bin/sh";
+        if (positional) {
+            spec.args.insert(spec.args.begin(), "-c");
+            spec.args.insert(spec.args.begin() + 1, command);
+        } else {
+            spec.args = {"-c", command};
+        }
+#endif
+    }
+    spec.cwd = working_directory;
+    for (const auto& item : task.env) spec.env[item.first] = item.second;
+    std::string final_stack;
+    for (const auto& entry : outer_stack) final_stack += entry + "\n";
+    for (const auto& name : chain_names) final_stack += task_identity(root_, name) + "\n";
+    final_stack += identity;
+    spec.env["NIFT_TASK_STACK"] = final_stack;
+
+    const fs::path log_dir = root_ / ".nift" / "tasks" / "tmp";
+    std::error_code log_ec;
+    fs::create_directories(log_dir, log_ec);
+    if (log_ec)
+        return finish_failure("cannot create task temporary directory: " + log_ec.message(), 1, "failed");
+    const unsigned long long pid_token =
+#ifdef _WIN32
+        static_cast<unsigned long long>(GetCurrentProcessId());
+#else
+        static_cast<unsigned long long>(getpid());
+#endif
+    const auto temp_id = runner_temp_counter.fetch_add(1, std::memory_order_relaxed);
+    const fs::path stdout_path = log_dir / ("stdout-" + std::to_string(pid_token) + "-" + std::to_string(temp_id));
+    const fs::path stderr_path = log_dir / ("stderr-" + std::to_string(pid_token) + "-" + std::to_string(temp_id));
+    spec.stdout_path = stdout_path.string();
+    spec.stderr_path = stderr_path.string();
+
+    const Clock::time_point execute_start = Clock::now();
+    const ProcessResult result = nift_run_process(spec, false, false);
+    const long long execute_ms = elapsed_ms(execute_start);
+
+    bool stdout_truncated = false, stderr_truncated = false;
+    out.report.stdout_log = read_log_capture(stdout_path, kLogCaptureLimit, stdout_truncated);
+    out.report.stderr_log = read_log_capture(stderr_path, kLogCaptureLimit, stderr_truncated);
+    out.report.stdout_truncated = stdout_truncated;
+    out.report.stderr_truncated = stderr_truncated;
+    if (!options_.json) {
+        stream_log_file(stdout_path, std::cout);
+        stream_log_file(stderr_path, std::cerr);
+    }
+    std::error_code remove_ec;
+    fs::remove(stdout_path, remove_ec);
+    remove_ec.clear();
+    fs::remove(stderr_path, remove_ec);
+
+    auto mark_failed = [&](const std::string& message, int code, const std::string& status) {
+        if (use_cache && key_held) {
+            TaskCache::FailureRecord failure;
+            failure.status = status;
+            failure.exit_code = code > 0 ? code : 1;
+            failure.message = message;
+            failure.finished_unix_ns = unix_nanoseconds();
+            std::string failure_error;
+            cache_.write_failure(fp.key, failure, failure_error);
+        }
+        remove_task_state(root_, node.name);
+        return finish_failure(message, code, status);
+    };
+
+    if (is_cancelled())
+        return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
+    if (!result.launched || result.exit_code != 0) {
+        const std::string message = !result.launched
+            ? (result.error.empty() ? "task failed to launch" : result.error)
+            : "task exited with status " + std::to_string(result.exit_code);
+        const int code = result.exit_code > 0 ? result.exit_code : 1;
+        return mark_failed(message, code, "failed");
+    }
+
+    const Clock::time_point collect_start = Clock::now();
+    std::vector<OutputEntry> outputs;
+    std::uint64_t published_bytes = 0;
+    std::string collect_error, skip_reason;
+    bool publish_objects = task.cache && use_cache && key_held;
+    FileLock publish_lock;
+    bool publish_lock_held = false;
+    if (publish_objects) {
+        // Prevent cache maintenance from garbage-collecting objects while the
+        // task is publishing its result, before the manifest references them.
+        std::string publish_lock_error;
+        if (publish_lock.try_lock(cache_.maintenance_lock_path(), LockMode::Shared,
+                                  publish_lock_error) ||
+            publish_lock.lock(cache_.maintenance_lock_path(), LockMode::Shared,
+                              cancelled_cb, publish_lock_error)) {
+            publish_lock_held = true;
+        } else {
+            diagnostic("cannot lock task cache maintenance for '" + node.name + "': " +
+                       publish_lock_error);
+            publish_objects = false;
+        }
+    }
+    SnapshotStatus snapshot = SnapshotStatus::Ok;
+    if (!task.outputs.empty()) {
+        snapshot = collect_outputs(root_, task, publish_objects ? &cache_ : nullptr,
+                                   publish_objects, outputs, published_bytes,
+                                   collect_error, skip_reason);
+    }
+    out.report.hashing_ms += elapsed_ms(collect_start);
+    out.report.bytes_written += static_cast<long long>(published_bytes);
+    if (snapshot == SnapshotStatus::MissingLiteralOutput || snapshot == SnapshotStatus::IoError)
+        return mark_failed(collect_error.empty() ? "failed to collect task outputs" : collect_error,
+                           1, "failed");
+    if (snapshot == SnapshotStatus::Unsafe) {
+        diagnostic(skip_reason.empty() ? "task outputs cannot be cached safely" : skip_reason);
+        remove_task_state(root_, node.name);
+        out.report.status = "executed";
+        out.report.action = "execute";
+        out.report.source = "execution";
+        out.report.exit_code = 0;
+        out.report.duration_ms = elapsed();
+        out.report.success = true;
+        out.success = true;
+        out.result_fingerprint = result_fingerprint_from_outputs(fp.key, outputs) + ":unwritten";
+        return out;
+    }
+
+    if (!task.outputs.empty()) {
+        std::string stale_error;
+        if (!remove_stale_outputs(root_, task,
+                                  has_previous ? previous_state.outputs
+                                               : std::vector<OutputEntry>{},
+                                  outputs, stale_error))
+            return mark_failed(stale_error, 1, "failed");
+    }
+
+    if (task.cache && use_cache && key_held && publish_lock_held && !is_cancelled()) {
+        const Clock::time_point publish_start = Clock::now();
+        CacheManifest manifest;
+        manifest.key = fp.key;
+        manifest.task = node.name;
+        manifest.platform = fp.platform;
+        manifest.command_sha = fp.command_sha.empty() ? fp.script_sha : fp.command_sha;
+        manifest.config_sha = fp.config_sha;
+        manifest.original_duration_ms = execute_ms;
+        manifest.exit_code = 0;
+        manifest.outputs = outputs;
+        manifest.outputless = outputs.empty();
+        manifest.created_unix = std::to_string(unix_seconds());
+        manifest.stdout_log = out.report.stdout_log;
+        manifest.stderr_log = out.report.stderr_log;
+        manifest.stdout_truncated = stdout_truncated;
+        manifest.stderr_truncated = stderr_truncated;
+        trim_log(manifest.stdout_log, kLogCaptureLimit, manifest.stdout_truncated);
+        trim_log(manifest.stderr_log, kLogCaptureLimit, manifest.stderr_truncated);
+        std::string publish_error;
+        if (!cache_.write_manifest(manifest, publish_error))
+            diagnostic("cannot publish task cache entry for '" + node.name + "': " + publish_error);
+        else {
+            cache_.clear_failure(fp.key);
+            cache_.touch_entry(fp.key, unix_seconds(), publish_error);
+        }
+        publish_lock.unlock();
+        publish_lock_held = false;
+        out.report.publish_ms = elapsed_ms(publish_start);
+    }
+
+    if (task.cache || !task.inputs.empty() || !task.outputs.empty()) {
+        TaskState state;
+        state.task = node.name;
+        state.key = fp.key;
+        state.platform = fp.platform;
+        state.cwd = fp.cwd;
+        state.command_sha = fp.command_sha;
+        state.script_sha = fp.script_sha;
+        state.script_content_sha = fp.script_content_sha;
+        state.args_sha = fp.args_sha;
+        state.config_sha = fp.config_sha;
+        state.env_hashes = fp.env_hashes;
+        state.env_input_hashes = fp.env_input_hashes;
+        state.toolchain_hashes = fp.toolchain_hashes;
+        state.dependencies = fp.dependencies;
+        state.inputs = fp.inputs;
+        state.outputs = outputs;
+        refresh_output_signatures(root_, state.outputs);
+        state.last_success_unix = std::to_string(unix_seconds());
+        state.last_duration_ms = execute_ms;
+        std::string state_write_error;
+        if (!write_task_state(root_, state, state_write_error)) diagnostic(state_write_error);
+    }
+
+    out.report.status = "executed";
+    out.report.action = "execute";
+    out.report.source = "execution";
+    out.report.exit_code = 0;
+    out.report.duration_ms = elapsed();
+    out.report.success = true;
+    out.success = true;
+    out.result_fingerprint = result_fingerprint_from_outputs(fp.key, outputs);
+    return out;
+}
+
+namespace {
+
+json::Document reason_to_json(const Reason& reason) {
+    json::Document d = json::Document::make_object();
+    d["type"] = reason.type;
+    if (!reason.path.empty()) d["path"] = reason.path;
+    if (!reason.name.empty()) d["name"] = reason.name;
+    if (!reason.message.empty()) d["message"] = reason.message;
+    return d;
+}
+
+json::Document report_to_json(const TaskReport& report) {
+    json::Document d = json::Document::make_object();
+    d["task"] = report.task;
+    d["status"] = report.status;
+    d["cacheable"] = report.cacheable;
+    if (!report.source.empty()) d["source"] = report.source;
+    if (!report.action.empty()) d["action"] = report.action;
+    if (!report.cache_key.empty()) d["cache_key"] = report.cache_key;
+    d["exit_code"] = report.exit_code;
+    d["duration_ms"] = static_cast<double>(report.duration_ms);
+    d["original_duration_ms"] = static_cast<double>(report.original_duration_ms);
+    d["estimated_saved_ms"] = static_cast<double>(report.estimated_saved_ms);
+    d["artifacts_restored"] = static_cast<double>(report.artifacts_restored);
+    d["bytes_read"] = static_cast<double>(report.bytes_read);
+    d["bytes_written"] = static_cast<double>(report.bytes_written);
+    d["queue_ms"] = static_cast<double>(report.queue_ms);
+    d["hashing_ms"] = static_cast<double>(report.hashing_ms);
+    d["cache_lookup_ms"] = static_cast<double>(report.cache_lookup_ms);
+    d["restore_ms"] = static_cast<double>(report.restore_ms);
+    d["publish_ms"] = static_cast<double>(report.publish_ms);
+    json::Document deps = json::Document::make_array();
+    for (const auto& dep : report.dependencies) deps.push_back(dep);
+    d["dependencies"] = deps;
+    if (!report.reasons.empty()) {
+        json::Document reasons = json::Document::make_array();
+        for (const auto& reason : report.reasons) reasons.push_back(reason_to_json(reason));
+        d["reasons"] = reasons;
+    }
+    if (!report.error.empty()) d["error"] = report.error;
+    if (!report.stdout_log.empty()) d["stdout"] = report.stdout_log;
+    if (!report.stderr_log.empty()) d["stderr"] = report.stderr_log;
+    if (report.stdout_truncated) d["stdout_truncated"] = true;
+    if (report.stderr_truncated) d["stderr_truncated"] = true;
+    return d;
+}
+
+void print_explanation(const TaskReport& report) {
+    std::cerr << console::dim("task " + report.task + ": " + report.status +
+                              (report.source.empty() ? "" : " (" + report.source + ")"));
+    if (report.original_duration_ms > 0)
+        std::cerr << console::dim(" original=" + std::to_string(report.original_duration_ms) + "ms");
+    std::cerr << "\n";
+    for (const auto& reason : report.reasons) {
+        std::cerr << "  - " << reason.type;
+        if (!reason.path.empty()) std::cerr << " " << reason.path;
+        if (!reason.name.empty()) std::cerr << " " << reason.name;
+        if (!reason.message.empty()) std::cerr << ": " << reason.message;
+        std::cerr << "\n";
+    }
+}
+
+bool parse_run_options(int argc, char** argv, int start_index, const Config& config,
+                       RunOptions& options, std::string& error, bool& want_help) {
+    want_help = false;
+    bool literal = false;
+    std::vector<std::string> positional;
+    std::vector<std::string> after;
+    for (int i = start_index; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (!literal && arg == "--") { literal = true; continue; }
+        if (!literal) {
+            if (arg == "--force") { options.force = true; continue; }
+            if (arg == "--dry-run") { options.dry_run = true; continue; }
+            if (arg == "--explain") { options.explain = true; continue; }
+            if (arg == "--json") { options.json = true; continue; }
+            if (arg == "--no-cache") { options.no_cache = true; continue; }
+            if (arg == "--keep-going") { options.keep_going = true; options.fail_fast = false; continue; }
+            if (arg == "--fail-fast") { options.fail_fast = true; options.keep_going = false; continue; }
+            if (arg == "--list") { options.list_only = true; continue; }
+            if (arg == "--graph") { options.graph_only = true; continue; }
+            if (arg == "--help" || arg == "-h") { want_help = true; continue; }
+            if (arg.rfind("--jobs=", 0) == 0) {
+                if (!parse_positive_int(arg.substr(7), 1, 4096, options.workers)) {
+                    error = "--jobs must be an integer between 1 and 4096";
+                    return false;
+                }
+                continue;
+            }
+            if (arg == "--jobs" || arg == "--workers") {
+                if (i + 1 >= argc || !parse_positive_int(argv[i + 1], 1, 4096, options.workers)) {
+                    error = arg + " requires an integer between 1 and 4096";
+                    return false;
+                }
+                ++i;
+                continue;
+            }
+            if (arg.rfind("--workers=", 0) == 0) {
+                if (!parse_positive_int(arg.substr(10), 1, 4096, options.workers)) {
+                    error = "--workers must be an integer between 1 and 4096";
+                    return false;
+                }
+                continue;
+            }
+            if (arg.rfind("--cache-dir=", 0) == 0) {
+                options.cache_dir_override = arg.substr(12);
+                if (options.cache_dir_override.empty()) {
+                    error = "--cache-dir requires a path";
+                    return false;
+                }
+                continue;
+            }
+            if (arg == "--cache-dir") {
+                if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
+                    error = "--cache-dir requires a path";
+                    return false;
+                }
+                options.cache_dir_override = argv[++i];
+                continue;
+            }
+        }
+        if (literal) after.push_back(arg);
+        else positional.push_back(arg);
+    }
+    if (positional.empty()) {
+        options.forwarded = after;
+        return true;
+    }
+    bool all_tasks = positional.size() > 1;
+    if (all_tasks) {
+        for (const auto& name : positional)
+            if (!config.tasks.count(name)) { all_tasks = false; break; }
+    }
+    if (after.empty() && all_tasks) {
+        options.roots = positional;
+        return true;
+    }
+    options.roots.push_back(positional.front());
+    for (std::size_t i = 1; i < positional.size(); ++i) options.forwarded.push_back(positional[i]);
+    options.forwarded.insert(options.forwarded.end(), after.begin(), after.end());
+    return true;
+}
+
+std::string task_summary(const TaskDefinition& task) {
+    if (!task.description.empty()) return task.description;
+    if (task.has_command()) return task.command;
+    return "script " + task.script;
+}
+
+int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) {
+    if (config.tasks.empty() && !options.json) {
+        std::cout << "no tasks configured in .nift/config.json\n";
+        return 0;
+    }
+    if (options.json) {
+        json::Document d = json::Document::make_object();
+        json::Document tasks = json::Document::make_array();
+        for (const auto& entry : config.tasks) {
+            const auto& task = entry.second;
+            json::Document item = json::Document::make_object();
+            item["name"] = entry.first;
+            if (graph) {
+                json::Document deps = json::Document::make_array();
+                std::set<std::string> seen;
+                for (const auto& dep : task.depends_on)
+                    if (seen.insert(dep).second) deps.push_back(dep);
+                item["dependsOn"] = deps;
+            } else {
+                if (!task.description.empty()) item["description"] = task.description;
+                if (task.has_command()) item["command"] = task.command;
+                if (task.is_script()) item["script"] = task.script;
+                item["cache"] = task.cache;
+                item["portable"] = task.portable;
+                json::Document deps = json::Document::make_array();
+                for (const auto& dep : task.depends_on) deps.push_back(dep);
+                item["dependsOn"] = deps;
+                json::Document inputs = json::Document::make_array();
+                for (const auto& input : task.inputs) inputs.push_back(input);
+                item["inputs"] = inputs;
+                json::Document outputs = json::Document::make_array();
+                for (const auto& output : task.outputs) outputs.push_back(output);
+                item["outputs"] = outputs;
+                if (!task.cwd.empty()) item["cwd"] = task.cwd;
+                json::Document env = json::Document::make_array();
+                for (const auto& env_item : task.env) env.push_back(env_item.first);
+                item["env"] = env;
+                json::Document args = json::Document::make_array();
+                for (const auto& arg : task.args) args.push_back(arg);
+                item["args"] = args;
+                json::Document resources = json::Document::make_object();
+                resources["cpu"] = task.resources.cpu;
+                resources["memoryMb"] = static_cast<double>(task.resources.memory_mb);
+                item["resources"] = resources;
+            }
+            tasks.push_back(item);
+        }
+        d["tasks"] = tasks;
+        std::cout << d.dump(2) << "\n";
+        return 0;
+    }
+    if (graph) {
+        for (const auto& entry : config.tasks) {
+            std::cout << entry.first;
+            if (!entry.second.depends_on.empty()) {
+                std::cout << " ->";
+                std::set<std::string> seen;
+                for (const auto& dep : entry.second.depends_on)
+                    if (seen.insert(dep).second) std::cout << " " << dep;
+            }
+            std::cout << "\n";
+        }
+        return 0;
+    }
+    std::cout << console::heading("Nift tasks") << "\n\n";
+    for (const auto& entry : config.tasks)
+        std::cout << "  " << entry.first << "  " << console::dim(task_summary(entry.second)) << "\n";
+    return 0;
+}
+
+int run_legacy_fast_path(const fs::path& root, const TaskDefinition& task,
+                         const std::vector<std::string>& forwarded) {
+    const std::string identity = task_identity(root, task.name);
+    const auto stack = task_stack();
+    std::string chain;
+    for (const auto& entry : stack) {
+        if (!chain.empty()) chain += " -> ";
+        chain += task_display_name(entry);
+    }
+    for (const auto& entry : stack) {
+        if (entry != identity) continue;
+        if (!chain.empty()) chain += " -> ";
+        chain += task.name;
+        console::error("recursive task invocation: " + chain);
+        return 1;
+    }
+    std::string command = task.command;
+    ProcessSpec spec;
+    std::string arg_error;
+    bool positional = false;
+    if (!append_command_arguments(task.name, command, forwarded, spec, positional, arg_error)) {
+        console::error(arg_error);
+        return 1;
+    }
+    std::string child_stack;
+    for (const auto& entry : stack) child_stack += entry + "\n";
+    child_stack += identity;
+#ifdef _WIN32
+    spec.program = "cmd.exe";
+    std::string shell;
+    if (!nift_find_executable("cmd.exe", shell)) shell = "cmd.exe";
+    spec.raw_command_line = "\"" + shell + "\" /D /S /C \"" + command + "\"";
+#else
+    spec.program = "/bin/sh";
+    if (positional) {
+        spec.args.insert(spec.args.begin(), "-c");
+        spec.args.insert(spec.args.begin() + 1, command);
+    } else {
+        spec.args = {"-c", command};
+    }
+#endif
+    spec.cwd = root;
+    spec.env["NIFT_TASK_STACK"] = child_stack;
+    spec.foreground_terminal = true;
+    const ProcessResult result = nift_run_process(spec, false, false);
+    if (!result.launched) {
+        if (!result.error.empty()) console::error(result.error);
+        return result.exit_code > 0 ? result.exit_code : 1;
+    }
+    return result.exit_code;
+}
+
+bool resolve_cache_settings(const fs::path& root, const Config& config,
+                            const RunOptions& options,
+                            std::string& cache_root, bool& shared,
+                            std::string& namespace_id, long long& max_bytes,
+                            std::string& error) {
+    std::string configured_dir;
+    shared = false;
+    if (!options.cache_dir_override.empty()) {
+        configured_dir = options.cache_dir_override;
+        shared = true;
+    } else if (const char* env = std::getenv("NIFT_TASK_CACHE_DIR")) {
+        if (env != nullptr && *env != '\0') {
+            configured_dir = env;
+            shared = true;
+        }
+    }
+    if (configured_dir.empty() && !config.task_cache_dir.empty()) {
+        configured_dir = config.task_cache_dir;
+        shared = true;
+    }
+    if (configured_dir.empty()) {
+        cache_root = (root / ".nift" / "task-cache").lexically_normal().generic_string();
+    } else {
+        const fs::path configured(configured_dir);
+        cache_root = (configured.is_absolute() ? configured : root / configured)
+                         .lexically_normal().generic_string();
+    }
+    max_bytes = config.task_cache_max_bytes;
+    if (const char* env = std::getenv("NIFT_TASK_CACHE_MAX_BYTES")) {
+        if (env != nullptr && *env != '\0' && !parse_nonnegative_long(env, max_bytes)) {
+            error = "NIFT_TASK_CACHE_MAX_BYTES must be a non-negative integer";
+            return false;
+        }
+    }
+    namespace_id = task_namespace_for(root, config.task_cache_namespace);
+    if (namespace_id.empty() || namespace_id.find("..") != std::string::npos ||
+        namespace_id.find('/') != std::string::npos ||
+        namespace_id.find('\\') != std::string::npos) {
+        error = "invalid task cache namespace";
+        return false;
+    }
+    return true;
+}
+
+int run_tasks_command(int argc, char** argv, const char* self_executable) {
+    const fs::path root = find_project_root(true);
+    if (root.empty()) {
+        console::error("not a Nift project (no .nift/config.json found from " +
+                       fs::current_path().generic_string() + ")");
+        return 1;
+    }
+    Config config;
+    std::string error;
+    if (!project_read::load_config(root, config, error)) {
+        console::error(error);
+        return 1;
+    }
+    RunOptions options;
+    bool want_help = false;
+    if (!parse_run_options(argc, argv, 2, config, options, error, want_help)) {
+        console::error(error);
+        return 1;
+    }
+    if (want_help) {
+        std::cout << "Usage: nift run [options] <task> [args...] [-- args...]\n"
+                  << "       nift run <task> <task>...\n"
+                  << "Options: --force --dry-run --explain --json --no-cache --keep-going --fail-fast\n"
+                  << "         --jobs N --workers N --cache-dir PATH --list --graph\n";
+        return 0;
+    }
+    if (options.roots.empty() || options.list_only)
+        return list_tasks_cli(config, options, options.graph_only);
+    if (options.graph_only) {
+        GraphResult graph = build_graph(config, options.roots, options.forwarded);
+        if (!graph.ok) {
+            console::error(graph.error);
+            return 1;
+        }
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            json::Document nodes = json::Document::make_array();
+            for (int idx : graph.topo_order) {
+                const auto& node = graph.nodes[static_cast<std::size_t>(idx)];
+                json::Document item = json::Document::make_object();
+                item["name"] = node.name;
+                item["dependsOn"] = json::Document::make_array();
+                for (const auto& dep : node.deps) item["dependsOn"].push_back(dep);
+                nodes.push_back(item);
+            }
+            d["tasks"] = nodes;
+            std::cout << d.dump(2) << "\n";
+        } else {
+            for (int idx : graph.topo_order) {
+                const auto& node = graph.nodes[static_cast<std::size_t>(idx)];
+                std::cout << node.name;
+                if (!node.deps.empty()) {
+                    std::cout << " ->";
+                    for (const auto& dep : node.deps) std::cout << " " << dep;
+                }
+                std::cout << "\n";
+            }
+        }
+        return 0;
+    }
+
+    const bool advanced_option = options.force || options.dry_run || options.explain ||
+        options.json || options.no_cache || options.keep_going || options.workers != 0 ||
+        !options.cache_dir_override.empty() || options.graph_only;
+    if (options.roots.size() == 1 && !advanced_option) {
+        const auto found = config.tasks.find(options.roots.front());
+        if (found == config.tasks.end()) {
+            console::error("unknown task '" + options.roots.front() + "'");
+            if (!config.tasks.empty()) {
+                std::cerr << "  available tasks:";
+                for (const auto& entry : config.tasks) std::cerr << " " << entry.first;
+                std::cerr << "\n";
+            } else {
+                std::cerr << "  no tasks are configured in .nift/config.json\n";
+            }
+            return 1;
+        }
+        const auto& task = found->second;
+        if (task.has_command() && task.depends_on.empty() && task.inputs.empty() &&
+            task.outputs.empty() && !task.cache && task.args.empty() && task.env.empty() &&
+            task.env_inputs.empty() && task.toolchain.empty() && task.cwd.empty() &&
+            task.resources.cpu == 1 && task.resources.memory_mb == 0) {
+            return run_legacy_fast_path(root, task, options.forwarded);
+        }
+    }
+
+    GraphResult graph = build_graph(config, options.roots, options.forwarded);
+    if (!graph.ok) {
+        console::error(graph.error);
+        if (graph.error.rfind("unknown task '", 0) == 0) {
+            if (!config.tasks.empty()) {
+                std::cerr << "  available tasks:";
+                for (const auto& entry : config.tasks) std::cerr << " " << entry.first;
+                std::cerr << "\n";
+            } else {
+                std::cerr << "  no tasks are configured in .nift/config.json\n";
+            }
+        }
+        return 1;
+    }
+
+    std::string cache_root, namespace_id, cache_error;
+    bool shared_cache = false;
+    long long max_bytes = 0;
+    if (!resolve_cache_settings(root, config, options, cache_root, shared_cache,
+                                namespace_id, max_bytes, cache_error)) {
+        console::error(cache_error);
+        return 1;
+    }
+    Runner runner(root, config, options, resolve_self_executable(self_executable),
+                  cache_root, shared_cache, namespace_id, max_bytes);
+
+    const int workers = options.workers > 0 ? options.workers
+        : (config.task_workers > 0 ? config.task_workers
+                                   : std::max(1, static_cast<int>(std::thread::hardware_concurrency())));
+    const int cpu_budget = config.task_cpu_budget > 0 ? config.task_cpu_budget : workers;
+    const long long memory_budget = config.task_memory_budget_mb;
+
+    const int node_count = static_cast<int>(graph.nodes.size());
+    struct Runtime {
+        TaskReport report;
+        std::string result_fp;
+        int remaining = 0;
+        int state = 0; // 0 pending, 1 ready, 2 running, 3 done
+        bool success = false;
+        bool dep_failed = false;
+        Clock::time_point ready_time = Clock::now();
+    };
+    std::vector<Runtime> runtime(static_cast<std::size_t>(node_count));
+    for (int i = 0; i < node_count; ++i) {
+        const auto& node = graph.nodes[static_cast<std::size_t>(i)];
+        runtime[static_cast<std::size_t>(i)].report.task = node.name;
+        runtime[static_cast<std::size_t>(i)].report.cacheable = node.definition->cache;
+        runtime[static_cast<std::size_t>(i)].remaining = static_cast<int>(node.deps.size());
+        runtime[static_cast<std::size_t>(i)].report.dependencies = node.deps;
+    }
+    std::vector<std::vector<std::string>> chain_names(static_cast<std::size_t>(node_count));
+    for (int i = 0; i < node_count; ++i) {
+        std::vector<std::string> reversed;
+        std::string cursor = graph.nodes[static_cast<std::size_t>(i)].name;
+        std::set<std::string> seen;
+        while (!cursor.empty() && seen.insert(cursor).second) {
+            reversed.push_back(cursor);
+            const int idx = graph.index.at(cursor);
+            cursor = graph.nodes[static_cast<std::size_t>(idx)].parent;
+        }
+        std::reverse(reversed.begin(), reversed.end());
+        chain_names[static_cast<std::size_t>(i)] = std::move(reversed);
+    }
+
+    build_cancel::Scope cancel_scope;
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<int> work_queue;
+    std::deque<int> completion_queue;
+    std::vector<int> ready_queue;
+    int running = 0;
+    int used_cpu = 0;
+    long long used_memory = 0;
+    int done_count = 0;
+    bool stop_workers = false;
+    bool cancelled_state = false;
+    bool fail_fast_stop = false;
+    int first_failure_exit = 0;
+
+    const int thread_count = std::min(workers, std::max(1, node_count));
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<std::size_t>(thread_count));
+    for (int t = 0; t < thread_count; ++t) {
+        threads.emplace_back([&]() {
+            for (;;) {
+                int idx = -1;
+                {
+                    std::unique_lock<std::mutex> lock(mutex);
+                    cv.wait(lock, [&] { return stop_workers || !work_queue.empty(); });
+                    if (work_queue.empty()) {
+                        if (stop_workers) return;
+                        continue;
+                    }
+                    idx = work_queue.front();
+                    work_queue.pop_front();
+                }
+                const GraphNode& node = graph.nodes[static_cast<std::size_t>(idx)];
+                EvalResult result = runner.execute_node(
+                    node, chain_names[static_cast<std::size_t>(idx)],
+                    runtime[static_cast<std::size_t>(idx)].report.queue_ms);
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    runtime[static_cast<std::size_t>(idx)].report = std::move(result.report);
+                    runtime[static_cast<std::size_t>(idx)].result_fp = std::move(result.result_fingerprint);
+                    runtime[static_cast<std::size_t>(idx)].success = result.success;
+                    completion_queue.push_back(idx);
+                }
+                cv.notify_all();
+            }
+        });
+    }
+
+    auto block_dependents = [&](int failed_idx, const std::string& failed_status) {
+        std::deque<int> queue;
+        const std::string failed_name = graph.nodes[static_cast<std::size_t>(failed_idx)].name;
+        queue.push_back(failed_idx);
+        std::set<int> visited;
+        visited.insert(failed_idx);
+        while (!queue.empty()) {
+            const int parent_idx = queue.front();
+            queue.pop_front();
+            for (const auto& dep_name : graph.nodes[static_cast<std::size_t>(parent_idx)].dependents) {
+                const int dep_idx = graph.index.at(dep_name);
+                if (!visited.insert(dep_idx).second) continue;
+                auto& rt = runtime[static_cast<std::size_t>(dep_idx)];
+                if (rt.state == 3) continue;
+                if (rt.state == 2) { queue.push_back(dep_idx); continue; }
+                rt.state = 3;
+                rt.dep_failed = true;
+                rt.report = TaskReport{};
+                rt.report.task = graph.nodes[static_cast<std::size_t>(dep_idx)].name;
+                rt.report.cacheable = graph.nodes[static_cast<std::size_t>(dep_idx)].definition->cache;
+                rt.report.dependencies = graph.nodes[static_cast<std::size_t>(dep_idx)].deps;
+                rt.report.status = failed_status == "cancelled" ? "cancelled" : "blocked";
+                rt.report.action = "skip";
+                rt.report.error = failed_status == "cancelled"
+                    ? "cancelled"
+                    : "skipped because prerequisite '" + failed_name + "' failed";
+                rt.report.reasons.push_back(Reason{
+                    failed_status == "cancelled" ? "cancelled" : "dependency-failed",
+                    {}, failed_name, {}});
+                rt.success = false;
+                ++done_count;
+                queue.push_back(dep_idx);
+            }
+        }
+    };
+
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        for (int i = 0; i < node_count; ++i) {
+            if (runtime[static_cast<std::size_t>(i)].remaining == 0) {
+                runtime[static_cast<std::size_t>(i)].state = 1;
+                runtime[static_cast<std::size_t>(i)].ready_time = Clock::now();
+                ready_queue.push_back(i);
+            }
+        }
+    }
+
+    const Clock::time_point run_start = Clock::now();
+    auto fill_remaining = [&](bool cancelled) {
+        for (int i = 0; i < node_count; ++i) {
+            auto& rt = runtime[static_cast<std::size_t>(i)];
+            if (rt.state == 3) continue;
+            if (rt.state == 2) continue;
+            rt.state = 3;
+            rt.report = TaskReport{};
+            rt.report.task = graph.nodes[static_cast<std::size_t>(i)].name;
+            rt.report.cacheable = graph.nodes[static_cast<std::size_t>(i)].definition->cache;
+            rt.report.dependencies = graph.nodes[static_cast<std::size_t>(i)].deps;
+            rt.report.status = cancelled ? "cancelled" : (fail_fast_stop ? "skipped" : "blocked");
+            rt.report.action = "skip";
+            rt.report.error = cancelled ? "cancelled"
+                : (fail_fast_stop ? "not started after task failure" : "unresolved dependencies");
+            rt.report.reasons.push_back(Reason{
+                cancelled ? "cancelled" : (fail_fast_stop ? "fail-fast" : "unresolved-dependencies"),
+                {}, {}, {}});
+            rt.success = false;
+            ++done_count;
+        }
+    };
+
+    for (;;) {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!completion_queue.empty()) {
+            const int idx = completion_queue.front();
+            completion_queue.pop_front();
+            auto& rt = runtime[static_cast<std::size_t>(idx)];
+            const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
+            rt.state = 3;
+            --running;
+            used_cpu -= def.resources.cpu;
+            used_memory -= def.resources.memory_mb;
+            ++done_count;
+            if (rt.success) {
+                runner.set_result_fingerprint(rt.report.task, rt.result_fp);
+                for (const auto& dep_name : graph.nodes[static_cast<std::size_t>(idx)].dependents) {
+                    const int dep_idx = graph.index.at(dep_name);
+                    auto& dep = runtime[static_cast<std::size_t>(dep_idx)];
+                    if (dep.remaining > 0) --dep.remaining;
+                    if (dep.remaining == 0 && !dep.dep_failed && dep.state == 0) {
+                        dep.state = 1;
+                        dep.ready_time = Clock::now();
+                        ready_queue.push_back(dep_idx);
+                    }
+                }
+            } else if (rt.report.status == "cancelled") {
+                cancelled_state = true;
+                block_dependents(idx, "cancelled");
+            } else {
+                if (rt.report.exit_code > 0 && first_failure_exit == 0)
+                    first_failure_exit = rt.report.exit_code;
+                if (options.fail_fast) fail_fast_stop = true;
+                block_dependents(idx, rt.report.status);
+            }
+        }
+        if (build_cancel::requested()) cancelled_state = true;
+
+        if (!cancelled_state && !fail_fast_stop) {
+            for (auto it = ready_queue.begin(); it != ready_queue.end();) {
+                const int idx = *it;
+                auto& rt = runtime[static_cast<std::size_t>(idx)];
+                if (rt.state != 1) { it = ready_queue.erase(it); continue; }
+                if (running >= workers) { ++it; continue; }
+                const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
+                const int cpu = def.resources.cpu;
+                const long long memory = def.resources.memory_mb;
+                const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
+                const bool memory_ok = memory_budget <= 0 ||
+                                       used_memory + memory <= memory_budget || running == 0;
+                if (!cpu_ok || !memory_ok) { ++it; continue; }
+                rt.state = 2;
+                rt.report.queue_ms = elapsed_ms(rt.ready_time);
+                ++running;
+                used_cpu += cpu;
+                used_memory += memory;
+                work_queue.push_back(idx);
+                it = ready_queue.erase(it);
+                if (running >= workers) break;
+            }
+            // Work may have been queued after workers entered their wait;
+            // wake them even when the ready queue is empty on this pass.
+            cv.notify_all();
+        }
+        if (done_count >= node_count) break;
+        if (running == 0) {
+            if (cancelled_state || fail_fast_stop) {
+                fill_remaining(cancelled_state);
+                if (done_count >= node_count) break;
+            } else {
+                bool any_ready = false;
+                for (int i = 0; i < node_count; ++i) {
+                    auto& rt = runtime[static_cast<std::size_t>(i)];
+                    if (rt.state == 0 && rt.remaining == 0 && !rt.dep_failed) {
+                        rt.state = 1;
+                        rt.ready_time = Clock::now();
+                        ready_queue.push_back(i);
+                        any_ready = true;
+                    }
+                }
+                if (!any_ready) {
+                    fill_remaining(false);
+                    if (done_count >= node_count) break;
+                }
+                continue;
+            }
+        }
+        cv.wait_for(lock, std::chrono::milliseconds(10));
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        stop_workers = true;
+        work_queue.clear();
+    }
+    cv.notify_all();
+    for (auto& thread : threads) if (thread.joinable()) thread.join();
+
+    std::vector<TaskReport> reports;
+    reports.reserve(graph.topo_order.size());
+    for (int idx : graph.topo_order)
+        reports.push_back(runtime[static_cast<std::size_t>(idx)].report);
+    bool all_success = true;
+    for (const auto& report : reports) if (!report.success) { all_success = false; break; }
+    int exit_code = all_success ? 0 : (first_failure_exit > 0 ? first_failure_exit : 1);
+    if (cancelled_state) exit_code = build_cancel::exit_code();
+    const long long total_ms = elapsed_ms(run_start);
+
+    if (options.json) {
+        if (reports.size() == 1) {
+            std::cout << report_to_json(reports.front()).dump(2) << "\n";
+        } else {
+            json::Document d = json::Document::make_object();
+            json::Document tasks = json::Document::make_array();
+            for (const auto& report : reports) tasks.push_back(report_to_json(report));
+            d["status"] = cancelled_state ? "cancelled" : (all_success ? "ok" : "failed");
+            d["exit_code"] = exit_code;
+            d["duration_ms"] = static_cast<double>(total_ms);
+            std::map<std::string, long long> finish_ms;
+            long long critical = 0;
+            for (const auto& report : reports) {
+                long long start = 0;
+                for (const auto& dep : report.dependencies) {
+                    const auto found = finish_ms.find(dep);
+                    if (found != finish_ms.end() && found->second > start) start = found->second;
+                }
+                const long long finish = start + std::max(0LL, report.duration_ms);
+                finish_ms[report.task] = finish;
+                if (finish > critical) critical = finish;
+                for (const auto& dep : report.dependencies) (void)dep;
+            }
+            d["critical_path_ms"] = static_cast<double>(critical);
+            d["tasks"] = tasks;
+            const auto diagnostics = runner.diagnostics();
+            if (!diagnostics.empty()) {
+                json::Document diag = json::Document::make_array();
+                for (const auto& item : diagnostics) diag.push_back(item);
+                d["diagnostics"] = diag;
+            }
+            std::cout << d.dump(2) << "\n";
+        }
+    } else {
+        for (const auto& report : reports) {
+            if (options.explain) print_explanation(report);
+            else if (!report.success && !report.error.empty() && report.status == "blocked")
+                std::cerr << console::dim("nift: " + report.error) << "\n";
+        }
+        for (const auto& report : reports) {
+            if (report.status == "failed" || report.status == "cancelled") {
+                if (!report.error.empty()) console::error(report.error);
+            }
+        }
+    }
+    return exit_code;
+}
+
+int run_cache_command(int argc, char** argv) {
+    const std::string subcommand = argc > 2 ? argv[2] : "status";
+    if (subcommand != "status" && subcommand != "verify" &&
+        subcommand != "prune" && subcommand != "clean") {
+        console::error("unknown cache command '" + subcommand +
+                       "' (expected status, verify, prune or clean)");
+        return 1;
+    }
+    RunOptions options;
+    bool all_namespaces = false;
+    bool max_bytes_set = false;
+    long long max_bytes_override = 0;
+    for (int i = 3; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--json") { options.json = true; continue; }
+        if (arg == "--all-namespaces") { all_namespaces = true; continue; }
+        if (arg.rfind("--cache-dir=", 0) == 0) {
+            options.cache_dir_override = arg.substr(12);
+            if (options.cache_dir_override.empty()) {
+                console::error("--cache-dir requires a path");
+                return 1;
+            }
+            continue;
+        }
+        if (arg == "--cache-dir") {
+            if (i + 1 >= argc) { console::error("--cache-dir requires a path"); return 1; }
+            options.cache_dir_override = argv[++i];
+            continue;
+        }
+        if (arg.rfind("--max-bytes=", 0) == 0) {
+            if (!parse_nonnegative_long(arg.substr(12), max_bytes_override)) {
+                console::error("--max-bytes must be a non-negative integer");
+                return 1;
+            }
+            max_bytes_set = true;
+            continue;
+        }
+        if (arg == "--max-bytes") {
+            if (i + 1 >= argc || !parse_nonnegative_long(argv[i + 1], max_bytes_override)) {
+                console::error("--max-bytes must be a non-negative integer");
+                return 1;
+            }
+            ++i;
+            max_bytes_set = true;
+            continue;
+        }
+        console::error("unknown cache option '" + arg + "'");
+        return 1;
+    }
+    fs::path root = find_project_root(false);
+    Config config;
+    std::string config_error;
+    if (!root.empty()) {
+        if (!project_read::load_config(root, config, config_error)) {
+            console::error(config_error);
+            return 1;
+        }
+    } else if (!options.cache_dir_override.empty()) {
+        root = fs::absolute(fs::current_path());
+    } else {
+        console::error("not a Nift project (no .nift/config.json found from " +
+                       fs::current_path().generic_string() + ")");
+        return 1;
+    }
+    std::string cache_root, namespace_id, error;
+    bool shared = false;
+    long long max_bytes = 0;
+    if (!resolve_cache_settings(root, config, options, cache_root, shared,
+                                namespace_id, max_bytes, error)) {
+        console::error(error);
+        return 1;
+    }
+    TaskCache cache(cache_root, shared, namespace_id, max_bytes);
+
+    if (subcommand == "status") {
+        const auto stats = cache.stats(error);
+        if (!error.empty()) { console::error(error); return 1; }
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            d["cache_dir"] = cache_root;
+            d["namespace"] = namespace_id;
+            d["shared"] = shared;
+            d["entries"] = static_cast<double>(stats.entries);
+            d["objects"] = static_cast<double>(stats.objects);
+            d["object_bytes"] = static_cast<double>(stats.object_bytes);
+            d["entry_bytes"] = static_cast<double>(stats.entry_bytes);
+            d["max_bytes"] = static_cast<double>(max_bytes);
+            std::cout << d.dump(2) << "\n";
+        } else {
+            std::cout << console::heading("Nift task cache") << "\n\n";
+            std::cout << "  directory: " << cache_root << "\n";
+            std::cout << "  namespace: " << namespace_id << "\n";
+            std::cout << "  mode: " << (shared ? "shared-local" : "project-local") << "\n";
+            std::cout << "  entries: " << stats.entries << "\n";
+            std::cout << "  objects: " << stats.objects << "\n";
+            std::cout << "  size: " << (stats.object_bytes + stats.entry_bytes) << " bytes\n";
+            if (max_bytes > 0) std::cout << "  limit: " << max_bytes << " bytes\n";
+            else std::cout << "  limit: unlimited\n";
+        }
+        return 0;
+    }
+    if (subcommand == "verify") {
+        const auto result = cache.verify(true);
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            d["ok"] = result.ok;
+            d["checked_entries"] = static_cast<double>(result.checked_entries);
+            d["checked_objects"] = static_cast<double>(result.checked_objects);
+            json::Document problems = json::Document::make_array();
+            for (const auto& item : result.problems) problems.push_back(item);
+            d["problems"] = problems;
+            std::cout << d.dump(2) << "\n";
+        } else {
+            std::cout << "checked " << result.checked_entries << " cache entries and "
+                      << result.checked_objects << " artifacts: "
+                      << (result.ok ? "ok" : "corrupt") << "\n";
+            for (const auto& item : result.problems) std::cerr << console::dim("  " + item) << "\n";
+        }
+        return result.ok ? 0 : 1;
+    }
+    if (subcommand == "prune") {
+        const long long limit = max_bytes_set ? max_bytes_override : max_bytes;
+        const auto result = cache.prune(limit, all_namespaces, error);
+        if (!error.empty()) { console::error(error); return 1; }
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            d["removed_entries"] = static_cast<double>(result.removed_entries);
+            d["removed_objects"] = static_cast<double>(result.removed_objects);
+            d["freed_bytes"] = static_cast<double>(result.freed_bytes);
+            json::Document warnings = json::Document::make_array();
+            for (const auto& item : result.warnings) warnings.push_back(item);
+            d["warnings"] = warnings;
+            std::cout << d.dump(2) << "\n";
+        } else {
+            std::cout << "pruned " << result.removed_entries << " entries and "
+                      << result.removed_objects << " unreferenced artifacts ("
+                      << result.freed_bytes << " bytes freed)\n";
+            for (const auto& item : result.warnings) std::cerr << console::dim("  " + item) << "\n";
+        }
+        return 0;
+    }
+    if (subcommand == "clean") {
+        if (!cache.clean(all_namespaces, error)) { console::error(error); return 1; }
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            d["cleaned"] = true;
+            d["cache_dir"] = cache_root;
+            std::cout << d.dump(2) << "\n";
+        } else {
+            std::cout << "cleaned task cache entries in " << cache_root << "\n";
+        }
+        return 0;
+    }
+    return 0;
+}
+
+bool ensure_gitignore_line(const std::string& line) {
+    const auto existing = filesystem::read_file_checked(".gitignore");
+    if (existing) {
+        std::istringstream stream(*existing);
+        std::string item;
+        while (std::getline(stream, item)) {
+            while (!item.empty() && (item.back() == '\r' || item.back() == ' ')) item.pop_back();
+            if (item == line) return true;
+        }
+        std::string updated = *existing;
+        if (!updated.empty() && updated.back() != '\n') updated.push_back('\n');
+        updated += line + "\n";
+        return filesystem::write_file(".gitignore", updated);
+    }
+    return filesystem::write_file(".gitignore", line + "\n");
+}
+
+} // namespace
+
+bool handles_task_command(const std::string& command) {
+    return command == "tasks" || command == "cache";
+}
+
+int run_task_command(int argc, char** argv, const char* self_executable) {
+    if (argc > 1 && std::string(argv[1]) == "tasks")
+        return run_tasks_command(argc, argv, self_executable);
+    if (argc > 1 && std::string(argv[1]) == "cache")
+        return run_cache_command(argc, argv);
+    return 1;
+}
+
+int run_named_task_cli(int argc, char** argv, const char* self_executable) {
+    return run_tasks_command(argc, argv, self_executable);
+}
+
+void print_task_help_entries() {
+    auto row = [](const std::string& command, const std::string& usage,
+                  const std::string& description) {
+        std::cout << "  " << console::good(command);
+        if (!usage.empty()) std::cout << ' ' << usage;
+        const std::size_t visible = 2 + command.size() + (usage.empty() ? 0 : 1 + usage.size());
+        std::cout << std::string(visible < 37 ? 37 - visible : 2, ' ')
+                  << console::dim(description) << '\n';
+    };
+    std::cout << '\n' << console::dim("Tasks") << '\n';
+    row("tasks", "[--json] [--graph]", "List configured tasks and their dependencies");
+    row("cache", "status|verify|prune|clean", "Inspect or maintain the task result cache");
+    row("run", "<task> [tasks...] [options]", "Run dependency-aware tasks with optional result caching");
+}
+
+bool initialise_tasks_only_project() {
+    if (filesystem::path_exists(".nift/config.json")) {
+        console::error("cannot initialise task-only project: .nift/config.json already exists");
+        return false;
+    }
+    std::error_code ec;
+    fs::create_directories(".nift", ec);
+    if (ec) {
+        console::error("cannot create .nift directory: " + ec.message());
+        return false;
+    }
+    std::string lock_error;
+    if (!ProjectOwnership::ensure_lock_file(".nift", &lock_error)) {
+        console::error("cannot initialise project: " + lock_error);
+        return false;
+    }
+    json::Document config = json::Document::make_object();
+    config["tasks"] = json::Document::make_object();
+    if (!save_json_file(".nift/config.json", config)) {
+        console::error("cannot write .nift/config.json");
+        return false;
+    }
+    if (!ensure_gitignore_line(".nift/.lock") ||
+        !ensure_gitignore_line(".nift/task-cache/") ||
+        !ensure_gitignore_line(".nift/tasks/")) {
+        console::error("cannot update .gitignore");
+        return false;
+    }
+    std::cout << console::good("✓") << " Initialised task-only Nift project\n";
+    std::cout << console::dim("  edit .nift/config.json to declare tasks, then run 'nift run <task>'") << "\n";
+    return true;
+}
+
+} // namespace nift::tasks
