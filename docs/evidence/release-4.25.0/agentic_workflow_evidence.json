@@ -1,0 +1,126 @@
+{
+  "cpp_workflow": {
+    "cold_build_test": {
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 3.2233,
+      "status": "ok"
+    },
+    "concurrent_agents": {
+      "producer_executions": 1,
+      "returncodes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "statuses": [
+        "cache-hit",
+        "cache-hit",
+        "cache-hit",
+        "cache-hit",
+        "cache-hit",
+        "executed"
+      ],
+      "wall_seconds": 0.5215
+    },
+    "deleted_build_dir_restore": {
+      "app_exists": true,
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 0.0162,
+      "status": "ok"
+    },
+    "failing_pipeline": {
+      "original_duration_ms": null,
+      "returncode": 1,
+      "seconds": 0.0096,
+      "status": "failed"
+    },
+    "fixed_pipeline_reuses_link": {
+      "executed_tasks": [
+        "badcheck"
+      ],
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 0.0103,
+      "status": "ok"
+    },
+    "revert_to_cached_result": {
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 0.0082,
+      "status": "ok"
+    },
+    "single_file_edit": {
+      "executed_tasks": [
+        "link",
+        "obj07",
+        "test"
+      ],
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 0.3783,
+      "status": "ok"
+    },
+    "unchanged_build_test": {
+      "original_duration_ms": null,
+      "returncode": 0,
+      "seconds": 0.0079,
+      "status": "ok"
+    }
+  },
+  "meta": {
+    "nift": "/root/v425_nift",
+    "platform": "Linux x86_64",
+    "timestamp": "2026-12-29T22:29:55Z"
+  },
+  "python_workflow": {
+    "agent_edit_test": {
+      "original_duration_ms": 0,
+      "returncode": 0,
+      "seconds": 0.0581,
+      "status": "executed"
+    },
+    "agent_revert_cached": {
+      "original_duration_ms": 57,
+      "returncode": 0,
+      "seconds": 0.0034,
+      "status": "cache-hit"
+    },
+    "cold_test": {
+      "original_duration_ms": 0,
+      "returncode": 0,
+      "seconds": 0.0621,
+      "status": "executed"
+    },
+    "git_branch_switch": {
+      "back_to_base": {
+        "original_duration_ms": 57,
+        "returncode": 0,
+        "seconds": 0.0036,
+        "status": "cache-hit"
+      },
+      "feature_first": {
+        "original_duration_ms": 0,
+        "returncode": 0,
+        "seconds": 0.0607,
+        "status": "executed"
+      },
+      "fresh_worktree": {
+        "original_duration_ms": 57,
+        "returncode": 0,
+        "seconds": 0.0034,
+        "status": "cache-hit"
+      }
+    },
+    "repeated_test_unchanged": {
+      "original_duration_ms": 57,
+      "returncode": 0,
+      "seconds": 0.0029,
+      "status": "up-to-date"
+    }
+  }
+}

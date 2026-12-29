@@ -1,0 +1,49 @@
+# Nift v4.25.0 release notes
+
+Nift v4.25.0 expands Nift into a dependency-aware, cache-aware general-purpose
+task runner while protecting the v4.24 website generator.
+
+## Highlights
+
+- **Structured tasks and dependency graphs:** command or native-script tasks,
+  validation of unknown dependencies and cycles, shared-prerequisite
+  deduplication, multiple roots, parallel scheduling, worker limits,
+  fail-fast/keep-going and CPU/memory scheduling estimates.
+- **Deterministic incremental execution and content-addressed caching:**
+  declared inputs/outputs, content fingerprints, fast local up-to-date skips,
+  opt-in result caching, verified artifact manifests and content-addressed
+  objects, executable mode/symlink/directory restoration, stale output removal,
+  outputless task caching, corruption detection and safe fallback.
+- **Multi-agent and CI foundations:** shared local caches across Git worktrees,
+  repository/root-derived namespace isolation, explicit cross-project
+  namespaces, per-key in-flight deduplication, failure propagation, cancellation
+  while waiting and maintenance locks coordinating `cache status`, `verify`,
+  `prune` and `clean`.
+- **Observability and ergonomics:** parameterised tasks, JSON reports, stable
+  status/reason codes, `--dry-run`, `--explain`, `nift tasks [--graph]`,
+  task-only projects via `nift init --tasks`, and opt-in cache log retention.
+- **Isolation from website builds:** ordinary `nift build`/incremental/targeted
+  builds do not initialise task scheduling/cache infrastructure, inspect task
+  caches or perform task-specific filesystem work (confirmed by paired syscall
+  audit: identical 82 file syscalls, zero task-cache/state references).
+- **Regression protection:** `make test-v425-task-runner` (548 checks at this
+  candidate) plus existing v4.24 cancellation, recovery, memory, targeted,
+  pagination, incremental, template VM and large-site scaling suites.
+
+## Explicitly deferred / limitations
+
+- Remote/distributed caching and distributed execution are deferred. The local
+  cache store is versioned (`v1/`) for a future backend.
+- CPU/memory resource declarations are scheduling estimates only; no OS memory
+  limit enforcement or cross-invocation coordination.
+- Task watch mode, JSON-generated dynamic graphs and critical-path scheduling
+  are not implemented; use native scripts and `nift build --auto`.
+- Cross-platform code paths exist, but this candidate's formal evidence covers
+  Linux x86_64. Native macOS, Windows (MSVC/MinGW), FreeBSD and 32-bit
+  certification remains required before publication claims.
+- Independent architecture, cache-security and website-regression review and
+  the full GitHub Actions certification matrix remain to be completed before
+  release.
+
+See [benchmark.md](benchmark.md) for methodology and evidence summaries and
+[docs/TASKS.md](../../../TASKS.md) for user documentation.

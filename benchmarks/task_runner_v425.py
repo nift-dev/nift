@@ -214,7 +214,7 @@ def bench_functional(nift, workdir, blocks):
         tasks[f"n{i}"] = {"command": "true", "dependsOn": [f"n{i-1}"]}
     make_task_project(chain, {"config": {"tasks": tasks}})
     chain_times = []
-    for _ in range(5):
+    for _ in range(30):
         proc, dt = run_once([nift, "run", "n999", "--dry-run", "--json"], chain)
         chain_times.append(dt)
     results["graph_1000_chain_dry_run"] = summarize(chain_times)
@@ -239,7 +239,7 @@ def bench_functional(nift, workdir, blocks):
     cache_env = {"NIFT_TASK_CACHE_DIR": str(shared)}
     src = make_task_project(
         workdir / "cache_src",
-        {"config": {"tasks": {
+        {"config": {"task-cache-namespace": "bench-outputless", "tasks": {
             "check": {"command": "python3 -c 'import time; time.sleep(0.15)'",
                       "inputs": ["src.txt"], "cache": True},
             "artifact": {"command": "cat input.bin > output.bin",
@@ -249,7 +249,7 @@ def bench_functional(nift, workdir, blocks):
     p, _ = run_once([nift, "run", "check", "--json"], src, env=cache_env)
     fresh = make_task_project(
         workdir / "cache_fresh",
-        {"config": {"tasks": {
+        {"config": {"task-cache-namespace": "bench-outputless", "tasks": {
             "check": {"command": "python3 -c 'import time; time.sleep(0.15)'",
                       "inputs": ["src.txt"], "cache": True}}}}, {"src.txt": "v1"})
     p, dt = run_once([nift, "run", "check", "--json"], fresh, env=cache_env)
@@ -414,12 +414,17 @@ def bench_website(nift, baseline, workdir, blocks):
         if root.exists():
             shutil.rmtree(root)
         source_only_copy(source, root)
-        return timed_rss([binary, "build", "--all"], root, timeout=300)
+        os.sync()
+        result = timed_rss([binary, "build", "--all"], root, timeout=300)
+        os.sync()
+        return result
 
     full_a = []
     full_b = []
-    for i in range(6):
-        order = [("a", nift, "full_a"), ("b", baseline, "full_b")]
+    full_blocks = max(6, blocks // 2)
+    for i in range(full_blocks):
+        order = [("a", nift, "full_a"), ("b", baseline, "full_b"),
+                 ("b", baseline, "full_b"), ("a", nift, "full_a")]
         if i % 2:
             order.reverse()
         for label, binary, dirname in order:

@@ -95,25 +95,36 @@ fs::path canonical_best_effort(const fs::path& path) {
     return result.lexically_normal();
 }
 
+bool looks_like_git_dir(const fs::path& path) {
+    std::error_code ec;
+    return fs::is_directory(path, ec) &&
+           (fs::exists(path / "HEAD", ec) || fs::exists(path / "objects", ec));
+}
+
 fs::path find_git_common_dir(const fs::path& root) {
     std::error_code ec;
     fs::path current = canonical_best_effort(root);
     while (!current.empty()) {
         const fs::path dot_git = current / ".git";
-        if (fs::is_directory(dot_git, ec)) return canonical_best_effort(dot_git);
-        if (fs::is_regular_file(dot_git, ec)) {
+        if (fs::is_directory(dot_git, ec)) {
+            const fs::path candidate = canonical_best_effort(dot_git);
+            if (looks_like_git_dir(candidate)) return candidate;
+        } else if (fs::is_regular_file(dot_git, ec)) {
             std::string line;
             if (read_first_line(dot_git, line) && line.rfind("gitdir: ", 0) == 0) {
                 fs::path git_dir(line.substr(8));
                 if (git_dir.is_relative()) git_dir = current / git_dir;
                 git_dir = canonical_best_effort(git_dir);
-                std::string commons;
-                if (read_first_line(git_dir / "commondir", commons)) {
-                    fs::path common_path(commons);
-                    if (common_path.is_relative()) common_path = git_dir / common_path;
-                    return canonical_best_effort(common_path);
+                if (looks_like_git_dir(git_dir)) {
+                    std::string commons;
+                    if (read_first_line(git_dir / "commondir", commons)) {
+                        fs::path common_path(commons);
+                        if (common_path.is_relative()) common_path = git_dir / common_path;
+                        common_path = canonical_best_effort(common_path);
+                        if (looks_like_git_dir(common_path)) return common_path;
+                    }
+                    return git_dir;
                 }
-                return git_dir;
             }
         }
         const fs::path parent = current.parent_path();
