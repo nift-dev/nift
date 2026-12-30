@@ -1,0 +1,509 @@
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v425_task_runner_crossplatform.py
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 1,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: cold build: {'task': 'build', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '315cc5610aad29a95a4dc2c406928f460d9f07a2f75872ed273d8eb8ce7de252', 'exit_code': 0, 'duration_ms': 27, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 1, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=8eb8ce7de252",
+  "exit_code": 0,
+  "duration_ms": 0,
+  "original_duration_ms": 26,
+  "estimated_saved_ms": 26,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 0,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": []
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: unchanged build up-to-date: {'task': 'build', 'status': 'up-to-date', 'cacheable': True, 'source': 'incremental-state', 'action': 'skip', 'cache_key': '315cc5610aad29a95a4dc2c406928f460d9f07a2f75872ed273d8eb8ce7de252', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': []}
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=mated_saved_ms": 26,
+  "artifacts_restored": 1,
+  "bytes_read": 2,
+  "bytes_written": 1,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "output-missing",
+      "path": "out/a.txt"
+    }
+  ]
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: deleted output restore: {'task': 'build', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': '315cc5610aad29a95a4dc2c406928f460d9f07a2f75872ed273d8eb8ce7de252', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 1, 'bytes_read': 2, 'bytes_written': 1, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'output-missing', 'path': 'out/a.txt'}]}
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=ated_saved_ms": 26,
+  "artifacts_restored": 1,
+  "bytes_read": 2,
+  "bytes_written": 1,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "output-modified",
+      "path": "out/a.txt"
+    }
+  ]
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: modified output restore: {'task': 'build', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': '315cc5610aad29a95a4dc2c406928f460d9f07a2f75872ed273d8eb8ce7de252', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 1, 'bytes_read': 2, 'bytes_written': 1, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'output-modified', 'path': 'out/a.txt'}]}
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=imated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 1,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "input-changed",
+      "path": "src/in.txt"
+    }
+  ]
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: A->B execute: {'task': 'build', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': 'b2aed81cfd51384712a1c91a3e98ab4e5912b01feac52729295bdb8c0ea128bf', 'exit_code': 0, 'duration_ms': 26, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 1, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'input-changed', 'path': 'src/in.txt'}]}
+ok: ['run', 'build', '--json'] rc 0 != 0 stderr= stdout=mated_saved_ms": 26,
+  "artifacts_restored": 1,
+  "bytes_read": 2,
+  "bytes_written": 1,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "input-changed",
+      "path": "src/in.txt"
+    }
+  ]
+}
+
+ok: ['run', 'build', '--json'] output is JSON
+ok: B->A restore: {'task': 'build', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': '315cc5610aad29a95a4dc2c406928f460d9f07a2f75872ed273d8eb8ce7de252', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 1, 'bytes_read': 2, 'bytes_written': 1, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'input-changed', 'path': 'src/in.txt'}]}
+ok: empty directory restored
+ok: ['run', 'check', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 0,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'check', '--json'] output is JSON
+ok: outputless cold: {'task': 'check', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': 'c15ecf99c26b6c54934b11878276448d47f262814ee268f594eb6c3138ca1f63', 'exit_code': 0, 'duration_ms': 27, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 'check', '--json'] rc 0 != 0 stderr= stdout=6c3138ca1f63",
+  "exit_code": 0,
+  "duration_ms": 0,
+  "original_duration_ms": 26,
+  "estimated_saved_ms": 26,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 0,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": []
+}
+
+ok: ['run', 'check', '--json'] output is JSON
+ok: outputless up-to-date: {'task': 'check', 'status': 'up-to-date', 'cacheable': True, 'source': 'incremental-state', 'action': 'skip', 'cache_key': 'c15ecf99c26b6c54934b11878276448d47f262814ee268f594eb6c3138ca1f63', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': []}
+ok: ['run', 'check', '--json'] rc 0 != 0 stderr= stdout=iginal_duration_ms": 26,
+  "estimated_saved_ms": 26,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 0,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'check', '--json'] output is JSON
+ok: outputless cache hit: {'task': 'check', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': 'c15ecf99c26b6c54934b11878276448d47f262814ee268f594eb6c3138ca1f63', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 26, 'estimated_saved_ms': 26, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 'bad', '--json'] rc 6 != 6 stderr= stdout=aved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 0,
+  "bytes_written": 0,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ],
+  "error": "task exited with status 6"
+}
+
+ok: ['run', 'bad', '--json'] output is JSON
+ok: failed task: {'task': 'bad', 'status': 'failed', 'cacheable': True, 'cache_key': '50300fbcf5326b942e15fd7cf9ecc54ba8fc142add391b6024285e448f3f5b65', 'exit_code': 6, 'duration_ms': 28, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 0, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}], 'error': 'task exited with status 6'}
+ok: failed task retried
+ok: ['cache', 'verify', '--json'] rc 0 != 0 stderr= stdout={
+  "ok": true,
+  "checked_entries": 3,
+  "checked_objects": 2,
+  "problems": []
+}
+
+ok: ['cache', 'verify', '--json'] output is JSON
+ok: cache verify: {'ok': True, 'checked_entries': 3, 'checked_objects': 2, 'problems': []}
+ok: ['cache', 'status', '--json'] rc 0 != 0 stderr= stdout={
+  "cache_dir": "/home/nick/Repositories/nift/v425-work/tmp/nift-v425-xplat-f0dmn8d0/.nift/task-cache",
+  "namespace": "dir-aadd0aba8f633fb2",
+  "shared": false,
+  "entries": 3,
+  "objects": 2,
+  "object_bytes": 2,
+  "entry_bytes": 1883,
+  "max_bytes": 0
+}
+
+ok: ['cache', 'status', '--json'] output is JSON
+ok: cache status: {'cache_dir': '/home/nick/Repositories/nift/v425-work/tmp/nift-v425-xplat-f0dmn8d0/.nift/task-cache', 'namespace': 'dir-aadd0aba8f633fb2', 'shared': False, 'entries': 3, 'objects': 2, 'object_bytes': 2, 'entry_bytes': 1883, 'max_bytes': 0}
+ok: ['cache', 'prune', '--max-bytes=0', '--json'] rc 0 != 0 stderr= stdout={
+  "removed_entries": 0,
+  "removed_objects": 0,
+  "freed_bytes": 0,
+  "warnings": []
+}
+
+ok: ['cache', 'prune', '--max-bytes=0', '--json'] output is JSON
+ok: cache prune: {'removed_entries': 0, 'removed_objects': 0, 'freed_bytes': 0, 'warnings': []}
+ok: ['run', 'join', '--json'] rc 0 != 0 stderr= stdout=ead": 0,
+      "bytes_written": 0,
+      "queue_ms": 0,
+      "hashing_ms": 0,
+      "cache_lookup_ms": 0,
+      "restore_ms": 0,
+      "publish_ms": 0,
+      "dependencies": [
+        "b",
+        "c"
+      ],
+      "reasons": [
+        {
+          "type": "first-run"
+        }
+      ]
+    }
+  ]
+}
+
+ok: ['run', 'join', '--json'] output is JSON
+ok: dependency graph: {'status': 'ok', 'exit_code': 0, 'duration_ms': 85, 'critical_path_ms': 84, 'tasks': [{'task': 'a', 'status': 'executed', 'cacheable': False, 'source': 'execution', 'action': 'execute', 'cache_key': '895db47e1ad61c09da01127323d922339271e242fd6a08befa706156d0a37689', 'exit_code': 0, 'duration_ms': 25, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 0, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}, {'task': 'b', 'status': 'executed', 'cacheable': False, 'source': 'execution', 'action': 'execute', 'cache_key': '0a12ff555e2b89ab5574c8f3e8757692cb223aec2a760befc0024e37137a0ff0', 'exit_code': 0, 'duration_ms': 26, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 0, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': ['a'], 'reasons': [{'type': 'first-run'}]}, {'task': 'c', 'status': 'executed', 'cacheable': False, 'source': 'execution', 'action': 'execute', 'cache_key': '67abb1be1254f3112794f452ccc30f991f18e9757f60217f2be5711309f04e7a', 'exit_code': 0, 'duration_ms': 31, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 0, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': ['a'], 'reasons': [{'type': 'first-run'}]}, {'task': 'join', 'status': 'executed', 'cacheable': False, 'source': 'execution', 'action': 'execute', 'cache_key': '1147ba23ab25e198e106747b2d811bca3915a462dc306608bbc558a613653edf', 'exit_code': 0, 'duration_ms': 28, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 0, 'bytes_written': 0, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': ['b', 'c'], 'reasons': [{'type': 'first-run'}]}]}
+ok: shared prerequisite executes once
+ok: declared/forwarded args: 
+ok: ['run', 'env', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 3,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'env', '--json'] output is JSON
+ok: envInput run: {'task': 'env', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': 'bf0b37aebef1e2d23dff4ae496c3fa5d574ae5a149502ed22fc04105e3b0bc5c', 'exit_code': 0, 'duration_ms': 25, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 3, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 'env', '--json'] rc 0 != 0 stderr= stdout=_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 1,
+  "bytes_written": 3,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "environment-changed",
+      "name": "NIFT_X_ENV"
+    }
+  ]
+}
+
+ok: ['run', 'env', '--json'] output is JSON
+ok: envInput change: {'task': 'env', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '17533c2e96a619e91e43a7ca376455eb385b52a2cd5ce8e3fac5359ab989c4d8', 'exit_code': 0, 'duration_ms': 25, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 1, 'bytes_written': 3, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'environment-changed', 'name': 'NIFT_X_ENV'}]}
+ok: ['run', 'env', '--json'] rc 0 != 0 stderr= stdout=saved_ms": 24,
+  "artifacts_restored": 1,
+  "bytes_read": 4,
+  "bytes_written": 3,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "environment-changed",
+      "name": "NIFT_X_ENV"
+    }
+  ]
+}
+
+ok: ['run', 'env', '--json'] output is JSON
+ok: envInput A->B->A: {'task': 'env', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': 'bf0b37aebef1e2d23dff4ae496c3fa5d574ae5a149502ed22fc04105e3b0bc5c', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 24, 'estimated_saved_ms': 24, 'artifacts_restored': 1, 'bytes_read': 4, 'bytes_written': 3, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'environment-changed', 'name': 'NIFT_X_ENV'}]}
+ok: env value not in manifest
+ok: cycle rejected
+ok: ['run', 'u', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 4,
+  "bytes_written": 7,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'u', '--json'] output is JSON
+ok: unicode path: {'task': 'u', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '4424ecf428b363922dd593809d573da7cb5f6415860cb02252aeb0825837abee', 'exit_code': 0, 'duration_ms': 22, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 7, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 'mode', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 4,
+  "bytes_written": 2,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 'mode', '--json'] output is JSON
+ok: mode build: {'task': 'mode', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '44249a9b4214e13e0778ca1525b85e9f873bb665db5f1918ed41f48f5506b036', 'exit_code': 0, 'duration_ms': 22, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 2, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: exec mode preserved
+ok: ['run', 'mode', '--json'] rc 0 != 0 stderr= stdout=ted_saved_ms": 21,
+  "artifacts_restored": 1,
+  "bytes_read": 6,
+  "bytes_written": 2,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "output-missing",
+      "path": "out/tool.sh"
+    }
+  ]
+}
+
+ok: ['run', 'mode', '--json'] output is JSON
+ok: exec mode restored: {'task': 'mode', 'status': 'cache-hit', 'cacheable': True, 'source': 'project-cache', 'action': 'restore', 'cache_key': '44249a9b4214e13e0778ca1525b85e9f873bb665db5f1918ed41f48f5506b036', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 21, 'estimated_saved_ms': 21, 'artifacts_restored': 1, 'bytes_read': 6, 'bytes_written': 2, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'output-missing', 'path': 'out/tool.sh'}]}
+ok: ['cache', 'verify', '--json'] rc 1 != 1 stderr= stdout={
+  "ok": false,
+  "checked_entries": 2,
+  "checked_objects": 1,
+  "problems": [
+    "4424ecf428b363922dd593809d573da7cb5f6415860cb02252aeb0825837abee.json: expected quoted object key at line 1, column 2"
+  ]
+}
+
+ok: ['cache', 'verify', '--json'] output is JSON
+ok: verify corrupt manifest: {'ok': False, 'checked_entries': 2, 'checked_objects': 1, 'problems': ['4424ecf428b363922dd593809d573da7cb5f6415860cb02252aeb0825837abee.json: expected quoted object key at line 1, column 2']}
+ok: ['run', 'u', '--json'] rc 0 != 0 stderr= stdout=: 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "output-missing",
+      "path": "dir space/out-é.txt"
+    },
+    {
+      "type": "cache-corrupt",
+      "message": "expected quoted object key at line 1, column 2"
+    }
+  ]
+}
+
+ok: ['run', 'u', '--json'] output is JSON
+ok: corrupt manifest fallback: {'task': 'u', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '4424ecf428b363922dd593809d573da7cb5f6415860cb02252aeb0825837abee', 'exit_code': 0, 'duration_ms': 29, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 7, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'output-missing', 'path': 'dir space/out-é.txt'}, {'type': 'cache-corrupt', 'message': 'expected quoted object key at line 1, column 2'}]}
+ok: ['run', 't', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 4,
+  "bytes_written": 4,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 't', '--json'] output is JSON
+ok: shared first: {'task': 't', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '943fdd00843530b483ad894d7fd7e214962da16f93a5851acc558361a836c434', 'exit_code': 0, 'duration_ms': 25, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 4, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 't', '--json'] rc 0 != 0 stderr= stdout=iginal_duration_ms": 24,
+  "estimated_saved_ms": 24,
+  "artifacts_restored": 1,
+  "bytes_read": 8,
+  "bytes_written": 4,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 't', '--json'] output is JSON
+ok: shared cache restore: {'task': 't', 'status': 'cache-hit', 'cacheable': True, 'source': 'shared-local', 'action': 'restore', 'cache_key': '943fdd00843530b483ad894d7fd7e214962da16f93a5851acc558361a836c434', 'exit_code': 0, 'duration_ms': 0, 'original_duration_ms': 24, 'estimated_saved_ms': 24, 'artifacts_restored': 1, 'bytes_read': 8, 'bytes_written': 4, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 't', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 4,
+  "bytes_written": 4,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 't', '--json'] output is JSON
+ok: default namespace c first: {'task': 't', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '943fdd00843530b483ad894d7fd7e214962da16f93a5851acc558361a836c434', 'exit_code': 0, 'duration_ms': 22, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 4, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: ['run', 't', '--json'] rc 0 != 0 stderr= stdout=original_duration_ms": 0,
+  "estimated_saved_ms": 0,
+  "artifacts_restored": 0,
+  "bytes_read": 4,
+  "bytes_written": 4,
+  "queue_ms": 0,
+  "hashing_ms": 0,
+  "cache_lookup_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ]
+}
+
+ok: ['run', 't', '--json'] output is JSON
+ok: default namespace isolation: {'task': 't', 'status': 'executed', 'cacheable': True, 'source': 'execution', 'action': 'execute', 'cache_key': '943fdd00843530b483ad894d7fd7e214962da16f93a5851acc558361a836c434', 'exit_code': 0, 'duration_ms': 29, 'original_duration_ms': 0, 'estimated_saved_ms': 0, 'artifacts_restored': 0, 'bytes_read': 4, 'bytes_written': 4, 'queue_ms': 0, 'hashing_ms': 0, 'cache_lookup_ms': 0, 'restore_ms': 0, 'publish_ms': 0, 'dependencies': [], 'reasons': [{'type': 'first-run'}]}
+ok: concurrent rc/data: [0, 0, 0, 0]
+ok: concurrent output restored
+ok: concurrent dedup statuses: ['cache-hit', 'cache-hit', 'cache-hit', 'executed']
+ok: input race rejected: rc=1 up_ms": 0,
+  "restore_ms": 0,
+  "publish_ms": 0,
+  "dependencies": [],
+  "reasons": [
+    {
+      "type": "first-run"
+    }
+  ],
+  "error": "task inputs changed during execution; result not cached"
+}
+ 
+ok: input race did not publish manifest: []
+ok: cancellation task started
+ok: cancellation exit code 130
+ok: cancellation cleaned child process
+ok: legacy task: 
+ok: unknown task error
+v425 task runner cross-platform: 95 checks passed, 0 failures

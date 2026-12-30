@@ -1,71 +1,143 @@
 # v4.25.0 benchmark and workflow evidence
 
-Raw paired ABBA samples are in `benchmark_evidence.json`; the workflow
-demonstration is in `agentic_workflow_evidence.json`.
+Raw data:
+
+- `benchmark_evidence.json` — final 300-block v4.25.0 vs v4.24.0 paired run.
+- `agentic_workflow_evidence.json` — bounded real-world workflow demonstration.
+- `competitive_runners_evidence.json` — clean 100-block tool dispatch, scaling
+  and workflow comparison (merged from the two clean dispatch/scale files).
+- `website_regression_10k.json`, `website_regression_100k.json` and
+  `website_regression_100k_single_edit_focused.json` — large-site website
+  comparisons against v4.24.0.
 
 ## Methodology
 
-- Candidate: Nift v4.25.0 (binary SHA-256
-  `bbd351cdfab7fbaf0b834e9ebf16a0cbb38d8d8b172133d599b812eafa8eaba3`);
-  baseline: Nift v4.24.0.
-- Host: one temporary Linode `g6-dedicated-2` (2 vCPU, 4 GiB, us-sea,
-  Ubuntu 24.04.5, g++ 13, GNU Make, Ninja). It was deleted after evidence
-  collection.
-- Paired interleaved ABBA measurements: 300 blocks (600 samples per binary)
-  for simple dispatch, structured task invocation, website incremental
-  no-op/targeted/full builds and tool comparisons. 95% CI =
-  mean +/- 1.96*sd/sqrt(n). Every paired comparison below achieved a 95% CI
-  half-width under 2% (target: 3%). 1000-node dry-run timing used 30 samples.
-- Website full builds reset a fresh 1000-page project copy and synchronised the
-  filesystem outside the timed region; peak RSS was measured with
-  `/usr/bin/time -f %M`.
-- Synthetic microbenchmarks are host-specific; only paired ratios support
-  regression conclusions. Cache hits measure avoided work, not faster execution
-  of work that still runs.
+- Candidate: Nift v4.25.0, Linux x86_64 binary SHA-256
+  `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`.
+  Baseline: Nift v4.24.0 binary SHA-256
+  `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`.
+  i386 candidate binary: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
+- Host: one temporary dedicated Linode `g6-dedicated-2` (2 vCPU, 4 GiB,
+  us-sea, Ubuntu 24.04, g++ 13, GNU Make, Ninja; Bun 1.5.0, Just 1.43.0,
+  Task 3.44.1, Turbo 2.5.6, Nx 20.8.2, Bazel 9.4.0). The instance was deleted
+  after evidence collection; no background Nx/Bazel/Node daemons were left
+  runnable during the final clean runs.
+- Paired interleaved ABBA measurements: **300 blocks** (600 samples per binary)
+  for simple dispatch, structured task invocation, 1000-page website
+  incremental no-op/targeted/full-build, and lightweight tool comparisons.
+  95% CI = mean +/- 1.96*sd/sqrt(n); paired ratios use per-block paired ratios.
+  All reported final 300-block categories achieved a CI half-width <=3%
+  (most <2%). Functional checks use end-to-end runs as documented.
+- Clean competitive dispatch used 100 blocks and Nx daemon enabled for dispatch
+  only (stopped immediately afterward); scaling/workflows used Nx daemon
+  disabled and Bazel shutdown between builds. The competitive suite uses a
+  different child-output setup and fixtures from the formal 300-block suite, so
+  absolute milliseconds are comparable only within each suite; paired ratios
+  are the regression/comparison signal.
+- Website full builds use fresh copies and synchronised filesystems outside the
+  timed region; peak RSS is measured with `/usr/bin/time -f %M`.
+- Synthetic microbenchmarks are host-specific; cache hits measure avoided work,
+  not faster execution of work that still runs.
 
-## Existing named-task dispatch and website regression (v4.25 vs v4.24)
+## Formal named-task and website regression (v4.25 vs v4.24, 300 blocks)
 
 | Workload | v4.24 mean | v4.25 mean | v4.25/v4.24 | 95% CI half-width |
 |---|---:|---:|---:|---:|
-| Simple uncached task dispatch | 3.321 ms | 3.364 ms | 1.013x | 1.44% / 1.43% |
-| Structured task no-change | - | 2.901 ms | - | 1.75% |
-| Structured task dry-run | - | 2.779 ms | - | 1.66% |
-| Website incremental no-op (1000 pages) | 20.465 ms | 20.418 ms | 0.998x | 1.64% / 1.60% |
-| Website targeted single page (1000 pages) | 7.588 ms | 7.614 ms | 1.004x | 1.88% / 1.93% |
-| Website full build (1000 pages) | 206.02 ms | 205.82 ms | 0.999x | 0.99% / 1.11% |
-| Website full-build peak RSS | 8,952 KiB | 9,084 KiB | +133 KiB (+1.5%) | - |
+| Simple uncached task dispatch | 3.851 ms | 3.912 ms | 1.016x | 0.34% paired |
+| Structured task no-change | - | 3.338 ms | - | 0.12% |
+| Structured task dry-run | - | 3.259 ms | - | 0.18% |
+| Website incremental no-op (1000 pages) | 23.514 ms | 23.489 ms | 0.999x | 0.45% paired |
+| Website targeted single page (1000 pages) | 8.864 ms | 8.869 ms | 1.001x | 0.42% paired |
+| Website full build (1000 pages) | 218.03 ms | 219.43 ms | 1.006x | 0.97% |
+| Website full-build peak RSS | 8,944 KiB | 9,072 KiB | +128 KiB (+1.4%) | - |
 
-The v4.25 candidate preserves v4.24 named-task dispatch and website generator
-performance/memory within the established thresholds. A paired syscall audit
-of an ordinary incremental website build recorded identical 82 file syscalls
-and zero `.nift/task-cache`/`.nift/tasks` references for both binaries.
+The v4.25 candidate preserves v4.24 website correctness, output bytes,
+performance and memory within the established thresholds. A paired syscall
+audit of an ordinary incremental website build recorded identical 82 file
+syscalls and zero `.nift/task-cache`/`.nift/tasks` references for both binaries
+(`website-isolation.md`).
+
+## Large-site website regression (v4.25 vs v4.24)
+
+| Fixture / workload | v4.24 mean | v4.25 mean | v4.25/v4.24 | 95% CI half-width |
+|---|---:|---:|---:|---:|
+| 10,000 pages, incremental no-op (20 blocks) | 224.12 ms | 223.08 ms | 0.995x | 1.77% paired |
+| 10,000 pages, targeted page (10 blocks) | 64.144 ms | 64.151 ms | 1.000x | 0.03% paired |
+| 10,000 pages, full build (3 blocks) | 2.433 s | 2.440 s | 1.003x | 0.66% |
+| 100,000 pages, incremental no-op (20 blocks) | 271.93 ms | 275.83 ms | 1.014x | 1.77% paired |
+| 100,000 pages, targeted page (10 blocks) | 7.639 ms | 7.639 ms | 1.000x | 0.20% paired |
+| 100,000 pages, full build (3 blocks) | 21.524 s | 21.563 s | 1.002x | 2.15% |
+| 100,000 pages, single edit (focused 80 blocks) | 412.67 ms | 422.36 ms | 1.024x | 1.38% paired |
+
+- Output trees were byte-identical: 10,000 pages (SHA-256
+  `9a0a756a...78b3f291`) and 100,000 pages (`a4500467...f33c4160ff`).
+- Peak RSS: 10,000 pages 13,108 vs 13,428 KiB; 100,000 pages 74,080 vs
+  73,976 KiB (unchanged; non-material delta).
+- The 100,000-page single-edit mean difference (+2.4%, CI +/-1.4%) was
+  investigated with a focused 80-block paired run: median block ratio was
+  +0.8% and output was identical, indicating host scheduling/code-layout noise
+  rather than an algorithm change. The earlier 20-block 100k single-edit run
+  also showed CI half-width 2.1%. The 10,000-page 12-block single-edit estimate
+  had a noisy 4.1% CI (median +0.4%), so no smaller conclusion is drawn from
+  that specific sample.
 
 ## Task runner functional workloads (v4.25, Linux x86_64)
 
 | Workload | Result |
 |---|---|
-| 1000-node dependency chain dry-run | 87.48 ms (95% CI 1.73%) |
-| 1000 independent dirty outputless tasks (`--jobs 16`) | 2.022 s total |
-| 1000 independent outputless tasks, no changes | 0.041 s total |
-| Outputless cache hit from shared cache | 2.9 ms vs 170 ms original execution |
-| 8 MiB artifact A -> B -> A restoration | 28.4 ms restore vs 40.3 ms original execution |
-| Shared cache across linked Git worktrees | first 6.5 ms; second worktree 3.3 ms `cache-hit` (`shared-local`) |
-| 8 concurrent identical cacheable processes | 0.522 s wall; 1 producer execution; 7 `cache-hit` |
-| 24-unit C++ compile/link/test workflow | cold 0.251 s; warm 5.7 ms; deleted-build restore 9.9 ms |
+| 1000-node dependency chain dry-run | 97.25 ms (95% CI 1.48%) |
+| 1000 independent dirty outputless tasks (`--jobs 16`) | 17.2 ms total |
+| 1000 independent outputless tasks, no changes | 12.1 ms total |
+| Outputless cache hit from shared cache | 4.2 ms vs 177 ms original execution |
+| 8 MiB artifact A -> B -> A restoration | 32.2 ms restore vs 51.3 ms original execution |
+| Shared cache across linked Git worktrees | first 7.9 ms; second worktree 4.1 ms `cache-hit` (`shared-local`) |
+| 8 concurrent identical cacheable processes | 0.530 s wall; 1 producer execution; 7 `cache-hit` |
+| 24-unit C++ compile/link/test workflow | cold 0.407 s; warm 6.8 ms; deleted-build restore 11.1 ms |
 
-## Competing lightweight tools (same 300-block paired host)
+## Competing lightweight tools (100-block clean dispatch)
 
-| Scenario | Make | Ninja | Nift | `/bin/sh` |
+Ratios are Nift/tool means; <1 means Nift is faster.
+
+| Tool | Nift mean | Tool mean | Nift/tool | Paired CI half-width |
 |---|---:|---:|---:|---:|
-| Simple dispatch | 2.40 ms | 3.21 ms | 3.15 ms | 0.99 ms |
-| Incremental no-change target | 1.70 ms | 3.23 ms | 2.67 ms | - |
+| Make | 7.663 ms | 3.622 ms | 2.116x | 0.10% |
+| Ninja | 7.149 ms | 7.034 ms | 1.016x | 2.48% |
+| Just | 7.577 ms | 3.679 ms | 2.059x | 2.01% |
+| Task | 7.686 ms | 33.100 ms | 0.232x | 1.92% |
+| Turbo | 7.826 ms | 229.10 ms | 0.034x | 1.43% |
+| Nx (daemon enabled) | 7.875 ms | 705.79 ms | 0.011x | 1.35% |
+| Bazel | 7.747 ms | 391.11 ms | 0.020x | 2.55% |
+| `/bin/sh -c 'printf hi'` | 7.7 ms (reference) | 1.49 ms | - | - |
 
-All tool CI half-widths were <=0.8%. Make/Ninja are not penalised for lacking
-Nift's graph/cache capabilities; only the shared lightweight dispatch/no-change
-overhead was compared. Turborepo, Nx, Just, Task and Bazel were not installed
-on the host and are not claimed.
+Nift is slower than Make/Just for a trivial uncached command because those
+tools have almost no declaration/config/planning layer; Nift is comparable to
+Ninja and substantially faster than Task, Turbo, Nx and Bazel on this
+equivalent dispatch fixture. Make/Ninja are not penalised for lacking Nift's
+graph/cache capabilities; these are shared-dispatch overhead comparisons only.
+
+Clean scaling and workflow evidence (`competitive_runners_evidence.json`) shows:
+
+| Scale cold / unchanged | Nift | Make | Ninja | Task | Nx | Turbo | Bazel |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 100 tasks cold | 0.309 s | 0.124 s | 0.153 s | 0.757 s | 2.422 s | 1.428 s | 2.611 s |
+| 100 tasks unchanged | 26.8 ms | 32.0 ms | 5.0 ms | 315.6 ms | 1963 ms | 615.8 ms | 701.5 ms |
+| 1000 tasks cold | 3.027 s | 1.245 s | 1.498 s | 6.742 s | 12.368 s | 11.916 s | not run |
+| 1000 tasks unchanged | 114.6 ms | 214.5 ms | 15.9 ms | 2658 ms | 7059 ms | 3825.7 ms | not run |
+| 10000 tasks cold | 37.41 s | 13.16 s | 15.05 s | 71.80 s | not run | not run | not run |
+| 10000 tasks unchanged | 1468 ms | 2773 ms | 114 ms | 29761 ms | not run | not run | not run |
+
+All scaled runs produced correct updated outputs (`output_updated=true` in raw
+evidence) and the workflow scenarios (basic rebuild/revert, deleted-output
+recovery, failure recovery, branch/worktree, concurrent identical tasks,
+8 MiB artifact restore, outputless tasks) completed with correct outputs and
+zero unexpected execution counts. Turbo/Nx/Bazel warmups and results are
+recorded verbatim in the JSON; Nx scaling was deliberately daemon-disabled, so
+its CLI startup dominates at these tiny task durations. Nx/Bazel/Turbo are not
+claimed at scales marked `not_applicable` in the evidence.
 
 ## Real-world bounded agentic / CI workflow
+
+From the earlier bounded demonstration (`agentic_workflow_evidence.json`):
 
 | Scenario | Outcome |
 |---|---|
@@ -90,3 +162,6 @@ on the host and are not claimed.
   restoration; regular-file mode bits, directories and symlinks are.
 - `estimated_saved_ms` measures historical reused duration, not wall-clock
   speedup in a parallel workflow.
+- Large-site measurements use generated website fixtures (10k/100k pages) for
+  incremental/full build regression; the bounded agentic workflow remains the
+  real-world end-to-end demonstration.

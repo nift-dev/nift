@@ -483,6 +483,8 @@ cross-platform certification.
 - Continuous watch mode for tasks, dynamic graph generation and critical-path
   scheduling are not implemented. Use `nift build --auto` for website watches
   and native scripts for dynamic workflows.
-- Non-Linux platforms have implementation paths but require the platform matrix
-  certification before release claims; do not assume cross-platform behaviour
-  beyond the documented Linux certification evidence.
+- The portable task suite is exercised on Linux, macOS, Windows and FreeBSD in
+  CI; platform-specific locking/permission details still depend on the host
+  filesystem and must be validated in that platform's CI matrix. The formal
+  binary/benchmark certification record in this release is Linux x86_64 and
+  Linux i386.

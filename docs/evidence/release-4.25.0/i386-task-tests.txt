@@ -14,5 +14,7 @@
 === empty dirs/waiting cancel
 === adversarial manifests/secrets
 === cache stress
+=== review cache regressions
+=== review scheduler regressions
 
-v425 task runner: 557 checks passed, 0 failures
+v425 task runner: 718 checks passed, 0 failures

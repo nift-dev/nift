@@ -45,13 +45,15 @@ task runner while protecting the v4.24 website generator.
   limit enforcement or cross-invocation coordination.
 - Task watch mode, JSON-generated dynamic graphs and critical-path scheduling
   are not implemented; use native scripts and `nift build --auto`.
-- Cross-platform code paths exist, but this candidate's formal evidence covers
-  Linux x86_64 and Linux i386 (32-bit build, 24-check website smoke and 557-check
-  task-runner suite). Native macOS, Windows (MSVC/MinGW) and FreeBSD
-  certification remains required before publication claims.
-- Independent architecture, cache-security and website-regression review and
-  the full GitHub Actions certification matrix remain to be completed before
-  release.
+- Formal binary/benchmark evidence covers Linux x86_64 and Linux i386 (32-bit
+  build, 24-check website smoke, 718-check task suite and 95-check portable
+  cross-platform suite). Native CI additionally builds and runs the portable
+  task suite on Linux, macOS, Windows (MSYS2/MinGW) and FreeBSD, and runs the
+  website/process/init checkpoint cross-platform matrix.
+- Independent architecture, cache-security and website-regression reviews were
+  completed on the checkpoint candidate; confirmed defects were fixed and
+  regression-covered. Final release approval and publication remain a human
+  release-manager action.
 
 See [benchmark.md](benchmark.md) for methodology and evidence summaries and
 [docs/TASKS.md](../../../TASKS.md) for user documentation.

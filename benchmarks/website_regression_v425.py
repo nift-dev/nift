@@ -92,7 +92,9 @@ def main():
     ap.add_argument("--targeted-blocks", type=int, default=6)
     ap.add_argument("--edit-blocks", type=int, default=6)
     ap.add_argument("--full-blocks", type=int, default=3)
+    ap.add_argument("--sections", default="noop,targeted,single_edit_incremental,full_build")
     args = ap.parse_args()
+    sections = {s.strip() for s in args.sections.split(",") if s.strip()}
     fixture = pathlib.Path(args.fixture).resolve()
     work = pathlib.Path(args.workdir).resolve()
     if work.exists(): shutil.rmtree(work)
@@ -108,27 +110,31 @@ def main():
     out = {"meta": {"fixture": str(fixture), "candidate": candidate, "baseline": baseline,
                     "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                     "pages": len(json.loads((fixture / ".nift/tracked.json").read_text())["tracked"])}}
-    out["noop"] = paired(lambda: run_once([candidate, "build"], a_root),
-                         lambda: run_once([baseline, "build"], b_root), args.noop_blocks)
-    out["targeted"] = paired(lambda: run_once([candidate, "build", "specimens/123"], a_root),
-                             lambda: run_once([baseline, "build", "specimens/123"], b_root),
-                             args.targeted_blocks)
-    counter = {"n": 0}
-    def edit_run(binary, root, tag):
-        counter["n"] += 1
-        value = f"edit-{tag}-{counter['n']}-{time.time_ns()}\n"
-        (root / "content/specimens/50.html").write_text(value)
-        return run_once([binary, "build"], root)
-    out["single_edit_incremental"] = paired(
-        lambda: edit_run(candidate, a_root, "a"),
-        lambda: edit_run(baseline, b_root, "b"), args.edit_blocks)
-    out["full_build"] = paired(lambda: run_once([candidate, "build", "--all"], a_root, timeout=1800),
-                               lambda: run_once([baseline, "build", "--all"], b_root, timeout=1800),
-                               args.full_blocks)
-    out["full_build_rss"] = {
-        "candidate": run_rss([candidate, "build", "--all"], a_root, timeout=1800),
-        "baseline": run_rss([baseline, "build", "--all"], b_root, timeout=1800),
-    }
+    if "noop" in sections:
+        out["noop"] = paired(lambda: run_once([candidate, "build"], a_root),
+                             lambda: run_once([baseline, "build"], b_root), args.noop_blocks)
+    if "targeted" in sections:
+        out["targeted"] = paired(lambda: run_once([candidate, "build", "specimens/123"], a_root),
+                                 lambda: run_once([baseline, "build", "specimens/123"], b_root),
+                                 args.targeted_blocks)
+    if "single_edit_incremental" in sections:
+        counter = {"n": 0}
+        def edit_run(binary, root, tag):
+            counter["n"] += 1
+            value = f"edit-{tag}-{counter['n']}-{time.time_ns()}\n"
+            (root / "content/specimens/50.html").write_text(value)
+            return run_once([binary, "build"], root)
+        out["single_edit_incremental"] = paired(
+            lambda: edit_run(candidate, a_root, "a"),
+            lambda: edit_run(baseline, b_root, "b"), args.edit_blocks)
+    if "full_build" in sections:
+        out["full_build"] = paired(lambda: run_once([candidate, "build", "--all"], a_root, timeout=1800),
+                                   lambda: run_once([baseline, "build", "--all"], b_root, timeout=1800),
+                                   args.full_blocks)
+        out["full_build_rss"] = {
+            "candidate": run_rss([candidate, "build", "--all"], a_root, timeout=1800),
+            "baseline": run_rss([baseline, "build", "--all"], b_root, timeout=1800),
+        }
     # Align the edited source and perform one final full build in both trees
     # before comparing generated public bytes.
     (a_root / "content/specimens/50.html").write_text("final-equal\n")
@@ -141,6 +147,7 @@ def main():
     out["output_tree_equality"]["equal"] = (
         out["output_tree_equality"]["candidate"]["sha256"] ==
         out["output_tree_equality"]["baseline"]["sha256"])
+    out["meta"]["sections"] = sorted(sections)
     pathlib.Path(args.out).write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
     print(json.dumps(out, indent=2, sort_keys=True))
     shutil.rmtree(work, ignore_errors=True)

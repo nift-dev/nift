@@ -1,3 +1,4 @@
+NIFT_BIN="/home/nick/Repositories/nift/v425-work/dev/nift" "/usr/bin/python3" tests/v425_task_runner.py
 === config/legacy
 === graph/scheduling
 === dry-run/explain/graph
@@ -14,5 +15,7 @@
 === empty dirs/waiting cancel
 === adversarial manifests/secrets
 === cache stress
+=== review cache regressions
+=== review scheduler regressions
 
-v425 task runner: 557 checks passed, 0 failures
+v425 task runner: 718 checks passed, 0 failures
