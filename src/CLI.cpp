@@ -44,6 +44,7 @@
 #include "tasks/TaskRunner.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>

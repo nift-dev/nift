@@ -5,6 +5,7 @@
 #include <chrono>
 #include <array>
 #include <cerrno>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <mutex>

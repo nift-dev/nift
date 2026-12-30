@@ -6,6 +6,8 @@
 #include "rt/natives/host_stream_handles.h"
 #include "rt/shared_state.h"
 
+#include <cstdio>
+
 namespace nift::rt::natives {
 using namespace host_handle_detail;
 

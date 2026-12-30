@@ -8,6 +8,7 @@
 #include "FileSystem.h"
 #include "Json.h"
 #include "Environment.h"
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <optional>
