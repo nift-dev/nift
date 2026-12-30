@@ -19,6 +19,9 @@ struct ProcessSpec {
     // Bash. Used only for simple foreground commands in the Nift shell; run()/
     // cmd() structured capture never sets it.
     bool foreground_terminal=false;
+    // Run in a separate POSIX process group so cancellation can terminate the
+    // whole task tree even on platforms without /proc descendant discovery.
+    bool own_process_group=false;
     // Windows only: a pre-built CreateProcess command line (used by the task
     // runner for cmd.exe, whose quoting is not the C runtime's argv quoting).
     std::string raw_command_line;

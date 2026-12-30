@@ -103,6 +103,9 @@ def test_config_and_legacy():
             ({"config": {"tasks": {"a": {"command": "echo x", "bogus": 1}}}}, "unknown key"),
             ({"config": {"tasks": {"a": {"command": "echo x", "dependsOn": ["missing"]}}}}, "unknown task"),
             ({"config": {"tasks": {"a": {"command": "echo x", "inputs": ["../x"]}}}}, "relative path"),
+            ({"config": {"tasks": {"a": {"command": "echo x", "inputs": [".. /x"]}}}}, "relative path"),
+            ({"config": {"tasks": {"a": {"command": "echo x", "outputs": ["out."]}}}}, "relative path"),
+            ({"config": {"tasks": {"a": {"command": "echo x", "outputs": ["a:b"]}}}}, "relative path"),
             ({"config": {"tasks": {"a": {"command": "echo x", "inputs": ["/etc/passwd"]}}}}, "relative path"),
             ({"config": {"tasks": {"a": {"command": "echo x", "outputs": [".nift/config.json"]}}}}, "Nift or Git metadata"),
             ({"config": {"tasks": {"a": {"command": "echo x", "outputs": [".git/x"]}}}}, "Nift or Git metadata"),
@@ -119,7 +122,7 @@ def test_config_and_legacy():
             ({"config": {"tasks": {"a": {"command": "echo x\u0000"}}}}, "NUL"),
             ({"config": {"tasks": {"a": {"command": "echo x"}}, "task-cache-max-bytes": -1}}, "task-cache-max-bytes"),
             ({"config": {"tasks": {"a": {"command": "echo x"}}, "task-workers": 5000}}, "task-workers"),
-            ({"config": {"tasks": {"a": {"command": "echo x"}}, "task-memory-budget-mb": 0}}, "task-memory-budget-mb"),
+            ({"config": {"tasks": {"a": {"command": "echo x"}}, "task-memory-budget-mb": -1}}, "task-memory-budget-mb"),
         ]
         for i, (cfg, needle) in enumerate(bad_cases):
             (p.root / ".nift/config.json").write_text(json.dumps(cfg))
@@ -168,7 +171,7 @@ def test_graph_scheduling():
             "independent": {"command": "printf independent >> indlog"},
         }
         p.config(tasks)
-        r = p.run(["run", "join", "init"])
+        r = p.run(["run", "--roots", "join", "init"])
         log = p.read("log")
         check(r.returncode == 0, f"diamond failed: {r.stderr}")
         check(log.count("init") == 1 and log.count("a") == 1 and log.count("b") == 1 and log.count("j") == 1, f"diamond counts: {log}")
@@ -177,20 +180,20 @@ def test_graph_scheduling():
         p = Project()
         p.config(tasks)
         t0 = time.monotonic()
-        r = p.run(["run", "sleep1", "sleep2", "--jobs", "2"])
+        r = p.run(["run", "--roots", "sleep1", "sleep2", "--jobs", "2"])
         dt = time.monotonic() - t0
         check(r.returncode == 0 and dt < 0.63, f"parallel scheduling too slow: {dt:.3f}s")
         p.close()
         p = Project(); p.config(tasks)
-        t0 = time.monotonic(); r = p.run(["run", "sleep1", "sleep2", "--jobs", "1"]); dt = time.monotonic() - t0
+        t0 = time.monotonic(); r = p.run(["run", "--roots", "sleep1", "sleep2", "--jobs", "1"]); dt = time.monotonic() - t0
         check(r.returncode == 0 and dt >= 0.65, f"workers=1 not serialized: {dt:.3f}s")
         p.close()
         p = Project(); p.config(tasks)
         r = p.run(["run", "blocked"])
         check(r.returncode != 0 and not p.exists("blocklog"), "dependency failure should block dependent")
-        r = p.run(["run", "fail", "independent", "--jobs", "1"])
+        r = p.run(["run", "--roots", "fail", "independent", "--jobs", "1"])
         check(r.returncode == 9 and not p.exists("indlog"), f"fail-fast should stop queued independent: rc={r.returncode} ind={p.exists('indlog')}")
-        r = p.run(["run", "fail", "independent", "--jobs", "1", "--keep-going"])
+        r = p.run(["run", "--roots", "fail", "independent", "--jobs", "1", "--keep-going"])
         check(r.returncode == 9 and p.exists("indlog"), f"keep-going should run independent: rc={r.returncode}")
         p.close()
         # cycle / unknown / duplicate
@@ -211,12 +214,12 @@ def test_graph_scheduling():
         # resources: two cpu=4 tasks serialized under cpu-budget=4
         p = Project()
         p.config({"x": {"command": "sleep 0.25; printf x >> rlog", "resources": {"cpu": 4}}, "y": {"command": "sleep 0.25; printf y >> rlog", "resources": {"cpu": 4}}}, **{"task-cpu-budget": 4})
-        t0 = time.monotonic(); r = p.run(["run", "x", "y"]); dt = time.monotonic() - t0
+        t0 = time.monotonic(); r = p.run(["run", "--roots", "x", "y"]); dt = time.monotonic() - t0
         check(r.returncode == 0 and dt >= 0.48, f"cpu budget not enforced: {dt:.3f}s")
         p.close()
         p = Project()
         p.config({"x": {"command": "sleep 0.25", "resources": {"memoryMb": 100}}, "y": {"command": "sleep 0.25", "resources": {"memoryMb": 100}}}, **{"task-memory-budget-mb": 150})
-        t0 = time.monotonic(); r = p.run(["run", "x", "y"]); dt = time.monotonic() - t0
+        t0 = time.monotonic(); r = p.run(["run", "--roots", "x", "y"]); dt = time.monotonic() - t0
         check(r.returncode == 0 and dt >= 0.48, f"memory budget not enforced: {dt:.3f}s")
         p.close()
     finally:
@@ -848,7 +851,7 @@ def test_scheduler_stress_and_cancellation_edges():
                  for i in range(64)}
         p.config(indep)
         t0 = time.monotonic()
-        r, d = p.json_run(["run", *[f"p{i}" for i in range(64)], "--jobs", "16", "--json"], timeout=60)
+        r, d = p.json_run(["run", "--roots", *[f"p{i}" for i in range(64)], "--jobs", "16", "--json"], timeout=60)
         dt = time.monotonic() - t0
         check(r.returncode == 0 and len(d.get("tasks", [])) == 64 and
               all(p.exists(f"out/p{i}.txt") for i in range(64)),
@@ -991,6 +994,12 @@ def test_adversarial_manifests_and_secrets():
         variants.append(("duplicate output", m, True))
         m = json.loads(json.dumps(base)); m["outputs"][0]["path"] = "../escape.txt"
         variants.append(("traversal output", m, True))
+        m = json.loads(json.dumps(base)); m["outputs"][0].pop("mode", None)
+        variants.append(("missing mode", m, True))
+        m = json.loads(json.dumps(base)); m["schema"] = 1.9
+        variants.append(("fractional schema", m, True))
+        m = json.loads(json.dumps(base)); m["durationMs"] = 1.5
+        variants.append(("fractional duration", m, True))
         for name, man, verify_rejects in variants:
             entry.write_text(json.dumps(man))
             r, st = p.json_run(["cache", "verify", "--json"], expect_rc=1 if verify_rejects else 0)
@@ -1114,6 +1123,369 @@ def test_cache_stress_multi_process():
         base.cleanup()
 
 
+def test_review_cache_regressions():
+    # Input changes during task execution must prevent publication and state success.
+    p = Project()
+    try:
+        p.config({"race": {"command": "printf started > started; sleep 0.5; cat in.txt > out.txt",
+                           "inputs": ["in.txt"], "outputs": ["out.txt"], "cache": True}})
+        p.write("in.txt", "A")
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "run", "race", "--json"], cwd=p.root, env=e,
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not p.exists("started"):
+            time.sleep(0.02)
+        p.write("in.txt", "B")
+        out, err = proc.communicate(timeout=15)
+        check(proc.returncode != 0 and "changed during execution" in (out + err),
+              f"input race not rejected: rc={proc.returncode} out={out[-400:]} err={err[-300:]}")
+        entries = [x for x in (p.root / ".nift/task-cache/v1").rglob("*.json")
+                   if "entries" in x.parts] if (p.root / ".nift/task-cache").exists() else []
+        check(not entries, f"input race published manifest: {entries}")
+        p.write("in.txt", "A")
+        if p.exists("out.txt"):
+            (p.root / "out.txt").unlink()
+        r, d = p.json_run(["run", "race", "--json"], timeout=20)
+        check(r.returncode == 0 and d.get("status") == "executed" and p.read("out.txt") == "A",
+              f"recovery after input race: {d}")
+    finally:
+        p.close()
+
+    # Empty directories and directory existence participate in inputs.
+    p = Project()
+    try:
+        p.config({"dircheck": {
+            "command": "if [ -d indir ]; then printf present > out.txt; else printf absent > out.txt; fi",
+            "inputs": ["indir"], "outputs": ["out.txt"], "cache": True}})
+        (p.root / "indir").mkdir()
+        r, d = p.json_run(["run", "dircheck", "--json"])
+        check(r.returncode == 0 and p.read("out.txt") == "present", f"empty dir present: {d}")
+        shutil.rmtree(p.root / "indir")
+        r, d = p.json_run(["run", "dircheck", "--json"])
+        check(r.returncode == 0 and d.get("status") == "executed" and p.read("out.txt") == "absent",
+              f"removed empty directory not detected: {d}")
+        (p.root / "indir").mkdir()
+        r, d = p.json_run(["run", "dircheck", "--json"])
+        check(r.returncode == 0 and d.get("status") == "cache-hit" and p.read("out.txt") == "present",
+              f"empty directory restore: {d}")
+    finally:
+        p.close()
+
+    # Toolchain probe output larger than the old 1 MiB capture cap must be deterministic.
+    p = Project()
+    try:
+        p.config({"toolbig": {"command": "head -c 1 toolver > out.txt",
+                              "outputs": ["out.txt"], "toolchain": ["cat toolver"], "cache": True}})
+        p.write("toolver", "A" * 1100000)
+        r, d = p.json_run(["run", "toolbig", "--json"])
+        check(r.returncode == 0 and p.read("out.txt") == "A", f"toolbig A: {d}")
+        p.write("toolver", "B" * 1100000)
+        r, d = p.json_run(["run", "toolbig", "--json"])
+        check(r.returncode == 0 and d.get("status") == "executed" and p.read("out.txt") == "B",
+              f"toolbig change missed: {d}")
+        p.write("toolver", "A" * 1100000)
+        r, d = p.json_run(["run", "toolbig", "--json"])
+        check(d.get("status") == "cache-hit" and p.read("out.txt") == "A", f"toolbig A restore: {d}")
+    finally:
+        p.close()
+
+    # Input executable mode participates in identity.
+    p = Project()
+    try:
+        p.config({"mode": {"command": "./runner.sh > out.txt", "inputs": ["runner.sh"],
+                           "outputs": ["out.txt"], "cache": True}})
+        p.write("runner.sh", "#!/bin/sh\nprintf ok\n", mode=0o755)
+        r, d = p.json_run(["run", "mode", "--json"])
+        check(r.returncode == 0 and p.read("out.txt") == "ok", f"mode baseline: {d}")
+        os.chmod(p.root / "runner.sh", 0o644)
+        (p.root / "out.txt").unlink()
+        r, d = p.json_run(["run", "mode", "--json"], expect_rc=126)
+        check(d.get("status") == "failed", f"non-executable input falsely cached: {d}")
+        os.chmod(p.root / "runner.sh", 0o755)
+        r, d = p.json_run(["run", "mode", "--json"])
+        check(d.get("status") == "cache-hit" and p.read("out.txt") == "ok", f"mode restore: {d}")
+    finally:
+        p.close()
+
+    # Custom cache directory inside project must not self-invalidate recursive inputs.
+    p = Project()
+    try:
+        p.config({"self": {"command": "printf ok > out.txt", "inputs": ["src/**"],
+                           "outputs": ["out.txt"], "cache": True}},
+                 **{"task-cache-dir": "src/.cache"})
+        p.write("src/a.txt", "a")
+        r, d = p.json_run(["run", "self", "--json"])
+        check(d.get("status") == "executed", f"self-cache first: {d}")
+        r, d = p.json_run(["run", "self", "--json"])
+        check(d.get("status") == "up-to-date", f"self-cache second not skipped: {d}")
+        r, st = p.json_run(["cache", "status", "--json"])
+        check(st.get("entries") == 1, f"self-cache accumulated entries: {st}")
+    finally:
+        p.close()
+
+    # envInputs unset and literal "<unset>" must not collide.
+    p = Project()
+    try:
+        var = "NIFT_REVIEW_ENV_SENTINEL"
+        p.config({"envsent": {"command": "if [ \"${%s+x}\" = x ]; then printf 'set:%%s' \"$%s\"; else printf unset; fi > out.txt" % (var, var),
+                              "envInputs": [var], "outputs": ["out.txt"], "cache": True}})
+        env = {k: v for k, v in os.environ.items() if k != var}
+        r = subprocess.run([NIFT, "run", "envsent", "--json"], cwd=p.root, env={**env, "NIFT_BIN": NIFT},
+                           text=True, capture_output=True, timeout=30)
+        check(r.returncode == 0 and p.read("out.txt") == "unset", f"env sentinel unset: {r.stderr}")
+        r2, d = p.json_run(["run", "envsent", "--json"], env={var: "<unset>"})
+        check(r2.returncode == 0 and d.get("status") == "executed" and p.read("out.txt") == "set:<unset>",
+              f"env sentinel collided: {d} out={p.read('out.txt')}")
+    finally:
+        p.close()
+
+    # Prune refcount for duplicate objects inside one manifest, namespace-local scope,
+    # explicit --max-bytes 0, and failure-gated automatic prune.
+    base = tempfile.TemporaryDirectory(prefix="nift-v425-review-prune-")
+    try:
+        shared = pathlib.Path(base.name) / "shared"
+        pa = Project(pathlib.Path(base.name) / "pa")
+        pa.config({"t": {"command": "mkdir -p out && printf same > out/a && printf same > out/b",
+                         "outputs": ["out/**"], "cache": True}},
+                  **{"task-cache-dir": str(shared), "task-cache-namespace": "nsA"})
+        r, d = pa.json_run(["run", "t", "--json"])
+        check(r.returncode == 0, f"prune refcount setup: {d}")
+        r, pr = pa.json_run(["cache", "prune", "--max-bytes=1", "--json"])
+        r2, st = pa.json_run(["cache", "status", "--json"])
+        check(pr.get("removed_entries") == 1 and pr.get("removed_objects", 0) >= 1 and
+              st.get("entries") == 0 and st.get("objects") == 0,
+              f"prune duplicate-object refcount/objects: prune={pr} status={st}")
+
+        # Namespace-local auto prune must not evict another namespace.
+        pa.config({"t": {"command": "mkdir -p out && printf alpha-content > out/a",
+                         "outputs": ["out/a"], "cache": True}},
+                  **{"task-cache-dir": str(shared), "task-cache-namespace": "nsA"})
+        r, d = pa.json_run(["run", "t", "--json", "--force"])
+        check(r.returncode == 0 and d.get("status") == "executed", f"nsA seed: {d}")
+        pb = Project(pathlib.Path(base.name) / "pb")
+        pb.config({"t": {"command": "mkdir -p out && printf beta > out/b", "outputs": ["out/b"], "cache": True}},
+                  **{"task-cache-dir": str(shared), "task-cache-namespace": "nsB",
+                     "task-cache-max-bytes": 1})
+        r, d = pb.json_run(["run", "t", "--json"])
+        check(r.returncode == 0, f"nsB auto-prune run: {d}")
+        r, stb = pb.json_run(["cache", "status", "--json"])
+        check(stb.get("entries") == 0 and stb.get("objects") == 0, f"nsB status after prune: {stb}")
+        (pa.root / "out/a").unlink()
+        r, d = pa.json_run(["run", "t", "--json"])
+        check(d.get("status") == "cache-hit" and pa.read("out/a") == "alpha-content",
+              f"namespace-local prune evicted other namespace: {d}")
+        r, sta = pa.json_run(["cache", "status", "--json"])
+        check(sta.get("entries") == 1 and sta.get("objects") == 1, f"nsA status scope: {sta}")
+
+        # Explicit --max-bytes 0 overrides a configured/env limit.
+        r, pr = pa.json_run(["cache", "prune", "--max-bytes=0", "--json"],
+                            env={"NIFT_TASK_CACHE_MAX_BYTES": "1"})
+        r2, st = pa.json_run(["cache", "status", "--json"])
+        check(pr.get("removed_entries") == 0 and st.get("entries") == 1,
+              f"--max-bytes 0 did not mean unlimited: prune={pr} status={st}")
+
+        # Failed invocation does not auto-prune; successful invocation does.
+        pf = Project(pathlib.Path(base.name) / "pf")
+        pf.config({"t": {"command": "printf t > out.txt", "outputs": ["out.txt"], "cache": True},
+                   "f": {"command": "exit 7", "cache": True}})
+        pf.json_run(["run", "t", "--json"])
+        pf.config({"t": {"command": "printf t > out.txt", "outputs": ["out.txt"], "cache": True},
+                   "f": {"command": "exit 7", "cache": True}}, **{"task-cache-max-bytes": 1})
+        r, d = pf.json_run(["run", "f", "--json"], expect_rc=7)
+        r2, st = pf.json_run(["cache", "status", "--json"])
+        check(st.get("entries") == 1, f"failed invocation auto-pruned cache: {st}")
+        r, d = pf.json_run(["run", "t", "--json", "--force"])
+        r2, st = pf.json_run(["cache", "status", "--json"])
+        check(st.get("entries") == 0, f"successful invocation did not auto-prune: {st}")
+    finally:
+        base.cleanup()
+
+    # `nift cache --cache-dir PATH` defaults to status.
+    p = Project()
+    try:
+        p.config({"t": {"command": "printf x > x.txt", "outputs": ["x.txt"], "cache": True}})
+        p.json_run(["run", "t", "--json"])
+        r, st = p.json_run(["cache", "--json"])
+        check(r.returncode == 0 and st.get("namespace"), f"cache default status: {st} {r.stderr}")
+    finally:
+        p.close()
+
+
+def test_review_scheduler_regressions():
+    import fcntl
+
+    # Multi-root requires --roots; legacy single-task forwarding stays backward compatible.
+    p = Project()
+    try:
+        p.config({
+            "hello": {"command": "printf 'args=%s' \"$*\" > hello.out"},
+            "world": {"command": "printf world > world.out"},
+        })
+        r = p.run(["run", "hello", "world"])
+        check(r.returncode == 0 and p.read("hello.out") == "args=world" and not p.exists("world.out"),
+              f"legacy forwarded task-named arg changed: rc={r.returncode} out={p.read('hello.out') if p.exists('hello.out') else ''} world={p.exists('world.out')}")
+        (p.root / "hello.out").unlink()
+        r = p.run(["run", "--roots", "hello", "world"])
+        check(r.returncode == 0 and p.read("hello.out") == "args=" and p.read("world.out") == "world",
+              f"--roots multi-root: {r.stderr}")
+    finally:
+        p.close()
+
+    # Inputs-only uncached tasks use incremental state as documented.
+    p = Project()
+    try:
+        p.config({"only": {"command": "printf x >> runs", "inputs": ["in.txt"], "cache": False}})
+        p.write("in.txt", "1")
+        r, d = p.json_run(["run", "only", "--json"])
+        r2, d2 = p.json_run(["run", "only", "--json"])
+        check(d.get("status") == "executed" and d2.get("status") == "up-to-date" and p.read("runs") == "x",
+              f"inputs-only incremental skip: {d} {d2}")
+    finally:
+        p.close()
+
+    # Blocked/skipped reports carry nonzero exit_code; recursive reason is emitted.
+    p = Project()
+    try:
+        p.config({"fail": {"command": "exit 9"},
+                  "dep": {"command": "true", "dependsOn": ["fail"]}})
+        r, d = p.json_run(["run", "dep", "--json"], expect_rc=9)
+        tasks = {t["task"]: t for t in d.get("tasks", [])}
+        check(tasks.get("dep", {}).get("status") == "blocked" and tasks.get("dep", {}).get("exit_code", 0) != 0,
+              f"blocked exit_code: {d}")
+    finally:
+        p.close()
+    p = Project()
+    try:
+        p.config({"rec": {"command": "true"}})
+        stack = str(p.root.resolve()) + "\x1f" + "rec" + "\n"
+        r, d = p.json_run(["run", "rec", "--json"], env={"NIFT_TASK_STACK": stack}, expect_rc=1)
+        check(any(x.get("type") == "recursive" for x in d.get("reasons", [])),
+              f"recursive reason missing: {d}")
+    finally:
+        p.close()
+
+    # Resource fairness: a large ready task is not starved behind long small chains.
+    p = Project()
+    try:
+        tasks = {"big": {"command": "sleep 0.2", "resources": {"memoryMb": 100}}}
+        for chain in ("a", "b"):
+            tasks[f"{chain}0"] = {"command": "sleep 0.05", "resources": {"memoryMb": 1}}
+            for i in range(1, 10):
+                tasks[f"{chain}{i}"] = {"command": "sleep 0.05", "resources": {"memoryMb": 1},
+                                        "dependsOn": [f"{chain}{i-1}"]}
+        p.config(tasks, **{"task-memory-budget-mb": 100})
+        r, d = p.json_run(["run", "--roots", "big", "a9", "b9", "--json"], timeout=20)
+        big = next((t for t in d.get("tasks", []) if t.get("task") == "big"), {})
+        check(r.returncode == 0 and big.get("queue_ms", 100000) < 150,
+              f"large task starved: {big} {d.get('diagnostics', '')}")
+    finally:
+        p.close()
+
+    # Restore debris temp names are ignored/removed and not cached.
+    p = Project()
+    try:
+        p.config({"t": {"command": "mkdir -p out && printf real > out/real",
+                        "outputs": ["out/**"], "cache": True}})
+        p.write("out/file.nift-task-restore-99999-0-0", "debris")
+        r, d = p.json_run(["run", "t", "--json"])
+        check(r.returncode == 0 and not p.exists("out/file.nift-task-restore-99999-0-0"),
+                  f"restore debris cached/not removed: {d}")
+        shutil.rmtree(p.root / "out")
+        r, d = p.json_run(["run", "t", "--json"])
+        check(d.get("status") == "cache-hit" and p.read("out/real") == "real" and
+              not p.exists("out/file.nift-task-restore-99999-0-0"), f"restore debris recreated: {d}")
+    finally:
+        p.close()
+
+    # Concurrent symlink restores in one worktree must all succeed without invalidation.
+    p = Project()
+    try:
+        p.config({"links": {"command": "printf x >> runs && mkdir -p out && for i in $(seq 1 80); do printf x > out/f$i; ln -s f$i out/l$i; done",
+                            "outputs": ["out/**"], "cache": True}})
+        r, d = p.json_run(["run", "links", "--json"], timeout=30)
+        check(r.returncode == 0 and p.read("runs") == "x", f"symlink setup: {d}")
+
+        def restore_one(_):
+            return p.run(["run", "links", "--json"], timeout=30)
+
+        shutil.rmtree(p.root / "out")
+        shutil.rmtree(p.root / ".nift/tasks", ignore_errors=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+            results = list(ex.map(restore_one, range(10)))
+        statuses = []
+        for proc in results:
+            try:
+                statuses.append(json.loads(proc.stdout).get("status"))
+            except Exception:
+                statuses.append("bad")
+        check(all(proc.returncode == 0 for proc in results) and statuses.count("cache-hit") == 10,
+              f"concurrent symlink restore: statuses={statuses} rcs={[x.returncode for x in results]}")
+        check(p.read("runs") == "x" and (p.root / "out/l40").is_symlink() and
+              os.readlink(p.root / "out/l40") == "f40", f"symlink race executed/invalid: runs={p.read('runs')}")
+    finally:
+        p.close()
+
+    # Automatic prune waiting on maintenance lock is interruptible.
+    p = Project()
+    lock_file = None
+    try:
+        cache = p.root / ".nift/custom-cache"
+        (cache / "v1").mkdir(parents=True)
+        lock_path = cache / "v1/maintenance.lock"
+        lock_file = open(lock_path, "w")
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_SH)
+        p.config({"t": {"command": "printf ok > out.txt", "outputs": ["out.txt"], "cache": True}},
+                 **{"task-cache-dir": str(cache), "task-cache-max-bytes": 100})
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "run", "t", "--json"], cwd=p.root, env=e,
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not p.exists("out.txt"):
+            time.sleep(0.02)
+        time.sleep(0.25)
+        check(proc.poll() is None, "auto-prune did not block on held maintenance lock")
+        t0 = time.monotonic()
+        proc.send_signal(signal.SIGINT)
+        out, err = proc.communicate(timeout=8)
+        check(proc.returncode == 130 and time.monotonic() - t0 < 3.0,
+              f"auto-prune wait not cancellable: rc={proc.returncode} dt={time.monotonic()-t0:.2f} {err[-200:]}")
+    finally:
+        if lock_file is not None:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            lock_file.close()
+        p.close()
+
+    # Legacy string task cancellation escalates when descendants ignore signals.
+    p = Project()
+    try:
+        p.config({"stubborn": "trap '' TERM INT; sleep 30 & echo $! > childpid; wait"})
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "run", "stubborn"], cwd=p.root, env=e,
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not p.exists("childpid"):
+            time.sleep(0.02)
+        check(p.exists("childpid"), "legacy stubborn task did not start")
+        child_pid = int(p.read("childpid").strip())
+        t0 = time.monotonic()
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=8)
+        check(proc.returncode == 143 and time.monotonic() - t0 < 5.0,
+              f"legacy cancellation escalation: rc={proc.returncode} dt={time.monotonic()-t0:.2f} {err[-200:]}")
+        gone = False
+        for _ in range(20):
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                gone = True
+                break
+            time.sleep(0.05)
+        check(gone, f"legacy child remains after escalation: {child_pid}")
+    finally:
+        p.close()
+
+
 def main():
     if not IS_POSIX:
         print("SKIP: v425 task runner POSIX integration suite")
@@ -1135,6 +1507,8 @@ def main():
         ("empty dirs/waiting cancel", test_empty_directory_and_waiting_cancellation),
         ("adversarial manifests/secrets", test_adversarial_manifests_and_secrets),
         ("cache stress", test_cache_stress_multi_process),
+        ("review cache regressions", test_review_cache_regressions),
+        ("review scheduler regressions", test_review_scheduler_regressions),
     ]
     for name, fn in checks:
         print("===", name, flush=True)

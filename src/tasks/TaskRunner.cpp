@@ -18,7 +18,9 @@
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -172,6 +174,7 @@ struct RunOptions {
     bool fail_fast = true;
     bool list_only = false;
     bool graph_only = false;
+    bool roots_mode = false;
     int workers = 0;
     std::string cache_dir_override;
     std::vector<std::string> roots;
@@ -408,28 +411,45 @@ json::Document output_entry_to_json(const OutputEntry& entry, bool include_mtime
     return d;
 }
 
+bool state_integer_in_range(const json::Document& value, double low, double high) {
+    if (!value.is_number()) return false;
+    const double number = value.num;
+    return std::isfinite(number) && std::floor(number) == number &&
+           number >= low && number <= high;
+}
+
 bool output_entry_from_json(const json::Document& d, OutputEntry& entry) {
     if (!d.is_object() || !d.has("path") || !d.has("type") ||
         !d["path"].is_string() || !d["type"].is_string()) return false;
     entry = OutputEntry{};
     entry.path = d["path"].string;
     entry.type = d["type"].string;
+    std::string normalized_path;
+    if (!normalize_relative_pattern(entry.path, normalized_path) ||
+        normalized_path != entry.path || is_private_task_path(entry.path) ||
+        entry.path.find(".nift-task-restore-") != std::string::npos) return false;
     if (entry.type == "file") {
-        if (!d.has("size") || !d["size"].is_number() || d["size"].num < 0 ||
+        const double max_u64 = static_cast<double>(std::numeric_limits<std::uint64_t>::max());
+        if (!d.has("size") || !state_integer_in_range(d["size"], 0.0, max_u64) ||
             !d.has("sha256") || !d["sha256"].is_string()) return false;
         entry.size = static_cast<std::uint64_t>(d["size"].num);
         entry.sha256 = d["sha256"].string;
-        if (d.has("mode") && d["mode"].is_number() && d["mode"].num >= 0)
-            entry.mode = static_cast<unsigned>(d["mode"].num);
+        if (!d.has("mode") || !state_integer_in_range(d["mode"], 0.0, 0777.0)) return false;
+        entry.mode = static_cast<unsigned>(d["mode"].num);
     } else if (entry.type == "symlink") {
         if (!d.has("link") || !d["link"].is_string()) return false;
         entry.link_target = d["link"].string;
-        if (d.has("linkDirectory") && d["linkDirectory"].is_bool())
+        if (d.has("linkDirectory")) {
+            if (!d["linkDirectory"].is_bool()) return false;
             entry.link_directory = d["linkDirectory"].boolean;
+        }
     } else if (entry.type != "directory") {
         return false;
     }
-    if (d.has("mtime") && d["mtime"].is_string()) entry.local_mtime = d["mtime"].string;
+    if (d.has("mtime")) {
+        if (!d["mtime"].is_string()) return false;
+        entry.local_mtime = d["mtime"].string;
+    }
     return true;
 }
 
@@ -442,8 +462,8 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
         if (!filesystem::path_exists(path)) { error.clear(); return true; }
         return false;
     }
-    if (!d.is_object() || !d.has("schema") || !d["schema"].is_number() ||
-        static_cast<int>(d["schema"].num) != kTaskStateSchemaVersion ||
+    if (!d.is_object() || !d.has("schema") ||
+        !state_integer_in_range(d["schema"], kTaskStateSchemaVersion, kTaskStateSchemaVersion) ||
         !d.has("task") || !d["task"].is_string() || d["task"].string != task_name ||
         !d.has("key") || !d["key"].is_string()) {
         error = "invalid task state";
@@ -474,17 +494,46 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
     load_map("dependencies", state.dependencies);
     if (d.has("inputs") && d["inputs"].is_object()) {
         for (const auto& item : d["inputs"].object) {
+            std::string normalized;
+            if (!normalize_relative_pattern(item.first, normalized) || normalized != item.first) {
+                error = "invalid task state input path";
+                return false;
+            }
             const auto& value = item.second;
-            if (!value.is_object() || !value.has("type") || !value["type"].is_string()) continue;
+            if (!value.is_object() || !value.has("type") || !value["type"].is_string()) {
+                error = "invalid task state input entry";
+                return false;
+            }
             InputEntry entry;
             entry.type = value["type"].string;
+            if (value.has("mode")) {
+                if (!state_integer_in_range(value["mode"], 0.0, 0777.0)) {
+                    error = "invalid task state input mode";
+                    return false;
+                }
+                entry.mode = static_cast<unsigned>(value["mode"].num);
+            }
             if (entry.type == "file") {
-                if (!value.has("size") || !value["size"].is_number() || value["size"].num < 0 ||
-                    !value.has("sha256") || !value["sha256"].is_string()) continue;
+                const double max_u64 = static_cast<double>(std::numeric_limits<std::uint64_t>::max());
+                if (!value.has("size") || !state_integer_in_range(value["size"], 0.0, max_u64) ||
+                    !value.has("sha256") || !value["sha256"].is_string()) {
+                    error = "invalid task state file input";
+                    return false;
+                }
                 entry.size = static_cast<std::uint64_t>(value["size"].num);
                 entry.sha256 = value["sha256"].string;
-            } else if (value.has("link") && value["link"].is_string()) {
+            } else if (entry.type == "directory") {
+                entry.size = 0;
+                entry.sha256.clear();
+            } else if (entry.type == "symlink") {
+                if (!value.has("link") || !value["link"].is_string()) {
+                    error = "invalid task state symlink input";
+                    return false;
+                }
                 entry.link_target = value["link"].string;
+            } else {
+                error = "invalid task state input type";
+                return false;
             }
             state.inputs[item.first] = std::move(entry);
         }
@@ -492,7 +541,11 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
     if (d.has("outputs") && d["outputs"].is_array()) {
         for (const auto& item : d["outputs"].array) {
             OutputEntry entry;
-            if (output_entry_from_json(item, entry)) state.outputs.push_back(std::move(entry));
+            if (!output_entry_from_json(item, entry)) {
+                error = "invalid task state output entry";
+                return false;
+            }
+            state.outputs.push_back(std::move(entry));
         }
     }
     found = true;
@@ -526,10 +579,11 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
     for (const auto& item : state.inputs) {
         json::Document value = json::Document::make_object();
         value["type"] = item.second.type;
+        value["mode"] = static_cast<double>(item.second.mode);
         if (item.second.type == "file") {
             value["size"] = static_cast<double>(item.second.size);
             value["sha256"] = item.second.sha256;
-        } else if (!item.second.link_target.empty()) {
+        } else if (item.second.type == "symlink") {
             value["link"] = item.second.link_target;
         }
         inputs[item.first] = value;
@@ -776,14 +830,51 @@ private:
         spec.args = {"-c", command};
 #endif
         spec.cwd = root_;
-        const ProcessResult result = nift_run_process(spec, true, false, 1024 * 1024);
+        const fs::path probe_dir = root_ / ".nift" / "tasks" / "tmp";
+        std::error_code dir_ec;
+        fs::create_directories(probe_dir, dir_ec);
+        fs::path out_path, err_path;
+        ProcessResult result;
+        if (!dir_ec) {
+            const unsigned long long pid =
+#ifdef _WIN32
+                static_cast<unsigned long long>(GetCurrentProcessId());
+#else
+                static_cast<unsigned long long>(getpid());
+#endif
+            const auto id = runner_temp_counter.fetch_add(1, std::memory_order_relaxed);
+            out_path = probe_dir / ("probe-out-" + std::to_string(pid) + "-" + std::to_string(id));
+            err_path = probe_dir / ("probe-err-" + std::to_string(pid) + "-" + std::to_string(id));
+            spec.stdout_path = out_path.string();
+            spec.stderr_path = err_path.string();
+            result = nift_run_process(spec, false, false);
+        } else {
+            result = nift_run_process(spec, true, false);
+        }
         DigestWriter digest("nift-toolchain-probe-v1");
         digest.field("command", command);
         digest.field("launched", result.launched ? "1" : "0");
         digest.field("exit", std::to_string(result.exit_code));
-        digest.field("stdout", result.out);
-        digest.field("stderr", result.err);
         digest.field("error", result.error);
+        digest.field("captureLimitExceeded", result.capture_limit_exceeded);
+        auto digest_capture = [&](const char* label, const fs::path& path, const std::string& captured) {
+            if (!path.empty()) {
+                const auto hashed = nift::crypto::sha256_file(path);
+                if (hashed.ok()) {
+                    digest.field(std::string(label) + "Size", std::to_string(hashed.size));
+                    digest.field(std::string(label) + "Sha", nift::crypto::sha256_hex(hashed.digest));
+                } else {
+                    digest.field(std::string(label) + "Status", std::to_string(static_cast<int>(hashed.status)));
+                }
+                std::error_code remove_ec;
+                fs::remove(path, remove_ec);
+            } else {
+                digest.field(std::string(label) + "Size", std::to_string(captured.size()));
+                digest.field(std::string(label) + "Sha", sha256_text(captured));
+            }
+        };
+        digest_capture("stdout", out_path, result.out);
+        digest_capture("stderr", err_path, result.err);
         const std::string value = digest.hex();
         std::lock_guard<std::mutex> guard(probe_mutex_);
         probe_cache_[command] = value;
@@ -809,6 +900,7 @@ private:
                 reasons.push_back(Reason{"input-added", item.first, {}, {}});
             } else if (old->second.type != item.second.type ||
                        old->second.size != item.second.size ||
+                       old->second.mode != item.second.mode ||
                        old->second.sha256 != item.second.sha256 ||
                        old->second.link_target != item.second.link_target) {
                 reasons.push_back(Reason{"input-changed", item.first, {}, {}});
@@ -902,8 +994,19 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             value = env;
             set = true;
         }
-        fp.env_input_hashes[name] = set ? sha256_text(name + "=" + value)
-                                       : sha256_text(name + "=<unset>");
+        std::string framed;
+        if (set) {
+            framed = "set";
+            framed.push_back('\0');
+            framed += name;
+            framed.push_back('\0');
+            framed += value;
+        } else {
+            framed = "unset";
+            framed.push_back('\0');
+            framed += name;
+        }
+        fp.env_input_hashes[name] = sha256_text(framed);
     }
 
     for (const auto& probe : task.toolchain) {
@@ -913,7 +1016,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             fp.toolchain_hashes[probe] = run_toolchain_probe(probe);
     }
 
-    if (!collect_inputs(root_, task, fp.inputs, error)) return false;
+    if (!collect_inputs(root_, task, fp.inputs, error, cache_.root())) return false;
     for (const auto& item : fp.inputs)
         if (item.second.type == "file") fp.hashed_bytes += item.second.size;
 
@@ -923,6 +1026,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         config.field("command", task.command);
         config.field("script", task.script);
         config.field("scriptContent", fp.script_content_sha);
+        if (task.is_script()) config.field("scriptRuntime", "nift-script-runtime-v1");
         config.field("cwd", task.cwd);
         config.field("cache", task.cache ? "1" : "0");
         config.field("portable", task.portable ? "1" : "0");
@@ -961,9 +1065,12 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.inputs) {
         key_digest.field("inputPath", item.first);
         key_digest.field("inputType", item.second.type);
+        key_digest.field_u64("inputMode", item.second.mode);
         if (item.second.type == "file") {
             key_digest.field_u64("inputSize", item.second.size);
             key_digest.field("inputSha", item.second.sha256);
+        } else if (item.second.type == "directory") {
+            key_digest.field("inputDirectory", "1");
         } else {
             key_digest.field("inputLink", item.second.link_target);
             key_digest.field("inputSha", item.second.sha256);
@@ -1036,6 +1143,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             if (!display_chain.empty()) display_chain += " -> ";
             display_chain += name;
         }
+        out.report.reasons.push_back(Reason{"recursive", {}, node.name, {}});
         return finish_failure("recursive task invocation: " + display_chain, 1, "failed");
     }
 
@@ -1054,7 +1162,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     if (is_cancelled())
         return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
 
-    const bool incremental_eligible = task.cache || !task.outputs.empty();
+    const bool incremental_eligible = task.cache || !task.outputs.empty() || !task.inputs.empty();
     bool state_outputs_valid = false;
     if (has_previous && previous_state.key == fp.key) {
         std::string reason_path, reason_type;
@@ -1145,6 +1253,19 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     bool key_held = false;
     bool use_cache = task.cache && cache_enabled_;
     auto cancelled_cb = [] { return build_cancel::active() && build_cancel::requested(); };
+    auto mark_failed = [&](const std::string& message, int code, const std::string& status) {
+        if (use_cache && key_held) {
+            TaskCache::FailureRecord failure;
+            failure.status = status;
+            failure.exit_code = code > 0 ? code : 1;
+            failure.message = message;
+            failure.finished_unix_ns = unix_nanoseconds();
+            std::string failure_error;
+            cache_.write_failure(fp.key, failure, failure_error);
+        }
+        remove_task_state(root_, node.name);
+        return finish_failure(message, code, status);
+    };
 
     auto restore_manifest = [&](const CacheManifest& manifest, bool release_key,
                                 bool& restored) -> bool {
@@ -1159,20 +1280,25 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             !maintenance.lock(cache_.maintenance_lock_path(), LockMode::Shared,
                               cancelled_cb, maintenance_error)) {
             out.report.restore_ms = elapsed_ms(restore_start);
-            out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, maintenance_error});
+            if (!is_cancelled())
+                out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, maintenance_error});
             return false;
         }
+        if (is_cancelled()) { maintenance.unlock(); return false; }
         if (release_key && key_lock.held()) key_lock.unlock();
         const bool ok = restore_outputs(root_, task, manifest, cache_,
                                         has_previous ? previous_state.outputs
                                                      : std::vector<OutputEntry>{},
-                                        artifacts, bytes_read, bytes_written, restore_error);
+                                        artifacts, bytes_read, bytes_written, restore_error,
+                                        cancelled_cb);
         maintenance.unlock();
         out.report.restore_ms = elapsed_ms(restore_start);
         if (!ok) {
-            out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, restore_error});
+            if (!is_cancelled())
+                out.report.reasons.push_back(Reason{"cache-corrupt", {}, {}, restore_error});
             return false;
         }
+        if (is_cancelled()) return false;
         out.report.artifacts_restored = static_cast<long long>(artifacts);
         out.report.bytes_read += static_cast<long long>(bytes_read);
         out.report.bytes_written += static_cast<long long>(bytes_written);
@@ -1222,9 +1348,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     if (use_cache) {
         const Clock::time_point lookup_start = Clock::now();
         std::string lock_error;
+        const long long wait_begin = unix_nanoseconds();
         bool acquired = key_lock.try_lock(cache_.key_lock_path(fp.key), LockMode::Exclusive, lock_error);
         bool contended = false;
-        const long long wait_begin = unix_nanoseconds();
         if (!acquired && lock_error.empty()) {
             contended = true;
             if (!key_lock.lock(cache_.key_lock_path(fp.key), LockMode::Exclusive,
@@ -1253,6 +1379,10 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                     if (load_manifest_checked(manifest, load_error)) {
                         bool restored = false;
                         restore_manifest(manifest, true, restored);
+                        if (is_cancelled()) {
+                            remove_task_state(root_, node.name);
+                            return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+                        }
                         if (restored) {
                             out.report.cache_lookup_ms = elapsed_ms(lookup_start);
                             key_held = key_lock.held();
@@ -1299,6 +1429,10 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                 if (load_manifest_checked(manifest, load_error)) {
                     bool restored = false;
                     restore_manifest(manifest, true, restored);
+                    if (is_cancelled()) {
+                        remove_task_state(root_, node.name);
+                        return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+                    }
                     if (restored) {
                         out.report.cache_lookup_ms = elapsed_ms(lookup_start);
                         key_held = key_lock.held();
@@ -1369,6 +1503,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
 #endif
     }
+    spec.own_process_group = true;
     spec.cwd = working_directory;
     for (const auto& item : task.env) spec.env[item.first] = item.second;
     std::string final_stack;
@@ -1412,20 +1547,6 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     remove_ec.clear();
     fs::remove(stderr_path, remove_ec);
 
-    auto mark_failed = [&](const std::string& message, int code, const std::string& status) {
-        if (use_cache && key_held) {
-            TaskCache::FailureRecord failure;
-            failure.status = status;
-            failure.exit_code = code > 0 ? code : 1;
-            failure.message = message;
-            failure.finished_unix_ns = unix_nanoseconds();
-            std::string failure_error;
-            cache_.write_failure(fp.key, failure, failure_error);
-        }
-        remove_task_state(root_, node.name);
-        return finish_failure(message, code, status);
-    };
-
     if (is_cancelled())
         return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     if (!result.launched || result.exit_code != 0) {
@@ -1434,6 +1555,21 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             : "task exited with status " + std::to_string(result.exit_code);
         const int code = result.exit_code > 0 ? result.exit_code : 1;
         return mark_failed(message, code, "failed");
+    }
+    // Revalidate the complete fingerprint after execution: an input, script or
+    // environment change racing with the task must not publish a mismatched
+    // result under the pre-execution key.
+    {
+        TaskReport recheck_report;
+        Fingerprint recheck_fp;
+        std::string recheck_error;
+        if (!compute_fingerprint(node, previous_state, has_previous, recheck_report,
+                                 recheck_fp, recheck_error))
+            return mark_failed("cannot revalidate task inputs after execution: " + recheck_error,
+                               1, "failed");
+        if (recheck_fp.key != fp.key)
+            return mark_failed("task inputs changed during execution; result not cached",
+                               1, "failed");
     }
 
     const Clock::time_point collect_start = Clock::now();
@@ -1458,18 +1594,24 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             publish_objects = false;
         }
     }
+    if (is_cancelled())
+        return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     SnapshotStatus snapshot = SnapshotStatus::Ok;
     if (!task.outputs.empty()) {
         snapshot = collect_outputs(root_, task, publish_objects ? &cache_ : nullptr,
                                    publish_objects, outputs, published_bytes,
-                                   collect_error, skip_reason);
+                                   collect_error, skip_reason, cache_.root());
     }
     out.report.hashing_ms += elapsed_ms(collect_start);
     out.report.bytes_written += static_cast<long long>(published_bytes);
+    if (is_cancelled())
+        return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     if (snapshot == SnapshotStatus::MissingLiteralOutput || snapshot == SnapshotStatus::IoError)
         return mark_failed(collect_error.empty() ? "failed to collect task outputs" : collect_error,
                            1, "failed");
     if (snapshot == SnapshotStatus::Unsafe) {
+        if (is_cancelled())
+            return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
         diagnostic(skip_reason.empty() ? "task outputs cannot be cached safely" : skip_reason);
         remove_task_state(root_, node.name);
         out.report.status = "executed";
@@ -1484,14 +1626,19 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     }
 
     if (!task.outputs.empty()) {
+        if (is_cancelled())
+            return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
         std::string stale_error;
         if (!remove_stale_outputs(root_, task,
                                   has_previous ? previous_state.outputs
                                                : std::vector<OutputEntry>{},
                                   outputs, stale_error))
             return mark_failed(stale_error, 1, "failed");
+        if (is_cancelled())
+            return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     }
 
+    bool manifest_published = false;
     if (task.cache && use_cache && key_held && publish_lock_held && !is_cancelled()) {
         const Clock::time_point publish_start = Clock::now();
         CacheManifest manifest;
@@ -1517,15 +1664,24 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         if (!cache_.write_manifest(manifest, publish_error))
             diagnostic("cannot publish task cache entry for '" + node.name + "': " + publish_error);
         else {
+            manifest_published = true;
             cache_.clear_failure(fp.key);
             cache_.touch_entry(fp.key, unix_seconds(), publish_error);
         }
         publish_lock.unlock();
         publish_lock_held = false;
         out.report.publish_ms = elapsed_ms(publish_start);
+        if (is_cancelled()) {
+            if (manifest_published) invalidate_entry();
+            return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
+        }
     }
 
     if (task.cache || !task.inputs.empty() || !task.outputs.empty()) {
+        if (is_cancelled()) {
+            if (manifest_published) invalidate_entry();
+            return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
+        }
         TaskState state;
         state.task = node.name;
         state.key = fp.key;
@@ -1547,6 +1703,10 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.last_duration_ms = execute_ms;
         std::string state_write_error;
         if (!write_task_state(root_, state, state_write_error)) diagnostic(state_write_error);
+    }
+    if (is_cancelled()) {
+        if (manifest_published) invalidate_entry();
+        return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     }
 
     out.report.status = "executed";
@@ -1624,6 +1784,7 @@ void print_explanation(const TaskReport& report) {
 
 bool parse_run_options(int argc, char** argv, int start_index, const Config& config,
                        RunOptions& options, std::string& error, bool& want_help) {
+    (void)config;
     want_help = false;
     bool literal = false;
     std::vector<std::string> positional;
@@ -1641,6 +1802,7 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
             if (arg == "--fail-fast") { options.fail_fast = true; options.keep_going = false; continue; }
             if (arg == "--list") { options.list_only = true; continue; }
             if (arg == "--graph") { options.graph_only = true; continue; }
+            if (arg == "--roots" || arg == "--multi-root") { options.roots_mode = true; continue; }
             if (arg == "--help" || arg == "-h") { want_help = true; continue; }
             if (arg.rfind("--jobs=", 0) == 0) {
                 if (!parse_positive_int(arg.substr(7), 1, 4096, options.workers)) {
@@ -1685,18 +1847,27 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
         else positional.push_back(arg);
     }
     if (positional.empty()) {
+        if (options.roots_mode && !after.empty()) {
+            error = "--roots requires at least one task name";
+            return false;
+        }
         options.forwarded = after;
         return true;
     }
-    bool all_tasks = positional.size() > 1;
-    if (all_tasks) {
-        for (const auto& name : positional)
-            if (!config.tasks.count(name)) { all_tasks = false; break; }
-    }
-    if (after.empty() && all_tasks) {
+    if (options.roots_mode) {
         options.roots = positional;
+        if (!after.empty()) {
+            if (positional.size() != 1) {
+                error = "cannot forward arguments to multiple root tasks";
+                return false;
+            }
+            options.forwarded = after;
+        }
         return true;
     }
+    // Backward compatibility: `nift run <task> [args...]` always runs one task
+    // and forwards remaining positional words, even if a word matches another
+    // configured task name. Multiple roots require --roots.
     options.roots.push_back(positional.front());
     for (std::size_t i = 1; i < positional.size(); ++i) options.forwarded.push_back(positional[i]);
     options.forwarded.insert(options.forwarded.end(), after.begin(), after.end());
@@ -1939,7 +2110,10 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     const bool advanced_option = options.force || options.dry_run || options.explain ||
         options.json || options.no_cache || options.keep_going || options.workers != 0 ||
         !options.cache_dir_override.empty() || options.graph_only;
-    if (options.roots.size() == 1 && !advanced_option) {
+    const char* env_cache_limit = std::getenv("NIFT_TASK_CACHE_MAX_BYTES");
+    const bool cache_limit_configured = config.task_cache_max_bytes > 0 ||
+        (env_cache_limit != nullptr && *env_cache_limit != '\0');
+    if (options.roots.size() == 1 && !advanced_option && !cache_limit_configured) {
         const auto found = config.tasks.find(options.roots.front());
         if (found == config.tasks.end()) {
             console::error("unknown task '" + options.roots.front() + "'");
@@ -2087,6 +2261,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 rt.report.reasons.push_back(Reason{
                     failed_status == "cancelled" ? "cancelled" : "dependency-failed",
                     {}, failed_name, {}});
+                rt.report.exit_code = failed_status == "cancelled"
+                    ? build_cancel::exit_code() : 1;
                 rt.success = false;
                 ++done_count;
                 queue.push_back(dep_idx);
@@ -2123,6 +2299,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             rt.report.reasons.push_back(Reason{
                 cancelled ? "cancelled" : (fail_fast_stop ? "fail-fast" : "unresolved-dependencies"),
                 {}, {}, {}});
+            rt.report.exit_code = cancelled ? build_cancel::exit_code() : 1;
             rt.success = false;
             ++done_count;
         }
@@ -2169,14 +2346,14 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 const int idx = *it;
                 auto& rt = runtime[static_cast<std::size_t>(idx)];
                 if (rt.state != 1) { it = ready_queue.erase(it); continue; }
-                if (running >= workers) { ++it; continue; }
+                if (running >= workers) break;
                 const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
                 const int cpu = def.resources.cpu;
                 const long long memory = def.resources.memory_mb;
                 const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
                 const bool memory_ok = memory_budget <= 0 ||
                                        used_memory + memory <= memory_budget || running == 0;
-                if (!cpu_ok || !memory_ok) { ++it; continue; }
+                if (!cpu_ok || !memory_ok) break;
                 rt.state = 2;
                 rt.report.queue_ms = elapsed_ms(rt.ready_time);
                 ++running;
@@ -2224,31 +2401,41 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     cv.notify_all();
     for (auto& thread : threads) if (thread.joinable()) thread.join();
 
-    if (max_bytes > 0 && !options.dry_run) {
-        std::error_code cache_ec;
-        if (fs::exists(runner.cache().root(), cache_ec)) {
-            std::string prune_error;
-            const auto prune_result = runner.cache().prune(max_bytes, false, prune_error);
-            if (!prune_error.empty())
-                runner.diagnostic("automatic task cache prune failed: " + prune_error);
-            for (const auto& warning : prune_result.warnings)
-                runner.diagnostic("task cache prune: " + warning);
-        }
-    }
-
     std::vector<TaskReport> reports;
     reports.reserve(graph.topo_order.size());
     for (int idx : graph.topo_order)
         reports.push_back(runtime[static_cast<std::size_t>(idx)].report);
     bool all_success = true;
     for (const auto& report : reports) if (!report.success) { all_success = false; break; }
+    if (max_bytes > 0 && !options.dry_run && all_success && !cancelled_state) {
+        std::error_code cache_ec;
+        if (fs::exists(runner.cache().root(), cache_ec)) {
+            std::string prune_error;
+            const auto prune_result = runner.cache().prune(
+                max_bytes, false, prune_error,
+                [] { return build_cancel::active() && build_cancel::requested(); });
+            if (!prune_error.empty()) {
+                if (prune_error == "cancelled") cancelled_state = true;
+                else runner.diagnostic("automatic task cache prune failed: " + prune_error);
+            }
+            for (const auto& warning : prune_result.warnings)
+                runner.diagnostic("task cache prune: " + warning);
+        }
+    }
     int exit_code = all_success ? 0 : (first_failure_exit > 0 ? first_failure_exit : 1);
     if (cancelled_state) exit_code = build_cancel::exit_code();
     const long long total_ms = elapsed_ms(run_start);
 
     if (options.json) {
         if (reports.size() == 1) {
-            std::cout << report_to_json(reports.front()).dump(2) << "\n";
+            json::Document single = report_to_json(reports.front());
+            const auto diagnostics = runner.diagnostics();
+            if (!diagnostics.empty()) {
+                json::Document diag = json::Document::make_array();
+                for (const auto& item : diagnostics) diag.push_back(item);
+                single["diagnostics"] = diag;
+            }
+            std::cout << single.dump(2) << "\n";
         } else {
             json::Document d = json::Document::make_object();
             json::Document tasks = json::Document::make_array();
@@ -2295,18 +2482,14 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
 }
 
 int run_cache_command(int argc, char** argv) {
-    const std::string subcommand = argc > 2 ? argv[2] : "status";
-    if (subcommand != "status" && subcommand != "verify" &&
-        subcommand != "prune" && subcommand != "clean") {
-        console::error("unknown cache command '" + subcommand +
-                       "' (expected status, verify, prune or clean)");
-        return 1;
-    }
+    build_cancel::Scope cancel_scope;
+    const auto cancelled = [] { return build_cancel::active() && build_cancel::requested(); };
+    std::string subcommand;
     RunOptions options;
     bool all_namespaces = false;
     bool max_bytes_set = false;
     long long max_bytes_override = 0;
-    for (int i = 3; i < argc; ++i) {
+    for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--json") { options.json = true; continue; }
         if (arg == "--all-namespaces") { all_namespaces = true; continue; }
@@ -2340,7 +2523,21 @@ int run_cache_command(int argc, char** argv) {
             max_bytes_set = true;
             continue;
         }
-        console::error("unknown cache option '" + arg + "'");
+        if (!arg.empty() && arg[0] == '-') {
+            console::error("unknown cache option '" + arg + "'");
+            return 1;
+        }
+        if (!subcommand.empty()) {
+            console::error("unexpected cache argument '" + arg + "'");
+            return 1;
+        }
+        subcommand = arg;
+    }
+    if (subcommand.empty()) subcommand = "status";
+    if (subcommand != "status" && subcommand != "verify" &&
+        subcommand != "prune" && subcommand != "clean") {
+        console::error("unknown cache command '" + subcommand +
+                       "' (expected status, verify, prune or clean)");
         return 1;
     }
     fs::path root = find_project_root(false);
@@ -2396,7 +2593,7 @@ int run_cache_command(int argc, char** argv) {
         return 0;
     }
     if (subcommand == "verify") {
-        const auto result = cache.verify(true, all_namespaces);
+        const auto result = cache.verify(true, all_namespaces, cancelled);
         if (options.json) {
             json::Document d = json::Document::make_object();
             d["ok"] = result.ok;
@@ -2415,8 +2612,8 @@ int run_cache_command(int argc, char** argv) {
         return result.ok ? 0 : 1;
     }
     if (subcommand == "prune") {
-        const long long limit = max_bytes_set ? max_bytes_override : max_bytes;
-        const auto result = cache.prune(limit, all_namespaces, error);
+        const long long limit = max_bytes_set ? max_bytes_override : -1;
+        const auto result = cache.prune(limit, all_namespaces, error, cancelled);
         if (!error.empty()) { console::error(error); return 1; }
         if (options.json) {
             json::Document d = json::Document::make_object();
@@ -2436,7 +2633,7 @@ int run_cache_command(int argc, char** argv) {
         return 0;
     }
     if (subcommand == "clean") {
-        if (!cache.clean(all_namespaces, error)) { console::error(error); return 1; }
+        if (!cache.clean(all_namespaces, error, cancelled)) { console::error(error); return 1; }
         if (options.json) {
             json::Document d = json::Document::make_object();
             d["cleaned"] = true;

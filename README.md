@@ -214,7 +214,7 @@ nift init --tasks      # create a task-only project (no website content needed)
 nift tasks             # list configured tasks (--json, --graph)
 nift run               # list configured tasks
 nift run build         # run a task or a dependency graph from the project root
-nift run build test    # run multiple root tasks in one invocation
+nift run --roots build test  # run multiple root tasks in one invocation
 nift run test -- -k fast
 nift run test --dry-run --explain
 nift run test --json
@@ -223,7 +223,9 @@ nift cache status      # inspect, verify, prune or clean the local cache
 
 Tasks run as shell commands or native Nift scripts, so quoting, arguments,
 pipelines, redirection and conditional commands work as they do in the platform
-shell. Declared tasks add dependency ordering, worker/resource-limited parallel
+shell. Multiple root tasks require `--roots`; without it, `nift run <task>
+[args...]` keeps the historical single-task forwarding semantics (remaining
+words are passed to the task even if they match other task names). Declared tasks add dependency ordering, worker/resource-limited parallel
 execution, incremental skipping, deterministic content-addressed result caching
 (including outputless checks), verified artifact restoration, shared caches across
 Git worktrees, in-flight deduplication across concurrent processes, structured

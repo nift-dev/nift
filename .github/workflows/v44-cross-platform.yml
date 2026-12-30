@@ -112,6 +112,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: make -C nift -j2
+      - name: v4.25 task runner cross-platform
+        timeout-minutes: 10
+        if: runner.os != 'Windows'
+        run: make -C nift test-v425-task-runner-crossplatform
+      - name: v4.25 task runner cross-platform on Windows
+        timeout-minutes: 10
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make -C nift test-v425-task-runner-crossplatform
       - name: v4.4 execution shell + language foundation
         timeout-minutes: 6
         if: runner.os != 'Windows'

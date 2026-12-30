@@ -126,7 +126,9 @@ static void kill_stage_tree(pid_t root){
     }
     for(auto it=tree.rbegin();it!=tree.rend();++it)kill(*it,SIGKILL);
 #else
-    kill(root,SIGKILL);
+    const pid_t group = getpgid(root);
+    if (group > 0 && group != getpgrp()) kill(-group, SIGKILL);
+    kill(root, SIGKILL);
 #endif
 }
 // Reads the whole capture through its descriptor, from offset 0. With a
@@ -174,10 +176,18 @@ static std::string exec_failure_message(const ProcessSpec& spec,const PreparedPr
 #ifndef _WIN32
 namespace {
 std::atomic<pid_t> foreground_group{0};
+std::atomic<int> foreground_signal{0};
+std::atomic<int> foreground_signal_count{0};
 extern "C" void forward_foreground_signal(int sig) {
     const pid_t group = foreground_group.load(std::memory_order_relaxed);
-    if (group > 0) kill(-group, sig);
-    if (sig == SIGTSTP) raise(SIGSTOP);
+    if (sig == SIGTSTP || sig == SIGCONT) {
+        if (group > 0) kill(-group, sig);
+        if (sig == SIGTSTP) raise(SIGSTOP);
+        return;
+    }
+    const int count = foreground_signal_count.fetch_add(1, std::memory_order_relaxed) + 1;
+    foreground_signal.store(sig, std::memory_order_relaxed);
+    if (group > 0) kill(-group, count > 1 ? SIGKILL : sig);
 }
 }
 #endif
@@ -193,7 +203,8 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     const bool foreground = specs.size()==1 && specs[0].foreground_terminal;
     struct sigaction ig{}, otto{}, otin{};
     struct sigaction forwarder{}, old_term{}, old_hup{}, old_tstp{}, old_cont{}, old_int{}, old_quit{};
-    if(foreground){ forwarder.sa_handler=forward_foreground_signal;
+    if(foreground){ foreground_signal.store(0); foreground_signal_count.store(0);
+        forwarder.sa_handler=forward_foreground_signal;
         sigaction(SIGTERM,&forwarder,&old_term); sigaction(SIGHUP,&forwarder,&old_hup);
         sigaction(SIGTSTP,&forwarder,&old_tstp); sigaction(SIGCONT,&forwarder,&old_cont);
         sigaction(SIGINT,&forwarder,&old_int); sigaction(SIGQUIT,&forwarder,&old_quit); }
@@ -207,7 +218,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     std::vector<std::string> stage_errors(specs.size());
     for(size_t i=0;i<specs.size();++i){int pp[2]={-1,-1};if(i+1<specs.size()&&(nift_process_test_fail("pipe",i)||!nift_process_pipe(pp))){r.error="pipe failed";break;}int report[2]={-1,-1};if(!nift_process_pipe(report))report[0]=report[1]=-1;const bool fail_in=nift_process_test_fail("dup2-in",i), fail_out=nift_process_test_fail("dup2-out",i), fail_err=nift_process_test_fail("dup2-err",i);pid_t pid=nift_process_test_fail("fork",i)?-1:fork();if(pid<0){if(pp[0]>=0)close(pp[0]);if(pp[1]>=0)close(pp[1]);if(report[0]>=0)close(report[0]);if(report[1]>=0)close(report[1]);r.error="fork failed";break;}if(pid==0){
             if (report[0] >= 0) close(report[0]);
-            if(specs[i].foreground_terminal)setpgid(0,0);
+            if(specs[i].foreground_terminal||specs[i].own_process_group)setpgid(0,0);
             if (!specs[i].cwd.empty() && chdir(specs[i].cwd.c_str()) != 0) PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupChdir);
             if(prev>=0){if(!nift_process_dup2(prev,STDIN_FILENO,fail_in))PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupRedirect);}else if(!specs[i].stdin_path.empty()){int fd=open(specs[i].stdin_path.c_str(),O_RDONLY);if(fd<0)PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupStdin);if(!nift_process_dup2(fd,STDIN_FILENO,fail_in))PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupRedirect);if(fd!=STDIN_FILENO)close(fd);}
             if(i+1<specs.size()){if(!nift_process_dup2(pp[1],STDOUT_FILENO,fail_out))PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupRedirect);}else if(!specs[i].stdout_path.empty()){int fl=O_WRONLY|O_CREAT|(specs[i].append_stdout?O_APPEND:O_TRUNC);int fd=open(specs[i].stdout_path.c_str(),fl,0666);if(fd<0)PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupStdout);if(!nift_process_dup2(fd,STDOUT_FILENO,fail_out))PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupRedirect);if(fd!=STDOUT_FILENO)close(fd);}else if(capture){if(!nift_process_dup2(ofd,STDOUT_FILENO,fail_out))PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupRedirect);}
@@ -232,6 +243,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
             }
         }
         if(specs[i].foreground_terminal&&isatty(STDIN_FILENO)){ setpgid(pid,pid); tcsetpgrp(STDIN_FILENO,pid); }
+        else if(specs[i].own_process_group)setpgid(pid,pid);
         if (prev >= 0) close(prev);
         if (pp[1] >= 0) close(pp[1]);
         prev = pp[0];
@@ -302,17 +314,49 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     } else if (foreground && pids.size() == 1) {
         // Foreground job control: when the child stops (Ctrl-Z), give the
         // terminal back and stop with it; on SIGCONT re-foreground the child.
+        // A forwarded first signal starts a bounded grace period; a second
+        // signal or an ignored signal escalates to SIGKILL for the group so a
+        // legacy task cannot hang forever while Nift remains alive.
+        const auto grace = std::chrono::milliseconds(2000);
+        auto deadline = std::chrono::steady_clock::time_point::max();
+        int first_signal = 0;
+        bool escalated = false;
+        bool polling = false;
         for (;;) {
-            int st = 0; pid_t done = -1;
-            do { done = waitpid(pids[0], &st, WUNTRACED); } while (done < 0 && errno == EINTR);
+            int st = 0;
+            const int flags = WUNTRACED | (polling ? WNOHANG : 0);
+            pid_t done = waitpid(pids[0], &st, flags);
             if (done == pids[0] && WIFSTOPPED(st)) {
                 if (isatty(STDIN_FILENO)) tcsetpgrp(STDIN_FILENO, getpgrp());
                 raise(SIGSTOP);
                 if (isatty(STDIN_FILENO)) tcsetpgrp(STDIN_FILENO, pids[0]);
                 continue;
             }
-            stage_status[0] = st;
-            break;
+            if (done == pids[0]) {
+                if (escalated && WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL && first_signal > 0)
+                    stage_status[0] = first_signal;
+                else
+                    stage_status[0] = st;
+                break;
+            }
+            int count = foreground_signal_count.load(std::memory_order_relaxed);
+            if (count > 0 && first_signal == 0) {
+                first_signal = foreground_signal.load(std::memory_order_relaxed);
+                deadline = std::chrono::steady_clock::now() + grace;
+                polling = true;
+            }
+            if (count > 1 || (first_signal > 0 &&
+                              std::chrono::steady_clock::now() >= deadline)) {
+                const pid_t group = foreground_group.load(std::memory_order_relaxed);
+                if (group > 0) {
+                    kill(-group, SIGKILL);
+                    escalated = true;
+                }
+                polling = true;
+            }
+            if (done < 0 && errno == EINTR) continue;
+            if (done < 0 && errno != ECHILD) { stage_status[0] = 1; break; }
+            if (done == 0) usleep(10000);
         }
     } else if (build_cancel::active()) {
         std::vector<bool> reaped(pids.size(), false);
@@ -369,6 +413,8 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     if (ofd >= 0) close(ofd);
     if (efd >= 0) close(efd);
     if(foreground) { foreground_group.store(0, std::memory_order_relaxed);
+        foreground_signal.store(0, std::memory_order_relaxed);
+        foreground_signal_count.store(0, std::memory_order_relaxed);
         sigaction(SIGTERM,&old_term,nullptr); sigaction(SIGHUP,&old_hup,nullptr);
         sigaction(SIGTSTP,&old_tstp,nullptr); sigaction(SIGCONT,&old_cont,nullptr);
         sigaction(SIGINT,&old_int,nullptr); sigaction(SIGQUIT,&old_quit,nullptr); }

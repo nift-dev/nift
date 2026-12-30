@@ -3,6 +3,7 @@
 #include "TaskDefinition.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -17,14 +18,16 @@ std::string host_platform_signature();
 std::string file_mtime_signature(const std::filesystem::path& path);
 
 bool collect_inputs(const std::filesystem::path& root, const TaskDefinition& task,
-                    std::map<std::string, InputEntry>& entries, std::string& error);
+                    std::map<std::string, InputEntry>& entries, std::string& error,
+                    const std::filesystem::path& excluded_cache_root = {});
 
 enum class SnapshotStatus { Ok, MissingLiteralOutput, Unsafe, IoError };
 
 SnapshotStatus collect_outputs(const std::filesystem::path& root, const TaskDefinition& task,
                                TaskCache* cache, bool publish_objects,
                                std::vector<OutputEntry>& entries, std::uint64_t& bytes_written,
-                               std::string& error, std::string& skip_reason);
+                               std::string& error, std::string& skip_reason,
+                               const std::filesystem::path& excluded_cache_root = {});
 
 bool outputs_match_state(const std::filesystem::path& root,
                          const std::vector<OutputEntry>& outputs,
@@ -41,7 +44,8 @@ bool restore_outputs(const std::filesystem::path& root, const TaskDefinition& ta
                      const std::vector<OutputEntry>& previous_outputs,
                      std::uint64_t& artifacts_restored,
                      std::uint64_t& bytes_read, std::uint64_t& bytes_written,
-                     std::string& error);
+                     std::string& error,
+                     const std::function<bool()>& cancelled = {});
 
 bool remove_stale_outputs(const std::filesystem::path& root, const TaskDefinition& task,
                           const std::vector<OutputEntry>& previous_outputs,

@@ -59,7 +59,7 @@ nift tasks                 # list configured tasks
 nift tasks --json
 nift tasks --graph
 nift run build
-nift run build test        # multiple root tasks in one invocation
+nift run --roots build test  # multiple root tasks in one invocation
 nift run test --force
 nift run test --dry-run
 nift run test --explain
@@ -126,16 +126,20 @@ Task graphs are validated before execution:
 - Independent tasks run concurrently; `--jobs N`/`--workers N` and
   `task-workers` cap concurrency (default: hardware concurrency, or 1 if
   unknown).
-- Multiple root tasks may be requested in one `nift run` invocation.
+- Multiple root tasks may be requested explicitly with `nift run --roots task1 task2`. Without `--roots`, `nift run task [args...]` preserves historical single-task argument forwarding (remaining words are arguments to the task, even if they match other task names).
 - Failures prevent dependants from running. The default is fail-fast;
   `--keep-going` lets independent work finish. Exit codes propagate.
 - `task-cpu-budget` and `task-memory-budget-mb` schedule ready tasks against
   declared resource estimates. These are **estimates for scheduling**, not
-  enforced OS memory limits or cgroups.
+  enforced OS memory limits or cgroups. Ready work is kept in order so a large
+  ready task is not indefinitely starved behind continuous small tasks.
 - SIGINT/SIGTERM request cooperative cancellation, terminate child process
   groups, leave no successful cache entry and exit 130/143. A second signal
   terminates immediately. Kernel file locks are released automatically after
-  SIGKILL, so a later invocation recovers without manual lock cleanup.
+  SIGKILL, so a later invocation recovers without manual lock cleanup. Legacy
+  command-string tasks forwarding the terminal also forward the first signal to
+  the task process group and escalate to forced termination if it is ignored
+  (or on a second signal).
 
 A simple, uncached string task with no graph or advanced options keeps the
 v4.24 fast path and forwarding semantics.
@@ -167,8 +171,14 @@ irrelevant timestamps. It includes:
 - command text or script path and script file content;
 - declared and forwarded arguments;
 - hashes of `env` values and `envInputs` values (values are not stored);
-- declared `toolchain` probe output hashes;
-- every input path, type, size and content hash (symlink target for symlinks);
+- declared `toolchain` probe output hashes (streamed without a 1 MiB capture
+  truncation/race; probe stdout and stderr are both included);
+- every input path, type, size, content hash and relevant permission mode
+  (symlink target for symlinks; directory entries record existence and empty
+  directories; configured task-cache directories are excluded from recursive
+  scans);
+- script-runtime compatibility domain (`nift-script-runtime-v1`, bumped on
+  incompatible script semantic changes);
 - dependency result fingerprints;
 - host platform/architecture/pointer width;
 - the absolute project root only when `portable: false`;
@@ -192,8 +202,10 @@ Restoration:
   then installs them atomically;
 - preserves executable file mode bits, directory structure, empty directories
   and symlinks (as symlinks);
-- removes stale task-owned outputs no longer in the restored manifest, without
-  deleting unrelated files;
+- removes stale task-owned outputs from the previous recorded local task state
+  that are no longer in the restored manifest, without deleting unrelated files
+  (if local task state was deleted, Nift conservatively does not delete unknown
+  files in output directories; clean the declared output directory if needed);
 - refuses paths traversing symlinked directories, escaping the project,
   addressing `.nift`/`.git`, or overlapping non-directory entries;
 - falls back to execution with a `cache-corrupt` reason and removes the invalid
@@ -225,7 +237,7 @@ Configure a shared cache explicitly:
 ```
 
 Or use `NIFT_TASK_CACHE_DIR`, `NIFT_TASK_CACHE_MAX_BYTES`, or
-`nift run --cache-dir PATH` / `nift cache --cache-dir PATH`.
+`nift run --cache-dir PATH` / `nift cache [status] --cache-dir PATH`.
 
 Cache namespaces isolate projects sharing one cache directory. Without
 `task-cache-namespace`, the default namespace is derived from the Git common
@@ -265,22 +277,33 @@ nift cache prune [--max-bytes N] [--json] [--all-namespaces]
 nift cache clean [--json] [--all-namespaces]
 ```
 
-- `status` reports entries, objects, sizes, namespace and limit.
+- `status` reports entries, object counts and sizes for the current namespace
+  and the configured limit (a shared store may also contain other namespaces).
 - `verify` checks manifest validity and object digests; exits non-zero and
   lists problems when corruption is detected. By default it checks the current
   namespace; `--all-namespaces` checks every namespace in the store.
-- `prune` removes unreferenced objects and least-recently-used entries until
-  the configured/per-command byte limit is met, skipping entries with active
-  key locks.
+- `prune` removes globally unreferenced objects and least-recently-used entries
+  from the selected namespace (or all namespaces with `--all-namespaces`) until
+  the configured/per-command logical byte limit is met, skipping entries with
+  active key locks. Limits are **best-effort per namespace** by default:
+  another namespace's entries are never evicted, and shared objects remain
+  while another namespace references them, so physical store usage can exceed a
+  small namespace limit. Pass `--all-namespaces` to apply a limit across the
+  whole store, and `--max-bytes 0` to explicitly disable the limit for that
+  invocation.
 - `clean` removes entries/failures for the current namespace (or all with
   `--all-namespaces`) and garbage-collects unreferenced objects.
 
 `task-cache-max-bytes` sets the default storage bound (0 = unlimited). When a
 positive limit is configured, a successful task invocation runs an automatic
-`prune` pass after all tasks finish (still under maintenance/key locks, skipping
-active entries); `nift cache prune` remains available for explicit maintenance
-and byte-limit overrides. Users always control where caches live and how much
-disk space they consume.
+namespace-local `prune` pass after all tasks finish (still under maintenance/key
+locks, skipping active entries and honouring cancellation). Failed, cancelled
+and dry-run invocations do not auto-prune; invocations with a configured limit
+use the general scheduler path. The limit is best-effort, not a strict disk
+quota: concurrent work, shared objects, other namespaces, and pending writes
+can leave physical usage above the configured value. `nift cache prune` remains
+available for explicit maintenance and byte-limit overrides. Users always
+control where caches live and how much disk space they consume.
 
 ## Reports, dry-run and explainability
 
@@ -302,7 +325,8 @@ Reason types include `first-run`, `input-added`, `input-changed`,
 `input-removed`, `output-missing`, `output-modified`, `arguments-changed`,
 `environment-changed`, `toolchain-changed`, `dependency-changed`,
 `task-config-changed`, `platform-changed`, `cache-corrupt`, `dependency-failed`,
-`in-flight-failed`, `fail-fast`, `cancelled` and `unresolved-dependencies`.
+`in-flight-failed`, `fail-fast`, `cancelled`, `unresolved-dependencies` and
+`recursive`. Blocked/skipped/cancelled task reports carry a nonzero exit code.
 
 `estimated_saved_ms` is the historical duration of reused work; it is **not** a
 claim of wall-clock speedup in a parallel workflow. `critical_path_ms` is a
@@ -311,7 +335,9 @@ optimisation target.
 
 `--dry-run` previews execution/restoration without running commands, creating
 outputs, task state or cache entries. Toolchain probes are not executed during
-dry-run, so a dry-run classification can differ if a probe result is stale.
+dry-run and are treated as unprobed placeholders, so tasks with declared
+`toolchain` probes report a cache miss with `toolchain-changed` in dry-run even
+when they would be cache hits on a real invocation.
 `--explain` prints human-readable cache/execution reasons.
 
 ## Examples

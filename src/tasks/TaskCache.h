@@ -16,8 +16,9 @@ inline constexpr int kTaskStateSchemaVersion = 1;
 inline constexpr const char* kTaskKeyDomain = "nift-task-key-v1";
 
 struct InputEntry {
-    std::string type = "file";   // file, symlink, missing
+    std::string type = "file";   // file, directory, symlink
     std::uint64_t size = 0;
+    unsigned mode = 0;
     std::string sha256;
     std::string link_target;
 };
@@ -172,15 +173,19 @@ public:
         std::vector<std::string> problems;
         std::vector<std::string> invalid_entries;
     };
-    VerifyResult verify(bool include_objects = true, bool all_namespaces = false) const;
+    VerifyResult verify(bool include_objects = true, bool all_namespaces = false,
+                        const std::function<bool()>& cancelled = {}) const;
     struct PruneResult {
         std::uint64_t removed_entries = 0;
         std::uint64_t removed_objects = 0;
         std::uint64_t freed_bytes = 0;
         std::vector<std::string> warnings;
     };
-    PruneResult prune(long long max_bytes, bool all_namespaces, std::string& error) const;
-    bool clean(bool all_namespaces, std::string& error) const;
+    // max_bytes < 0 uses the configured limit; 0 disables the limit; >0 overrides it.
+    PruneResult prune(long long max_bytes, bool all_namespaces, std::string& error,
+                      const std::function<bool()>& cancelled = {}) const;
+    bool clean(bool all_namespaces, std::string& error,
+               const std::function<bool()>& cancelled = {}) const;
     bool invalid_namespace(std::string& error) const;
 
 private:

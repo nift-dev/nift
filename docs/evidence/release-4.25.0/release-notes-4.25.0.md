@@ -7,8 +7,8 @@ task runner while protecting the v4.24 website generator.
 
 - **Structured tasks and dependency graphs:** command or native-script tasks,
   validation of unknown dependencies and cycles, shared-prerequisite
-  deduplication, multiple roots, parallel scheduling, worker limits,
-  fail-fast/keep-going and CPU/memory scheduling estimates.
+  deduplication, multiple roots (`nift run --roots ...`), parallel scheduling,
+  worker limits, fail-fast/keep-going and CPU/memory scheduling estimates.
 - **Deterministic incremental execution and content-addressed caching:**
   declared inputs/outputs, content fingerprints, fast local up-to-date skips,
   opt-in result caching, verified artifact manifests and content-addressed

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,22 @@ inline bool normalize_relative_pattern(const std::string& input, std::string& ou
         const std::string segment = input.substr(start, end - start);
         if (!segment.empty() && segment != ".") {
             if (segment == "..") return false;
+            if (segment.front() == ' ' || segment.back() == ' ' || segment.back() == '.' ||
+                segment.find(':') != std::string::npos) return false;
+            for (unsigned char c : segment)
+                if (c < 0x20 || c == 0x7f) return false;
+#ifdef _WIN32
+            std::string base = segment;
+            const std::size_t dot = base.find('.');
+            if (dot != std::string::npos) base.resize(dot);
+            std::transform(base.begin(), base.end(), base.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            static const std::set<std::string> reserved = {
+                "con", "prn", "aux", "nul",
+                "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+                "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+            if (reserved.count(base)) return false;
+#endif
             if (!normalized.empty()) normalized.push_back('/');
             normalized += segment;
         }
@@ -68,8 +85,16 @@ inline bool normalize_relative_pattern(const std::string& input, std::string& ou
 }
 
 inline bool is_private_task_path(const std::string& normalized) {
-    return normalized == ".nift" || normalized.rfind(".nift/", 0) == 0 ||
-           normalized == ".git" || normalized.rfind(".git/", 0) == 0;
+#ifdef _WIN32
+    std::string lower = normalized;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string& value = lower;
+#else
+    const std::string& value = normalized;
+#endif
+    return value == ".nift" || value.rfind(".nift/", 0) == 0 ||
+           value == ".git" || value.rfind(".git/", 0) == 0;
 }
 
 } // namespace nift::tasks

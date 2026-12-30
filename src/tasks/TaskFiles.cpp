@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <fstream>
 #include <set>
 #include <thread>
@@ -23,10 +24,19 @@ namespace nift::tasks {
 
 namespace {
 
+bool glob_char_equal(char a, char b) {
+#ifdef _WIN32
+    return std::tolower(static_cast<unsigned char>(a)) ==
+           std::tolower(static_cast<unsigned char>(b));
+#else
+    return a == b;
+#endif
+}
+
 bool match_segment(const std::string& pattern, const std::string& text) {
     std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
     while (t < text.size()) {
-        if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == text[t])) {
+        if (p < pattern.size() && (pattern[p] == '?' || glob_char_equal(pattern[p], text[t]))) {
             ++p; ++t;
         } else if (p < pattern.size() && pattern[p] == '*') {
             star = p++;
@@ -90,6 +100,36 @@ bool valid_manifest_relative_path(const std::string& raw, std::string& normalize
     return true;
 }
 
+bool is_restore_temp_path(const fs::path& path) {
+    return path.filename().string().find(".nift-task-restore-") != std::string::npos;
+}
+
+bool path_is_within(const fs::path& path, const fs::path& base) {
+    if (base.empty()) return false;
+    std::error_code ec;
+    fs::path p = fs::absolute(path, ec);
+    if (ec) p = path;
+    p = p.lexically_normal();
+    fs::path b = fs::absolute(base, ec);
+    if (ec) b = base;
+    b = b.lexically_normal();
+    std::string ps = p.generic_string();
+    std::string bs = b.generic_string();
+#ifdef _WIN32
+    auto lower = [](std::string value) {
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    ps = lower(ps);
+    bs = lower(bs);
+#endif
+    if (ps == bs) return true;
+    if (bs.empty()) return false;
+    if (bs.back() != '/') bs.push_back('/');
+    return ps.rfind(bs, 0) == 0;
+}
+
 bool has_symlink_component(const fs::path& root, const std::string& relative,
                            const fs::path& stop_before = fs::path()) {
     const auto segments = split_segments(relative);
@@ -116,10 +156,10 @@ bool hash_file_into(const fs::path& path, std::string& sha256, std::uint64_t& si
     return true;
 }
 
-void add_input_file(const fs::path& root, const fs::path& absolute,
-                    const std::string& relative,
-                    std::map<std::string, InputEntry>& entries,
-                    std::string& error, bool& failed) {
+void add_input_entry(const fs::path& root, const fs::path& absolute,
+                      const std::string& relative,
+                      std::map<std::string, InputEntry>& entries,
+                      std::string& error, bool& failed) {
     if (failed || entries.count(relative)) return;
     std::error_code ec;
     const auto link_status = fs::symlink_status(absolute, ec);
@@ -140,13 +180,25 @@ void add_input_file(const fs::path& root, const fs::path& absolute,
         entry.link_target = target.generic_string();
         const auto target_status = fs::status(absolute, ec);
         if (!ec && fs::is_regular_file(target_status)) {
+            entry.mode = static_cast<unsigned>(target_status.permissions() & fs::perms::all);
             if (!hash_file_into(absolute, entry.sha256, entry.size, error)) {
                 failed = true;
                 return;
             }
         }
+    } else if (fs::is_directory(link_status)) {
+        entry.type = "directory";
+        const auto st = fs::status(absolute, ec);
+        if (!ec) entry.mode = static_cast<unsigned>(st.permissions() & fs::perms::all);
     } else if (fs::is_regular_file(link_status)) {
         entry.type = "file";
+        const auto st = fs::status(absolute, ec);
+        if (ec) {
+            error = "cannot stat input " + relative;
+            failed = true;
+            return;
+        }
+        entry.mode = static_cast<unsigned>(st.permissions() & fs::perms::all);
         if (!hash_file_into(absolute, entry.sha256, entry.size, error)) {
             failed = true;
             return;
@@ -159,15 +211,17 @@ void add_input_file(const fs::path& root, const fs::path& absolute,
 }
 
 bool is_private_scan_dir(const fs::path& path) {
-    const std::string name = path.filename().string();
-    return name == ".nift" || name == ".git";
+    return is_private_task_path(path.filename().string());
 }
 
 bool collect_input_directory(const fs::path& root, const fs::path& directory,
                              const std::string& relative_prefix,
                              std::map<std::string, InputEntry>& entries,
-                             std::string& error) {
+                             std::string& error,
+                             const fs::path& excluded_cache_root) {
     bool failed = false;
+    add_input_entry(root, directory, relative_prefix, entries, error, failed);
+    if (failed) return false;
     std::error_code ec;
     fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
     if (ec) {
@@ -177,22 +231,22 @@ bool collect_input_directory(const fs::path& root, const fs::path& directory,
     for (; !ec && it != end; it.increment(ec)) {
         const auto entry_status = it->symlink_status(ec);
         if (ec) break;
+        const bool excluded = path_is_within(it->path(), excluded_cache_root);
         if (fs::is_directory(entry_status) && !fs::is_symlink(entry_status) &&
-            is_private_scan_dir(it->path())) {
+            (is_private_scan_dir(it->path()) || excluded)) {
             it.disable_recursion_pending();
             continue;
         }
+        if (excluded) continue;
         std::string relative = relative_prefix;
         const auto relative_tail = it->path().lexically_relative(directory).generic_string();
         if (!relative_tail.empty()) {
             if (!relative.empty()) relative.push_back('/');
             relative += relative_tail;
         }
-        if (fs::is_directory(entry_status)) {
-            if (fs::is_symlink(entry_status)) add_input_file(root, it->path(), relative, entries, error, failed);
-            continue;
-        }
-        add_input_file(root, it->path(), relative, entries, error, failed);
+        if (is_restore_temp_path(it->path()) &&
+            !fs::is_directory(entry_status)) continue;
+        add_input_entry(root, it->path(), relative, entries, error, failed);
         if (failed) break;
     }
     if (ec || failed) {
@@ -204,21 +258,30 @@ bool collect_input_directory(const fs::path& root, const fs::path& directory,
 
 bool collect_input_pattern(const fs::path& root, const std::string& pattern,
                            std::map<std::string, InputEntry>& entries,
-                           std::string& error) {
+                           std::string& error,
+                           const fs::path& excluded_cache_root) {
     const fs::path exact = root / pattern;
     if (!pattern_has_wildcard(pattern)) {
+        if (path_is_within(exact, excluded_cache_root)) {
+            error = "task input lies inside the task cache directory: " + pattern;
+            return false;
+        }
         std::error_code ec;
         const auto link_status = fs::symlink_status(exact, ec);
         if (ec || !fs::exists(link_status)) return true;
         if (fs::is_directory(link_status) && !fs::is_symlink(link_status)) {
-            return collect_input_directory(root, exact, pattern, entries, error);
+            return collect_input_directory(root, exact, pattern, entries, error, excluded_cache_root);
         }
         bool failed = false;
-        add_input_file(root, exact, pattern, entries, error, failed);
+        add_input_entry(root, exact, pattern, entries, error, failed);
         return !failed;
     }
     const std::string prefix = static_prefix_of(pattern);
     fs::path base = prefix.empty() ? root : root / prefix;
+    if (path_is_within(base, excluded_cache_root)) {
+        error = "task input pattern lies inside the task cache directory: " + pattern;
+        return false;
+    }
     std::error_code ec;
     if (!fs::exists(base, ec)) return true;
     if (!fs::is_directory(base, ec)) return true;
@@ -232,13 +295,17 @@ bool collect_input_pattern(const fs::path& root, const std::string& pattern,
     for (; !ec && it != end; it.increment(ec)) {
         const auto entry_status = it->symlink_status(ec);
         if (ec) break;
-        if (fs::is_directory(entry_status) && !fs::is_symlink(entry_status)) {
-            if (is_private_scan_dir(it->path())) it.disable_recursion_pending();
+        const bool excluded = path_is_within(it->path(), excluded_cache_root);
+        if (fs::is_directory(entry_status) && !fs::is_symlink(entry_status) &&
+            (is_private_scan_dir(it->path()) || excluded)) {
+            it.disable_recursion_pending();
             continue;
         }
+        if (excluded) continue;
         const std::string relative = it->path().lexically_relative(root).generic_string();
         if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
-        add_input_file(root, it->path(), relative, entries, error, failed);
+        if (is_restore_temp_path(it->path()) && !fs::is_directory(entry_status)) continue;
+        add_input_entry(root, it->path(), relative, entries, error, failed);
         if (failed) break;
     }
     if (ec || failed) {
@@ -254,7 +321,8 @@ bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
     std::set<std::string> seen;
     for (auto& entry : outputs) {
         std::string normalized;
-        if (!valid_manifest_relative_path(entry.path, normalized) || normalized != entry.path) {
+        if (!valid_manifest_relative_path(entry.path, normalized) || normalized != entry.path ||
+            entry.path.find(".nift-task-restore-") != std::string::npos) {
             error = "cache manifest contains an unsafe output path: " + entry.path;
             return false;
         }
@@ -267,7 +335,7 @@ bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
             return false;
         }
         if (entry.type == "symlink") {
-            if (entry.link_target.find('\0') != std::string::npos) {
+            if (entry.link_target.empty() || entry.link_target.find('\0') != std::string::npos) {
                 error = "cache manifest contains an invalid symlink target";
                 return false;
             }
@@ -420,10 +488,11 @@ std::string file_mtime_signature(const fs::path& path) {
 }
 
 bool collect_inputs(const fs::path& root, const TaskDefinition& task,
-                    std::map<std::string, InputEntry>& entries, std::string& error) {
+                    std::map<std::string, InputEntry>& entries, std::string& error,
+                    const fs::path& excluded_cache_root) {
     entries.clear();
     for (const auto& pattern : task.inputs) {
-        if (!collect_input_pattern(root, pattern, entries, error)) return false;
+        if (!collect_input_pattern(root, pattern, entries, error, excluded_cache_root)) return false;
     }
     return true;
 }
@@ -432,18 +501,28 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
                                 TaskCache* cache, bool publish_objects,
                                 std::vector<OutputEntry>& entries,
                                 std::uint64_t& bytes_written,
-                                std::string& error, std::string& skip_reason) {
+                                std::string& error, std::string& skip_reason,
+                                const fs::path& excluded_cache_root) {
     entries.clear();
     bytes_written = 0;
     error.clear();
     skip_reason.clear();
     if (task.outputs.empty()) return SnapshotStatus::Ok;
     std::map<std::string, OutputEntry> collected;
+    std::vector<fs::path> stale_restore_temps;
 
     auto add_entry = [&](const fs::path& absolute, const std::string& relative) -> SnapshotStatus {
         if (is_private_task_path(relative)) {
             skip_reason = "declared output is inside Nift/Git metadata: " + relative;
             return SnapshotStatus::Unsafe;
+        }
+        if (path_is_within(absolute, excluded_cache_root)) {
+            skip_reason = "declared output is inside the task cache directory: " + relative;
+            return SnapshotStatus::Unsafe;
+        }
+        if (is_restore_temp_path(absolute)) {
+            stale_restore_temps.push_back(absolute);
+            return SnapshotStatus::Ok;
         }
         if (output_ancestor_is_symlink(root, relative)) {
             skip_reason = "declared output path traverses a symlink: " + relative;
@@ -511,7 +590,8 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
         for (; !ec && it != end; it.increment(ec)) {
             const auto link_status = it->symlink_status(ec);
             if (fs::is_directory(link_status) && !fs::is_symlink(link_status) &&
-                is_private_scan_dir(it->path())) {
+                (is_private_scan_dir(it->path()) ||
+                 path_is_within(it->path(), excluded_cache_root))) {
                 it.disable_recursion_pending();
                 continue;
             }
@@ -559,10 +639,12 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
             for (; !ec && it != end; it.increment(ec)) {
                 const auto link_status = it->symlink_status(ec);
                 if (fs::is_directory(link_status) && !fs::is_symlink(link_status) &&
-                    is_private_scan_dir(it->path())) {
+                    (is_private_scan_dir(it->path()) ||
+                     path_is_within(it->path(), excluded_cache_root))) {
                     it.disable_recursion_pending();
                     continue;
                 }
+                if (path_is_within(it->path(), excluded_cache_root)) continue;
                 const std::string relative = it->path().lexically_relative(root).generic_string();
                 if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
                 const auto result = add_entry(it->path(), relative);
@@ -579,6 +661,10 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
                 if (result != SnapshotStatus::Ok) return result;
             }
         }
+    }
+    for (const auto& stale : stale_restore_temps) {
+        std::error_code remove_ec;
+        fs::remove(stale, remove_ec);
     }
     entries.reserve(collected.size());
     for (auto& item : collected) entries.push_back(std::move(item.second));
@@ -703,12 +789,21 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
                      const CacheManifest& manifest, TaskCache& cache,
                      const std::vector<OutputEntry>& previous_outputs,
                      std::uint64_t& artifacts_restored, std::uint64_t& bytes_read,
-                     std::uint64_t& bytes_written, std::string& error) {
+                     std::uint64_t& bytes_written, std::string& error,
+                     const std::function<bool()>& cancelled) {
     artifacts_restored = 0;
     bytes_read = 0;
     bytes_written = 0;
+    auto is_cancelled = [&]() { return cancelled && cancelled(); };
+    if (is_cancelled()) { error = "cancelled"; return false; }
     std::vector<OutputEntry> outputs = manifest.outputs;
     if (!validate_and_sort_manifest_outputs(task, outputs, error)) return false;
+    for (const auto& entry : outputs) {
+        if (path_is_within(root / entry.path, cache.root())) {
+            error = "cache manifest output is inside the task cache directory: " + entry.path;
+            return false;
+        }
+    }
     std::set<std::string> old_paths;
     for (const auto& old : previous_outputs) old_paths.insert(old.path);
 
@@ -721,12 +816,12 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         }
     }
 
-    // Stage all regular files into temporary siblings, verifying content hashes.
     struct StagedFile {
         const OutputEntry* entry;
         fs::path temp;
     };
     std::vector<StagedFile> staged_files;
+    std::vector<fs::path> staged_cleanup;
     static std::atomic<unsigned long long> restore_sequence{0};
     const unsigned long long restore_pid =
 #ifdef _WIN32
@@ -734,15 +829,28 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
 #else
         static_cast<unsigned long long>(getpid());
 #endif
-    unsigned sequence = 0;
-    auto cleanup_staged = [&]() {
-        for (const auto& staged : staged_files) {
+    auto unique_temp = [&](const fs::path& destination) {
+        fs::path temp;
+        for (unsigned attempt = 0; attempt < 1000; ++attempt) {
+            temp = destination;
+            temp += ".nift-task-restore-" + std::to_string(restore_pid) + "-" +
+                    std::to_string(restore_sequence.fetch_add(1, std::memory_order_relaxed)) + "-" +
+                    std::to_string(attempt);
             std::error_code ec;
-            fs::remove(staged.temp, ec);
+            if (!fs::exists(fs::symlink_status(temp, ec))) return temp;
         }
+        return temp;
+    };
+    auto cleanup_staged = [&]() {
+        for (const auto& temp : staged_cleanup) {
+            std::error_code ec;
+            fs::remove(temp, ec);
+        }
+        staged_cleanup.clear();
     };
     for (const auto& entry : outputs) {
         if (entry.type != "file") continue;
+        if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / entry.path;
         std::error_code ec;
         fs::create_directories(destination.parent_path(), ec);
@@ -751,21 +859,20 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
             error = "cannot create output directory for " + entry.path + ": " + ec.message();
             return false;
         }
-        fs::path temp = destination;
-        temp += ".nift-task-restore-" + std::to_string(restore_pid) + "-" +
-                std::to_string(restore_sequence.fetch_add(1, std::memory_order_relaxed)) + "-" +
-                std::to_string(sequence++);
+        const fs::path temp = unique_temp(destination);
         std::string stage_error;
         if (!write_staged_file(temp, cache, entry, bytes_read, stage_error)) {
             cleanup_staged();
             error = stage_error + " (" + entry.path + ")";
             return false;
         }
+        staged_cleanup.push_back(temp);
         staged_files.push_back(StagedFile{&entry, temp});
     }
 
     // Remove stale task-owned outputs before materialising the new result.
-    if (!remove_stale_outputs(root, task, previous_outputs, outputs, error)) {
+    if (is_cancelled() || !remove_stale_outputs(root, task, previous_outputs, outputs, error)) {
+        if (is_cancelled()) error = "cancelled";
         cleanup_staged();
         return false;
     }
@@ -780,6 +887,7 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         return a->path < b->path;
     });
     for (const auto* entry : directories) {
+        if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / entry->path;
         std::error_code ec;
         const auto status = fs::symlink_status(destination, ec);
@@ -809,6 +917,7 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
 
     // Regular files: rename staged temporary over destination atomically.
     for (const auto& staged : staged_files) {
+        if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / staged.entry->path;
         std::error_code ec;
         const auto status = fs::symlink_status(destination, ec);
@@ -837,40 +946,66 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         ++artifacts_restored;
     }
 
-    // Symlinks last.
+    // Symlinks: create at a unique temporary sibling, then rename into place.
     for (const auto& entry : outputs) {
         if (entry.type != "symlink") continue;
+        if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / entry.path;
         std::error_code ec;
         fs::create_directories(destination.parent_path(), ec);
         if (ec) {
+            cleanup_staged();
             error = "cannot create directory for restored symlink " + entry.path;
             return false;
         }
+        const fs::path temp = unique_temp(destination);
+        if (entry.link_directory)
+            fs::create_directory_symlink(entry.link_target, temp, ec);
+        else
+            fs::create_symlink(entry.link_target, temp, ec);
+        if (ec) {
+            cleanup_staged();
+            error = "cannot stage symlink output " + entry.path + ": " + ec.message();
+            return false;
+        }
+        staged_cleanup.push_back(temp);
         const auto status = fs::symlink_status(destination, ec);
         if (!ec && fs::exists(status)) {
             if (fs::is_directory(status) && !fs::is_symlink(status) && !old_paths.count(entry.path)) {
+                cleanup_staged();
                 error = "cannot restore symlink over existing directory output: " + entry.path;
                 return false;
             }
+#ifdef _WIN32
             std::error_code remove_ec;
-            fs::remove(destination, remove_ec);
+            if (fs::is_directory(status) && !fs::is_symlink(status))
+                fs::remove(destination, remove_ec);
+            else
+                fs::remove(destination, remove_ec);
             if (remove_ec) {
+                cleanup_staged();
                 error = "cannot replace existing task output: " + entry.path;
                 return false;
             }
+#endif
         }
         ec.clear();
-        if (entry.link_directory)
-            fs::create_directory_symlink(entry.link_target, destination, ec);
-        else
-            fs::create_symlink(entry.link_target, destination, ec);
+        fs::rename(temp, destination, ec);
         if (ec) {
-            error = "cannot restore symlink output " + entry.path + ": " + ec.message();
+            // On case-insensitive or restricted filesystems, retry after removal.
+            std::error_code remove_ec;
+            fs::remove(destination, remove_ec);
+            ec.clear();
+            fs::rename(temp, destination, ec);
+        }
+        if (ec) {
+            cleanup_staged();
+            error = "cannot install symlink output " + entry.path + ": " + ec.message();
             return false;
         }
         ++artifacts_restored;
     }
+    cleanup_staged();
 
     // Final state checks: every declared file exists and matches its manifest
     // size. This catches weird filesystem behaviour before dependants run.

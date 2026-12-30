@@ -394,9 +394,9 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     if (value.has("task-memory-budget-mb")) {
         const auto& item = value["task-memory-budget-mb"];
         if (!item.is_number() || !std::isfinite(item.num) ||
-            std::floor(item.num) != item.num || item.num < 1 ||
+            std::floor(item.num) != item.num || item.num < 0 ||
             item.num > static_cast<double>(std::numeric_limits<long long>::max())) {
-            error = "task-memory-budget-mb must be a positive integer";
+            error = "task-memory-budget-mb must be a non-negative integer";
             return false;
         }
         config.task_memory_budget_mb = static_cast<long long>(item.num);
