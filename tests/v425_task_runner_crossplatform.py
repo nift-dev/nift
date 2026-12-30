@@ -19,6 +19,9 @@ import time
 
 NIFT = os.environ.get("NIFT_BIN") or str(pathlib.Path(__file__).resolve().parents[1] / "nift")
 IS_POSIX = os.name == "posix"
+IS_WINDOWS = (os.name == "nt" or sys.platform.startswith(("msys", "cygwin"))
+              or bool(os.environ.get("MSYSTEM")))
+PRESERVES_FILE_MODE = IS_POSIX and not IS_WINDOWS
 PYTHON = sys.executable
 PY_CMD = "python" if os.name == "nt" else "python3"
 failures = []
@@ -242,7 +245,7 @@ def test_unicode_mode_and_manifest_corruption():
         check(r.returncode == 0 and p.read("dir space/out-é.txt") == "payload", f"unicode path: {d}")
         r, d = p.json_run(["run", "mode", "--json"])
         check(r.returncode == 0 and p.read("out/tool.sh") == "ok", f"mode build: {d}")
-        if IS_POSIX:
+        if PRESERVES_FILE_MODE:
             check((os.stat(p.root / "out/tool.sh").st_mode & 0o111) != 0, "exec mode preserved")
             shutil.rmtree(p.root / "out")
             r, d = p.json_run(["run", "mode", "--json"])
@@ -356,7 +359,9 @@ def test_input_race_and_cancellation():
             except subprocess.TimeoutExpired:
                 proc.kill(); proc.communicate()
                 check(False, "cancelled task did not exit")
-            check(proc.returncode in (130, 143), f"cancellation exit code {proc.returncode}")
+            cancelled_ok = (proc.returncode != 0 if IS_WINDOWS
+                            else proc.returncode in (130, 143))
+            check(cancelled_ok, f"cancellation exit code {proc.returncode}")
             time.sleep(0.2)
             gone = False
             for _ in range(20):

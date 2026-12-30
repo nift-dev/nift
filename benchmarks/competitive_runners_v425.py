@@ -54,7 +54,7 @@ def summarize(samples):
 
 def full_env(extra=None):
     env = os.environ.copy()
-    env.update({"TURBO_TELEMETRY_DISABLED": "1", "NX_DAEMON": "true",
+    env.update({"TURBO_TELEMETRY_DISABLED": "1", "NX_DAEMON": "false",
                 "NO_COLOR": "1", "FORCE_COLOR": "0"})
     if extra:
         env.update(extra)
@@ -138,6 +138,17 @@ def write(path, text, mode=None):
     path.write_text(text)
     if mode is not None:
         os.chmod(path, mode)
+
+
+def bazel_shutdown(root):
+    if not (pathlib.Path(root) / "MODULE.bazel").exists():
+        return
+    try:
+        subprocess.run(["bazel", "shutdown"], cwd=root,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=120)
+    except Exception:
+        pass
 
 
 def shared_node_tools(workdir):
@@ -246,7 +257,7 @@ def dispatch_fixture(base, tool, nift, node_modules):
             "projectType": "library", "targets": {"hello": {
                 "executor": "nx:run-commands",
                 "options": {"command": "printf hi", "cwd": "apps/bench"}}}}))
-        return root, [str(node_modules / ".bin/nx"), "run", "bench:hello"], {}
+        return root, [str(node_modules / ".bin/nx"), "run", "bench:hello"], {"NX_DAEMON": "true"}
     if tool == "bazel":
         write(root / "MODULE.bazel", 'module(name = "benchtool")\n')
         write(root / "hello.bzl",
@@ -288,6 +299,15 @@ def bench_dispatch(workdir, nift, node_modules, blocks):
         paired["tool_mean_ms"] = paired["b"]["mean_ms"]
         paired["nift_over_tool_ratio_of_means"] = paired["a_over_b_ratio_of_means"]
         results[tool] = paired
+        if tool == "bazel":
+            bazel_shutdown(root)
+        if tool == "nx":
+            try:
+                subprocess.run([str(node_modules / ".bin/nx"), "daemon", "--stop"],
+                               cwd=root, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=120)
+            except Exception:
+                pass
     return results
 
 
@@ -457,7 +477,8 @@ def bench_scaling(workdir, nift, node_modules, scales, jobs=4):
                 continue
             # Unchanged repeated invocations (median of 3)
             unchanged = []
-            for _ in range(3):
+            unchanged_repeats = 3 if n <= 1000 else 1
+            for _ in range(unchanged_repeats):
                 proc, dt = run_once(cmd, root, env=run_env, timeout=1200)
                 unchanged.append((proc.returncode, dt))
             entry["unchanged"] = {
@@ -481,6 +502,8 @@ def bench_scaling(workdir, nift, node_modules, scales, jobs=4):
                     "output_updated": out.exists() and out.read_text() == "changed-value\n",
                 }
             results[tool][str(n)] = entry
+            if tool == "bazel":
+                bazel_shutdown(root)
             # remove large fixture to save disk except evidence paths
             shutil.rmtree(root, ignore_errors=True)
     return results
@@ -1142,6 +1165,8 @@ def bench_workflows(workdir, nift, node_modules):
             entry["branch_worktree"] = scenario_branch_worktree(
                 workdir, tool, nift, node_modules)
             results[tool] = entry
+            if tool == "bazel":
+                bazel_shutdown(root)
         except Exception as exc:
             results[tool] = {"error": f"{type(exc).__name__}: {exc}"}
     return results
