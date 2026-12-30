@@ -9,8 +9,9 @@ approved release is packaged and published.
 
 The prepared **v4.25.0 release candidate** is **not published**; publication,
 tagging and merges require Nick's explicit authorization. Its certified product
-and test revision is `c6cfa63d` on `v4.25-task-runner`, with docs/evidence
-follow-through commits. The prepared release notes are
+and test basis is `c6cfa63d` on `v4.25-task-runner`; the final candidate adds
+docs/evidence follow-through and the one-line Windows warning fix required by
+Gate 6A-R. The prepared release notes are
 `docs/evidence/release-4.25.0/release-notes-4.25.0.md`; identity, benchmark,
 certification, review and preparation evidence are in
 `docs/evidence/release-4.25.0/`. Before tagging, the exact final candidate

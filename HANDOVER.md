@@ -26,9 +26,11 @@ whether it is a regression.
   2026-12-28T16:34:38Z). Release evidence:
   `docs/evidence/release-4.24.0/release-verification.md`.
 - Current release candidate (prepared, **not published/tagged/merged**):
-  **Nift v4.25.0**. Certified product and test revision is `c6cfa63d` on branch
-  `v4.25-task-runner`; the latest docs/evidence branch HEAD was `3cfeb758`
-  before the release-preparation docs commit. Certified Linux x86_64 binary:
+  **Nift v4.25.0**. Certified product/test basis is `c6cfa63d` on branch
+  `v4.25-task-runner`; the final candidate adds release-preparation
+  docs/evidence plus a one-line Windows-only warning fix (`(void)spec;` in
+  `src/tasks/TaskRunner.cpp`) required by Gate 6A-R, with exact candidate SHA
+  recorded in the external release manifest/ledger. Certified Linux x86_64 binary:
   `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`;
   Linux i386: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
   Executable and Snap metadata are both `4.25.0`. The candidate adds the

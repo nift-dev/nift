@@ -1,8 +1,9 @@
 # v4.25.0 release preparation and readiness
 
 **Recommendation: GO for release-candidate publication preparation.** The
-certified product/test revision is `c6cfa63d`; product, test and binary
-identities are unchanged by release-preparation docs. **Tagging/publication is
+certified product/test basis is `c6cfa63d`; release-preparation docs are
+product-neutral, with one final Windows-only compile-warning fix required by
+Gate 6A-R (`(void)spec;` under `#ifdef _WIN32` in `TaskRunner.cpp`). **Tagging/publication is
 NO-GO until the release manager (1) explicitly authorizes release, (2) freezes
 the exact final candidate commit including docs, (3) satisfies the fail-closed
 `release.yml` guard (all 15 maintained pre-release workflows plus a
@@ -16,16 +17,22 @@ tag, package publication, or website deployment was performed.
 - Certified product/test revision: `c6cfa63dbdcd9fafe38135232e19cfc0120d1e87`.
 - `origin/main` = `bde95d34bac6848a52438d6a4f167cbda991f853`; merge-base with
   candidate is the same commit, so merging introduces only candidate history.
-- `git diff --name-status c6cfa63d..3cfeb758` contains only docs/evidence and
-  `benchmarks/website_regression_v425.py`; no `src/`, `tests/`, `Makefile`,
-  `.github/`, `scripts/`, `snap/`, `packaging/` or bindings changes. `src/` tree
-  is `bb76dd01…776b9afd` and `tests/` tree `6be19a77…7c9ce` for both revisions.
+- `git diff --name-status c6cfa63d..47cde248` contains only docs/evidence and
+  `benchmarks/website_regression_v425.py`; the final candidate adds the sole
+  product change: `(void)spec;` under `#ifdef _WIN32` in
+  `src/tasks/TaskRunner.cpp` to satisfy Gate 6A-R's Windows `-Werror` wall.
+  `tests/` tree remains `6be19a77…7c9ce`; no `Makefile`, `.github/`, `scripts/`,
+  `snap/`, `packaging/` or bindings changes. Linux/i386 compiled code is
+  unchanged; Linux binary hash remains `505eecf…f0f4ba9`.
 - Website benchmark script diff adds only optional `--sections` filtering and
   metadata; default full-run math/path is unchanged and committed 10k/100k JSON
   records its section selection.
 - Linux x86_64 candidate `505eecf…f0f4ba9`; i386 `0077073…8b8a09a7`; version
   4.25.0. Fresh clean build RC=0 in 136 s; one pre-existing glibc fortify
-  warning in `FileSystem.cpp`.
+  warning in `FileSystem.cpp`. Gate 6A-R later exposed one Windows-only unused
+  parameter under `-Werror`; fixed with `(void)spec;` in the final candidate
+  (Linux binary hash unchanged). All required exact-commit workflows/rehearsal
+  must be green on the final candidate; results are in the external ledger.
 - Full identity details and green-run links:
   `release-candidate-verification.md`.
 

@@ -321,6 +321,7 @@ bool append_command_arguments(const std::string& task_name, std::string& command
                               ProcessSpec& spec, bool& positional, std::string& error) {
     positional = false;
 #ifdef _WIN32
+    (void)spec;
     if (args.empty()) return true;
     const bool simple = task_command_simple(command);
     if (!simple) {

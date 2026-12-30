@@ -8,13 +8,17 @@ described as independent sign-off.
 ## Candidate identity
 
 - Branch: `v4.25-task-runner`; baseline `bde95d34` (v4.24.0 + one commit).
-- Certified product and test revision: `c6cfa63d` (product freeze;
-  `src/` unchanged since `e03bc979`). The prior branch HEAD `3cfeb758` changed
-  only docs/evidence and the website benchmark script; a final docs-only
-  release-preparation commit follows. Exact revision/tree identities and hashes
-  are recorded in `release-candidate-verification.md`.
-- Certified source trees: `src/` tree `bb76dd0172224b38d42193167e893581776b9afd`,
-  `tests/` tree `6be19a77fab3f7c6f59661385106bb3b09e7c9ce`; `c6cfa63d` full tree
+- Certified product/test basis: `c6cfa63d` (product freeze; `src/` unchanged
+  since `e03bc979`). The final candidate includes the release-preparation docs
+  and one Windows-only warning fix (`(void)spec;` under `#ifdef _WIN32` in
+  `src/tasks/TaskRunner.cpp`) required by Gate 6A-R; tests, build configuration,
+  CI and packaging are unchanged. Exact final revision/tree identities are
+  recorded in `release-candidate-verification.md` and the external campaign
+  manifest/ledger.
+- Certified source trees: `src/` tree `bb76dd0172224b38d42193167e893581776b9afd`
+  (basis; final candidate with Windows-warning fix
+  `59855d7c4465d26d831b8aa2c56cff51108994d0`), `tests/` tree
+  `6be19a77fab3f7c6f59661385106bb3b09e7c9ce`; `c6cfa63d` full tree
   `f8b3b746e36a59cfa3855cadc91a62cb23f8c5a6`.
 - Version: executable and Snap metadata `4.25.0`.
 - Linux x86_64 clean build:
@@ -79,6 +83,11 @@ described as independent sign-off.
 - Independent review findings (cache correctness/security, scheduling/CLI,
   website/docs) were reproduced, fixed and covered by regression tests; see
   `independent-review.md`.
+- Release-blocking `make test-warnings` passed locally for GCC and Clang;
+  `make test-installer` passed. Gate 6A-R's Windows MinGW warning wall exposed
+  one unused Windows-only parameter in `TaskRunner.cpp`; the final candidate
+  adds `(void)spec;` under `#ifdef _WIN32` and is certified through the exact-
+  commit 15-workflow + rehearsal set recorded in the external ledger.
 
 ## CI certification matrix on `c6cfa63d`
 
