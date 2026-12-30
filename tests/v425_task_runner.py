@@ -1456,6 +1456,34 @@ def test_review_scheduler_regressions():
             lock_file.close()
         p.close()
 
+    # Cancellation during output snapshot/collection must not persist success state.
+    p = Project()
+    try:
+        p.config({"snap": {"command": "printf done > child_done", "outputs": ["out/**"], "cache": True}})
+        (p.root / "out").mkdir()
+        for i in range(16):
+            with (p.root / f"out/f{i}").open("wb") as f:
+                f.truncate(8 * 1024 * 1024)
+        e = os.environ.copy(); e["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "run", "snap", "--json"], cwd=p.root, env=e,
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10
+        while time.time() < deadline and not p.exists("child_done"):
+            time.sleep(0.002)
+        check(p.exists("child_done"), "snapshot cancellation task started")
+        proc.send_signal(signal.SIGINT)
+        out, err = proc.communicate(timeout=15)
+        check(proc.returncode == 130 and "cancelled" in out,
+              f"cancellation during snapshot: rc={proc.returncode} out={out[-300:]} err={err[-200:]}")
+        state = list((p.root / ".nift/tasks/state").glob("*.json")) if (p.root / ".nift/tasks/state").exists() else []
+        entries = [x for x in (p.root / ".nift/task-cache/v1").rglob("*.json")
+                   if "entries" in x.parts] if (p.root / ".nift/task-cache").exists() else []
+        check(not state and not entries, f"snapshot cancellation persisted state/cache: state={state} entries={entries}")
+        r, d = p.json_run(["run", "snap", "--json"], timeout=30)
+        check(r.returncode == 0 and d.get("status") == "executed", f"post-snapshot-cancel retry: {d}")
+    finally:
+        p.close()
+
     # Legacy string task cancellation escalates when descendants ignore signals.
     p = Project()
     try:

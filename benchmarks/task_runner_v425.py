@@ -88,27 +88,40 @@ def timed_rss(argv, cwd, env=None, timeout=300):
 
 
 def paired_abba(a_fn, b_fn, blocks, warmups=2):
-    """Interleaved ABBA pairing; returns summary of A, B and B/A ratio."""
+    """Interleaved ABBA pairing; returns mean/block-paired ratio statistics."""
     for _ in range(warmups):
         a_fn()
         b_fn()
     a = []
     b = []
+    block_ratios = []
     for i in range(blocks):
         order = [("a", a_fn), ("b", b_fn), ("b", b_fn), ("a", a_fn)]
         if i % 2:
             order.reverse()
+        a_block = []
+        b_block = []
         for label, fn in order:
             _, dt = fn()
+            (a_block if label == "a" else b_block).append(dt)
             (a if label == "a" else b).append(dt)
+        if statistics.fmean(b_block) > 0:
+            block_ratios.append(statistics.fmean(a_block) / statistics.fmean(b_block))
     sa, sb = summarize(a), summarize(b)
+    sr = summarize(block_ratios)
     ratio = sa["mean_ms"] / sb["mean_ms"] if sb.get("mean_ms") else 0.0
+    ratio_ci_pct = (sr.get("ci95_half_ms", 0.0) / sr.get("mean_ms", 0.0) * 100.0) if sr.get("mean_ms") else 0.0
+    precision = max(sa.get("ci95_half_pct", 0.0), sb.get("ci95_half_pct", 0.0), ratio_ci_pct)
     return {
         "baseline": sb,
         "candidate": sa,
         "candidate_over_baseline_mean": round(ratio, 4),
+        "paired_block_ratio": sr,
+        "paired_ratio_ci95_pct": round(ratio_ci_pct, 3),
+        "precision_within_3pct": precision <= 3.0,
         "raw_baseline_ms": [round(x * 1000.0, 4) for x in b],
         "raw_candidate_ms": [round(x * 1000.0, 4) for x in a],
+        "raw_block_ratios": [round(x, 6) for x in block_ratios],
     }
 
 
