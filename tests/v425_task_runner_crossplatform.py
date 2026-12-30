@@ -19,8 +19,8 @@ import time
 
 NIFT = os.environ.get("NIFT_BIN") or str(pathlib.Path(__file__).resolve().parents[1] / "nift")
 IS_POSIX = os.name == "posix"
-PYTHON = sys.executable if IS_POSIX else (shutil.which("python") or "python")
-PY_CMD = f'"{PYTHON}"' if os.name == "nt" or " " in PYTHON else PYTHON
+PYTHON = sys.executable
+PY_CMD = "python" if os.name == "nt" else "python3"
 failures = []
 passes = 0
 
@@ -42,6 +42,9 @@ if cmd == "write":
 elif cmd == "append":
     p = pathlib.Path(sys.argv[2]); p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as f: f.write(sys.argv[3])
+elif cmd == "argswrite":
+    p = pathlib.Path(sys.argv[2]); p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(" ".join(sys.argv[3:]))
 elif cmd == "copy":
     src = pathlib.Path(sys.argv[2]); dst = pathlib.Path(sys.argv[3])
     dst.parent.mkdir(parents=True, exist_ok=True); dst.write_text(src.read_text())
@@ -197,7 +200,7 @@ def test_graph_parameters_and_env():
             "c": {"command": p.cmd("require", "order/a", "order/c", "c"), "dependsOn": ["a"]},
             "join": {"command": p.cmd("require", "order/b", "order/joined", "j"),
                      "dependsOn": ["b", "c"]},
-            "args": {"command": p.cmd("write", "args.out", "fixed") + ' "$@"', "args": ["head"]},
+            "args": {"command": p.cmd("argswrite", "args.out"), "args": ["head"]},
             "env": {"command": p.cmd("envwrite", "env.out", "NIFT_X_ENV"),
                     "inputs": ["src/in.txt"], "outputs": ["env.out"],
                     "envInputs": ["NIFT_X_ENV"], "cache": True},
@@ -208,7 +211,7 @@ def test_graph_parameters_and_env():
         check(len([t for t in tasks if t.get("task") == "a" and t.get("status") == "executed"]) == 1,
               "shared prerequisite executes once")
         r = p.run(["run", "args", "forwarded"])
-        check(r.returncode == 0 and p.read("args.out") == "fixed", f"declared/forwarded args: {r.stderr}")
+        check(r.returncode == 0 and p.read("args.out") == "head forwarded", f"declared/forwarded args: {r.stderr}")
         r, d = p.json_run(["run", "env", "--json"], env={"NIFT_X_ENV": "one"})
         check(d.get("status") == "executed" and p.read("env.out") == "one", f"envInput run: {d}")
         r, d = p.json_run(["run", "env", "--json"], env={"NIFT_X_ENV": "two"})

@@ -472,6 +472,14 @@ cross-platform certification.
   restriction when appropriate.
 - Cache sharing trust is namespace-based; Nift does not authenticate local
   cache writers.
+- Restoration and stale-output removal assume the project workspace is not
+  concurrently mutated by untrusted local processes during the operation.
+  Path checks reject ordinary symlink/traversal escapes, not an adversarial
+  same-user check-then-use race.
+- Restoration and stale-output removal assume the project workspace is not
+  concurrently mutated by untrusted local processes during the operation.
+  Path checks reject ordinary symlink/traversal escapes, not an adversarial
+  same-user check-then-use race.
 - Continuous watch mode for tasks, dynamic graph generation and critical-path
   scheduling are not implemented. Use `nift build --auto` for website watches
   and native scripts for dynamic workflows.

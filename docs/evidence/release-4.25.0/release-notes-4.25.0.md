@@ -26,9 +26,16 @@ task runner while protecting the v4.24 website generator.
   builds do not initialise task scheduling/cache infrastructure, inspect task
   caches or perform task-specific filesystem work (confirmed by paired syscall
   audit: identical 82 file syscalls, zero task-cache/state references).
-- **Regression protection:** `make test-v425-task-runner` (548 checks at this
-  candidate) plus existing v4.24 cancellation, recovery, memory, targeted,
-  pagination, incremental, template VM and large-site scaling suites.
+- **Regression protection:** `make test-v425-task-runner` runs the 718-check
+  Linux task suite plus a 95-check portable cross-platform suite on Linux,
+  macOS, Windows and FreeBSD CI; existing v4.24 cancellation, recovery, memory,
+  targeted, pagination, incremental, template VM and large-site scaling suites
+  are also exercised. Independent review findings (input-change races,
+  directory/mode fingerprints, toolchain capture overflow, strict manifests,
+  prune scope/cancellation, concurrent symlink restore, cancellation during
+  snapshot/restore, legacy signal escalation, multi-root CLI compatibility and
+  automatic-prune semantics) were reproduced, fixed and covered by regression
+  tests.
 
 ## Explicitly deferred / limitations
 
