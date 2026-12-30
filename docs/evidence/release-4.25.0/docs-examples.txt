@@ -1,0 +1,19 @@
+PY check 0
+PY test ok 0
+PY roots rc 0
+PY rerun status ok
+CPP first ok
+CPP restore ok True
+CPP dry cache-miss
+TS graph 0
+TS first ok
+TS nocache ok
+WT main execution executed
+WT shared other shared-local cache-hit
+CI prune rc 0
+SITE init rc 0
+SITE files ['.gitignore', '.nift', 'content', 'public', 'templates']
+SITE site executed True
+SITE links ok
+SITE publish dry ok
+ALL DOCS EXAMPLES VERIFIED

@@ -1,0 +1,25 @@
+📦 28 files built successfully
+time taken: 0.009278 seconds
+✓ 28 tracked files are up to date
+time taken: 0.00356 seconds
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/index.html: dark color-scheme metadata missing
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: missing dark color scheme
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue palette keyword
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.03529411764705882, 0.06666666666666667, 0.12156862745098039)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.06666666666666667, 0.11372549019607843, 0.18823529411764706)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.09803921568627451, 0.16470588235294117, 0.2627450980392157)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.6627450980392157, 0.7137254901960784, 0.7843137254901961)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.396078431372549, 0.7215686274509804, 0.6823529411764706)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.047058823529411764, 0.09019607843137255, 0.1568627450980392)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.027450980392156862, 0.06274509803921569, 0.11372549019607843)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.0196078431372549, 0.043137254901960784, 0.0784313725490196)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.396078431372549, 0.7215686274509804, 0.6823529411764706)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.09803921568627451, 0.16470588235294117, 0.2627450980392157)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.043137254901960784, 0.08235294117647059, 0.1411764705882353)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.396078431372549, 0.7215686274509804, 0.6823529411764706)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.03529411764705882, 0.06666666666666667, 0.12156862745098039)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.03529411764705882, 0.06666666666666667, 0.12156862745098039)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.396078431372549, 0.7215686274509804, 0.6823529411764706)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.09803921568627451, 0.16470588235294117, 0.2627450980392157)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.043137254901960784, 0.08235294117647059, 0.1411764705882353)
+/home/nick/Repositories/nift/lab/public/sites/lefttosolve/assets/report.css: blue-family palette color (0.03529411764705882, 0.06666666666666667, 0.12156862745098039)

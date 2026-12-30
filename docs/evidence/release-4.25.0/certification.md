@@ -8,8 +8,14 @@ described as independent sign-off.
 ## Candidate identity
 
 - Branch: `v4.25-task-runner`; baseline `bde95d34` (v4.24.0 + one commit).
-- Product source state: `e03bc979`/`c6cfa63d` (c6cfa63d changes tests and
-  benchmark scripts only; `src/` unchanged since product freeze).
+- Certified product and test revision: `c6cfa63d` (product freeze;
+  `src/` unchanged since `e03bc979`). The prior branch HEAD `3cfeb758` changed
+  only docs/evidence and the website benchmark script; a final docs-only
+  release-preparation commit follows. Exact revision/tree identities and hashes
+  are recorded in `release-candidate-verification.md`.
+- Certified source trees: `src/` tree `bb76dd0172224b38d42193167e893581776b9afd`,
+  `tests/` tree `6be19a77fab3f7c6f59661385106bb3b09e7c9ce`; `c6cfa63d` full tree
+  `f8b3b746e36a59cfa3855cadc91a62cb23f8c5a6`.
 - Version: executable and Snap metadata `4.25.0`.
 - Linux x86_64 clean build:
   `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`.
@@ -47,11 +53,19 @@ described as independent sign-off.
 - Website regression against v4.24 (`benchmark.md`, website JSON evidence):
   - 1000 pages: no-op 0.999x, targeted 1.001x, full 1.006x; 95% CI half-widths
     all <=0.97%; peak RSS +1.4% (128 KiB).
-  - 10,000 and 100,000 pages: byte-identical output trees; full build 1.003x
-    and 1.002x; targeted 1.000x; no-op 0.995x/1.014x; focused 100k 80-block
-    single edit +2.4% mean (CI +/-1.4%, median +0.8%) with identical output.
+  - 10,000 pages (final 4-core rerun): no-op 1.000x (CI 2.38%), targeted
+    1.000x (CI 0.06%), single edit 0.995x (CI 0.68%), full build 1.001x
+    (CI 0.16%); byte-identical output. This closes the earlier 12-block 4.1% CI.
+  - 100,000 pages: byte-identical output; full build 1.002x (CI 2.15%),
+    targeted 1.000x, no-op 1.014x; focused 80-block single edit +2.35% mean
+    (CI 1.38%) and final 4-core 80-block diagnostics +1.50% unpinned/+2.27%
+    pinned (median +0.2%/+1.2%) with stable user CPU and no extra syscalls
+    (100,554 vs 100,539 `newfstatat`, identical `openat`/`getdents64`/`read`
+    counts), explaining the residual as host/filesystem scheduling variation
+    within the release threshold rather than extra work.
   - Syscall audit: identical 82 file syscalls and zero task-cache/state
-    references for ordinary incremental builds (`website-isolation.md`).
+    references for ordinary incremental builds (`website-isolation.md`); 100k
+    single-edit syscall summaries are retained alongside the diagnostic JSON.
 - Task-runner functional and competitive evidence:
   - 1000-node chain dry-run 97.25 ms; 8 MiB restore 32.2 ms vs 51.3 ms; shared
     worktree second hit 4.1 ms; 8 concurrent identical tasks 0.530 s with one
@@ -70,18 +84,18 @@ described as independent sign-off.
 
 - v4.4/v4.5 cross-platform: **success** — Linux, macOS and Windows all ran the
   95-check portable suite (Windows success after platform-aware mode/cancel
-  assertions; run `52689318130`).
-- FreeBSD 14 amd64 build/regression: **success** (run `52689321903`).
-- Init targets: **success** (run `52689325845`).
-- Process hardening contracts: **success** (run `52689337552`).
+  assertions; run [52689318130](https://github.com/nift-dev/nift/actions/runs/52689318130)).
+- FreeBSD 14 amd64 build/regression: **success** (run [52689321903](https://github.com/nift-dev/nift/actions/runs/52689321903)).
+- Init targets: **success** (run [52689325845](https://github.com/nift-dev/nift/actions/runs/52689325845)).
+- Process hardening contracts: **success** (run [52689337552](https://github.com/nift-dev/nift/actions/runs/52689337552)).
 - Checkpoint 10 cross-platform equivalence (Linux/macOS/Windows plus normalized
-  compare): **success** on final rerun `52696238866` (an earlier run's macOS job
+  compare): **success** on final rerun [52696238866](https://github.com/nift-dev/nift/actions/runs/52696238866) (an earlier run's macOS job
   was unassigned and runner-cancelled before starting; it was rerun, not counted).
-- Packaging build-only matrix: **success** on final run `52695451149` (Linux
+- Packaging build-only matrix: **success** on final run [52695451149](https://github.com/nift-dev/nift/actions/runs/52695451149) (Linux
   x86_64/arm64, macOS x86_64/arm64, Windows, language packages).
-- Runtime 2.0 cross-platform VM subset: **success** on run `52689344752`
+- Runtime 2.0 cross-platform VM subset: **success** on run [52689344752](https://github.com/nift-dev/nift/actions/runs/52689344752)
   (Linux, macOS, Windows).
-- Test integrity (run `52689341045`): **success** — static scan, i386
+- Test integrity (run [52689341045](https://github.com/nift-dev/nift/actions/runs/52689341045)): **success** — static scan, i386
   compile/smoke, fast deterministic contracts, clean Linux `make -j2 test-all`,
   exclusive load-sensitive measurements, build-boundary proof, Ubuntu aggregate
   evidence and production binding gates (Go/C#/Node/Python) all passed. The
@@ -89,8 +103,8 @@ described as independent sign-off.
   succeeded (`163062452021`, completed 2026-12-30 09:35 UTC).
 - Runner-capacity cancellations (unassigned macOS jobs) were rerun rather than
   reclassified as passes. Final green workflow runs on `c6cfa63d`:
-  `52689318130`, `52689321903`, `52689325845`, `52695451149`, `52696238866`,
-  `52689337552`, `52689344752`, and `52689341045`. Earlier duplicate runs
+  [52689318130](https://github.com/nift-dev/nift/actions/runs/52689318130), [52689321903](https://github.com/nift-dev/nift/actions/runs/52689321903), [52689325845](https://github.com/nift-dev/nift/actions/runs/52689325845), [52695451149](https://github.com/nift-dev/nift/actions/runs/52695451149), [52696238866](https://github.com/nift-dev/nift/actions/runs/52696238866),
+  [52689337552](https://github.com/nift-dev/nift/actions/runs/52689337552), [52689344752](https://github.com/nift-dev/nift/actions/runs/52689344752), and [52689341045](https://github.com/nift-dev/nift/actions/runs/52689341045). Earlier duplicate runs
   `52689329485` and `52689333496` lost unassigned macOS jobs to runner capacity
   cancellation and were superseded by the green reruns, not counted as passes.
 
@@ -109,3 +123,6 @@ described as independent sign-off.
   uncommitted and unpublished.
 - No merge, tag, package publication or release note publication was performed;
   Operation 1.80 was not touched.
+- Release preparation, artifact staging, website/Lab preparation and the
+  release-manager exact-commit guard checklist are recorded in
+  `release-preparation.md` and `distribution-preparation.md`.

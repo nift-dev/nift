@@ -136,3 +136,20 @@ Confirmed and resolved:
 9. Ordinary website isolation independently verified (identical file syscalls;
    zero task-cache/state references; build/rebuild/targeted/modes/VM smoke and
    crash recovery passed).
+
+## Fix and regression traceability
+
+The fixes landed in `88a84b1f` (product, tests and docs), with cross-platform
+test portability in `e03bc979`/`c6cfa63d`; the certified product/test revision
+is `c6cfa63d`. Traceability from review items to implementation and regression
+coverage:
+
+| Review context / findings | Fix commit(s) | Principal regression coverage |
+|---|---|---|
+| Cache 1–4, 5–7, 8–9, 11–13 (input races, directory/mode keys, toolchain streaming, strict manifests, prune scope/refcounts/zero limit, path/cache-dir/`envInputs`/memory-limit/runtime-domain fixes) | `88a84b1f` | `tests/v425_task_runner.py::test_review_cache_regressions`, `test_cache_corruption_security`, `test_adversarial_manifests_and_secrets`, `test_cache_management_and_leaks`, `test_automatic_cache_limit_prune`, `test_more_cache_security_and_params`; `tests/v425_task_runner_crossplatform.py::test_basic_workflow_and_cache`, `test_graph_parameters_and_env`, `test_unicode_mode_and_manifest_corruption` |
+| Scheduler/CLI 1–15 (cancellation persistence, symlink staging, legacy signal escalation, maintenance cancellation, auto-prune gating, strict manifest mode, restore debris, fairness, single-task forwarding/`--roots`, verify lock, inputs-only skip, exit codes, process-group cancellation) | `88a84b1f`, `e03bc979`, `c6cfa63d` | `tests/v425_task_runner.py::test_review_scheduler_regressions`, `test_scheduler_stress_and_cancellation_edges`, `test_empty_directory_and_waiting_cancellation`, `test_cancellation`, `test_shared_worktrees_and_dedup`, `test_graph_scheduling`, `test_dry_run_explain_graph`; cross-platform `test_input_race_and_cancellation`, `test_shared_cache_and_dedup`, `test_legacy_fast_path`; native CI v4.4/v4.5 runs `52689318130` |
+| Website/docs 1–9 (schema/limitations reconciliation, prune semantics, cache-dir default, zero budgets, dry-run toolchain behavior, 15 Tasks pages and migration examples, reason/reference alignment, isolation audit) | `88a84b1f`, `3cfeb758`, release-prep docs | `docs/TASKS.md`, website `content/docs/tasks/*.html`, `website-isolation.md`, `test_website_isolation`; website syscall tests/audit retained in `website_100k_syscall_*.txt` and `website_isolation/` |
+
+All items were reproduced before fixing; reviewer sessions were separate
+read-only contexts and are not the implementing session. The final source and
+test trees are recorded in `release-candidate-verification.md`.

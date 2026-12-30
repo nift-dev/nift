@@ -393,7 +393,7 @@ env:
   NIFT_TASK_CACHE_DIR: /cache/nift
   NIFT_TASK_CACHE_MAX_BYTES: "5000000000"
 steps:
-  - run: nift run lint test
+  - run: nift run --roots lint test
 ```
 
 Use a distinct `task-cache-namespace` per trusted project. Do not let
@@ -418,6 +418,243 @@ entries while unrelated repositories stay isolated.
 Native Nift scripts can inspect arguments, environment and files, call
 `nift build`, invoke external tools and implement workflows too dynamic for
 JSON configuration. They remain ordinary Nift programs.
+
+### Worked examples
+
+All examples below use only documented fields and commands and were exercised
+against the certified v4.25 binary (`python3 tests/v425_task_runner.py` covers
+the same semantics). Paths are project-relative unless stated otherwise.
+
+#### 1. Python development project
+
+```json
+{
+  "config": {
+    "tasks": {
+      "check": {
+        "command": "python3 -c \"import pathlib; compile(pathlib.Path('src/app.py').read_text(), 'src/app.py', 'exec')\"",
+        "inputs": ["src/app.py", "pyproject.toml"],
+        "cache": true,
+        "description": "Syntax-check the application module"
+      },
+      "test": {
+        "command": "python3 -m unittest discover -s tests -v",
+        "dependsOn": ["check"],
+        "inputs": ["src/**", "tests/**", "pyproject.toml"],
+        "env": {"PYTHONDONTWRITEBYTECODE": "1"},
+        "cache": true
+      }
+    }
+  }
+}
+```
+
+```bash
+nift run check
+nift run test --json
+nift run --roots check test --jobs 2
+```
+
+Edits to `src/app.py` invalidate both tasks; reverting to a previous successful
+revision restores the cached result without running Python again. Tests are
+cached only because their inputs and environment are fully declared; network or
+database tests should remain uncached.
+
+#### 2. C++ build and test project
+
+```json
+{
+  "config": {
+    "tasks": {
+      "build": {
+        "command": "mkdir -p build && g++ -std=c++17 -O2 -Isrc src/main.cpp -o build/app",
+        "inputs": ["src/**", "include/**"],
+        "outputs": ["build/app"],
+        "toolchain": ["g++ --version"],
+        "cache": true
+      },
+      "test": {
+        "command": "./build/app",
+        "dependsOn": ["build"],
+        "inputs": ["tests/**", "build/app"],
+        "cache": true
+      }
+    }
+  }
+}
+```
+
+```bash
+nift run test
+rm -rf build
+nift run test          # restores build/app from cache: status cache-hit
+nift run build --dry-run --json
+```
+
+The toolchain probe is part of the cache identity, so changing compiler version
+causes a safe miss. Deleting `build/` does not force recompilation when the
+cached executable is still valid.
+
+#### 3. TypeScript application
+
+```json
+{
+  "config": {
+    "tasks": {
+      "lint": {
+        "command": "npm run lint",
+        "inputs": ["src/**", "package.json", "tsconfig.json"],
+        "cache": true
+      },
+      "typecheck": {
+        "command": "npm run typecheck",
+        "inputs": ["src/**", "package.json", "tsconfig.json"],
+        "cache": true
+      },
+      "build": {
+        "command": "npm run build",
+        "dependsOn": ["lint", "typecheck"],
+        "inputs": ["src/**", "package.json", "tsconfig.json"],
+        "outputs": ["dist/**"],
+        "cache": true
+      },
+      "test": {
+        "command": "npm test",
+        "dependsOn": ["build"],
+        "inputs": ["src/**", "tests/**", "dist/**", "package.json"],
+        "cache": true
+      }
+    }
+  }
+}
+```
+
+```bash
+nift run test --json
+nift tasks --graph
+nift run test --no-cache    # force fresh execution without publishing a new result
+```
+
+Only declare `dist/**` (or whichever artifacts the build owns) as outputs; keep
+lockfile/install steps deterministic and avoid caching commands that upload or
+modify external state.
+
+#### 4. Agentic development across Git worktrees
+
+```bash
+git init my-project && cd my-project
+nift init --tasks
+# configure a build/test task as above, then:
+git add . && git commit -m "initial"
+export NIFT_TASK_CACHE_DIR="$HOME/.cache/nift-shared"
+nift run test
+git worktree add ../my-project-agent -b agent/experiment
+(cd ../my-project-agent && nift run test --json)   # shared cache/default namespace
+rm -rf ../my-project-agent
+```
+
+Point every worktree at the same shared cache directory. Worktrees of the same
+repository derive the same default namespace from the Git common directory, so
+equivalent successful work is reused across checkouts. For separate clones or
+CI jobs, set the same explicit `task-cache-dir` and `task-cache-namespace` on
+trusted projects:
+
+```bash
+export NIFT_TASK_CACHE_DIR="$HOME/.cache/nift-shared"
+export NIFT_TASK_CACHE_NAMESPACE="my-project"
+nift run --roots lint test --json
+```
+
+Eight agents requesting the same key concurrently deduplicate to one execution;
+other agents wait and restore independently into their own worktrees. Never
+share a writable namespace with untrusted pull requests or projects.
+
+#### 5. CI that avoids repeating unchanged work
+
+```yaml
+name: checks
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      NIFT_TASK_CACHE_DIR: ${{ github.workspace }}/.cache/nift
+      NIFT_TASK_CACHE_MAX_BYTES: "5000000000"
+      NIFT_TASK_CACHE_NAMESPACE: my-project
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore Nift task cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/nift
+          key: nift-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - name: Run checks
+        run: nift run --roots lint test --json
+      - name: Prune cache to configured bound
+        if: always()
+        run: nift cache prune --json
+```
+
+Cache only deterministic tasks with complete input declarations. A hit skips
+the work that previously produced the same result; it is not a substitute for
+running tests when inputs differ. Use a separate namespace for untrusted work.
+
+#### 6. Website generator plus task runner
+
+```json
+{
+  "config": {
+    "tasks": {
+      "site": {
+        "command": "nift build",
+        "inputs": ["content/**", "templates/**", ".nift/tracked.json", ".nift/config.json"],
+        "cache": false,
+        "description": "Build the website using Nift's own incremental state"
+      },
+      "check-links": {
+        "command": "python3 scripts/check_links.py public",
+        "dependsOn": ["site"],
+        "inputs": ["scripts/check_links.py", "public/**"],
+        "cache": true
+      },
+      "publish": {
+        "command": "nift build && ./scripts/deploy.sh",
+        "dependsOn": ["check-links"],
+        "cache": false,
+        "description": "Deploy after the website and link checks pass"
+      }
+    }
+  }
+}
+```
+
+```bash
+nift run site
+nift run check-links --json
+nift run publish --dry-run
+```
+
+Website generation keeps its own v4.24 incremental metadata and does not use the
+task cache; the task layer composes it with deterministic checks and uncached
+deployment. A task that invokes `nift build` runs the website generator with its
+ordinary semantics.
+
+### Migrating existing task configurations
+
+- **Make/Just:** start with string shorthands (`"build": "make"`,
+  `"test": "just test"`), then replace shell chains with `dependsOn` tasks and
+  declare the files each step consumes/produces to gain incremental skipping and
+  caching.
+- **Taskfile/npm scripts:** map each named script to one task; use `--roots` for
+  multi-task invocations and `--` for literal arguments. Keep deployment,
+  publishing, installs and other side-effecting actions `"cache": false`.
+- **Nx/Turbo/Bazel workspaces:** keep the existing tool for package graph
+  features you rely on, or wrap those commands as uncached tasks first. Do not
+  copy generated/cache directories into declared `inputs`/`outputs`; point
+  `task-cache-dir` at a dedicated shared directory and use explicit namespaces.
+- **Parameterised scripts:** use declared `args`, `envInputs` and `toolchain`
+  instead of embedding machine paths in commands; use `portable: false` when
+  artifacts legitimately embed absolute project paths.
 
 ## Configuration reference
 
@@ -472,10 +709,6 @@ cross-platform certification.
   restriction when appropriate.
 - Cache sharing trust is namespace-based; Nift does not authenticate local
   cache writers.
-- Restoration and stale-output removal assume the project workspace is not
-  concurrently mutated by untrusted local processes during the operation.
-  Path checks reject ordinary symlink/traversal escapes, not an adversarial
-  same-user check-then-use race.
 - Restoration and stale-output removal assume the project workspace is not
   concurrently mutated by untrusted local processes during the operation.
   Path checks reject ordinary symlink/traversal escapes, not an adversarial

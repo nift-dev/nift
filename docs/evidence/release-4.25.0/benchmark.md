@@ -6,9 +6,11 @@ Raw data:
 - `agentic_workflow_evidence.json` — bounded real-world workflow demonstration.
 - `competitive_runners_evidence.json` — clean 100-block tool dispatch, scaling
   and workflow comparison (merged from the two clean dispatch/scale files).
-- `website_regression_10k.json`, `website_regression_100k.json` and
-  `website_regression_100k_single_edit_focused.json` — large-site website
-  comparisons against v4.24.0.
+- `website_regression_10k.json`, `website_regression_100k.json`,
+  `website_regression_100k_single_edit_focused.json` and
+  `website_single_edit_diagnostics_100k.json` — large-site website comparisons
+  and cause diagnostics against v4.24.0 (with syscall summaries in
+  `website_100k_syscall_*.txt`).
 
 ## Methodology
 
@@ -17,11 +19,15 @@ Raw data:
   Baseline: Nift v4.24.0 binary SHA-256
   `1de2f2bc439097b1225755c16b4ab56e3e69d899f85b583542d1833f05ad35c9`.
   i386 candidate binary: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
-- Host: one temporary dedicated Linode `g6-dedicated-2` (2 vCPU, 4 GiB,
-  us-sea, Ubuntu 24.04, g++ 13, GNU Make, Ninja; Bun 1.5.0, Just 1.43.0,
-  Task 3.44.1, Turbo 2.5.6, Nx 20.8.2, Bazel 9.4.0). The instance was deleted
-  after evidence collection; no background Nx/Bazel/Node daemons were left
-  runnable during the final clean runs.
+- Hosts: the formal 300-block run, competitive run and original 100k-page run
+  used one temporary dedicated `g6-dedicated-2` Linode (2 vCPU, 4 GiB, us-sea,
+  Ubuntu 24.04; g++ 13, GNU Make, Ninja, Bun 1.5.0, Just 1.43.0, Task 3.44.1,
+  Turbo 2.5.6, Nx 20.8.2, Bazel 9.4.0). The final 10,000-page precision rerun
+  and 100,000-page cause diagnostics used a temporary dedicated
+  `g6-dedicated-4` Linode (4 vCPU, 8 GiB, same image/region). Both instances
+  were deleted after evidence collection; no background Nx/Bazel/Node daemons
+  were left runnable during clean runs. Absolute milliseconds differ across the
+  two hosts; only paired ratios within a run are used for regression conclusions.
 - Paired interleaved ABBA measurements: **300 blocks** (600 samples per binary)
   for simple dispatch, structured task invocation, 1000-page website
   incremental no-op/targeted/full-build, and lightweight tool comparisons.
@@ -59,27 +65,39 @@ syscalls and zero `.nift/task-cache`/`.nift/tasks` references for both binaries
 
 ## Large-site website regression (v4.25 vs v4.24)
 
-| Fixture / workload | v4.24 mean | v4.25 mean | v4.25/v4.24 | 95% CI half-width |
+| Fixture / workload (4-core final 10k run; 2-core 100k run) | v4.24 mean | v4.25 mean | v4.25/v4.24 | 95% CI half-width |
 |---|---:|---:|---:|---:|
-| 10,000 pages, incremental no-op (20 blocks) | 224.12 ms | 223.08 ms | 0.995x | 1.77% paired |
-| 10,000 pages, targeted page (10 blocks) | 64.144 ms | 64.151 ms | 1.000x | 0.03% paired |
-| 10,000 pages, full build (3 blocks) | 2.433 s | 2.440 s | 1.003x | 0.66% |
+| 10,000 pages, incremental no-op (120 blocks) | 125.176 ms | 125.182 ms | 1.000x | 2.38% paired |
+| 10,000 pages, targeted page (20 blocks) | 63.940 ms | 63.940 ms | 1.000x | 0.06% paired |
+| 10,000 pages, single edit (60 blocks) | 165.533 ms | 164.714 ms | 0.995x | 0.68% paired |
+| 10,000 pages, full build (5 blocks) | 1.171 s | 1.172 s | 1.001x | 0.16% |
 | 100,000 pages, incremental no-op (20 blocks) | 271.93 ms | 275.83 ms | 1.014x | 1.77% paired |
 | 100,000 pages, targeted page (10 blocks) | 7.639 ms | 7.639 ms | 1.000x | 0.20% paired |
-| 100,000 pages, full build (3 blocks) | 21.524 s | 21.563 s | 1.002x | 2.15% |
-| 100,000 pages, single edit (focused 80 blocks) | 412.67 ms | 422.36 ms | 1.024x | 1.38% paired |
+| 100,000 pages, full build (3 blocks) | 21.524 s | 21.563 s | 1.002x | 2.15% paired (max 2.33%) |
+| 100,000 pages, single edit (80-block focused rerun) | 412.67 ms | 422.36 ms | 1.024x | 1.38% paired |
 
 - Output trees were byte-identical: 10,000 pages (SHA-256
   `9a0a756a...78b3f291`) and 100,000 pages (`a4500467...f33c4160ff`).
-- Peak RSS: 10,000 pages 13,108 vs 13,428 KiB; 100,000 pages 74,080 vs
-  73,976 KiB (unchanged; non-material delta).
-- The 100,000-page single-edit mean difference (+2.4%, CI +/-1.4%) was
-  investigated with a focused 80-block paired run: median block ratio was
-  +0.8% and output was identical, indicating host scheduling/code-layout noise
-  rather than an algorithm change. The earlier 20-block 100k single-edit run
-  also showed CI half-width 2.1%. The 10,000-page 12-block single-edit estimate
-  had a noisy 4.1% CI (median +0.4%), so no smaller conclusion is drawn from
-  that specific sample.
+- Peak RSS: 10,000 pages 12,888 vs 13,172 KiB (+284 KiB, +2.2% on a small
+  absolute footprint); 100,000 pages 74,080 vs 73,976 KiB (unchanged).
+- **10,000-page precision gap closed:** the earlier 12-block single-edit
+  estimate had a 4.1% CI; the final 60-block rerun gives a 0.68% CI and a
+  0.995x ratio (median block ratio 1.0001), with every category <=3% CI.
+- **100,000-page single-edit cause analysis:** the old 2-core focused run
+  measured +2.35% (CI 1.38%, median +0.8%). On the 4-core final host, an
+  80-block paired diagnostic measured +1.50% wall ratio (+1.81% paired,
+  CI 1.58%, median block +0.2%) unpinned and +2.27% wall ratio when pinned to
+  one CPU (+2.39% paired, CI 0.87%, median +1.2%). User CPU was unchanged/lower
+  and system CPU ~2% higher, leaving total CPU nearly equal. A paired
+  `strace -f -c` profile of the same single-edit workflow recorded identical
+  filesystem call counts (100,554 vs 100,539 `newfstatat`; identical `openat`
+  155, `getdents64` 103, `read` 28, `mprotect` 1470 and other calls; 102,832 vs
+  102,819 total), and `--version` startup walls were identical (3.414 vs
+  3.421 ms, CI 0.42%). Config parsing, task-runner initialization and
+  task-cache/filesystem activity therefore add no calls or startup cost; the
+  residual sub-3% wall variance is host/filesystem scheduling variation or
+  binary layout/cache effects, not an algorithmic regression. Output bytes
+  remain identical and the difference is within the release threshold.
 
 ## Task runner functional workloads (v4.25, Linux x86_64)
 

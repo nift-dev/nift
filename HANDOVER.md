@@ -19,58 +19,57 @@ whether it is a regression.
 
 ## Current identity
 
-- Product: **Nift**, a website generator and dependency-aware website build layer.
-- Current release: **Nift v4.23.0**, published at annotated tag object
-  `333eb7c686d9f3d3b948cefff505f9aafbdaa960` targeting release commit
-  `5f36485683ba80ed1f7af64c178b8f87f5e4ab07` on `main`; the campaign record is
-  `docs/handover/V4.23-CAMPAIGN.md`.
-- Current executable identity: `Nift v4.23.0`.
+- Product: **Nift**, a dependency-aware website generator and task runner.
+- Current published release: **Nift v4.24.0** at annotated tag object
+  `c585f543114bb051b42a305e28f3e2734375cc4f` targeting release commit
+  `b1c5d875d00fba06e6851f54e579c109468250ec` on `main` (published
+  2026-12-28T16:34:38Z). Release evidence:
+  `docs/evidence/release-4.24.0/release-verification.md`.
+- Current release candidate (prepared, **not published/tagged/merged**):
+  **Nift v4.25.0**. Certified product and test revision is `c6cfa63d` on branch
+  `v4.25-task-runner`; the latest docs/evidence branch HEAD was `3cfeb758`
+  before the release-preparation docs commit. Certified Linux x86_64 binary:
+  `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`;
+  Linux i386: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
+  Executable and Snap metadata are both `4.25.0`. The candidate adds the
+  dependency-aware, cache-aware task runner (`docs/TASKS.md`) while preserving
+  website generation and public language/template/C ABI contracts. See
+  `docs/evidence/release-4.25.0/release-candidate-verification.md`,
+  `certification.md`, `benchmark.md`, `release-notes-4.25.0.md` and
+  `release-preparation.md`. Public website/task docs and Lab report are
+  prepared locally (uncommitted/unpublished); no tag, merge or package
+  publication has occurred.
+- Current executable identity: `Nift v4.25.0` on `v4.25-task-runner`; published
+  `main` remains `Nift v4.24.0` until release authorization.
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current branch: `main`. Preceding releases remain v4.22.0 (tag object
-  `82a30bb34a7873063f24adfdeca061bfe9a7ff97` targeting
-  `fb45607e4e402bb405615f393f30b00a02fb6f27`), v4.21.0 (tag object
-  `51c1ae1d108e765f7e4622263d8e318dabd32517` targeting
-  `adce4c27ecf288fc12db2bd703cef23657564d91`), and v4.20.0 (tag object
-  `0afbb87c304103e1cd89c460dec888421004e62c` targeting
-  `5e64ee87735c25f991770c3750d883ff372bbc40`).
-- Current project phase: **v4.23.0 published and verified.** It adds FreeBSD/POSIX
-  whole-read reliability, Smithsonian VM indentation correction, project-level
-  `template-engine`, mature metadata-filtered `hybrid` (`hybrid-exp` alias),
-  transactional net-delta batch tracking and explicit compaction, directory-fd
-  cache scaling, and the authoritative global incremental validation fast path.
-  Public language, template, filesystem and C ABI contracts are unchanged;
-  the legacy template renderer remains the default. All 15 exact-commit
-  pre-release workflows, release rehearsal `52134861838` and tag workflow
-  `52138544306` passed on `5f364856`; final `release_certify` 38/38, clean Linux
-  test-all, NRS runtime-2 `7247af3` 95/95, PRS 12/12, warnings, sanitizers,
-  FreeBSD, final Linode measurements, published artifact checks and website
-  deployment are recorded in `docs/evidence/release-4.23.0/release-verification.md`.
-  The final source rebuild refreshed the generated Runtime 2 legacy-name table
-  (binary `4e95752f...`); benchmark evidence was captured on the immediately
-  preceding `4549e55f...` binary from the same source before that generated-table
-  refresh, as documented in the release verification.
-  - Website generated `public/main` `f108202` / source `stage` `dcfd796` was
-    published generated-before-source and live docs/install verified. Chocolatey
-    v4.23.0 was submitted in run `52148745716` and is **pending automated
-    review** (`docs/evidence/release-4.23.0/chocolatey-submission.md`);
-    Homebrew tag formula validation passed in run `52148739486`; Snap
-    non-publishing build passed in run `52116694346` and Store promotion remains
-    maintainer-managed by Nick.
-  - v4.22.0 remains the preceding published release (transactional tracking,
-    `nift track --batch`, V6 tracked cache, opt-in Runtime 2.0 bytecode template
-    renderer; evidence in `docs/evidence/release-4.22.0/release-verification.md`).
-  - Compatibility repairs R1–R11 and benchmark repairs G1, G3, G4, G5, G7, G8,
-    G9 are complete from the v4.22 cycle; G2 (`native::` qualification) and G6
-    (aggregate-held thread handles) remain intentional/documented boundaries.
-  - External contracts: NRS runtime-2 `7247af3` (95/95, metadata-filtered
-    hybrid timestamp-only no-op semantics); PRS `1da43659` 12/12.
-  - Distribution: Chocolatey v4.23.0 pending moderation; Snap Store promotion
-    manual/pending; Homebrew formula validated from tag archive on Linux x86_64
-    and macOS arm64. Flathub is legacy/out of scope.
-  - Deferred scope: full 17.36M synthetic reruns, 32/64 GiB host sweeps and the
-    existing eight-suite Nift Labs benchmark matrix remain separate campaigns.
-    Do not move the immutable v4.23.0 tag.
+- Current project phase: **v4.25.0 release preparation complete; publication
+  awaits release-manager authorization and exact-final-commit CI/rehearsal**.
+  The v4.25 product/test campaign is complete (718 POSIX + 95 portable checks,
+  full `test-rt-value`, clean Linux `test-all`, i386 build/tests, independent
+  reviews, website/competitive/agentic benchmarks and eight green native CI
+  workflows on `c6cfa63d`). `release.yml`'s mechanical guard still requires all
+  15 maintained pre-release workflows plus a non-publishing Release artifacts
+  rehearsal on the exact final tag commit before publication.
+- Public documentation: the separate `nift-dev.github.io` repository; Labs:
+  `lab` (`lab.nift.dev`).
+- External contract: the separate `nift-regression-suite` repository.
+- Embedded minifier: `minifypp/`, synchronized with standalone Minify++.
+- Embedded JSON parser: `jsonic/include/json.h`, synchronized with standalone
+  Jsonic++; `src/Json.h` is a compatibility wrapper.
+- Embedded markup converter: `markuppp/`, synchronized byte-for-byte with the
+  current standalone Markup++ candidate (`make test-markuppp-sync`); standalone
+  remains canonical.
+- Source comments are opaque: `@//` for a single line and `@/* ... */` for a
+  multiline block. Comment bodies are skipped without parsing Nift syntax.
+- Snap Store publication is asynchronous relative to GitHub releases and is
+  manual-only: `snap.yml` validates/builds locally without contacting or
+  mutating the Store, while `snap-promote.yml` (workflow_dispatch, defaulting
+  read-only status) promotes completed connected edge builds after the
+  maintainer inspects the Snapcraft build page. Required architectures are
+  amd64, arm64, armhf, ppc64el and s390x; riscv64 is best-effort and never
+  blocks a release. `packaging/snap_release.py` has no initial remote-build
+  polling and only short bounded waits after deliberate channel mutations.
 
 Historical release provenance follows.
 

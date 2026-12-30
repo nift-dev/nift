@@ -7,6 +7,18 @@ approved release is packaged and published.
 
 ## Authority and current state
 
+The prepared **v4.25.0 release candidate** is **not published**; publication,
+tagging and merges require Nick's explicit authorization. Its certified product
+and test revision is `c6cfa63d` on `v4.25-task-runner`, with docs/evidence
+follow-through commits. The prepared release notes are
+`docs/evidence/release-4.25.0/release-notes-4.25.0.md`; identity, benchmark,
+certification, review and preparation evidence are in
+`docs/evidence/release-4.25.0/`. Before tagging, the exact final candidate
+commit must satisfy the fail-closed `scripts/check_release_certification.py`
+guard (all 15 maintained pre-release workflows plus a workflow_dispatch Release
+artifacts rehearsal on that exact commit). The website/task documentation and
+Lab report are prepared locally and remain unpublished until release approval.
+
 The current published release is **v4.24.0** at
 <https://github.com/nift-dev/nift/releases/tag/v4.24.0>: annotated tag object
 `c585f543114bb051b42a305e28f3e2734375cc4f` targets release commit

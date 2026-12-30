@@ -47,6 +47,22 @@ Use this compact shape for new entries:
 
 ## Open items
 
+### v4.25.0 task runner documentation and Lab report
+
+- Status: prepared locally, pending publication after v4.25.0 release approval
+- Earliest release: 4.25.0
+- Website scope: nift.dev Tasks docs (15 pages + new `docs/tasks/examples`),
+  installing/changelog/commands/configuration/llms/agents/sitemap/sidebar and
+  `lab.nift.dev` new report `benchmarks/task-runner-v425/`
+- Required update: publish the prepared source/generated changes only with the
+  v4.25.0 release, after exact-candidate build and live verification
+- Timing: content describes v4.25.0; do not publish before the release tag
+- Local preparation: built with candidate `505eecf…`; nift.dev 126 tracked
+  files, agent-readiness 117 sitemap URLs, canonical/script/syntax checks
+  passed; Lab report built and validated (unrelated pre-existing `lefttosolve`
+  source-palette errors remain outside this item); neither repository was
+  committed or pushed.
+
 None open for v4.24.0, v4.23.0 or v4.22.0. The v4.24.0 website update was
 published generated-before-source after the v4.24.0 tag: generated
 `public/main` commit `104fc23` (history `2f06326`, `e47c4c8`) before

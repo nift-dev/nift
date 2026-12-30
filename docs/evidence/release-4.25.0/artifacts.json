@@ -1,0 +1,40 @@
+{
+  "release": "4.25.0",
+  "certified_product_revision": "c6cfa63dbdcd9fafe38135232e19cfc0120d1e87",
+  "linux_x86_64_binary_sha256": "505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9",
+  "packaging_matrix_run": 52695451149,
+  "packaging_matrix_environment": "c6cfa63d",
+  "packaging_artifacts": [
+    {
+      "name": "nift-package-linux-x86_64",
+      "size": 18043379
+    },
+    {
+      "name": "nift-package-linux-arm64",
+      "size": 16136251
+    },
+    {
+      "name": "nift-package-macos-arm64",
+      "size": 17234845
+    },
+    {
+      "name": "nift-package-macos-x86_64",
+      "size": 18178449
+    },
+    {
+      "name": "nift-package-windows-x86_64",
+      "size": 22226495
+    },
+    {
+      "name": "nift-language-packages",
+      "size": 124724376
+    }
+  ],
+  "local_staging_linux_archive": {
+    "path": "/home/nick/Repositories/nift/v425-work/release-4.25.0/nift-4.25.0-linux-x86_64.tar.gz",
+    "sha256": "039b1b527e10f5b3c77ff11557fde560d43ed294b2f2dc12734bbd698d88de6e",
+    "smoke": "version/init/build/status passed",
+    "note": "local rehearsal artifact; final release assets are built by release.yml on the authorized tag/rehearsal"
+  },
+  "published": false
+}

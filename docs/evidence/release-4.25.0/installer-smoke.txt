@@ -1,0 +1,2 @@
+tests/install_script_smoke.sh
+Installer smoke test passed

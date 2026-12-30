@@ -1,0 +1,28 @@
+CMD tasks RC 0
+CMD tasks --json RC 0
+CMD tasks --graph RC 0
+CMD run --list RC 0
+CMD run --graph RC 0
+CMD run allfields --force --dry-run --explain --json RC 0
+CMD run allfields --explain RC 0
+CMD run allfields --json RC 0
+CMD run allfields --no-cache RC 0
+CMD run --roots allfields scripttask --jobs 1 --keep-going --json RC 0
+CMD run --roots allfields other --workers 1 --fail-fast --json RC 0
+CMD run scripttask --json RC 0
+CMD run allfields --cache-dir .nift/alt-cache --json RC 0
+CMD cache status --json RC 0
+CMD cache verify --json RC 0
+CMD cache verify --json --all-namespaces RC 0
+CMD cache prune --json --max-bytes 0 RC 0
+CMD cache prune --all-namespaces --json RC 0
+CMD cache clean --json RC 0
+CMD cache --cache-dir .nift/alt-cache status --json RC 0
+CMD cache clean --all-namespaces --json RC 0
+CMD run unknown-task RC 1
+CMD init --tasks RC 0
+CMD run test --json RC 0
+WT main source/status execution executed
+CMD run test --json RC 0
+WT other source/status shared-local cache-hit
+SURFACE VERIFIED

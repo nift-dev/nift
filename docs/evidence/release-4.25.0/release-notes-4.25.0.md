@@ -56,4 +56,37 @@ task runner while protecting the v4.24 website generator.
   release-manager action.
 
 See [benchmark.md](benchmark.md) for methodology and evidence summaries and
-[docs/TASKS.md](../../../TASKS.md) for user documentation.
+[docs/TASKS.md](../../TASKS.md) for user documentation.
+
+## Installation and compatibility
+
+```bash
+curl -fsSL https://nift.dev/install | sh
+nift version   # Nift v4.25.0
+```
+
+Existing v4.24 website projects continue to use their tracked content,
+templates, configuration and metadata unchanged. String task declarations and
+`nift run task [args...]` keep their previous semantics; use
+`nift run --roots task1 task2` for multiple roots. See the
+[task runner documentation](../../TASKS.md) and the
+[website task pages](https://nift.dev/docs/tasks/overview).
+
+## Verification summary
+
+- Fresh Linux x86_64 clean build: `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`;
+  Linux i386: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
+- Task suites: 718/718 POSIX checks and 95/95 portable checks; full
+  `test-rt-value` passed (RC=0, 1,662 s); clean Linux `make -j2 test-all`
+  passed; i386 smoke/task/portable suites passed.
+- Native CI green on certified revision `c6cfa63d` for Linux, macOS, Windows,
+  FreeBSD, packaging matrix, Checkpoint 10, process hardening, Init targets,
+  Test integrity and Runtime 2.0 cross-platform VM subset.
+- Website generator: byte-identical outputs at 1k/10k/100k pages; paired
+  regressions all within the 3% CI target; zero task-cache/state access in
+  ordinary website builds.
+- Full raw evidence, methodology, benchmark tables, independent review and
+  release-candidate identity: [`benchmark.md`](benchmark.md),
+  [`certification.md`](certification.md),
+  [`independent-review.md`](independent-review.md),
+  [`release-candidate-verification.md`](release-candidate-verification.md).

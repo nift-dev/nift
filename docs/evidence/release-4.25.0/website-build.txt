@@ -1,0 +1,8 @@
+📦 126 files built successfully
+time taken: 0.055435 seconds
+✓ 126 tracked files are up to date
+time taken: 0.037815 seconds
+PASS: agent-readiness surfaces coherent (117 sitemap URLs)
+check-canonical-display passed: displayed HANDOVER.md is byte-identical to public/HANDOVER.md
+script extension gate: PASS
+check-syntax-highlight passed: modern Nift + shell grammar recognized
