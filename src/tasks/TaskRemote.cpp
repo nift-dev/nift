@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "TaskRemote.h"
 #include "FileSystem.h"
 #include "Proc.h"
@@ -861,7 +864,7 @@ bool RemoteCacheClient::get_objects_pack_to_cache(
     for (std::size_t start = 0; start < unique.size();) {
         std::size_t end = start;
         std::uint64_t chunk_bytes = 0;
-        while (end < unique.size() && end - start < 512) {
+        while (end < unique.size() && end - start < 10000) {
             chunk_bytes += unique[end].second;
             ++end;
             if (chunk_bytes >= 64ULL * 1024 * 1024) break;

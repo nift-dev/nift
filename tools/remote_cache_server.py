@@ -338,19 +338,23 @@ def make_handler(store: Store, verbose: bool = False):
             self.send_header("Content-Type", "application/x-nift-object-pack")
             self.end_headers()
             try:
+                buffer = bytearray()
                 for digest in digests:
                     path = store.object_path(ns, digest)
-                    if not path.is_file():
-                        self.wfile.write(f"missing {digest}\n".encode())
+                    try:
+                        size = path.stat().st_size
+                    except FileNotFoundError:
+                        buffer.extend(f"missing {digest}\n".encode())
                         continue
-                    size = path.stat().st_size
-                    self.wfile.write(f"sha256 {digest} {size}\n".encode())
+                    buffer.extend(f"sha256 {digest} {size}\n".encode())
                     with open(path, "rb") as handle:
-                        while True:
-                            chunk = handle.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
+                        data = handle.read()
+                    buffer.extend(data)
+                    if len(buffer) >= 1024 * 1024:
+                        self.wfile.write(buffer)
+                        buffer.clear()
+                if buffer:
+                    self.wfile.write(buffer)
             except (BrokenPipeError, ConnectionResetError):
                 pass
 

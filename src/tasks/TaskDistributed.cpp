@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "TaskDistributed.h"
 #include "TaskFiles.h"
 #include "Proc.h"
@@ -203,6 +206,8 @@ bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
                                  const std::map<std::string, std::string>& env,
                                  const std::string& env_mode,
                                  const std::vector<std::string>& output_patterns,
+                                 int min_cpus,
+                                 long long min_memory_mb,
                                  int task_timeout_seconds,
                                  DistributedJobResult& result,
                                  std::string& error,
@@ -220,6 +225,8 @@ bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
     body["cwd"] = cwd;
     body["platform"] = platform;
     body["envMode"] = env_mode;
+    body["minCpus"] = min_cpus > 0 ? min_cpus : 1;
+    body["minMemoryMb"] = min_memory_mb > 0 ? static_cast<double>(min_memory_mb) : 0.0;
     body["timeoutSeconds"] = task_timeout_seconds;
     json::Document env_doc = json::Document::make_object();
     for (const auto& item : env) env_doc[item.first] = item.second;
@@ -447,7 +454,14 @@ int run_worker_command(int argc, char** argv) {
         body["id"] = worker_id;
         body["platform"] = platform;
         body["cpus"] = static_cast<int>(std::thread::hardware_concurrency());
-        body["memoryMb"] = 0;
+        long long memory_mb = 0;
+#ifdef __linux__
+        const long pages = sysconf(_SC_PHYS_PAGES);
+        const long page_size = sysconf(_SC_PAGE_SIZE);
+        if (pages > 0 && page_size > 0)
+            memory_mb = static_cast<long long>(pages) * page_size / (1024LL * 1024LL);
+#endif
+        body["memoryMb"] = static_cast<double>(memory_mb);
         std::string error;
         HttpOutcome registered = http_call(settings, "POST", base + "/v1/workers/register",
                                            body.dump(), {}, error);

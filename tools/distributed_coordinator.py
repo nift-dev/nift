@@ -53,6 +53,52 @@ class Coordinator:
         self.jobs_by_key: dict[tuple[str, str], str] = {}
         self.workers: dict[str, dict] = {}
         root.mkdir(parents=True, exist_ok=True)
+        self.state_path = root / "coordinator-state.json"
+        self.load_state()
+
+    def load_state(self) -> None:
+        try:
+            raw = self.state_path.read_text()
+            data = json.loads(raw)
+        except FileNotFoundError:
+            return
+        except Exception:
+            return
+        if not isinstance(data, dict):
+            return
+        jobs = data.get("jobs", {})
+        if isinstance(jobs, dict):
+            for job_id, record in jobs.items():
+                if not isinstance(record, dict) or not isinstance(record.get("project"), str):
+                    continue
+                if record.get("status") == "running":
+                    record["status"] = "pending"
+                    record["worker"] = None
+                    record["lease"] = None
+                    record["lease_expires"] = 0
+                    record["attempts"] = int(record.get("attempts", 0)) + 1
+                self.jobs[str(job_id)] = record
+                if isinstance(record.get("key"), str):
+                    self.jobs_by_key[(record["project"], record["key"])] = str(job_id)
+        workers = data.get("workers", {})
+        if isinstance(workers, dict):
+            for worker_id, worker in workers.items():
+                if isinstance(worker, dict) and isinstance(worker.get("token_hash"), str):
+                    worker["heartbeat"] = 0
+                    self.workers[str(worker_id)] = worker
+
+    def save_state(self) -> None:
+        try:
+            payload = json.dumps({"jobs": self.jobs, "workers": self.workers})
+            temp = self.state_path.with_suffix(".tmp")
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, self.state_path)
+        except Exception:
+            pass
 
     def authorized(self, token: str | None, need: set[str], project: str | None = None) -> bool:
         if not self.tokens:
@@ -322,6 +368,8 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         "env": body.get("env", {}),
                         "envMode": body.get("envMode", "inherit"),
                         "outputs": body.get("outputs", []),
+                        "minCpus": max(1, int(body.get("minCpus", 1))),
+                        "minMemoryMb": max(0.0, float(body.get("minMemoryMb", 0.0))),
                         "timeoutSeconds": int(body.get("timeoutSeconds", 300)),
                         "status": "pending", "worker": None, "lease": None,
                         "lease_expires": 0, "attempts": 0,
@@ -331,6 +379,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     }
                     coord.jobs[job_id] = record
                     coord.jobs_by_key[(project, body["key"])] = job_id
+                    coord.save_state()
                     self.send_json(201, record)
                 return
             # Job completion
@@ -360,6 +409,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     record["resultOutputs"] = body.get("outputs", [])
                     record["finished"] = now
                     record["error"] = str(body.get("error", ""))
+                    coord.save_state()
                     self.send_json(200, {"ok": True, "status": record["status"]})
                 return
             # Worker register
@@ -389,6 +439,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         "token_hash": coord.token_hash(token), "namespaces": namespaces,
                         "registered": coord.workers.get(worker_id, {}).get("registered", now),
                     }
+                    coord.save_state()
                     public_worker = {k: v for k, v in coord.workers[worker_id].items()
                                      if k != "token_hash"}
                     self.send_json(200, {"worker": public_worker})
@@ -416,11 +467,18 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                             continue
                         if record.get("platform") and platform and record["platform"] != platform:
                             continue
+                        if int(record.get("minCpus", 1)) > int(worker.get("cpus", 1)):
+                            continue
+                        needed_memory = float(record.get("minMemoryMb", 0.0))
+                        worker_memory = float(worker.get("memoryMb", 0.0))
+                        if needed_memory > 0 and worker_memory > 0 and needed_memory > worker_memory:
+                            continue
                         record["status"] = "running"
                         record["worker"] = worker_id
                         record["lease"] = str(uuid.uuid4())
                         record["lease_expires"] = now + coord.lease_seconds
                         assignment = record
+                        coord.save_state()
                         break
                     self.send_json(200, {"job": assignment, "leaseSeconds": coord.lease_seconds})
                 return

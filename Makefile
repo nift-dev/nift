@@ -59,6 +59,8 @@ else
 		SHARED_LIB := libnift_c.so
 		LDLIBS += -ldl
 		LIBFFI_SHARED_LINK_FLAGS := -Wl,--exclude-libs,ALL -Wl,-Bsymbolic
+		CXXFLAGS += -ffunction-sections -fdata-sections
+		LDFLAGS += -Wl,--gc-sections
 		# Tooling checkpoint (component 6): export exactly the documented
 		# embedding ABI (GNU ld version script generated from include/nift/c_abi.h).
 		LIBNIFT_C_EXPORTS := yes

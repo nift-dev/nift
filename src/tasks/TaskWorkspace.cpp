@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "TaskWorkspace.h"
 #include "TaskFiles.h"
 #include "TaskModel.h"

@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "TaskRunner.h"
 #include "TaskCache.h"
 #include "TaskFiles.h"
@@ -41,6 +44,10 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <poll.h>
+#include <sys/inotify.h>
+#endif
 #else
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -3149,8 +3156,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         std::string distributed_error;
         const bool accepted = coordinator_submit_and_wait(
             settings, node.name, fp.key, distributed_command, task.cwd, fp.platform,
-            job_env, env_mode, task.outputs, 300, job_result, distributed_error,
-            cancelled_cb);
+            job_env, env_mode, task.outputs, task.resources.cpu, task.resources.memory_mb,
+            300, job_result, distributed_error, cancelled_cb);
         if (is_cancelled()) {
             remove_task_state(root_, node.name);
             return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -5938,6 +5945,59 @@ std::vector<std::string> rewrite_watch_child_args(int argc, char** argv) {
     return out;
 }
 
+#ifdef __linux__
+int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
+    const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (fd < 0) return -1;
+    int added = 0;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end && added < 4096; it.increment(ec)) {
+        if (!it->is_directory(ec)) continue;
+        const fs::path& dir = it->path();
+        if (!cache_root.empty() && watch_path_within(dir, cache_root)) {
+            it.disable_recursion_pending();
+            continue;
+        }
+        const std::string name = dir.filename().string();
+        if (name == ".git" || name == "node_modules" || name == ".build") {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (inotify_add_watch(fd, dir.c_str(),
+                              IN_MODIFY | IN_ATTRIB | IN_CREATE | IN_DELETE |
+                              IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE) >= 0)
+            ++added;
+    }
+    if (added == 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+void wait_watch_event(int fd, long long interval_ms) {
+    if (fd < 0) {
+        build_cancel::interruptible_sleep_ms(interval_ms);
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    char buffer[4096];
+    while (!build_cancel::requested()) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        if (elapsed >= interval_ms) return;
+        const int remaining = static_cast<int>(std::min<long long>(100, interval_ms - elapsed));
+        struct pollfd pfd{fd, POLLIN, 0};
+        const int ready = ::poll(&pfd, 1, remaining);
+        if (ready > 0 && (pfd.revents & POLLIN)) {
+            while (::read(fd, buffer, sizeof(buffer)) > 0) {}
+            return;
+        }
+    }
+}
+#endif
+
 } // namespace
 
 int run_watch_command(int argc, char** argv, const char* self_executable) {
@@ -5987,8 +6047,18 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
     if (!options.json)
         std::cerr << console::dim("nift: watching " + std::to_string(watched) +
                                   " files; press Ctrl-C to stop") << "\n";
+#ifdef __linux__
+    const fs::path cache_root = root / ".nift" / "task-cache";
+    const int watch_fd = setup_watch_inotify(root, cache_root);
+#else
+    const int watch_fd = -1;
+#endif
     while (!build_cancel::requested()) {
+#ifdef __linux__
+        wait_watch_event(watch_fd, options.watch_interval_ms);
+#else
         if (!build_cancel::interruptible_sleep_ms(options.watch_interval_ms)) break;
+#endif
         std::map<std::string, std::string> current;
         std::size_t current_count = 0;
         std::string snapshot_error;
@@ -6014,8 +6084,16 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         std::size_t refreshed_count = 0;
         if (build_watch_snapshot(root, options, refreshed, refreshed_count, snapshot_error))
             baseline = std::move(refreshed);
-        if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) return last_exit;
+        if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) {
+#ifdef __linux__
+            if (watch_fd >= 0) close(watch_fd);
+#endif
+            return last_exit;
+        }
     }
+#ifdef __linux__
+    if (watch_fd >= 0) close(watch_fd);
+#endif
     return build_cancel::requested() ? build_cancel::exit_code() : last_exit;
 }
 
