@@ -40,18 +40,37 @@ struct DistributedJobResult {
     std::vector<DistributedOutput> outputs;
 };
 
+struct DistributedJobRequest {
+    std::string task_name;
+    std::string cache_key;
+    std::string command;
+    std::string cwd;
+    std::string platform;
+    std::map<std::string, std::string> env;
+    std::string env_mode;
+    std::vector<std::string> output_patterns;
+    int min_cpus = 1;
+    long long min_memory_mb = 0;
+    std::map<std::string, long long> named_resources;
+    std::vector<std::string> capabilities;
+    int priority = 0;
+    int critical_path = 0;
+    int max_attempts = 3;
+    std::string source_revision;
+    std::string source_artifact;
+    std::uint64_t source_size = 0;
+    int task_timeout_seconds = 300;
+};
+
+std::string local_git_source_revision(const std::filesystem::path& root);
+
+bool coordinator_upload_artifact(const CoordinatorSettings& settings,
+                                 const std::string& sha256,
+                                 const std::filesystem::path& source,
+                                 std::string& error);
+
 bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
-                                 const std::string& task_name,
-                                 const std::string& cache_key,
-                                 const std::string& command,
-                                 const std::string& cwd,
-                                 const std::string& platform,
-                                 const std::map<std::string, std::string>& env,
-                                 const std::string& env_mode,
-                                 const std::vector<std::string>& output_patterns,
-                                 int min_cpus,
-                                 long long min_memory_mb,
-                                 int task_timeout_seconds,
+                                 const DistributedJobRequest& request,
                                  DistributedJobResult& result,
                                  std::string& error,
                                  const std::function<bool()>& cancelled = {});

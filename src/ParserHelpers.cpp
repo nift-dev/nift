@@ -89,7 +89,7 @@ bool parse_runtime_json(const std::string& text, nift::RuntimeValue& value,
                         std::string& error) {
     json::Document document;
     if (!nift_json::parse(text, document, error)) return false;
-    value = nift::runtime_from_json(document);
+    value = nift::runtime_from_json(std::move(document));
     return true;
 }
 

@@ -128,6 +128,12 @@ json::Document task_to_json(const TaskDefinition& task) {
     add_strings("toolchains", task.toolchain_refs);
     add_strings("externalInputs", task.external_inputs);
     add_strings("lockfileInputs", task.lockfile_inputs);
+    add_strings("capabilities", task.capabilities);
+    if (task.priority != 0) d["priority"] = task.priority;
+    if (task.retries > 0) d["retries"] = task.retries;
+    if (task.retry_delay_ms > 0) d["retryDelayMs"] = task.retry_delay_ms;
+    if (task.restart_policy != "on-failure") d["restart"] = task.restart_policy;
+    if (task.restart_delay_ms > 0) d["restartDelayMs"] = task.restart_delay_ms;
     add_strings("exclusiveResources", task.exclusive_resources);
     if (task.persistent) d["persistent"] = true;
     if (!task.distributed_allowed) d["distributed"] = false;
@@ -196,7 +202,8 @@ bool apply_task_override(const TaskDefinition& base, const json::Document& overr
         "resources", "toolchain", "toolchains", "externalInputs", "exclusiveResources",
         "exclusive", "persistent", "readiness", "services", "envMode", "envAllow",
         "envPassThrough", "secretEnv", "expand", "distributed", "splitTests",
-        "dependencyMode", "lockfileInputs"
+        "dependencyMode", "lockfileInputs", "priority", "capabilities",
+        "retries", "retryDelayMs", "restart", "restartDelayMs"
     };
     for (const auto& entry : override_doc.object) {
         if (!allowed.count(entry.first)) {
@@ -1019,6 +1026,150 @@ struct CustomAdapterDefinition {
     std::map<std::string, TaskDefinition> tasks;
 };
 
+bool parse_custom_adapter_document(const json::Document& document,
+                                   const fs::path& label,
+                                   std::map<std::string, CustomAdapterDefinition>& adapters,
+                                   std::string& error) {
+    if (!document.is_object()) {
+        error = "invalid custom adapter '" + label.generic_string() + "': expected a JSON object";
+        return false;
+    }
+    static const std::set<std::string> allowed = {
+        "schema", "name", "version", "detect", "rootPatterns", "manifest",
+        "nameField", "dependenciesField", "tasks"
+    };
+    for (const auto& entry : document.object)
+        if (!allowed.count(entry.first)) {
+            error = "custom adapter '" + label.generic_string() + "' has unknown key '" +
+                    entry.first + "'";
+            return false;
+        }
+    if (!document.has("schema") || !document["schema"].is_string() ||
+        document["schema"].string != "nift-adapter-v1") {
+        error = "custom adapter '" + label.generic_string() + "' must declare schema nift-adapter-v1";
+        return false;
+    }
+    if (!document.has("name") || !document["name"].is_string() ||
+        document["name"].string.empty()) {
+        error = "custom adapter '" + label.generic_string() + "' must declare a name";
+        return false;
+    }
+    CustomAdapterDefinition adapter;
+    adapter.name = document["name"].string;
+    if (adapter.name == "." || adapter.name == ".." ||
+        adapter.name.find("..") != std::string::npos) {
+        error = "custom adapter has an invalid name";
+        return false;
+    }
+    for (unsigned char c : adapter.name)
+        if (!(std::isalnum(c) || c == '-' || c == '_' || c == '.')) {
+            error = "custom adapter has an invalid name";
+            return false;
+        }
+    if (document.has("detect")) {
+        if (!document["detect"].is_array()) {
+            error = "custom adapter detect must be an array of filenames";
+            return false;
+        }
+        for (const auto& item : document["detect"].array) {
+            if (!item.is_string() || item.string.empty() ||
+                item.string.find("..") != std::string::npos ||
+                item.string.find('\\') != std::string::npos ||
+                item.string.find('/') != std::string::npos ||
+                item.string.front() == '/' || item.string.find(':') != std::string::npos) {
+                error = "custom adapter detect entries must be simple filenames";
+                return false;
+            }
+            adapter.detect_files.push_back(item.string);
+        }
+    }
+    if (document.has("rootPatterns")) {
+        if (!document["rootPatterns"].is_array()) {
+            error = "custom adapter rootPatterns must be an array";
+            return false;
+        }
+        for (const auto& item : document["rootPatterns"].array) {
+            if (!item.is_string() || item.string.empty()) {
+                error = "custom adapter rootPatterns entries must be non-empty strings";
+                return false;
+            }
+            std::string normalized_pattern;
+            if (!normalize_relative_pattern(item.string, normalized_pattern)) {
+                error = "custom adapter rootPatterns entries must be relative paths";
+                return false;
+            }
+            adapter.root_patterns.push_back(normalized_pattern);
+        }
+    }
+    auto read_optional = [&](const char* key, std::string& target) -> bool {
+        if (!document.has(key)) return true;
+        if (!document[key].is_string() || document[key].string.empty()) {
+            error = std::string("custom adapter ") + key + " must be a non-empty string";
+            return false;
+        }
+        target = document[key].string;
+        return true;
+    };
+    if (!read_optional("manifest", adapter.manifest) ||
+        !read_optional("nameField", adapter.name_field) ||
+        !read_optional("dependenciesField", adapter.dependencies_field)) return false;
+    if (document.has("tasks")) {
+        if (!document["tasks"].is_object() ||
+            !parse_task_table(document["tasks"], adapter.tasks, error)) return false;
+    }
+    if (adapters.count(adapter.name)) {
+        error = "duplicate custom adapter name '" + adapter.name + "'";
+        return false;
+    }
+    adapters[adapter.name] = std::move(adapter);
+    return true;
+}
+
+bool run_custom_adapter_script(const fs::path& root, const fs::path& script,
+                               std::string& output, std::string& error) {
+    ProcessSpec spec;
+    const std::string extension = script.extension().string();
+    if (extension == ".sh") {
+        std::string shell;
+        if (!nift_find_executable("sh", shell)) shell = "/bin/sh";
+        spec.program = shell;
+        spec.args = {script.string(), "describe"};
+    } else if (extension == ".py") {
+        std::string python;
+        if (!nift_find_executable("python3", python)) python = "python3";
+        spec.program = python;
+        spec.args = {script.string(), "describe"};
+    } else {
+#ifdef _WIN32
+        if (extension == ".cmd" || extension == ".bat") {
+            spec.program = "cmd.exe";
+            spec.raw_command_line = "cmd.exe /D /S /C \"" + script.string() + " describe\"";
+        } else {
+            spec.program = script.string();
+            spec.args = {"describe"};
+        }
+#else
+        spec.program = script.string();
+        spec.args = {"describe"};
+#endif
+    }
+    spec.cwd = root;
+    spec.env["NIFT_ADAPTER_DESCRIBE"] = "1";
+    const ProcessResult result = nift_run_process(spec, true, false, 1024 * 1024);
+    if (!result.launched) {
+        error = "adapter script '" + script.generic_string() + "' could not be launched" +
+                (result.error.empty() ? "" : ": " + result.error);
+        return false;
+    }
+    if (result.exit_code != 0) {
+        error = "adapter script '" + script.generic_string() + "' exited with status " +
+                std::to_string(result.exit_code);
+        return false;
+    }
+    output = result.out;
+    return true;
+}
+
 bool load_custom_adapters(const fs::path& root,
                           std::map<std::string, CustomAdapterDefinition>& adapters,
                           std::string& error) {
@@ -1028,105 +1179,77 @@ bool load_custom_adapters(const fs::path& root,
     if (!fs::is_directory(dir, ec)) return true;
     std::vector<fs::path> files;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->path().extension() == ".json") files.push_back(it->path());
+        if (!fs::is_regular_file(it->path(), ec)) continue;
+        const std::string ext = it->path().extension().string();
+        if (ext == ".json" || ext == ".sh" || ext == ".py" || ext == ".cmd" ||
+            ext == ".bat" || ext == ".js" || ext == ".rb" || ext == ".pl")
+            files.push_back(it->path());
     }
     std::sort(files.begin(), files.end());
+    const fs::path cache_path = root / ".nift" / "tasks" / "adapters-cache.json";
+    json::Document cache;
+    bool cache_loaded = false;
+    {
+        std::string cache_error;
+        if (load_json_file(cache_path, cache, cache_error) && cache.is_object() &&
+            cache.has("scripts") && cache["scripts"].is_object()) cache_loaded = true;
+        else cache = json::Document::make_object();
+    }
+    if (!cache.has("scripts") || !cache["scripts"].is_object())
+        cache["scripts"] = json::Document::make_object();
+    cache["schema"] = "nift-adapter-cache-v1";
+    bool cache_dirty = false;
     for (const auto& file : files) {
         json::Document document;
-        std::string parse_error;
-        if (!load_json_file(file, document, parse_error) || !document.is_object()) {
-            error = "invalid custom adapter '" + file.generic_string() + "'" +
-                    (parse_error.empty() ? "" : ": " + parse_error);
-            return false;
-        }
-        static const std::set<std::string> allowed = {
-            "schema", "name", "version", "detect", "rootPatterns", "manifest",
-            "nameField", "dependenciesField", "tasks"
-        };
-        for (const auto& entry : document.object)
-            if (!allowed.count(entry.first)) {
-                error = "custom adapter '" + file.generic_string() + "' has unknown key '" +
-                        entry.first + "'";
+        if (file.extension() != ".json") {
+            const auto bytes = filesystem::read_file_checked(file);
+            if (!bytes) {
+                error = "cannot read adapter script '" + file.generic_string() + "'";
                 return false;
             }
-        if (!document.has("schema") || !document["schema"].is_string() ||
-            document["schema"].string != "nift-adapter-v1") {
-            error = "custom adapter '" + file.generic_string() + "' must declare schema nift-adapter-v1";
-            return false;
-        }
-        if (!document.has("name") || !document["name"].is_string() ||
-            document["name"].string.empty()) {
-            error = "custom adapter '" + file.generic_string() + "' must declare a name";
-            return false;
-        }
-        CustomAdapterDefinition adapter;
-        adapter.name = document["name"].string;
-        if (adapter.name == "." || adapter.name == ".." ||
-            adapter.name.find("..") != std::string::npos) {
-            error = "custom adapter has an invalid name";
-            return false;
-        }
-        for (unsigned char c : adapter.name)
-            if (!(std::isalnum(c) || c == '-' || c == '_' || c == '.')) {
-                error = "custom adapter has an invalid name";
+            const std::string signature = std::to_string(filesystem::hash_bytes(*bytes)) + ":" +
+                                          std::to_string(bytes->size());
+            const std::string rel = file.lexically_relative(root).generic_string();
+            std::string script_output;
+            bool cached_hit = false;
+            if (cache_loaded && cache["scripts"].has(rel) && cache["scripts"][rel].is_object() &&
+                cache["scripts"][rel].has("signature") && cache["scripts"][rel]["signature"].is_string() &&
+                cache["scripts"][rel]["signature"].string == signature &&
+                cache["scripts"][rel].has("output") && cache["scripts"][rel]["output"].is_string()) {
+                script_output = cache["scripts"][rel]["output"].string;
+                cached_hit = true;
+            }
+            if (!cached_hit) {
+                if (!run_custom_adapter_script(root, file, script_output, error)) return false;
+                json::Document entry = json::Document::make_object();
+                entry["signature"] = signature;
+                entry["output"] = script_output;
+                cache["scripts"][rel] = entry;
+                cache_dirty = true;
+            }
+            std::string parse_error;
+            if (!nift_json::parse(script_output, document, parse_error)) {
+                error = "adapter script '" + file.generic_string() +
+                        "' produced invalid JSON: " + parse_error;
                 return false;
             }
-        if (document.has("detect")) {
-            if (!document["detect"].is_array()) {
-                error = "custom adapter detect must be an array of filenames";
+        } else {
+            std::string parse_error;
+            if (!load_json_file(file, document, parse_error)) {
+                error = "invalid custom adapter '" + file.generic_string() + "'" +
+                        (parse_error.empty() ? "" : ": " + parse_error);
                 return false;
             }
-            for (const auto& item : document["detect"].array) {
-                if (!item.is_string() || item.string.empty() ||
-                    item.string.find("..") != std::string::npos ||
-                    item.string.find('\\') != std::string::npos ||
-                    item.string.find('/') != std::string::npos ||
-                    item.string.front() == '/' || item.string.find(':') != std::string::npos) {
-                    error = "custom adapter detect entries must be simple filenames";
-                    return false;
-                }
-                adapter.detect_files.push_back(item.string);
-            }
         }
-        if (document.has("rootPatterns")) {
-            if (!document["rootPatterns"].is_array()) {
-                error = "custom adapter rootPatterns must be an array";
-                return false;
-            }
-            for (const auto& item : document["rootPatterns"].array) {
-                if (!item.is_string() || item.string.empty()) {
-                    error = "custom adapter rootPatterns entries must be non-empty strings";
-                    return false;
-                }
-                std::string normalized_pattern;
-                if (!normalize_relative_pattern(item.string, normalized_pattern)) {
-                    error = "custom adapter rootPatterns entries must be relative paths";
-                    return false;
-                }
-                adapter.root_patterns.push_back(normalized_pattern);
-            }
+        if (!parse_custom_adapter_document(document, file, adapters, error)) return false;
+    }
+    if (cache_dirty) {
+        std::error_code dir_ec;
+        fs::create_directories(cache_path.parent_path(), dir_ec);
+        if (!dir_ec) {
+            std::string ignored;
+            (void)save_json_file(cache_path, cache);
         }
-        auto read_optional = [&](const char* key, std::string& target) -> bool {
-            if (!document.has(key)) return true;
-            if (!document[key].is_string() || document[key].string.empty()) {
-                error = std::string("custom adapter ") + key + " must be a non-empty string";
-                return false;
-            }
-            target = document[key].string;
-            return true;
-        };
-        if (!read_optional("manifest", adapter.manifest) ||
-            !read_optional("nameField", adapter.name_field) ||
-            !read_optional("dependenciesField", adapter.dependencies_field)) return false;
-        if (document.has("tasks")) {
-            if (!document["tasks"].is_object() ||
-                !parse_task_table(document["tasks"], adapter.tasks, error)) return false;
-        }
-        if (adapters.count(adapter.name)) {
-            error = "duplicate custom adapter name '" + adapter.name + "'";
-            return false;
-        }
-        adapters[adapter.name] = std::move(adapter);
     }
     return true;
 }
@@ -1146,6 +1269,157 @@ bool enrich_custom_project(const fs::path& root, const CustomAdapterDefinition& 
         document[adapter.dependencies_field].is_object()) {
         for (const auto& dep : document[adapter.dependencies_field].object)
             project.raw_dep_names.push_back(dep.first);
+    }
+    return true;
+}
+
+bool check_source_level_boundaries(const fs::path& root, const ::Config& config,
+                                   const std::vector<DiscoveredProject>& projects,
+                                   std::string& error) {
+    if (!config.workspace.source_boundaries) return true;
+    auto extension_in = [](const std::string& ext, std::initializer_list<const char*> list) {
+        for (const char* item : list) if (ext == item) return true;
+        return false;
+    };
+    for (const auto& project : projects) {
+        const fs::path project_dir = root / project.path;
+        std::error_code ec;
+        if (!fs::is_directory(project_dir, ec)) continue;
+        fs::recursive_directory_iterator it(project_dir, fs::directory_options::skip_permission_denied, ec), end;
+        for (; !ec && it != end; it.increment(ec)) {
+            const auto status = it->symlink_status(ec);
+            if (fs::is_directory(status) && !fs::is_symlink(status)) {
+                const std::string name = it->path().filename().string();
+                if (name == ".git" || name == ".nift" || name == "node_modules" || name == "target" ||
+                    name == "dist" || name == "build" || name == "public" || name == "__pycache__") {
+                    it.disable_recursion_pending();
+                    continue;
+                }
+            }
+            if (!fs::is_regular_file(status)) continue;
+            const std::string ext = it->path().extension().string();
+            std::vector<std::string> specifiers;
+            if (extension_in(ext, {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"})) {
+                const auto text = filesystem::read_file_checked(it->path());
+                if (!text) continue;
+                static const std::regex import_re(R"((?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["'])");
+                for (std::sregex_iterator ri(text->begin(), text->end(), import_re), end2; ri != end2; ++ri)
+                    specifiers.push_back((*ri)[1].str());
+            } else if (ext == ".py") {
+                const auto text = filesystem::read_file_checked(it->path());
+                if (!text) continue;
+                std::istringstream in(*text);
+                std::string line;
+                std::regex from_re(R"(^\s*from\s+([A-Za-z0-9_.]+)\s+import\b)");
+                std::regex import_re(R"(^\s*import\s+([A-Za-z0-9_., ]+))");
+                while (std::getline(in, line)) {
+                    std::smatch match;
+                    if (std::regex_search(line, match, from_re)) {
+                        specifiers.push_back(match[1].str());
+                    } else if (std::regex_search(line, match, import_re)) {
+                        std::istringstream names(match[1].str());
+                        std::string item;
+                        while (std::getline(names, item, ',')) {
+                            const std::size_t space = item.find_first_of(" \t");
+                            if (space != std::string::npos) item.resize(space);
+                            if (!item.empty()) specifiers.push_back(item);
+                        }
+                    }
+                }
+            } else if (ext == ".rs") {
+                const auto text = filesystem::read_file_checked(it->path());
+                if (!text) continue;
+                std::istringstream in(*text);
+                std::string line;
+                std::regex use_re(R"(\b(?:use|extern\s+crate)\s+([A-Za-z_][A-Za-z0-9_]*))");
+                while (std::getline(in, line)) {
+                    std::smatch match;
+                    if (std::regex_search(line, match, use_re)) specifiers.push_back(match[1].str());
+                }
+            } else if (ext == ".go") {
+                const auto text = filesystem::read_file_checked(it->path());
+                if (!text) continue;
+                std::istringstream in(*text);
+                std::string line;
+                bool in_import = false;
+                std::regex quoted_re(R"re("([^"]+)")re");
+                std::regex single_re(R"re(^import\s+"([^"]+)")re");
+                while (std::getline(in, line)) {
+                    const std::string trimmed = line;
+                    if (trimmed.find("import (") != std::string::npos) { in_import = true; continue; }
+                    if (in_import && trimmed.find(')') != std::string::npos) { in_import = false; continue; }
+                    std::smatch match;
+                    if (!in_import && std::regex_search(trimmed, match, single_re)) {
+                        specifiers.push_back(match[1].str());
+                    } else if (in_import) {
+                        for (std::sregex_iterator ri(trimmed.begin(), trimmed.end(), quoted_re), end2; ri != end2; ++ri)
+                            specifiers.push_back((*ri)[1].str());
+                    }
+                }
+            } else {
+                continue;
+            }
+            for (const auto& raw_spec : specifiers) {
+                if (raw_spec.empty()) continue;
+                std::string spec = raw_spec;
+                if (spec.rfind("node:", 0) == 0 || spec.rfind("std::", 0) == 0 ||
+                    spec.rfind("core::", 0) == 0 || spec.rfind("crate::", 0) == 0 ||
+                    spec.rfind("super::", 0) == 0 || spec.rfind("self::", 0) == 0)
+                    continue;
+                const DiscoveredProject* target_project = nullptr;
+                for (const auto& other : projects) {
+                    if (other.id == project.id) continue;
+                    bool matched = false;
+                    if (!other.package_name.empty()) {
+                        if (project.adapter == "js" || extension_in(ext, {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"})) {
+                            matched = spec == other.package_name ||
+                                      spec.compare(0, other.package_name.size() + 1, other.package_name + "/") == 0 && spec.size() > other.package_name.size();
+                        } else if (ext == ".py") {
+                            const std::string top = spec.substr(0, spec.find('.'));
+                            matched = normalize_python_name(top) == normalize_python_name(other.package_name) ||
+                                      normalize_python_name(top) == normalize_python_name(other.id);
+                        } else if (ext == ".rs") {
+                            std::string crate = other.package_name;
+                            std::replace(crate.begin(), crate.end(), '-', '_');
+                            matched = spec == crate;
+                        } else if (ext == ".go" && !other.module_path.empty()) {
+                            matched = spec == other.module_path || spec.rfind(other.module_path + "/", 0) == 0;
+                        }
+                    }
+                    if (!matched && (ext == ".js" || ext == ".jsx" || ext == ".ts" || ext == ".tsx" ||
+                                     ext == ".mjs" || ext == ".cjs" || ext == ".vue" || ext == ".svelte") &&
+                        !spec.empty() && spec.front() == '.') {
+                        std::error_code path_ec;
+                        const fs::path resolved = fs::weakly_canonical(
+                            (it->path().parent_path() / spec).lexically_normal(), path_ec);
+                        if (!path_ec) {
+                            const std::string rel = resolved.lexically_relative(root).generic_string();
+                            if (rel == other.path || rel.rfind(other.path + "/", 0) == 0) matched = true;
+                        }
+                    }
+                    if (matched) {
+                        if (target_project != nullptr && target_project->id != other.id) {
+                            target_project = nullptr;
+                            break;
+                        }
+                        target_project = &other;
+                    }
+                }
+                if (target_project == nullptr) continue;
+                if (std::find(project.dependency_ids.begin(), project.dependency_ids.end(),
+                              target_project->id) == project.dependency_ids.end()) {
+                    error = "source boundary violation: project '" + project.id + "' imports project '" +
+                            target_project->id + "' (" + raw_spec + " in " +
+                            it->path().lexically_relative(root).generic_string() +
+                            ") without declaring it in project dependencies";
+                    return false;
+                }
+            }
+        }
+        if (ec) {
+            error = "cannot scan source dependencies for project '" + project.id + "': " + ec.message();
+            return false;
+        }
     }
     return true;
 }
@@ -1455,6 +1729,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         }
     }
 
+    if (!check_source_level_boundaries(root, config, projects, error)) return false;
+
     struct ProjectTasks {
         std::map<std::string, TaskDefinition> tasks;
     };
@@ -1615,6 +1891,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         record.metadata_file = project.metadata_file;
         record.tags = project.tags;
         record.visibility = project.visibility;
+        record.package_name = project.package_name;
+        record.dependency_names = project.raw_dep_names;
         config.workspace_projects.push_back(record);
         for (const auto& entry : effective[project.id].tasks) {
             const TaskDefinition& base = entry.second;
@@ -1674,7 +1952,10 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             }
             {
                 static const std::set<std::string> lockfile_names = {
-                    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"
+                    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+                    "Cargo.lock", "uv.lock", "poetry.lock", "Pipfile.lock", "requirements.txt",
+                    "go.sum", "packages.lock.json", "gradle.lockfile", "dependencies.lock",
+                    "pom.xml"
                 };
                 std::vector<std::string> remaining_inputs;
                 for (const auto& pattern : task.inputs) {
@@ -1840,15 +2121,20 @@ std::string slugify_item(const std::string& item) {
 
 std::string substitute_expand_placeholders(const std::string& value, const std::string& item,
                                            const std::string& slug, std::size_t index,
-                                           const std::string& stem = {}) {
+                                           const std::string& stem = {},
+                                           const std::string& junit = {},
+                                           const std::string& json = {}) {
     std::string out = value;
     auto replace_all = [&](const std::string& needle, const std::string& replacement) {
+        if (replacement.empty()) return;
         std::size_t position = 0;
         while ((position = out.find(needle, position)) != std::string::npos) {
             out.replace(position, needle.size(), replacement);
             position += replacement.size();
         }
     };
+    replace_all("{junit}", junit);
+    replace_all("{json}", json);
     replace_all("{item}", item);
     replace_all("{slug}", slug);
     replace_all("{stem}", stem);
@@ -1907,6 +2193,95 @@ bool collect_expand_files(const fs::path& root, const std::vector<std::string>& 
         }
     }
     for (const auto& item : found) items.push_back(item);
+    return true;
+}
+
+bool discover_test_items(const fs::path& root, const std::string& framework,
+                         const std::vector<std::string>& patterns,
+                         std::vector<std::string>& items, std::string& error) {
+    std::vector<std::string> files;
+    if (!collect_expand_files(root, patterns, files, error)) return false;
+    if (framework == "ctest") {
+        std::set<std::string> found;
+        static const std::regex add_test_re(R"re(add_test\s*\(\s*(?:NAME\s+)?(?:"([^"]+)"|'([^']+)'|([^\s\)]+)))re");
+        for (const auto& file : files) {
+            const auto text = filesystem::read_file_checked(root / file);
+            if (!text) continue;
+            for (std::sregex_iterator it(text->begin(), text->end(), add_test_re), end; it != end; ++it) {
+                std::string name = (*it)[1].matched ? (*it)[1].str() :
+                                   ((*it)[2].matched ? (*it)[2].str() : (*it)[3].str());
+                if (name.empty() || name.find('$') != std::string::npos || name.find('{') != std::string::npos ||
+                    name.find(' ') != std::string::npos)
+                    continue;
+                found.insert(name);
+            }
+        }
+        if (found.empty()) {
+            error = "splitTests framework 'ctest' found no add_test entries; declare items or patterns";
+            return false;
+        }
+        items.assign(found.begin(), found.end());
+        return true;
+    }
+    if (framework == "gtest") {
+        std::set<std::string> found;
+        static const std::regex test_re(R"(\bTEST(?:_F|_P|_TYPED)?\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*))");
+        for (const auto& file : files) {
+            const auto text = filesystem::read_file_checked(root / file);
+            if (!text) continue;
+            for (std::sregex_iterator it(text->begin(), text->end(), test_re), end; it != end; ++it)
+                found.insert((*it)[1].str() + "." + (*it)[2].str());
+        }
+        if (found.empty()) {
+            error = "splitTests framework 'gtest' found no TEST macros; declare items or patterns";
+            return false;
+        }
+        items.assign(found.begin(), found.end());
+        return true;
+    }
+    if (framework == "dotnet") {
+        std::set<std::string> found;
+        static const std::regex namespace_re(R"(\bnamespace\s+([A-Za-z_][A-Za-z0-9_.]*))");
+        static const std::regex class_re(R"(\b(?:class|struct)\s+([A-Za-z_][A-Za-z0-9_]*))");
+        static const std::regex method_re(R"((?:public|private|protected|internal)?\s*(?:static\s+)?(?:async\s+)?(?:Task(?:<[^>]+>)?|void)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\()");
+        for (const auto& file : files) {
+            const auto text = filesystem::read_file_checked(root / file);
+            if (!text) continue;
+            std::string current_namespace, current_class;
+            bool pending_test = false;
+            std::istringstream in(*text);
+            std::string line;
+            while (std::getline(in, line)) {
+                const std::string trimmed = trim_copy(line);
+                std::smatch match;
+                if (std::regex_search(trimmed, match, namespace_re)) current_namespace = match[1].str();
+                if (std::regex_search(trimmed, match, class_re)) current_class = match[1].str();
+                if (!trimmed.empty() && trimmed.front() == '[' &&
+                    (trimmed.find("Fact") != std::string::npos || trimmed.find("Theory") != std::string::npos ||
+                     trimmed.find("Test") != std::string::npos || trimmed.find("TestMethod") != std::string::npos)) {
+                    pending_test = true;
+                    continue;
+                }
+                if (pending_test && std::regex_search(trimmed, match, method_re)) {
+                    std::string name;
+                    if (!current_namespace.empty()) name += current_namespace + ".";
+                    if (!current_class.empty()) name += current_class + ".";
+                    name += match[1].str();
+                    if (match[1].str() != current_class && match[1].str().rfind("Test", 0) != 0)
+                        found.insert(name);
+                    pending_test = false;
+                }
+            }
+        }
+        if (found.empty()) {
+            error = "splitTests framework 'dotnet' found no test methods; declare items or patterns";
+            return false;
+        }
+        items.assign(found.begin(), found.end());
+        return true;
+    }
+    // Other frameworks are file-based: collect matching files.
+    items = files;
     return true;
 }
 
@@ -1979,6 +2354,15 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
                     original.expand_from_files = {"**/*.spec.ts", "**/*.spec.js"};
                 } else if (original.split_tests_framework == "cargo") {
                     original.expand_from_files = {"tests/*.rs"};
+                } else if (original.split_tests_framework == "ctest") {
+                    original.expand_from_files = {"**/CMakeLists.txt", "**/CTestTestfile.cmake"};
+                } else if (original.split_tests_framework == "gtest") {
+                    original.expand_from_files = {"tests/**/*.cpp", "tests/**/*.cc",
+                                                  "**/*_test.cpp", "**/*_test.cc",
+                                                  "!**/build/**", "!**/node_modules/**"};
+                } else if (original.split_tests_framework == "dotnet") {
+                    original.expand_from_files = {"**/*.cs", "!**/obj/**", "!**/bin/**",
+                                                  "!**/node_modules/**"};
                 } else {
                     error = "splitTests framework '" + original.split_tests_framework +
                             "' requires explicit items, patterns or fromJson for " +
@@ -1986,9 +2370,23 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
                     return false;
                 }
             }
-            if (original.inputs.empty())
-                original.inputs = original.split_tests_inputs.empty()
-                    ? std::vector<std::string>{"{item}"} : original.split_tests_inputs;
+            if (original.inputs.empty()) {
+                if (original.split_tests_framework == "ctest" ||
+                    original.split_tests_framework == "gtest" ||
+                    original.split_tests_framework == "dotnet") {
+                    original.inputs = original.split_tests_patterns.empty()
+                        ? original.expand_from_files : original.split_tests_patterns;
+                    original.inputs.erase(
+                        std::remove_if(original.inputs.begin(), original.inputs.end(),
+                                       [](const std::string& item) {
+                                           return item.size() > 1 && item.front() == '!';
+                                       }),
+                        original.inputs.end());
+                } else {
+                    original.inputs = original.split_tests_inputs.empty()
+                        ? std::vector<std::string>{"{item}"} : original.split_tests_inputs;
+                }
+            }
             if (original.outputs.empty()) original.outputs = original.split_tests_outputs;
             if (!original.cache_explicit) original.cache = true;
         }
@@ -2033,8 +2431,15 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
         }
         if (!original.expand_from_files.empty()) {
             std::vector<std::string> file_items;
-            if (!collect_expand_files(root, original.expand_from_files, file_items, error))
+            const std::string& framework = original.split_tests_framework;
+            if (original.split_tests_enabled &&
+                (framework == "ctest" || framework == "gtest" || framework == "dotnet")) {
+                if (!discover_test_items(root, framework, original.expand_from_files,
+                                         file_items, error))
+                    return false;
+            } else if (!collect_expand_files(root, original.expand_from_files, file_items, error)) {
                 return false;
+            }
             for (const auto& item : file_items)
                 if (std::find(items.begin(), items.end(), item) == items.end())
                     items.push_back(item);
@@ -2084,27 +2489,48 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
             part.expand_from_json.clear();
             part.aggregate_only = false;
             part.name = candidate_name;
-            if (part.has_command())
-                part.command = substitute_expand_placeholders(part.command, item, slug, index, stem);
-            if (part.is_script())
-                part.script = substitute_expand_placeholders(part.script, item, slug, index, stem);
-            if (!part.cwd.empty())
-                part.cwd = substitute_expand_placeholders(part.cwd, item, slug, index, stem);
-            for (auto& arg : part.args)
-                arg = substitute_expand_placeholders(arg, item, slug, index, stem);
-            for (auto& item_env : part.env)
-                item_env.second = substitute_expand_placeholders(item_env.second, item, slug, index, stem);
-            for (auto& probe : part.toolchain)
-                probe = substitute_expand_placeholders(probe, item, slug, index, stem);
-            if (!part.readiness_command.empty())
-                part.readiness_command = substitute_expand_placeholders(
-                    part.readiness_command, item, slug, index, stem);
+            part.split_parent = original_name;
+            part.split_item = item;
+            const std::string part_junit = substitute_expand_placeholders(
+                original.split_junit_template, item, slug, index, stem);
+            const std::string part_json = substitute_expand_placeholders(
+                original.split_json_template, item, slug, index, stem);
+            part.split_junit_template = part_junit;
+            part.split_json_template = part_json;
+            auto substitute = [&](std::string value) {
+                return substitute_expand_placeholders(value, item, slug, index, stem,
+                                                      part_junit, part_json);
+            };
+            if (part.has_command()) part.command = substitute(part.command);
+            if (part.is_script()) part.script = substitute(part.script);
+            if (!part.cwd.empty()) part.cwd = substitute(part.cwd);
+            for (auto& arg : part.args) arg = substitute(arg);
+            for (auto& item_env : part.env) item_env.second = substitute(item_env.second);
+            for (auto& probe : part.toolchain) probe = substitute(probe);
+            for (auto& probe : part.toolchain_refs) probe = substitute(probe);
+            if (!part.readiness_command.empty()) part.readiness_command = substitute(part.readiness_command);
+            auto output_for_template = [&](const std::string& rel) {
+                if (rel.empty()) return rel;
+                std::string normalized;
+                if (!normalize_relative_pattern(rel, normalized)) return rel;
+                if (!part.cwd.empty() && !part.cwd.empty() && normalized.rfind(part.cwd + "/", 0) != 0)
+                    return part.cwd + "/" + normalized;
+                return normalized;
+            };
+            const std::string junit_output = output_for_template(part_junit);
+            const std::string json_output = output_for_template(part_json);
+            if (!junit_output.empty() &&
+                std::find(part.outputs.begin(), part.outputs.end(), junit_output) == part.outputs.end())
+                part.outputs.push_back(junit_output);
+            if (!json_output.empty() &&
+                std::find(part.outputs.begin(), part.outputs.end(), json_output) == part.outputs.end())
+                part.outputs.push_back(json_output);
             for (auto& pattern : part.inputs) {
-                pattern = substitute_expand_placeholders(pattern, item, slug, index, stem);
+                pattern = substitute(pattern);
                 if (!validate_expanded_pattern(pattern, false, part.name, error)) return false;
             }
             for (auto& pattern : part.outputs) {
-                pattern = substitute_expand_placeholders(pattern, item, slug, index, stem);
+                pattern = substitute(pattern);
                 if (!validate_expanded_pattern(pattern, true, part.name, error)) return false;
                 if (!pattern_is_exclusion(pattern)) {
                     const auto existing = output_owner.find(pattern);
@@ -2144,6 +2570,7 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
         aggregator.split_tests_command.clear();
         aggregator.split_tests_inputs.clear();
         aggregator.split_tests_outputs.clear();
+        aggregator.split_parent = original_name;
         aggregator.aggregate_only = true;
         aggregator.command.clear();
         aggregator.script.clear();

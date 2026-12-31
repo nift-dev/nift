@@ -164,6 +164,7 @@ struct TaskReport {
     bool remote_hit = false;
     bool remote_publish_conflict = false;
     bool persistent = false;
+    int attempts = 1;
     std::string distributed_worker;
     long long service_pid = 0;
     std::string service_log;
@@ -227,6 +228,9 @@ struct RunOptions {
     bool audit_outputs = false;
     bool infer_inputs = false;
     bool distributed = false;
+    bool distributed_source = false;
+    int shard_index = 0;
+    int shard_total = 0;
     std::string coordinator_url;
     std::string coordinator_project;
     std::string coordinator_token_env;
@@ -281,6 +285,31 @@ bool parse_nonnegative_long(const std::string& text, long long& out) {
         return true;
     } catch (...) {
         return false;
+    }
+}
+
+fs::path find_task_root(Config& loaded_config, bool& config_loaded, std::string& error) {
+    config_loaded = false;
+    std::error_code error_code;
+    fs::path path = fs::absolute(fs::current_path(), error_code);
+    if (error_code) return {};
+    while (true) {
+        const bool has_config = filesystem::path_exists(path / ".nift/config.json");
+        const bool has_tracked = filesystem::path_exists(path / ".nift/tracked.json");
+        if (has_config && has_tracked) return path;
+        if (has_config) {
+            Config candidate;
+            std::string config_error;
+            if (!project_read::load_config(path, candidate, config_error)) return path;
+            if (candidate.tasks_only || !candidate.tasks.empty()) {
+                loaded_config = std::move(candidate);
+                config_loaded = true;
+                return path;
+            }
+        }
+        const fs::path parent = path.parent_path();
+        if (parent == path) return {};
+        path = parent;
     }
 }
 
@@ -964,6 +993,65 @@ struct CacheRuntime {
     RemoteCacheSettings remote;
 };
 
+struct WatchServiceRecord {
+    long long pid = 0;
+    fs::path log_path;
+    std::string fingerprint;
+    int generation = 1;
+};
+
+std::mutex watch_service_mutex;
+std::map<std::string, WatchServiceRecord> watch_service_records;
+
+std::string watch_service_key(const fs::path& root, const std::string& task) {
+    return root.lexically_normal().generic_string() + "\x1f" + task;
+}
+
+bool watch_services_enabled() {
+    const char* value = std::getenv("NIFT_WATCH_SERVICES");
+    return value != nullptr && std::string(value) == "1";
+}
+
+int watch_service_generation(const fs::path& root, const std::string& task) {
+    if (!watch_services_enabled()) return 0;
+    std::lock_guard<std::mutex> guard(watch_service_mutex);
+    auto found = watch_service_records.find(watch_service_key(root, task));
+    return found == watch_service_records.end() ? 0 : found->second.generation;
+}
+
+void terminate_watch_service_process(long long pid) {
+#ifndef _WIN32
+    if (pid <= 0) return;
+    ::kill(static_cast<pid_t>(-pid), SIGTERM);
+    for (int i = 0; i < 200; ++i) {
+        int status = 0;
+        const pid_t result = ::waitpid(static_cast<pid_t>(pid), &status, WNOHANG);
+        if (result == static_cast<pid_t>(pid)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ::kill(static_cast<pid_t>(-pid), SIGKILL);
+    int status = 0;
+    ::waitpid(static_cast<pid_t>(pid), &status, 0);
+#else
+    (void)pid;
+#endif
+}
+
+void stop_watch_services_for_root(const fs::path& root) {
+    std::vector<WatchServiceRecord> records;
+    {
+        std::lock_guard<std::mutex> guard(watch_service_mutex);
+        const std::string prefix = root.lexically_normal().generic_string() + "\x1f";
+        for (auto it = watch_service_records.begin(); it != watch_service_records.end();) {
+            if (it->first.rfind(prefix, 0) == 0) {
+                records.push_back(it->second);
+                it = watch_service_records.erase(it);
+            } else ++it;
+        }
+    }
+    for (const auto& record : records) terminate_watch_service_process(record.pid);
+}
+
 class Runner {
 public:
     Runner(fs::path root, Config config, RunOptions options, std::string self_executable,
@@ -1455,8 +1543,10 @@ void Runner::cancel_service(ServiceHandle& service) {
 void Runner::stop_services() {
     std::lock_guard<std::mutex> guard(services_mutex_);
 #ifndef _WIN32
-    for (auto it = services_.rbegin(); it != services_.rend(); ++it) {
-        if (!it->exited) cancel_service(*it);
+    if (!watch_services_enabled()) {
+        for (auto it = services_.rbegin(); it != services_.rend(); ++it) {
+            if (!it->exited) cancel_service(*it);
+        }
     }
 #endif
     services_.clear();
@@ -1469,6 +1559,14 @@ void Runner::stop_service_for_pid(long long pid) {
         if (it->pid != pid) continue;
         if (!it->exited) cancel_service(*it);
         services_.erase(it);
+        if (watch_services_enabled()) {
+            std::lock_guard<std::mutex> watch_guard(watch_service_mutex);
+            for (auto record = watch_service_records.begin();
+                 record != watch_service_records.end();) {
+                if (record->second.pid == pid) record = watch_service_records.erase(record);
+                else ++record;
+            }
+        }
         return;
     }
 #else
@@ -1515,118 +1613,890 @@ bool valid_sha256_text(const std::string& value) {
 }
 
 namespace {
+std::string lockfile_trim(std::string value) {
+    while (!value.empty() && (value.back() == ' ' || value.back() == '\t' || value.back() == '\r' || value.back() == '\n'))
+        value.pop_back();
+    std::size_t begin = 0;
+    while (begin < value.size() && (value[begin] == ' ' || value[begin] == '\t')) ++begin;
+    return value.substr(begin);
+}
+std::vector<std::string> lockfile_lines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+std::size_t lockfile_indent(const std::string& line) {
+    std::size_t n = 0;
+    while (n < line.size() && line[n] == ' ') ++n;
+    return n;
+}
+std::string lockfile_unquote(std::string value) {
+    value = lockfile_trim(std::move(value));
+    if (value.size() >= 2 && ((value.front() == '"' && value.back() == '"') ||
+                              (value.front() == '\'' && value.back() == '\'')))
+        return value.substr(1, value.size() - 2);
+    return value;
+}
+bool lockfile_starts(const std::string& value, const std::string& prefix) {
+    return value.size() >= prefix.size() && value.compare(0, prefix.size(), prefix) == 0;
+}
+std::string lockfile_python_name(std::string value) {
+    value = lockfile_trim(std::move(value));
+    std::size_t end = value.find_first_of("=<>!~[; \t");
+    if (end != std::string::npos) value.resize(end);
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+bool lockfile_seed_matches(const std::vector<std::string>& seeds, const std::string& name) {
+    if (name.empty()) return false;
+    auto lower = [](std::string v) {
+        std::transform(v.begin(), v.end(), v.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return v;
+    };
+    const std::string lowered = lower(name);
+    for (const auto& seed : seeds) {
+        if (seed.empty()) continue;
+        const std::string lowered_seed = lower(seed);
+        if (lowered == lowered_seed) return true;
+        if (lowered_seed.find(':') != std::string::npos && lowered_seed.size() > lowered.size() &&
+            lowered_seed.compare(lowered_seed.size() - lowered.size() - 1, lowered.size() + 1, ":" + lowered) == 0)
+            return true;
+    }
+    return false;
+}
 std::string lockfile_slice_digest(const fs::path& root, const Config& config,
                                   const TaskDefinition& task, const std::string& lockfile,
                                   std::string& error) {
     const fs::path path = root / lockfile;
     std::error_code ec;
+    const std::string filename = fs::path(lockfile).filename().string();
     if (!fs::exists(path, ec)) {
         return sha256_text("lockfile-missing:" + lockfile);
     }
-    const std::string filename = fs::path(lockfile).filename().string();
-    if (filename == "package-lock.json") {
-        json::Document document;
-        std::string parse_error;
-        if (load_json_file(path, document, parse_error) && document.is_object() &&
-            document.has("packages") && document["packages"].is_object()) {
-            std::string project_path;
-            if (!task.project_id.empty()) {
-                for (const auto& project : config.workspace_projects)
-                    if (project.id == task.project_id) { project_path = project.path; break; }
+    const WorkspaceProject* workspace_project = nullptr;
+    for (const auto& project : config.workspace_projects) {
+        if (project.id == task.project_id) { workspace_project = &project; break; }
+    }
+    const std::string project_path = workspace_project != nullptr
+        ? workspace_project->path : (task.project_path.empty() ? std::string() : task.project_path);
+    std::vector<std::string> seeds;
+    if (workspace_project != nullptr) {
+        if (!workspace_project->package_name.empty()) seeds.push_back(workspace_project->package_name);
+        for (const auto& name : workspace_project->dependency_names) seeds.push_back(name);
+    }
+    auto add_seed = [&](const std::string& raw) {
+        if (raw.empty()) return;
+        if (std::find(seeds.begin(), seeds.end(), raw) == seeds.end()) seeds.push_back(raw);
+    };
+    // Fall back to parsing the project's own manifest when workspace metadata
+    // did not supply dependency names (for example single-project workspaces).
+    const fs::path project_dir = root / project_path;
+    {
+        std::error_code manifest_ec;
+        if (fs::is_regular_file(project_dir / "package.json", manifest_ec)) {
+            json::Document pkg; std::string parse_error;
+            if (load_json_file(project_dir / "package.json", pkg, parse_error) && pkg.is_object()) {
+                if (pkg.has("name") && pkg["name"].is_string()) add_seed(pkg["name"].string);
+                for (const char* key : {"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"})
+                    if (pkg.has(key) && pkg[key].is_object())
+                        for (const auto& dep : pkg[key].object) add_seed(dep.first);
             }
-            if (!project_path.empty()) {
-                const auto& packages = document["packages"].object;
-                auto find_package = [&](const std::string& key) -> const json::Document* {
-                    for (const auto& entry : packages)
-                        if (entry.first == key) return &entry.second;
-                    return nullptr;
-                };
-                const json::Document* project_entry = find_package(project_path);
-                if (project_entry != nullptr) {
-                    std::map<std::string, std::string> selected;
-                    std::deque<std::string> pending_packages;
-                    pending_packages.push_back(project_path);
-                    std::set<std::string> visited_keys;
-                    bool complete = true;
-                    while (!pending_packages.empty()) {
-                        const std::string key = pending_packages.front();
-                        pending_packages.pop_front();
-                        if (!visited_keys.insert(key).second) continue;
-                        const json::Document* entry = find_package(key);
-                        if (entry == nullptr) { complete = false; break; }
-                        selected[key] = entry->dump();
-                        if (entry->is_object() && entry->has("link") && (*entry)["link"].is_bool() &&
-                            (*entry)["link"].boolean && entry->has("resolved") &&
-                            (*entry)["resolved"].is_string()) {
-                            const std::string target = (*entry)["resolved"].string;
-                            if (find_package(target) != nullptr) pending_packages.push_back(target);
-                            else { complete = false; break; }
-                        }
-                        std::set<std::string> names;
-                        for (const char* field : {"dependencies", "devDependencies",
-                                                  "peerDependencies", "optionalDependencies"}) {
-                            if (!entry->is_object() || !entry->has(field) ||
-                                !(*entry)[field].is_object()) continue;
-                            for (const auto& dep : (*entry)[field].object) names.insert(dep.first);
-                        }
-                        for (const auto& name : names) {
-                            std::vector<std::string> candidates;
-                            std::string ancestor = key;
-                            while (true) {
-                                if (!ancestor.empty() && fs::path(ancestor).filename() != "node_modules")
-                                    candidates.push_back(ancestor + "/node_modules/" + name);
-                                const std::size_t slash = ancestor.rfind('/');
-                                if (slash == std::string::npos) break;
-                                ancestor = ancestor.substr(0, slash);
-                            }
-                            candidates.push_back("node_modules/" + name);
-                            std::string found_key;
-                            for (const auto& candidate : candidates) {
-                                if (find_package(candidate) != nullptr) {
-                                    found_key = candidate;
-                                    break;
-                                }
-                            }
-                            if (found_key.empty()) {
-                                for (const auto& candidate : packages) {
-                                    const std::string suffix = "/node_modules/" + name;
-                                    if (candidate.first.size() > suffix.size() &&
-                                        candidate.first.compare(candidate.first.size() - suffix.size(),
-                                                                suffix.size(), suffix) == 0) {
-                                        found_key = candidate.first;
-                                        break;
-                                    }
-                                }
-                            }
-                            if (!found_key.empty()) pending_packages.push_back(found_key);
-                        }
+        }
+        if (fs::is_regular_file(project_dir / "Cargo.toml", manifest_ec)) {
+            const auto text = filesystem::read_file_checked(project_dir / "Cargo.toml");
+            if (text) {
+                std::istringstream in(*text); std::string line; std::string section; bool in_deps = false;
+                while (std::getline(in, line)) {
+                    const std::string trimmed = lockfile_trim(line);
+                    if (trimmed.size() > 2 && trimmed.front() == '[' && trimmed.back() == ']') {
+                        section = trimmed;
+                        in_deps = trimmed.find("dependencies") != std::string::npos;
+                        continue;
                     }
-                    if (complete) {
-                        DigestWriter digest("nift-lockfile-slice-v1");
-                        digest.field("lockfile", filename);
-                        if (document.has("lockfileVersion") &&
-                            document["lockfileVersion"].is_number())
-                            digest.field("lockfileVersion",
-                                         std::to_string(document["lockfileVersion"].num));
-                        for (const auto& item : selected) {
-                            digest.field("path", item.first);
-                            digest.field("entry", item.second);
+                    if (section == "[package]" && trimmed.rfind("name", 0) == 0) {
+                        const std::size_t q = trimmed.find('"');
+                        if (q != std::string::npos) {
+                            const std::size_t q2 = trimmed.find('"', q + 1);
+                            if (q2 != std::string::npos) add_seed(trimmed.substr(q + 1, q2 - q - 1));
                         }
-                        return digest.hex();
+                    } else if (in_deps) {
+                        const std::size_t eq = trimmed.find('=');
+                        if (eq != std::string::npos) add_seed(lockfile_trim(trimmed.substr(0, eq)));
                     }
                 }
             }
         }
+        if (fs::is_regular_file(project_dir / "pyproject.toml", manifest_ec)) {
+            const auto text = filesystem::read_file_checked(project_dir / "pyproject.toml");
+            if (text) {
+                std::istringstream in(*text); std::string line; std::string section;
+                std::regex quoted(R"(["']([A-Za-z0-9_.-]+))");
+                while (std::getline(in, line)) {
+                    const std::string trimmed = lockfile_trim(line);
+                    if (trimmed.size() > 2 && trimmed.front() == '[' && trimmed.back() == ']') {
+                        section = trimmed;
+                        continue;
+                    }
+                    if (section == "[project]" || section == "[tool.poetry]" ||
+                        section == "[tool.poetry.dependencies]" || section == "[project.optional-dependencies]") {
+                        const std::size_t eq = trimmed.find('=');
+                        if (eq != std::string::npos) {
+                            const std::string key = lockfile_trim(trimmed.substr(0, eq));
+                            const std::string value = lockfile_trim(trimmed.substr(eq + 1));
+                            if (key == "name") {
+                                const std::size_t q = value.find_first_of("\"'");
+                                if (q != std::string::npos) {
+                                    const std::size_t q2 = value.find(value[q], q + 1);
+                                    if (q2 != std::string::npos) add_seed(value.substr(q + 1, q2 - q - 1));
+                                }
+                            } else if (key == "dependencies" || section == "[tool.poetry.dependencies]") {
+                                if (section == "[tool.poetry.dependencies]" && !key.empty() && key != "python")
+                                    add_seed(lockfile_python_name(key));
+                                for (std::sregex_iterator it(value.begin(), value.end(), quoted), end2; it != end2; ++it) {
+                                    std::string token = (*it)[1].str();
+                                    if (token.empty() || token.find_first_of("0123456789") == 0) continue;
+                                    add_seed(lockfile_python_name(token));
+                                }
+                            }
+                        } else if (!trimmed.empty() && trimmed.front() != '#') {
+                            // Multiline dependency arrays: collect quoted requirements.
+                            for (std::sregex_iterator it(trimmed.begin(), trimmed.end(), quoted), end2; it != end2; ++it) {
+                                std::string token = (*it)[1].str();
+                                if (token.empty() || token.find_first_of("0123456789") == 0) continue;
+                                add_seed(lockfile_python_name(token));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (fs::is_regular_file(project_dir / "go.mod", manifest_ec)) {
+            const auto text = filesystem::read_file_checked(project_dir / "go.mod");
+            if (text) {
+                std::istringstream in(*text); std::string line; bool in_require = false;
+                while (std::getline(in, line)) {
+                    const std::string trimmed = lockfile_trim(line);
+                    if (trimmed.rfind("module ", 0) == 0) add_seed(lockfile_trim(trimmed.substr(7)));
+                    else if (trimmed.rfind("require (", 0) == 0) in_require = true;
+                    else if (in_require && trimmed == ")") in_require = false;
+                    else if (in_require || trimmed.rfind("require ", 0) == 0) {
+                        std::istringstream parts(trimmed.rfind("require ", 0) == 0 ? trimmed.substr(8) : trimmed);
+                        std::string name; parts >> name; add_seed(name);
+                    }
+                }
+            }
+        }
+        if (fs::is_directory(project_dir, manifest_ec)) {
+            for (fs::directory_iterator it(project_dir, manifest_ec), end; !manifest_ec && it != end; it.increment(manifest_ec)) {
+                if (it->path().extension() != ".csproj") continue;
+                const auto text = filesystem::read_file_checked(it->path());
+                if (!text) break;
+                std::regex pkg_re(R"(<PackageReference[^>]*Include\s*=\s*\"([^\"]+)\")");
+                for (std::sregex_iterator ri(text->begin(), text->end(), pkg_re), end2; ri != end2; ++ri)
+                    add_seed((*ri)[1].str());
+                break;
+            }
+        }
+        if (fs::is_regular_file(project_dir / "pom.xml", manifest_ec)) {
+            const auto text = filesystem::read_file_checked(project_dir / "pom.xml");
+            if (text) {
+                std::regex id_re(R"(<artifactId>\s*([^<]+?)\s*</artifactId>)");
+                for (std::sregex_iterator it(text->begin(), text->end(), id_re), end; it != end; ++it)
+                    add_seed(lockfile_trim((*it)[1].str()));
+            }
+        }
+        const fs::path gradle_file = fs::is_regular_file(project_dir / "build.gradle", manifest_ec)
+            ? project_dir / "build.gradle" : project_dir / "build.gradle.kts";
+        if (fs::is_regular_file(gradle_file, manifest_ec)) {
+            const auto text = filesystem::read_file_checked(gradle_file);
+            if (text) {
+                std::regex dep_re(R"((?:implementation|api|compileOnly|runtimeOnly|testImplementation|annotationProcessor)\s*[\('\"]+([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+))");
+                for (std::sregex_iterator it(text->begin(), text->end(), dep_re), end; it != end; ++it) {
+                    add_seed((*it)[1].str() + ":" + (*it)[2].str());
+                    add_seed((*it)[2].str());
+                }
+            }
+        }
     }
-    const auto hashed = nift::crypto::sha256_file(path);
-    if (!hashed.ok()) {
-        error = "cannot hash lockfile " + lockfile;
-        return {};
+    std::string lock_text;
+    {
+        const auto bytes = filesystem::read_file_checked(path);
+        if (!bytes) { error = "cannot read lockfile " + lockfile; return {}; }
+        lock_text = *bytes;
     }
-    DigestWriter digest("nift-lockfile-full-v1");
-    digest.field("lockfile", lockfile);
-    digest.field("sha256", nift::crypto::sha256_hex(hashed.digest));
-    return digest.hex();
+    auto finish_slice = [&](const std::string& domain, const std::map<std::string, std::string>& entries,
+                            const std::string& extra_key = {}, const std::string& extra_value = {}) -> std::string {
+        DigestWriter digest(domain);
+        digest.field("lockfile", filename);
+        if (!extra_key.empty()) digest.field(extra_key, extra_value);
+        for (const auto& item : entries) {
+            digest.field("entry", item.first);
+            digest.field("content", item.second);
+        }
+        return digest.hex();
+    };
+    auto fallback_full = [&]() -> std::string {
+        DigestWriter digest("nift-lockfile-full-v1");
+        digest.field("lockfile", lockfile);
+        digest.field("sha256", sha256_text(lock_text));
+        return digest.hex();
+    };
+
+    // npm package-lock v2/v3 closure slice (existing contract).
+    if (filename == "package-lock.json") {
+        json::Document document;
+        if (nift_json::parse(lock_text, document, error) && document.is_object() &&
+            document.has("packages") && document["packages"].is_object() && !project_path.empty()) {
+            const auto& packages = document["packages"].object;
+            auto find_package = [&](const std::string& key) -> const json::Document* {
+                for (const auto& entry : packages)
+                    if (entry.first == key) return &entry.second;
+                return nullptr;
+            };
+            if (find_package(project_path) != nullptr) {
+                std::map<std::string, std::string> selected;
+                std::deque<std::string> pending_packages;
+                pending_packages.push_back(project_path);
+                std::set<std::string> visited_keys;
+                bool complete = true;
+                while (!pending_packages.empty()) {
+                    const std::string key = pending_packages.front();
+                    pending_packages.pop_front();
+                    if (!visited_keys.insert(key).second) continue;
+                    const json::Document* entry = find_package(key);
+                    if (entry == nullptr) { complete = false; break; }
+                    selected[key] = entry->dump();
+                    if (entry->is_object() && entry->has("link") && (*entry)["link"].is_bool() &&
+                        (*entry)["link"].boolean && entry->has("resolved") && (*entry)["resolved"].is_string()) {
+                        const std::string target = (*entry)["resolved"].string;
+                        if (find_package(target) != nullptr) pending_packages.push_back(target);
+                        else { complete = false; break; }
+                    }
+                    std::set<std::string> names;
+                    for (const char* field : {"dependencies", "devDependencies",
+                                              "peerDependencies", "optionalDependencies"}) {
+                        if (!entry->is_object() || !entry->has(field) || !(*entry)[field].is_object()) continue;
+                        for (const auto& dep : (*entry)[field].object) names.insert(dep.first);
+                    }
+                    for (const auto& name : names) {
+                        std::vector<std::string> candidates;
+                        std::string ancestor = key;
+                        while (true) {
+                            if (!ancestor.empty() && fs::path(ancestor).filename() != "node_modules")
+                                candidates.push_back(ancestor + "/node_modules/" + name);
+                            const std::size_t slash = ancestor.rfind('/');
+                            if (slash == std::string::npos) break;
+                            ancestor = ancestor.substr(0, slash);
+                        }
+                        candidates.push_back("node_modules/" + name);
+                        std::string found_key;
+                        for (const auto& candidate : candidates)
+                            if (find_package(candidate) != nullptr) { found_key = candidate; break; }
+                        if (found_key.empty()) {
+                            for (const auto& candidate : packages) {
+                                const std::string suffix = "/node_modules/" + name;
+                                if (candidate.first.size() > suffix.size() &&
+                                    candidate.first.compare(candidate.first.size() - suffix.size(),
+                                                            suffix.size(), suffix) == 0) {
+                                    found_key = candidate.first;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!found_key.empty()) pending_packages.push_back(found_key);
+                    }
+                }
+                if (complete) {
+                    std::string version;
+                    if (document.has("lockfileVersion") && document["lockfileVersion"].is_number())
+                        version = std::to_string(document["lockfileVersion"].num);
+                    return finish_slice("nift-lockfile-slice-v1", selected, "lockfileVersion", version);
+                }
+            }
+        }
+        return fallback_full();
+    }
+
+    // pnpm-lock.yaml: importer block plus transitive package/snapshot closure.
+    if (filename == "pnpm-lock.yaml") {
+        const auto lines = lockfile_lines(lock_text);
+        auto section_bounds = [&](const std::string& name) -> std::pair<std::size_t, std::size_t> {
+            for (std::size_t i = 0; i < lines.size(); ++i) {
+                if (lockfile_trim(lines[i]) == name + ":" && lockfile_indent(lines[i]) == 0) {
+                    std::size_t j = i + 1;
+                    while (j < lines.size() && (lines[j].empty() || lockfile_trim(lines[j]).empty() ||
+                                                lockfile_indent(lines[j]) > 0)) ++j;
+                    return {i + 1, j};
+                }
+            }
+            return {0, 0};
+        };
+        const std::string wanted = project_path.empty() ? std::string(".") : project_path;
+        auto imp = section_bounds("importers");
+        std::string importer_block;
+        std::set<std::string> importer_deps;
+        if (imp.first < imp.second) {
+            for (std::size_t i = imp.first; i < imp.second; ++i) {
+                if (lockfile_indent(lines[i]) != 2) continue;
+                const std::string trimmed = lockfile_trim(lines[i]);
+                if (!lockfile_starts(trimmed, "") || trimmed.empty() || trimmed.back() != ':') continue;
+                const std::string key = lockfile_unquote(trimmed.substr(0, trimmed.size() - 1));
+                if (key != wanted && !(wanted == "." && (key == "" || key == "."))) continue;
+                std::size_t j = i + 1;
+                while (j < imp.second && (lines[j].empty() || lockfile_trim(lines[j]).empty() ||
+                                          lockfile_indent(lines[j]) > 2)) ++j;
+                for (std::size_t k = i; k < j; ++k) importer_block += lines[k] + "\n";
+                for (std::size_t k = i + 1; k < j; ++k) {
+                    const std::string t = lockfile_trim(lines[k]);
+                    if (t == "dependencies:" || t == "devDependencies:" || t == "optionalDependencies:") {
+                        const std::size_t base_indent = lockfile_indent(lines[k]);
+                        for (std::size_t m = k + 1; m < j; ++m) {
+                            if (lines[m].empty() || lockfile_trim(lines[m]).empty()) continue;
+                            const std::size_t ind = lockfile_indent(lines[m]);
+                            if (ind <= base_indent) break;
+                            const std::string mt = lockfile_trim(lines[m]);
+                            const std::size_t colon = mt.find(':');
+                            if (colon == std::string::npos) continue;
+                            const std::string name = lockfile_unquote(mt.substr(0, colon));
+                            if (!name.empty()) importer_deps.insert(name);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        struct PnpmEntry { std::string key; std::string text; std::vector<std::string> deps; };
+        auto parse_entries = [&](const std::string& section) {
+            std::map<std::string, std::vector<PnpmEntry>> by_name;
+            auto bounds = section_bounds(section);
+            if (bounds.first >= bounds.second) return by_name;
+            for (std::size_t i = bounds.first; i < bounds.second; ++i) {
+                if (lines[i].empty() || lockfile_trim(lines[i]).empty()) continue;
+                if (lockfile_indent(lines[i]) != 2) continue;
+                const std::string trimmed = lockfile_trim(lines[i]);
+                if (trimmed.empty() || trimmed.back() != ':') continue;
+                std::string key = lockfile_unquote(trimmed.substr(0, trimmed.size() - 1));
+                std::size_t j = i + 1;
+                while (j < bounds.second && (lines[j].empty() || lockfile_trim(lines[j]).empty() ||
+                                             lockfile_indent(lines[j]) > 2)) ++j;
+                std::string block;
+                for (std::size_t k = i; k < j; ++k) block += lines[k] + "\n";
+                std::string normalized = key;
+                if (!normalized.empty() && normalized.front() == '/') normalized.erase(normalized.begin());
+                std::size_t at = normalized.rfind('@');
+                std::string name = at == std::string::npos || at == 0 ? normalized : normalized.substr(0, at);
+                if (name.empty()) continue;
+                PnpmEntry entry; entry.key = key; entry.text = block;
+                for (std::size_t k = i + 1; k < j; ++k) {
+                    const std::string t = lockfile_trim(lines[k]);
+                    if (t == "dependencies:" || t == "optionalDependencies:") {
+                        const std::size_t base_indent = lockfile_indent(lines[k]);
+                        for (std::size_t m = k + 1; m < j; ++m) {
+                            if (lines[m].empty() || lockfile_trim(lines[m]).empty()) continue;
+                            if (lockfile_indent(lines[m]) <= base_indent) break;
+                            const std::string mt = lockfile_trim(lines[m]);
+                            const std::size_t colon = mt.find(':');
+                            if (colon == std::string::npos) continue;
+                            std::string dep = lockfile_unquote(mt.substr(0, colon));
+                            if (!dep.empty()) entry.deps.push_back(dep);
+                        }
+                    }
+                }
+                by_name[name].push_back(std::move(entry));
+                i = j - 1;
+            }
+            return by_name;
+        };
+        auto packages = parse_entries("packages");
+        auto snapshots = parse_entries("snapshots");
+        if (packages.empty() && snapshots.empty()) return fallback_full();
+        std::set<std::string> pending;
+        std::set<std::string> selected;
+        for (const auto& name : seeds) pending.insert(name);
+        for (const auto& name : importer_deps) pending.insert(name);
+        for (const auto& name : importer_deps) selected.insert(name);
+        while (!pending.empty()) {
+            const std::string name = *pending.begin();
+            pending.erase(pending.begin());
+            for (const auto& [map_name, map] : {std::make_pair(std::string("packages"), &packages),
+                                                std::make_pair(std::string("snapshots"), &snapshots)}) {
+                const auto& found = map->find(name);
+                if (found == map->end()) continue;
+                selected.insert(name);
+                for (const auto& entry : found->second)
+                    for (const auto& dep : entry.deps)
+                        if (!selected.count(dep)) pending.insert(dep);
+            }
+        }
+        std::map<std::string, std::string> entries;
+        entries["importers/" + wanted] = importer_block;
+        for (const auto& [name, list] : packages)
+            if (selected.count(name)) for (const auto& e : list) entries["packages/" + e.key] = e.text;
+        for (const auto& [name, list] : snapshots)
+            if (selected.count(name)) for (const auto& e : list) entries["snapshots/" + e.key] = e.text;
+        if (entries.size() <= 1 && !importer_block.empty() && importer_deps.empty()) return fallback_full();
+        if (entries.size() <= 1 && seeds.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-pnpm", entries);
+    }
+
+    // Yarn classic/berry lockfile block slice.
+    if (filename == "yarn.lock") {
+        struct YarnEntry { std::vector<std::string> names; std::string text; std::vector<std::string> deps; };
+        const auto lines = lockfile_lines(lock_text);
+        std::vector<YarnEntry> entries;
+        std::size_t i = 0;
+        while (i < lines.size()) {
+            if (lines[i].empty() || lockfile_trim(lines[i]).empty() || lockfile_trim(lines[i]).rfind("#", 0) == 0) { ++i; continue; }
+            if (!lines[i].empty() && lines[i][0] == ' ') { ++i; continue; }
+            const std::string header = lockfile_trim(lines[i]);
+            if (header.empty() || header.back() != ':') { ++i; continue; }
+            YarnEntry entry;
+            entry.text = lines[i] + "\n";
+            std::size_t line_end = i + 1;
+            while (line_end < lines.size() && (lines[line_end].empty() || lockfile_trim(lines[line_end]).empty()))
+                ++line_end;
+            while (line_end < lines.size() && !lines[line_end].empty() && lines[line_end][0] == ' ') {
+                entry.text += lines[line_end] + "\n";
+                ++line_end;
+            }
+            std::size_t pos = 0;
+            const std::string header_body = header.substr(0, header.size() - 1);
+            while (pos <= header_body.size()) {
+                const std::size_t comma = header_body.find(',', pos);
+                const std::string descriptor = lockfile_unquote(header_body.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos));
+                std::string name;
+                if (!descriptor.empty()) {
+                    if (descriptor.front() == '@') {
+                        const std::size_t at = descriptor.find('@', 1);
+                        name = at == std::string::npos ? descriptor : descriptor.substr(0, at);
+                    } else {
+                        const std::size_t at = descriptor.find('@');
+                        name = at == std::string::npos ? descriptor : descriptor.substr(0, at);
+                    }
+                }
+                if (!name.empty()) entry.names.push_back(name);
+                if (comma == std::string::npos) break;
+                pos = comma + 1;
+            }
+            // dependency names are keys nested under dependencies:/optionalDependencies:
+            for (std::size_t k = i + 1; k < line_end; ++k) {
+                const std::string t = lockfile_trim(lines[k]);
+                if (t == "dependencies:" || t == "optionalDependencies:") {
+                    const std::size_t base = lockfile_indent(lines[k]);
+                    for (std::size_t m = k + 1; m < line_end; ++m) {
+                        if (lines[m].empty() || lockfile_trim(lines[m]).empty()) continue;
+                        if (lockfile_indent(lines[m]) <= base) break;
+                        std::string mt = lockfile_trim(lines[m]);
+                        std::string dep = mt;
+                        const std::size_t quote = dep.find_first_of("\"'");
+                        if (quote == 0) dep = lockfile_unquote(dep);
+                        else {
+                            const std::size_t space = dep.find_first_of(": \t");
+                            if (space != std::string::npos) dep.resize(space);
+                        }
+                        const std::size_t colon = dep.find(':');
+                        if (colon != std::string::npos) dep.resize(colon);
+                        dep = lockfile_unquote(dep);
+                        if (!dep.empty()) entry.deps.push_back(dep);
+                    }
+                }
+            }
+            if (!entry.names.empty()) entries.push_back(std::move(entry));
+            i = line_end;
+        }
+        std::map<std::string, std::vector<std::size_t>> by_name;
+        for (std::size_t idx = 0; idx < entries.size(); ++idx)
+            for (const auto& name : entries[idx].names) by_name[name].push_back(idx);
+        std::set<std::string> pending(seeds.begin(), seeds.end());
+        std::set<std::size_t> selected;
+        std::set<std::string> visited_names;
+        while (!pending.empty()) {
+            const std::string name = *pending.begin();
+            pending.erase(pending.begin());
+            if (!visited_names.insert(name).second) continue;
+            auto found = by_name.find(name);
+            if (found == by_name.end()) continue;
+            for (std::size_t idx : found->second) {
+                if (!selected.insert(idx).second) continue;
+                for (const auto& dep : entries[idx].deps)
+                    if (!visited_names.count(dep)) pending.insert(dep);
+            }
+        }
+        if (selected.empty()) return fallback_full();
+        std::map<std::string, std::string> selected_entries;
+        for (std::size_t idx : selected)
+            selected_entries[std::to_string(idx) + "/" + entries[idx].names.front()] = entries[idx].text;
+        return finish_slice("nift-lockfile-slice-v2-yarn", selected_entries);
+    }
+
+    // Bun text lockfile (JSONC) slice; legacy binary lockb falls back whole.
+    if (filename == "bun.lock" || filename == "bun.lockb") {
+        if (filename == "bun.lockb") return fallback_full();
+        json::Document document;
+        json::ParseOptions options;
+        options.allow_comments = true;
+        options.allow_trailing_commas = true;
+        if (!json::Document::parse(lock_text, document, error, options) || !document.is_object())
+            return fallback_full();
+        std::map<std::string, std::string> entries;
+        std::vector<std::string> workspace_deps = seeds;
+        if (document.has("workspaces") && document["workspaces"].is_object()) {
+            const std::string wanted = project_path.empty() ? std::string() : project_path;
+            for (const auto& item : document["workspaces"].object) {
+                if (item.first != wanted && item.first != "." && !(wanted.empty() && (item.first.empty() || item.first == ".")))
+                    continue;
+                entries["workspace/" + item.first] = item.second.dump();
+                if (item.second.is_object()) {
+                    for (const char* key : {"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"})
+                        if (item.second.has(key) && item.second[key].is_object())
+                            for (const auto& dep : item.second[key].object) workspace_deps.push_back(dep.first);
+                }
+            }
+        }
+        struct BunPkg { std::string text; std::vector<std::string> deps; };
+        std::map<std::string, BunPkg> packages;
+        if (document.has("packages") && document["packages"].is_object()) {
+            std::function<void(const json::Document&, std::vector<std::string>&)> collect_deps;
+            collect_deps = [&](const json::Document& value, std::vector<std::string>& out) {
+                if (value.is_object()) {
+                    for (const auto& member : value.object) {
+                        if (member.first == "dependencies" || member.first == "optionalDependencies" ||
+                            member.first == "peerDependencies") {
+                            if (member.second.is_object())
+                                for (const auto& dep : member.second.object) out.push_back(dep.first);
+                        } else if (member.first == "name" && value.has("dependencies")) {
+                            // handled by dependency map
+                        }
+                    }
+                } else if (value.is_array()) {
+                    for (const auto& element : value.array) collect_deps(element, out);
+                }
+            };
+            for (const auto& item : document["packages"].object) {
+                std::string name = item.first;
+                if (name.find('/') == 0) name.erase(name.begin());
+                const std::size_t at = name.rfind('@');
+                if (at != std::string::npos && at > 0) name = name.substr(0, at);
+                BunPkg pkg; pkg.text = item.second.dump();
+                collect_deps(item.second, pkg.deps);
+                packages[name] = std::move(pkg);
+            }
+        }
+        std::set<std::string> pending(workspace_deps.begin(), workspace_deps.end());
+        std::set<std::string> selected;
+        while (!pending.empty()) {
+            const std::string name = *pending.begin();
+            pending.erase(pending.begin());
+            auto found = packages.find(name);
+            if (found == packages.end()) continue;
+            selected.insert(name);
+            for (const auto& dep : found->second.deps)
+                if (!selected.count(dep)) pending.insert(dep);
+        }
+        for (const auto& name : selected) entries["package/" + name] = packages[name].text;
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-bun", entries);
+    }
+
+    // Cargo.lock / uv.lock / poetry.lock TOML package block slices.
+    if (filename == "Cargo.lock" || filename == "uv.lock" || filename == "poetry.lock") {
+        struct TomlBlock { std::string name; std::string text; std::vector<std::string> deps; };
+        auto blocks_from = [&](const std::string& text, const std::string& format) {
+            std::vector<TomlBlock> blocks;
+            const auto lines = lockfile_lines(text);
+            std::size_t i = 0;
+            while (i < lines.size()) {
+                if (lockfile_trim(lines[i]) != "[[package]]") { ++i; continue; }
+                std::size_t j = i + 1;
+                while (j < lines.size() && lockfile_trim(lines[j]) != "[[package]]") ++j;
+                TomlBlock block;
+                for (std::size_t k = i; k < j; ++k) block.text += lines[k] + "\n";
+                for (std::size_t k = i + 1; k < j; ++k) {
+                    const std::string trimmed = lockfile_trim(lines[k]);
+                    if (lockfile_starts(trimmed, "name") && trimmed.find('=') != std::string::npos) {
+                        const std::size_t q = trimmed.find_first_of("\"'");
+                        if (q != std::string::npos) {
+                            const std::size_t q2 = trimmed.find(trimmed[q], q + 1);
+                            if (q2 != std::string::npos) block.name = trimmed.substr(q + 1, q2 - q - 1);
+                        }
+                    }
+                    const bool deps_context = trimmed == "dependencies = [" || trimmed == "[package.dependencies]" ||
+                        lockfile_starts(trimmed, "dependencies =") || trimmed == "optionalDependencies = [" ||
+                        trimmed == "[package.optional-dependencies]";
+                    if (deps_context) {
+                        if (lockfile_starts(trimmed, "dependencies =") || lockfile_starts(trimmed, "optionalDependencies =")) {
+                            if (trimmed.find('[') != std::string::npos && trimmed.find(']') == std::string::npos) {
+                                for (std::size_t m = k + 1; m < j && lockfile_trim(lines[m]) != "]"; ++m) {
+                                    const std::string mt = lockfile_trim(lines[m]);
+                                    if (format == "cargo") {
+                                        const std::size_t q = mt.find('"');
+                                        if (q != std::string::npos) {
+                                            const std::size_t q2 = mt.find('"', q + 1);
+                                            if (q2 != std::string::npos) {
+                                                std::string dep = mt.substr(q + 1, q2 - q - 1);
+                                                dep = lockfile_trim(dep.substr(0, dep.find_first_of(" \t")));
+                                                if (!dep.empty()) block.deps.push_back(dep);
+                                            }
+                                        }
+                                    } else {
+                                        const std::size_t q = mt.find("name");
+                                        if (q != std::string::npos && mt.find('=') != std::string::npos) {
+                                            const std::size_t vq = mt.find_first_of("\"'");
+                                            if (vq != std::string::npos) {
+                                                const std::size_t vq2 = mt.find(mt[vq], vq + 1);
+                                                if (vq2 != std::string::npos)
+                                                    block.deps.push_back(mt.substr(vq + 1, vq2 - vq - 1));
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (format == "cargo") {
+                                // Inline array: collect all quoted names.
+                                std::size_t q = trimmed.find('[');
+                                while (q != std::string::npos) {
+                                    const std::size_t q1 = trimmed.find('"', q);
+                                    if (q1 == std::string::npos) break;
+                                    const std::size_t q2 = trimmed.find('"', q1 + 1);
+                                    if (q2 == std::string::npos) break;
+                                    std::string dep = trimmed.substr(q1 + 1, q2 - q1 - 1);
+                                    dep = lockfile_trim(dep.substr(0, dep.find_first_of(" \t")));
+                                    if (!dep.empty()) block.deps.push_back(dep);
+                                    q = q2 + 1;
+                                }
+                            }
+                        }
+                        if (format != "cargo") {
+                            // uv dependency tables have `name = "..."` lines; poetry
+                            // dependency tables have key = value lines.
+                            for (std::size_t m = k + 1; m < j; ++m) {
+                                const std::string mt = lockfile_trim(lines[m]);
+                                if (lockfile_starts(mt, "[") && mt != "[package.dependencies]") break;
+                                if (mt == "[package.dependencies]" || mt.rfind("dev-dependencies", 0) == 0) continue;
+                                if (format == "uv") {
+                                    if (lockfile_starts(mt, "name") && mt.find('=') != std::string::npos) {
+                                        const std::size_t vq = mt.find_first_of("\"'");
+                                        if (vq != std::string::npos) {
+                                            const std::size_t vq2 = mt.find(mt[vq], vq + 1);
+                                            if (vq2 != std::string::npos)
+                                                block.deps.push_back(mt.substr(vq + 1, vq2 - vq - 1));
+                                        }
+                                    }
+                                } else {
+                                    const std::size_t eq = mt.find('=');
+                                    if (eq == std::string::npos || mt.front() == '[' || mt.front() == '#') continue;
+                                    std::string dep = lockfile_unquote(lockfile_trim(mt.substr(0, eq)));
+                                    if (!dep.empty() && dep != "python" && dep != "extras")
+                                        block.deps.push_back(dep);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!block.name.empty()) blocks.push_back(std::move(block));
+                i = j;
+            }
+            return blocks;
+        };
+        const std::string format = filename == "Cargo.lock" ? "cargo" : (filename == "uv.lock" ? "uv" : "poetry");
+        auto blocks = blocks_from(lock_text, format);
+        if (blocks.empty()) return fallback_full();
+        std::map<std::string, std::vector<std::size_t>> by_name;
+        for (std::size_t idx = 0; idx < blocks.size(); ++idx) by_name[blocks[idx].name].push_back(idx);
+        std::set<std::string> pending(seeds.begin(), seeds.end());
+        std::set<std::size_t> selected;
+        std::set<std::string> visited;
+        while (!pending.empty()) {
+            const std::string name = *pending.begin();
+            pending.erase(pending.begin());
+            if (!visited.insert(name).second) continue;
+            auto found = by_name.find(name);
+            if (found == by_name.end()) continue;
+            for (std::size_t idx : found->second) {
+                if (!selected.insert(idx).second) continue;
+                for (const auto& dep : blocks[idx].deps)
+                    if (!visited.count(dep)) pending.insert(dep);
+            }
+        }
+        if (selected.empty()) return fallback_full();
+        std::map<std::string, std::string> entries;
+        for (std::size_t idx : selected)
+            entries[std::to_string(idx) + "/" + blocks[idx].name] = blocks[idx].text;
+        return finish_slice("nift-lockfile-slice-v2-toml-" + format, entries);
+    }
+
+    // Pipfile.lock JSON package slice.
+    if (filename == "Pipfile.lock") {
+        json::Document document;
+        if (!nift_json::parse(lock_text, document, error) || !document.is_object()) return fallback_full();
+        std::map<std::string, std::string> entries;
+        for (const char* section : {"default", "develop"}) {
+            if (!document.has(section) || !document[section].is_object()) continue;
+            for (const auto& item : document[section].object) {
+                if (lockfile_seed_matches(seeds, item.first) || lockfile_seed_matches(seeds, lockfile_python_name(item.first)))
+                    entries[std::string(section) + "/" + item.first] = item.second.dump();
+            }
+        }
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-pipfile", entries);
+    }
+
+    // requirements.txt: direct requirements plus recursive include files.
+    if (filename == "requirements.txt" || filename == "requirements.lock" ||
+        (filename.rfind("requirements", 0) == 0 && filename.size() > 4 && filename.substr(filename.size() - 4) == ".txt")) {
+        if (seeds.empty()) return fallback_full();
+        std::map<std::string, std::string> entries;
+        std::set<fs::path> visited_files;
+        std::function<void(const fs::path&)> collect = [&](const fs::path& req_path) {
+            if (!visited_files.insert(req_path).second) return;
+            const auto text = filesystem::read_file_checked(req_path);
+            if (!text) return;
+            std::istringstream in(*text); std::string line;
+            while (std::getline(in, line)) {
+                std::string trimmed = lockfile_trim(line);
+                const std::size_t hash = trimmed.find('#');
+                if (hash != std::string::npos) trimmed = lockfile_trim(trimmed.substr(0, hash));
+                if (trimmed.empty()) continue;
+                if (lockfile_starts(trimmed, "-r ") || lockfile_starts(trimmed, "--requirement ") ||
+                    lockfile_starts(trimmed, "-r") || lockfile_starts(trimmed, "-c ")) {
+                    std::string include = trimmed;
+                    const std::size_t space = include.find(' ');
+                    if (space != std::string::npos) include = lockfile_trim(include.substr(space + 1));
+                    else include = lockfile_trim(include.substr(include.rfind("-r") == 0 ? 2 : 3));
+                    include = lockfile_unquote(include);
+                    if (!include.empty()) collect(req_path.parent_path() / include);
+                    continue;
+                }
+                if (trimmed.front() == '-') continue;
+                const std::string name = lockfile_python_name(trimmed);
+                if (name.empty()) continue;
+                // Match direct or exact package names; namespaced seeds may use extras.
+                bool matched = lockfile_seed_matches(seeds, name);
+                if (!matched) {
+                    for (const auto& seed : seeds) {
+                        std::string s = lockfile_python_name(seed);
+                        if (s == name) { matched = true; break; }
+                    }
+                }
+                if (matched) entries[req_path.filename().string() + ":" + name] = trimmed;
+            }
+        };
+        collect(path);
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-requirements", entries);
+    }
+
+    // go.sum module lines for the project's module closure.
+    if (filename == "go.sum" || filename == "go.mod") {
+        if (filename == "go.mod") return fallback_full();
+        std::vector<std::string> module_seeds = seeds;
+        std::map<std::string, std::string> entries;
+        const auto lines = lockfile_lines(lock_text);
+        for (const auto& line : lines) {
+            const std::string trimmed = lockfile_trim(line);
+            if (trimmed.empty() || trimmed.front() == '#') continue;
+            std::istringstream parts(trimmed);
+            std::string module; parts >> module;
+            bool matched = false;
+            for (const auto& seed : module_seeds) {
+                if (module == seed || lockfile_starts(module, seed + "/") || lockfile_starts(seed, module + "/")) {
+                    matched = true; break;
+                }
+            }
+            if (matched) entries[trimmed] = trimmed;
+        }
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-gosum", entries);
+    }
+
+    // .NET packages.lock.json framework/package closure.
+    if (filename == "packages.lock.json") {
+        json::Document document;
+        if (!nift_json::parse(lock_text, document, error) || !document.is_object() ||
+            !document.has("dependencies") || !document["dependencies"].is_object())
+            return fallback_full();
+        struct DotnetEntry { std::string text; std::vector<std::string> deps; };
+        std::map<std::string, DotnetEntry> packages;
+        for (const auto& framework : document["dependencies"].object) {
+            if (!framework.second.is_object()) continue;
+            for (const auto& pkg : framework.second.object) {
+                DotnetEntry entry; entry.text = pkg.second.dump();
+                if (pkg.second.is_object() && pkg.second.has("dependencies") &&
+                    pkg.second["dependencies"].is_object())
+                    for (const auto& dep : pkg.second["dependencies"].object) entry.deps.push_back(dep.first);
+                packages[pkg.first] = std::move(entry);
+            }
+        }
+        std::set<std::string> pending(seeds.begin(), seeds.end());
+        std::set<std::string> selected;
+        while (!pending.empty()) {
+            const std::string name = *pending.begin();
+            pending.erase(pending.begin());
+            auto found = packages.find(name);
+            if (found == packages.end()) continue;
+            selected.insert(name);
+            for (const auto& dep : found->second.deps)
+                if (!selected.count(dep)) pending.insert(dep);
+        }
+        if (selected.empty()) return fallback_full();
+        std::map<std::string, std::string> entries;
+        for (const auto& name : selected) entries[name] = packages[name].text;
+        return finish_slice("nift-lockfile-slice-v2-dotnet", entries);
+    }
+
+    // Maven pom dependency element slice.
+    if (filename == "pom.xml") {
+        const std::string& text = lock_text;
+        std::map<std::string, std::string> entries;
+        std::size_t pos = 0;
+        std::regex id_re(R"(<artifactId>\s*([^<]+?)\s*</artifactId>)");
+        while ((pos = text.find("<dependency>", pos)) != std::string::npos) {
+            const std::size_t end = text.find("</dependency>", pos);
+            if (end == std::string::npos) break;
+            const std::string block = text.substr(pos, end + 13 - pos);
+            std::smatch match;
+            if (std::regex_search(block, match, id_re)) {
+                const std::string artifact = lockfile_trim(match[1].str());
+                if (lockfile_seed_matches(seeds, artifact))
+                    entries[artifact] = block;
+            }
+            pos = end + 13;
+        }
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-maven", entries);
+    }
+
+    // Gradle lockfile lines.
+    if (filename == "gradle.lockfile" || filename == "dependencies.lock" || filename == "gradle.lock") {
+        if (seeds.empty()) return fallback_full();
+        std::map<std::string, std::string> entries;
+        for (const auto& line : lockfile_lines(lock_text)) {
+            const std::string trimmed = lockfile_trim(line);
+            if (trimmed.empty() || trimmed.front() == '#') continue;
+            const std::size_t eq = trimmed.find('=');
+            const std::string module = lockfile_trim(trimmed.substr(0, eq));
+            if (module.empty()) continue;
+            const std::size_t colon = module.rfind(':');
+            const std::string artifact = colon == std::string::npos ? module : module.substr(0, colon);
+            const std::size_t prev_colon = artifact.rfind(':');
+            const std::string group_artifact = prev_colon == std::string::npos
+                ? artifact : artifact.substr(0, prev_colon + 1) + (colon == std::string::npos ? artifact : module.substr(prev_colon + 1, colon - prev_colon - 1));
+            (void)group_artifact;
+            if (lockfile_seed_matches(seeds, module) || lockfile_seed_matches(seeds, artifact) ||
+                lockfile_seed_matches(seeds, module.substr(0, colon == std::string::npos ? module.size() : colon)))
+                entries[trimmed] = trimmed;
+        }
+        if (entries.empty()) return fallback_full();
+        return finish_slice("nift-lockfile-slice-v2-gradle", entries);
+    }
+
+    return fallback_full();
 }
 } // namespace
 
@@ -2252,6 +3122,11 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             for (const auto& lockfile : task.lockfile_inputs)
                 config.field("lockfileInput", lockfile);
         }
+        for (const auto& service : task.services) {
+            const int generation = watch_service_generation(root_, service);
+            if (generation > 0)
+                config.field("serviceGeneration:" + service, std::to_string(generation));
+        }
         fp.config_sha = config.hex();
     }
 
@@ -2458,12 +3333,103 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         long long service_pid = 0;
         fs::path service_log;
         std::string service_error;
-        if (!start_service_process(node.name, service_command, working_directory,
-                                   environment_spec.env, environment_spec.replace_env,
-                                   service_pid, service_log, service_error))
-            return finish_failure(service_error, 1, "failed");
-        out.report.service_pid = service_pid;
-        out.report.service_log = service_log.lexically_relative(root_).generic_string();
+        const bool watch_mode = watch_services_enabled();
+        DigestWriter service_fp("nift-watch-service-v1");
+        service_fp.field("task", node.name);
+        service_fp.field("command", service_command);
+        service_fp.field("cwd", working_directory.lexically_normal().generic_string());
+        service_fp.field("replaceEnv", environment_spec.replace_env ? "1" : "0");
+        for (const auto& item : environment_spec.env)
+            service_fp.field("env:" + item.first, item.second);
+        const std::string service_fingerprint = service_fp.hex();
+        const std::string registry_key = watch_service_key(root_, node.name);
+        bool reused_service = false;
+        int next_generation = 1;
+        if (watch_mode) {
+            bool restart_existing = false;
+            long long old_pid = 0;
+            long long terminate_pid = 0;
+            bool old_alive = false;
+            int old_exit = 0;
+            bool policy_failure = false;
+            std::string policy_message;
+            {
+                std::lock_guard<std::mutex> guard(watch_service_mutex);
+                auto found = watch_service_records.find(registry_key);
+                if (found != watch_service_records.end()) {
+                    old_pid = found->second.pid;
+                    next_generation = found->second.generation + 1;
+#ifndef _WIN32
+                    int status = 0;
+                    const pid_t reaped = ::waitpid(static_cast<pid_t>(old_pid), &status, WNOHANG);
+                    if (reaped == static_cast<pid_t>(old_pid)) {
+                        old_alive = false;
+                        old_exit = WIFEXITED(status) ? WEXITSTATUS(status)
+                                   : (WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 1);
+                    } else if (reaped == 0) {
+                        old_alive = true;
+                    } else {
+                        old_alive = ::kill(static_cast<pid_t>(old_pid), 0) == 0;
+                        old_exit = old_alive ? 0 : 1;
+                    }
+#endif
+                    if (old_alive && found->second.fingerprint == service_fingerprint) {
+                        reused_service = true;
+                        service_pid = found->second.pid;
+                        service_log = found->second.log_path;
+                    } else {
+                        if (task.restart_policy == "never" && !old_alive) {
+                            policy_failure = true;
+                            policy_message = "persistent service '" + node.name +
+                                "' exited with status " + std::to_string(old_exit) +
+                                " and restart policy is never";
+                        } else if (task.restart_policy == "on-failure" && !old_alive &&
+                                   old_exit == 0 && found->second.fingerprint == service_fingerprint) {
+                            policy_failure = true;
+                            policy_message = "persistent service '" + node.name +
+                                "' exited with status 0; restart policy is on-failure";
+                        } else {
+                            if (old_alive) terminate_pid = old_pid;
+                            watch_service_records.erase(found);
+                            restart_existing = true;
+                        }
+                    }
+                }
+            }
+            if (policy_failure) return finish_failure(policy_message, 1, "failed");
+            if (terminate_pid > 0) terminate_watch_service_process(terminate_pid);
+            if (reused_service) {
+                ServiceHandle handle;
+                handle.task = node.name;
+                handle.pid = service_pid;
+                handle.log_path = service_log;
+                handle.started_ms = elapsed_ms(Clock::now());
+                std::lock_guard<std::mutex> services_guard(services_mutex_);
+                services_.push_back(std::move(handle));
+                out.report.service_pid = service_pid;
+                out.report.service_log = service_log.lexically_relative(root_).generic_string();
+            } else if (restart_existing && task.restart_delay_ms > 0) {
+                if (!build_cancel::interruptible_sleep_ms(task.restart_delay_ms))
+                    return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
+            }
+        }
+        if (!reused_service) {
+            if (!start_service_process(node.name, service_command, working_directory,
+                                       environment_spec.env, environment_spec.replace_env,
+                                       service_pid, service_log, service_error))
+                return finish_failure(service_error, 1, "failed");
+            if (watch_mode) {
+                std::lock_guard<std::mutex> guard(watch_service_mutex);
+                WatchServiceRecord record;
+                record.pid = service_pid;
+                record.log_path = service_log;
+                record.fingerprint = service_fingerprint;
+                record.generation = next_generation;
+                watch_service_records[registry_key] = std::move(record);
+            }
+            out.report.service_pid = service_pid;
+            out.report.service_log = service_log.lexically_relative(root_).generic_string();
+        }
         const Clock::time_point ready_start = Clock::now();
         auto service_healthy = [&]() -> bool {
             std::string failure;
@@ -3128,6 +4094,88 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         settings.poll_ms = options_.distributed_poll_ms > 0
             ? options_.distributed_poll_ms : config_.task_coordinator_poll_ms;
         settings.temp_dir = log_dir;
+        DistributedJobRequest job_request;
+        job_request.task_name = node.name;
+        job_request.cache_key = fp.key;
+        job_request.command = distributed_command;
+        job_request.cwd = task.cwd;
+        job_request.platform = fp.platform;
+        job_request.output_patterns = task.outputs;
+        job_request.min_cpus = task.resources.cpu;
+        job_request.min_memory_mb = task.resources.memory_mb;
+        job_request.named_resources = task.resources.named;
+        job_request.capabilities = task.capabilities;
+        job_request.max_attempts = 3;
+        job_request.task_timeout_seconds = 300;
+        // Downstream critical-path depth informs coordinator priority ordering.
+        std::set<std::string> visiting;
+        std::map<std::string, int> depth_memo;
+        std::function<int(const std::string&)> downstream_depth = [&](const std::string& name) -> int {
+            auto memo = depth_memo.find(name);
+            if (memo != depth_memo.end()) return memo->second;
+            if (!visiting.insert(name).second) return 0;
+            int depth = 0;
+            auto found = graph.index.find(name);
+            if (found != graph.index.end()) {
+                const auto& gnode = graph.nodes[static_cast<std::size_t>(found->second)];
+                for (const auto& dependent : gnode.dependents)
+                    depth = std::max(depth, 1 + downstream_depth(dependent));
+            }
+            visiting.erase(name);
+            depth_memo[name] = depth;
+            return depth;
+        };
+        job_request.critical_path = downstream_depth(node.name);
+        const long long combined_priority =
+            static_cast<long long>(task.priority) * 100000 + job_request.critical_path;
+        job_request.priority = static_cast<int>(
+            std::max(-1000000000LL, std::min(1000000000LL, combined_priority)));
+        if (options_.distributed_source || config_.task_coordinator_source) {
+            std::string tar_path;
+            if (!nift_find_executable("tar", tar_path)) tar_path = "tar";
+            const fs::path archive = log_dir / ("source-" + std::to_string(pid_token) + "-" +
+                                                std::to_string(temp_id) + ".tar");
+            ProcessSpec tar_spec;
+            tar_spec.program = tar_path;
+            tar_spec.cwd = root_;
+            tar_spec.args = {"-cf", archive.string(), "-C", root_.string(),
+                             "--exclude=./.git", "--exclude=.git",
+                             "--exclude=./.nift/tasks", "--exclude=.nift/tasks",
+                             "--exclude=./.nift/task-cache", "--exclude=.nift/task-cache",
+                             "--exclude=./.nift/work", "--exclude=.nift/work", "."};
+            const ProcessResult archived = nift_run_process(tar_spec, true, false, 1024 * 1024);
+            if (!archived.launched || archived.exit_code != 0) {
+                std::error_code ignored_ec;
+                fs::remove(archive, ignored_ec);
+                return finish_failure("cannot create distributed source archive", 1, "failed");
+            }
+            const auto source_hash = nift::crypto::sha256_file(archive);
+            if (!source_hash.ok()) {
+                std::error_code ignored_ec;
+                fs::remove(archive, ignored_ec);
+                return finish_failure("cannot hash distributed source archive", 1, "failed");
+            }
+            const std::string source_digest = nift::crypto::sha256_hex(source_hash.digest);
+            std::string upload_error;
+            if (!coordinator_upload_artifact(settings, source_digest, archive, upload_error)) {
+                std::error_code ignored_ec;
+                fs::remove(archive, ignored_ec);
+                diagnostic("distributed source upload failed for '" + node.name +
+                           "': " + upload_error + "; falling back to local execution");
+                out.report.reasons.push_back(
+                    Reason{"distributed-fallback", {}, {}, upload_error});
+                job_request.source_artifact.clear();
+                job_request.source_revision.clear();
+            } else {
+                job_request.source_artifact = source_digest;
+                job_request.source_revision = "sha256:" + source_digest;
+                job_request.source_size = source_hash.size;
+                std::error_code ignored_ec;
+                fs::remove(archive, ignored_ec);
+            }
+        } else {
+            job_request.source_revision = local_git_source_revision(root_);
+        }
         std::set<std::string> secret_names;
         for (const auto& name : config_.task_env_secrets) secret_names.insert(name);
         for (const auto& name : task.env_secret) secret_names.insert(name);
@@ -3152,12 +4200,12 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
         const std::string env_mode = task.env_mode.empty()
             ? config_.task_env_mode : task.env_mode;
+        job_request.env = job_env;
+        job_request.env_mode = env_mode;
         DistributedJobResult job_result;
         std::string distributed_error;
         const bool accepted = coordinator_submit_and_wait(
-            settings, node.name, fp.key, distributed_command, task.cwd, fp.platform,
-            job_env, env_mode, task.outputs, task.resources.cpu, task.resources.memory_mb,
-            300, job_result, distributed_error, cancelled_cb);
+            settings, job_request, job_result, distributed_error, cancelled_cb);
         if (is_cancelled()) {
             remove_task_state(root_, node.name);
             return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -3357,7 +4405,22 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     }
     const Clock::time_point execute_start = Clock::now();
     if (!distributed_executed) {
+        int attempts = 1;
         result = nift_run_process(spec, false, false);
+        while ((!result.launched || result.exit_code != 0) &&
+               attempts <= task.retries && !is_cancelled() &&
+               !build_cancel::requested()) {
+            std::error_code retry_ec;
+            fs::remove(stdout_path, retry_ec);
+            retry_ec.clear();
+            fs::remove(stderr_path, retry_ec);
+            if (task.retry_delay_ms > 0 &&
+                !build_cancel::interruptible_sleep_ms(task.retry_delay_ms))
+                break;
+            ++attempts;
+            result = nift_run_process(spec, false, false);
+        }
+        out.report.attempts = attempts;
     }
     clear_input_caches();
     const long long execute_ms = elapsed_ms(execute_start);
@@ -3958,6 +5021,7 @@ json::Document report_to_json(const TaskReport& report) {
     if (report.remote_hit) d["remote_hit"] = true;
     if (report.remote_publish_conflict) d["remote_publish_conflict"] = true;
     if (report.persistent) d["persistent"] = true;
+    if (report.attempts > 1) d["attempts"] = report.attempts;
     if (!report.distributed_worker.empty()) d["distributed_worker"] = report.distributed_worker;
     if (report.service_pid > 0) d["service_pid"] = static_cast<double>(report.service_pid);
     if (!report.service_log.empty()) d["service_log"] = report.service_log;
@@ -4036,6 +5100,23 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
             if (arg == "--json") { options.json = true; continue; }
             if (arg == "--no-cache") { options.no_cache = true; continue; }
             if (arg == "--distributed") { options.distributed = true; continue; }
+            if (arg == "--distributed-source") { options.distributed_source = true; continue; }
+            if (arg == "--shard" || arg.rfind("--shard=", 0) == 0) {
+                std::string text;
+                if (arg == "--shard") {
+                    if (i + 1 >= argc) { error = "--shard requires INDEX/TOTAL"; return false; }
+                    text = argv[++i];
+                } else text = arg.substr(8);
+                const std::size_t slash = text.find('/');
+                if (slash == std::string::npos ||
+                    !parse_positive_int(text.substr(0, slash), 1, 1000, options.shard_index) ||
+                    !parse_positive_int(text.substr(slash + 1), 1, 1000, options.shard_total) ||
+                    options.shard_index > options.shard_total) {
+                    error = "--shard must be INDEX/TOTAL with 1 <= INDEX <= TOTAL <= 1000";
+                    return false;
+                }
+                continue;
+            }
             if (arg == "--coordinator" || arg.rfind("--coordinator=", 0) == 0) {
                 if (arg == "--coordinator") {
                     if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
@@ -4476,65 +5557,67 @@ int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) 
         return 0;
     }
     if (options.json) {
-        json::Document d = json::Document::make_object();
-        json::Document tasks = json::Document::make_array();
+        std::string out;
+        out.reserve(config.tasks.size() * 420 + 64);
+        auto append_string = [&](const std::string& value) {
+            out.push_back('"');
+            json::Document::append_escaped_string(out, value);
+            out.push_back('"');
+        };
+        auto append_array = [&](const std::vector<std::string>& values, bool unique = false) {
+            out.push_back('[');
+            std::set<std::string> seen;
+            bool first = true;
+            for (const auto& value : values) {
+                if (unique && !seen.insert(value).second) continue;
+                if (!first) out.push_back(',');
+                first = false;
+                append_string(value);
+            }
+            out.push_back(']');
+        };
+        auto append_key = [&](const char* key) {
+            out.push_back(',');
+            append_string(key);
+            out.push_back(':');
+        };
+        out += "{\n  \"tasks\": [";
+        bool first_task = true;
         for (const auto& entry : config.tasks) {
             const auto& task = entry.second;
-            json::Document item = json::Document::make_object();
-            item["name"] = entry.first;
+            if (!first_task) out.push_back(',');
+            first_task = false;
+            out += "\n    {\"name\":";
+            append_string(entry.first);
             if (graph) {
-                json::Document deps = json::Document::make_array();
-                std::set<std::string> seen;
-                for (const auto& dep : task.depends_on)
-                    if (seen.insert(dep).second) deps.push_back(dep);
-                item["dependsOn"] = deps;
+                append_key("dependsOn");
+                append_array(task.depends_on, true);
             } else {
-                if (!task.description.empty()) item["description"] = task.description;
-                if (task.has_command()) item["command"] = task.command;
-                if (task.is_script()) item["script"] = task.script;
-                item["cache"] = task.cache;
-                item["portable"] = task.portable;
-                item["persistent"] = task.persistent;
+                if (!task.description.empty()) { append_key("description"); append_string(task.description); }
+                if (task.has_command()) { append_key("command"); append_string(task.command); }
+                if (task.is_script()) { append_key("script"); append_string(task.script); }
+                append_key("cache"); out += task.cache ? "true" : "false";
+                append_key("portable"); out += task.portable ? "true" : "false";
+                append_key("persistent"); out += task.persistent ? "true" : "false";
                 if (!task.readiness_command.empty()) {
-                    json::Document readiness = json::Document::make_object();
-                    readiness["command"] = task.readiness_command;
-                    readiness["timeoutSeconds"] = task.readiness_timeout_seconds;
-                    readiness["intervalMs"] = task.readiness_interval_ms;
-                    item["readiness"] = readiness;
+                    append_key("readiness");
+                    out += "{\"command\":"; append_string(task.readiness_command);
+                    out += ",\"timeoutSeconds\":" + std::to_string(task.readiness_timeout_seconds);
+                    out += ",\"intervalMs\":" + std::to_string(task.readiness_interval_ms) + "}";
                 }
-                if (!task.services.empty()) {
-                    json::Document services = json::Document::make_array();
-                    for (const auto& name : task.services) services.push_back(name);
-                    item["services"] = services;
-                }
-                if (!task.env_mode.empty()) item["envMode"] = task.env_mode;
-                if (!task.env_allow.empty()) {
-                    json::Document values = json::Document::make_array();
-                    for (const auto& name : task.env_allow) values.push_back(name);
-                    item["envAllow"] = values;
-                }
-                if (!task.env_pass_through.empty()) {
-                    json::Document values = json::Document::make_array();
-                    for (const auto& name : task.env_pass_through) values.push_back(name);
-                    item["envPassThrough"] = values;
-                }
-                if (!task.env_secret.empty()) {
-                    json::Document values = json::Document::make_array();
-                    for (const auto& name : task.env_secret) values.push_back(name);
-                    item["secretEnv"] = values;
-                }
+                if (!task.services.empty()) { append_key("services"); append_array(task.services); }
+                if (!task.env_mode.empty()) { append_key("envMode"); append_string(task.env_mode); }
+                if (!task.env_allow.empty()) { append_key("envAllow"); append_array(task.env_allow); }
+                if (!task.env_pass_through.empty()) { append_key("envPassThrough"); append_array(task.env_pass_through); }
+                if (!task.env_secret.empty()) { append_key("secretEnv"); append_array(task.env_secret); }
                 if (task.expand_enabled) {
-                    json::Document expand = json::Document::make_object();
-                    json::Document items = json::Document::make_array();
-                    for (const auto& value : task.expand_items) items.push_back(value);
-                    expand["items"] = items;
-                    json::Document files = json::Document::make_array();
-                    for (const auto& value : task.expand_from_files) files.push_back(value);
-                    expand["fromFiles"] = files;
-                    item["expand"] = expand;
+                    append_key("expand");
+                    out += "{\"items\":"; append_array(task.expand_items);
+                    out += ",\"fromFiles\":"; append_array(task.expand_from_files);
+                    out.push_back('}');
                 }
-                json::Document provenance = json::Document::make_array();
-                provenance.push_back(".nift/config.json");
+                append_key("provenance");
+                std::vector<std::string> provenance = {".nift/config.json"};
                 if (!task.project_id.empty()) {
                     for (const auto& project : config.workspace_projects) {
                         if (project.id == task.project_id && !project.metadata_file.empty()) {
@@ -4543,58 +5626,43 @@ int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) 
                         }
                     }
                 }
-                item["provenance"] = provenance;
-                json::Document deps = json::Document::make_array();
-                for (const auto& dep : task.depends_on) deps.push_back(dep);
-                item["dependsOn"] = deps;
-                json::Document inputs = json::Document::make_array();
-                for (const auto& input : task.inputs) inputs.push_back(input);
-                item["inputs"] = inputs;
-                json::Document outputs = json::Document::make_array();
-                for (const auto& output : task.outputs) outputs.push_back(output);
-                item["outputs"] = outputs;
-                if (!task.lockfile_inputs.empty()) {
-                    json::Document lockfiles = json::Document::make_array();
-                    for (const auto& lockfile : task.lockfile_inputs) lockfiles.push_back(lockfile);
-                    item["lockfileInputs"] = lockfiles;
+                append_array(provenance);
+                append_key("dependsOn"); append_array(task.depends_on);
+                append_key("inputs"); append_array(task.inputs);
+                append_key("outputs"); append_array(task.outputs);
+                if (!task.lockfile_inputs.empty()) { append_key("lockfileInputs"); append_array(task.lockfile_inputs); }
+                if (task.dependency_mode != "declared") { append_key("dependencyMode"); append_string(task.dependency_mode); }
+                append_key("distributed"); out += task.distributed_allowed ? "true" : "false";
+                if (!task.cwd.empty()) { append_key("cwd"); append_string(task.cwd); }
+                append_key("env");
+                out.push_back('[');
+                bool first_env = true;
+                for (const auto& env_item : task.env) {
+                    if (!first_env) out.push_back(',');
+                    first_env = false;
+                    append_string(env_item.first);
                 }
-                if (task.dependency_mode != "declared")
-                    item["dependencyMode"] = task.dependency_mode;
-                item["distributed"] = task.distributed_allowed;
-                if (!task.cwd.empty()) item["cwd"] = task.cwd;
-                json::Document env = json::Document::make_array();
-                for (const auto& env_item : task.env) env.push_back(env_item.first);
-                item["env"] = env;
-                json::Document args = json::Document::make_array();
-                for (const auto& arg : task.args) args.push_back(arg);
-                item["args"] = args;
-                json::Document resources = json::Document::make_object();
-                resources["cpu"] = task.resources.cpu;
-                resources["memoryMb"] = static_cast<double>(task.resources.memory_mb);
-                for (const auto& resource : task.resources.named)
-                    resources[resource.first] = static_cast<double>(resource.second);
-                item["resources"] = resources;
-                if (!task.exclusive_resources.empty()) {
-                    json::Document exclusive = json::Document::make_array();
-                    for (const auto& name : task.exclusive_resources) exclusive.push_back(name);
-                    item["exclusiveResources"] = exclusive;
+                out.push_back(']');
+                append_key("args"); append_array(task.args);
+                append_key("resources");
+                out += "{\"cpu\":" + std::to_string(task.resources.cpu) +
+                       ",\"memoryMb\":" + std::to_string(task.resources.memory_mb);
+                for (const auto& resource : task.resources.named) {
+                    out.push_back(',');
+                    append_string(resource.first);
+                    out.push_back(':');
+                    out += std::to_string(resource.second);
                 }
-                if (!task.project_id.empty()) item["project"] = task.project_id;
-                if (!task.toolchain_refs.empty()) {
-                    json::Document refs = json::Document::make_array();
-                    for (const auto& ref : task.toolchain_refs) refs.push_back(ref);
-                    item["toolchains"] = refs;
-                }
-                if (!task.external_inputs.empty()) {
-                    json::Document refs = json::Document::make_array();
-                    for (const auto& ref : task.external_inputs) refs.push_back(ref);
-                    item["externalInputs"] = refs;
-                }
+                out.push_back('}');
+                if (!task.exclusive_resources.empty()) { append_key("exclusiveResources"); append_array(task.exclusive_resources); }
+                if (!task.project_id.empty()) { append_key("project"); append_string(task.project_id); }
+                if (!task.toolchain_refs.empty()) { append_key("toolchains"); append_array(task.toolchain_refs); }
+                if (!task.external_inputs.empty()) { append_key("externalInputs"); append_array(task.external_inputs); }
             }
-            tasks.push_back(item);
+            out.push_back('}');
         }
-        d["tasks"] = tasks;
-        std::cout << d.dump(2) << "\n";
+        out += "\n  ]\n}\n";
+        std::cout.write(out.data(), static_cast<std::streamsize>(out.size()));
         return 0;
     }
     if (graph) {
@@ -4864,19 +5932,287 @@ bool resolve_cache_settings(const fs::path& root, const Config& config,
     return true;
 }
 
+std::string aggregate_placeholder(std::string value, const std::string& token,
+                                   const std::string& replacement) {
+    std::size_t position = 0;
+    while ((position = value.find(token, position)) != std::string::npos) {
+        value.replace(position, token.size(), replacement);
+        position += replacement.size();
+    }
+    return value;
+}
+
+struct JUnitPartSummary {
+    long long tests = 0;
+    long long failures = 0;
+    long long errors = 0;
+    long long skipped = 0;
+    std::vector<std::string> testcases;
+    std::vector<std::pair<std::string, std::string>> failures_detail;
+};
+
+JUnitPartSummary parse_junit_xml(const std::string& xml) {
+    JUnitPartSummary summary;
+    std::size_t position = 0;
+    static const std::regex name_re(R"re(name="([^"]*)")re");
+    static const std::regex message_re(R"re(message="([^"]*)")re");
+    while (true) {
+        const std::size_t start = xml.find("<testcase", position);
+        if (start == std::string::npos) break;
+        const std::size_t self_end = xml.find("/>", start);
+        const std::size_t close_end = xml.find("</testcase>", start);
+        std::size_t end = std::string::npos;
+        if (self_end != std::string::npos && (close_end == std::string::npos || self_end < close_end))
+            end = self_end + 2;
+        else if (close_end != std::string::npos)
+            end = close_end + 11;
+        else break;
+        const std::string fragment = xml.substr(start, end - start);
+        ++summary.tests;
+        const bool has_failure = fragment.find("<failure") != std::string::npos;
+        const bool has_error = fragment.find("<error") != std::string::npos;
+        const bool has_skipped = fragment.find("<skipped") != std::string::npos;
+        if (has_failure) ++summary.failures;
+        if (has_error) ++summary.errors;
+        if (has_skipped) ++summary.skipped;
+        std::string test_name;
+        std::smatch match;
+        if (std::regex_search(fragment, match, name_re)) test_name = match[1].str();
+        if (has_failure || has_error) {
+            std::string message;
+            if (std::regex_search(fragment, match, message_re)) message = match[1].str();
+            if (message.empty()) message = has_failure ? "test failure" : "test error";
+            summary.failures_detail.emplace_back(test_name.empty() ? fragment.substr(0, 80) : test_name,
+                                                message);
+        }
+        summary.testcases.push_back(fragment);
+        position = end;
+    }
+    return summary;
+}
+
+std::string xml_escape_text(const std::string& value) {
+    std::string out;
+    for (char c : value) {
+        switch (c) {
+            case '&': out += "&amp;"; break;
+            case '<': out += "&lt;"; break;
+            case '>': out += "&gt;"; break;
+            case '"': out += "&quot;"; break;
+            case '\'': out += "&apos;"; break;
+            default: out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+bool aggregate_test_reports(const fs::path& root, const Config& config,
+                            const std::vector<TaskReport>& reports,
+                            json::Document& summaries, bool& had_error,
+                            std::string& error_message) {
+    summaries = json::Document::make_array();
+    had_error = false;
+    error_message.clear();
+    std::map<std::string, std::vector<const TaskDefinition*>> groups;
+    for (const auto& entry : config.tasks) {
+        if (!entry.second.split_parent.empty() && !entry.second.aggregate_only)
+            groups[entry.second.split_parent].push_back(&entry.second);
+    }
+    if (groups.empty()) return true;
+    std::map<std::string, const TaskReport*> report_by_task;
+    for (const auto& report : reports) report_by_task[report.task] = &report;
+    for (auto& [parent, parts] : groups) {
+        std::sort(parts.begin(), parts.end(), [](const TaskDefinition* a, const TaskDefinition* b) {
+            return a->name < b->name;
+        });
+        json::Document summary = json::Document::make_object();
+        summary["schema_version"] = 1;
+        summary["task"] = parent;
+        summary["discovered"] = static_cast<double>(parts.size());
+        json::Document part_array = json::Document::make_array();
+        json::Document failure_array = json::Document::make_array();
+        std::vector<std::string> junit_fragments;
+        long long total_tests = 0, total_failures = 0, total_errors = 0, total_skipped = 0;
+        long long missing_reports = 0;
+        std::string aggregate_xml;
+        const TaskDefinition* aggregate_def = nullptr;
+        auto agg_found = config.tasks.find(parent);
+        if (agg_found != config.tasks.end()) aggregate_def = &agg_found->second;
+        const std::string cwd_prefix = aggregate_def != nullptr ? aggregate_def->cwd : std::string();
+        auto resolve_output = [&](const std::string& template_path) -> fs::path {
+            std::string value = template_path;
+            value = aggregate_placeholder(value, "{item}", "all");
+            value = aggregate_placeholder(value, "{slug}", "all");
+            value = aggregate_placeholder(value, "{stem}", "all");
+            value = aggregate_placeholder(value, "{index}", "0");
+            if (value.empty()) return {};
+            fs::path path(value);
+            if (!path.is_absolute() && !cwd_prefix.empty()) path = fs::path(cwd_prefix) / path;
+            return root / path;
+        };
+        std::string junit_template;
+        std::string json_template;
+        if (aggregate_def != nullptr) {
+            junit_template = aggregate_def->split_aggregate_junit;
+            json_template = aggregate_def->split_aggregate_json;
+            if (junit_template.empty()) junit_template = aggregate_def->split_junit_template;
+            if (json_template.empty()) json_template = aggregate_def->split_json_template;
+        }
+        const fs::path aggregate_junit_path = resolve_output(junit_template);
+        const fs::path aggregate_json_path = resolve_output(json_template);
+        for (const TaskDefinition* part : parts) {
+            json::Document item = json::Document::make_object();
+            item["task"] = part->name;
+            item["item"] = part->split_item;
+            const TaskReport* report = nullptr;
+            auto found_report = report_by_task.find(part->name);
+            if (found_report != report_by_task.end()) report = found_report->second;
+            if (report != nullptr) {
+                item["status"] = report->status;
+                item["exit_code"] = report->exit_code;
+                item["duration_ms"] = static_cast<double>(report->duration_ms);
+                if (!report->error.empty()) item["error"] = report->error;
+                if (report->attempts > 1) item["attempts"] = report->attempts;
+            }
+            fs::path junit_path;
+            if (!part->split_junit_template.empty()) {
+                fs::path path(part->split_junit_template);
+                if (!path.is_absolute() && !part->cwd.empty()) path = fs::path(part->cwd) / path;
+                junit_path = root / path;
+            }
+            fs::path json_path;
+            if (!part->split_json_template.empty()) {
+                fs::path path(part->split_json_template);
+                if (!path.is_absolute() && !part->cwd.empty()) path = fs::path(part->cwd) / path;
+                json_path = root / path;
+            }
+            JUnitPartSummary parsed;
+            bool has_report = false;
+            if (!junit_path.empty() && fs::is_regular_file(junit_path)) {
+                const auto text = filesystem::read_file_checked(junit_path);
+                if (text) {
+                    parsed = parse_junit_xml(*text);
+                    has_report = true;
+                    item["junit"] = junit_path.lexically_relative(root).generic_string();
+                }
+            }
+            if (!json_path.empty() && fs::is_regular_file(json_path)) {
+                const auto text = filesystem::read_file_checked(json_path);
+                if (text) {
+                    json::Document parsed_json;
+                    std::string parse_error;
+                    if (nift_json::parse(*text, parsed_json, parse_error)) {
+                        item["report"] = parsed_json;
+                        has_report = true;
+                    } else {
+                        item["report_error"] = parse_error;
+                    }
+                    item["report_file"] = json_path.lexically_relative(root).generic_string();
+                }
+            }
+            const bool failed = report == nullptr || !report->success;
+            if ((!junit_path.empty() || !json_path.empty()) && !has_report) {
+                if (failed) {
+                    ++missing_reports;
+                } else {
+                    ++missing_reports;
+                    had_error = true;
+                    const std::string message = "missing test report for task '" + part->name + "'";
+                    if (error_message.empty()) error_message = message;
+                    item["missing_report"] = true;
+                }
+            }
+            if (parsed.tests == 0 && failed) {
+                const std::string message = report != nullptr && !report->error.empty()
+                    ? report->error : "test task failed without a report";
+                const std::string synthetic_name = part->name;
+                const std::string fragment =
+                    "<testcase classname=\"nift\" name=\"" + xml_escape_text(synthetic_name) +
+                    "\"><failure message=\"" + xml_escape_text(message) + "\"/></testcase>";
+                junit_fragments.push_back(fragment);
+                ++parsed.tests;
+                ++parsed.failures;
+                parsed.failures_detail.emplace_back(synthetic_name, message);
+            }
+            for (const auto& item_failure : parsed.failures_detail) {
+                json::Document failure = json::Document::make_object();
+                failure["task"] = part->name;
+                failure["item"] = part->split_item;
+                failure["test"] = item_failure.first;
+                failure["message"] = item_failure.second;
+                failure_array.push_back(failure);
+            }
+            for (const auto& fragment : parsed.testcases) junit_fragments.push_back(fragment);
+            total_tests += parsed.tests;
+            total_failures += parsed.failures;
+            total_errors += parsed.errors;
+            total_skipped += parsed.skipped;
+            item["tests"] = static_cast<double>(parsed.tests);
+            item["failures"] = static_cast<double>(parsed.failures);
+            item["errors"] = static_cast<double>(parsed.errors);
+            item["skipped"] = static_cast<double>(parsed.skipped);
+            part_array.push_back(item);
+        }
+        summary["parts"] = part_array;
+        json::Document totals = json::Document::make_object();
+        totals["parts"] = static_cast<double>(parts.size());
+        totals["tests"] = static_cast<double>(total_tests);
+        totals["failures"] = static_cast<double>(total_failures);
+        totals["errors"] = static_cast<double>(total_errors);
+        totals["skipped"] = static_cast<double>(total_skipped);
+        totals["missing_reports"] = static_cast<double>(missing_reports);
+        summary["totals"] = totals;
+        summary["failures"] = failure_array;
+        if (!aggregate_junit_path.empty()) {
+            aggregate_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n";
+            aggregate_xml += "  <testsuite name=\"" + xml_escape_text(parent) +
+                "\" tests=\"" + std::to_string(total_tests) +
+                "\" failures=\"" + std::to_string(total_failures) +
+                "\" errors=\"" + std::to_string(total_errors) +
+                "\" skipped=\"" + std::to_string(total_skipped) + "\">\n";
+            for (const auto& fragment : junit_fragments)
+                aggregate_xml += "    " + fragment + "\n";
+            aggregate_xml += "  </testsuite>\n</testsuites>\n";
+            std::error_code dir_ec;
+            fs::create_directories(aggregate_junit_path.parent_path(), dir_ec);
+            if (!dir_ec && filesystem::write_file(aggregate_junit_path, aggregate_xml))
+                summary["junit"] = aggregate_junit_path.lexically_relative(root).generic_string();
+            else {
+                had_error = true;
+                if (error_message.empty()) error_message = "cannot write aggregated JUnit report " +
+                    aggregate_junit_path.generic_string();
+            }
+        }
+        if (!aggregate_json_path.empty()) {
+            std::error_code dir_ec;
+            fs::create_directories(aggregate_json_path.parent_path(), dir_ec);
+            if (!dir_ec && filesystem::write_file(aggregate_json_path, summary.dump(2) + "\n"))
+                summary["json"] = aggregate_json_path.lexically_relative(root).generic_string();
+            else {
+                had_error = true;
+                if (error_message.empty()) error_message = "cannot write aggregated test report " +
+                    aggregate_json_path.generic_string();
+            }
+        }
+        summaries.push_back(summary);
+    }
+    return true;
+}
+
 int run_tasks_command(int argc, char** argv, const char* self_executable) {
     const Clock::time_point command_start = Clock::now();
     long long config_ms = 0, workspace_ms = 0, graph_ms = 0;
-    const fs::path root = find_project_root(true);
+    Config config;
+    bool config_loaded = false;
+    std::string error;
+    const fs::path root = find_task_root(config, config_loaded, error);
     if (root.empty()) {
         console::error("not a Nift project (no .nift/config.json found from " +
                        fs::current_path().generic_string() + ")");
         return 1;
     }
-    Config config;
-    std::string error;
     const Clock::time_point config_start = Clock::now();
-    if (!project_read::load_config(root, config, error)) {
+    if (!config_loaded && !project_read::load_config(root, config, error)) {
         console::error(error);
         return 1;
     }
@@ -4904,7 +6240,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                   << "         --jobs N --workers N --cache-dir PATH --list --graph\n"
                   << "         --project NAME --projects PATTERNS --all-projects\n"
                   << "         --affected [--base REV] [--head REV] [--staged|--unstaged]\n"
-                  << "         --changed-files PATH|-  --profile[=PATH] --trace PATH\n";
+                  << "         --changed-files PATH|-  --profile[=PATH] --trace PATH\n"
+                  << "         --shard INDEX/TOTAL  (balanced split-test shard)\n";
         return 0;
     }
     if (options.affected_staged && options.affected_unstaged) {
@@ -4931,6 +6268,29 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     }
     std::set<std::string> affected_set;
     if (options.affected) affected_set = compute_affected_set(config, changed_files);
+    std::map<std::string, long long> duration_hints;
+    {
+        json::Document durations;
+        std::string duration_error;
+        if (load_json_file(root / ".nift" / "tasks" / "durations.json", durations, duration_error) &&
+            durations.is_object()) {
+            for (const auto& item : durations.object)
+                if (item.second.is_number() && item.second.num > 0)
+                    duration_hints[item.first] = static_cast<long long>(item.second.num);
+        }
+    }
+    auto save_duration_hints = [&]() {
+        if (options.dry_run || options.list_only || duration_hints.empty()) return;
+        json::Document document = json::Document::make_object();
+        for (const auto& item : duration_hints)
+            document[item.first] = static_cast<double>(item.second);
+        std::error_code duration_ec;
+        fs::create_directories(root / ".nift" / "tasks", duration_ec);
+        if (!duration_ec) {
+            std::string ignored;
+            (void)save_json_file(root / ".nift" / "tasks" / "durations.json", document);
+        }
+    };
 
     auto print_empty_affected = [&]() {
         if (options.json) {
@@ -4951,7 +6311,9 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     };
 
     if (options.roots.empty() || options.list_only) {
-        Config filtered = config;
+        if (!options.affected && options.project_filters.empty())
+            return list_tasks_cli(config, options, options.graph_only);
+        Config filtered = std::move(config);
         for (auto it = filtered.tasks.begin(); it != filtered.tasks.end();) {
             const bool selected = project_selected(filtered, options, it->second);
             const bool affected = !options.affected || affected_set.count(it->first) != 0;
@@ -4976,6 +6338,47 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             if (affected_set.count(name)) filtered_roots.push_back(name);
         resolved_roots = std::move(filtered_roots);
         if (resolved_roots.empty()) return print_empty_affected();
+    }
+    if (options.shard_total > 0) {
+        std::vector<std::string> sharded_roots;
+        for (const auto& root_name : resolved_roots) {
+            auto found_task = config.tasks.find(root_name);
+            if (found_task != config.tasks.end() && found_task->second.aggregate_only) {
+                std::vector<std::string> parts;
+                for (const auto& entry : config.tasks)
+                    if (entry.second.split_parent == root_name && !entry.second.aggregate_only &&
+                        entry.first != root_name)
+                        parts.push_back(entry.first);
+                if (parts.empty()) parts = found_task->second.depends_on;
+                std::sort(parts.begin(), parts.end(), [&](const std::string& a, const std::string& b) {
+                    const long long da = duration_hints.count(a) ? duration_hints[a] : 1;
+                    const long long db = duration_hints.count(b) ? duration_hints[b] : 1;
+                    if (da != db) return da > db;
+                    return a < b;
+                });
+                std::vector<std::vector<std::string>> buckets(
+                    static_cast<std::size_t>(options.shard_total));
+                std::vector<long long> loads(static_cast<std::size_t>(options.shard_total), 0);
+                for (const auto& part : parts) {
+                    std::size_t target = 0;
+                    for (std::size_t bucket = 1; bucket < buckets.size(); ++bucket)
+                        if (loads[bucket] < loads[target]) target = bucket;
+                    buckets[target].push_back(part);
+                    loads[target] += duration_hints.count(part) ? duration_hints[part] : 1;
+                }
+                auto& selected = buckets[static_cast<std::size_t>(options.shard_index - 1)];
+                std::sort(selected.begin(), selected.end());
+                if (selected.empty()) {
+                    console::error("shard " + std::to_string(options.shard_index) + "/" +
+                                   std::to_string(options.shard_total) + " selects no test tasks");
+                    return 1;
+                }
+                sharded_roots.insert(sharded_roots.end(), selected.begin(), selected.end());
+            } else {
+                sharded_roots.push_back(root_name);
+            }
+        }
+        resolved_roots = std::move(sharded_roots);
     }
     if (resolved_roots.size() > 1 && !options.forwarded.empty()) {
         console::error("cannot forward arguments to multiple root tasks");
@@ -5079,6 +6482,18 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         return 1;
     }
 
+    std::vector<int> critical_depth(graph.nodes.size(), 0);
+    for (auto it = graph.topo_order.rbegin(); it != graph.topo_order.rend(); ++it) {
+        const int idx = *it;
+        const auto& gnode = graph.nodes[static_cast<std::size_t>(idx)];
+        for (const auto& dependent : gnode.dependents) {
+            auto found_dep = graph.index.find(dependent);
+            if (found_dep != graph.index.end())
+                critical_depth[static_cast<std::size_t>(idx)] = std::max(
+                    critical_depth[static_cast<std::size_t>(idx)],
+                    1 + critical_depth[static_cast<std::size_t>(found_dep->second)]);
+        }
+    }
     std::string cache_root, namespace_id, cache_error;
     bool shared_cache = false;
     long long max_bytes = 0;
@@ -5093,9 +6508,6 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         console::error(cache_error);
         return 1;
     }
-    Runner runner(root, config, options, resolve_self_executable(self_executable),
-                  cache_root, shared_cache, namespace_id, max_bytes, cache_runtime);
-
     const int workers = options.workers > 0 ? options.workers
         : (config.task_workers > 0 ? config.task_workers
                                    : std::max(1, static_cast<int>(std::thread::hardware_concurrency())));
@@ -5104,6 +6516,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     std::map<std::string, long long> named_capacity = config.resource_capacities;
     for (const auto& item : config.workspace_resource_capacities)
         named_capacity[item.first] = item.second;
+    Runner runner(root, std::move(config), options, resolve_self_executable(self_executable),
+                  cache_root, shared_cache, namespace_id, max_bytes, cache_runtime);
     for (int i = 0; i < static_cast<int>(graph.nodes.size()); ++i) {
         const auto& def = *graph.nodes[static_cast<std::size_t>(i)].definition;
         for (const auto& item : def.resources.named) {
@@ -5317,52 +6731,70 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
 
         if (!cancelled_state && !fail_fast_stop) {
             for (auto it = ready_queue.begin(); it != ready_queue.end();) {
-                const int idx = *it;
-                auto& rt = runtime[static_cast<std::size_t>(idx)];
-                if (rt.state != 1) { it = ready_queue.erase(it); continue; }
-                if (running >= workers) break;
-                const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
-                const int cpu = def.resources.cpu;
-                const long long memory = def.resources.memory_mb;
-                const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
-                const bool memory_ok = memory_budget <= 0 ||
-                                       used_memory + memory <= memory_budget || running == 0;
-                if (!cpu_ok || !memory_ok) break;
-                bool named_ok = true;
-                for (const auto& name : def.exclusive_resources) {
-                    const auto cap = named_capacity.find(name);
-                    const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
-                    if (capacity < 1 || active_exclusive.count(name) ||
-                        (used_named[name] > 0)) {
-                        named_ok = false;
-                        break;
-                    }
-                }
-                if (named_ok) {
-                    for (const auto& item : def.resources.named) {
-                        if (active_exclusive.count(item.first)) { named_ok = false; break; }
-                        const auto cap = named_capacity.find(item.first);
-                        const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
-                        if (used_named[item.first] + item.second > capacity) {
+                if (runtime[static_cast<std::size_t>(*it)].state != 1)
+                    it = ready_queue.erase(it);
+                else
+                    ++it;
+            }
+            while (running < workers && !ready_queue.empty()) {
+                std::size_t best_position = ready_queue.size();
+                long long best_score = std::numeric_limits<long long>::min();
+                for (std::size_t position = 0; position < ready_queue.size(); ++position) {
+                    const int idx = ready_queue[position];
+                    const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
+                    const int cpu = def.resources.cpu;
+                    const long long memory = def.resources.memory_mb;
+                    const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
+                    const bool memory_ok = memory_budget <= 0 ||
+                                           used_memory + memory <= memory_budget || running == 0;
+                    if (!cpu_ok || !memory_ok) continue;
+                    bool named_ok = true;
+                    for (const auto& name : def.exclusive_resources) {
+                        const auto cap = named_capacity.find(name);
+                        const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
+                        if (capacity < 1 || active_exclusive.count(name) || (used_named[name] > 0)) {
                             named_ok = false;
                             break;
                         }
                     }
+                    if (named_ok) {
+                        for (const auto& item : def.resources.named) {
+                            if (active_exclusive.count(item.first)) { named_ok = false; break; }
+                            const auto cap = named_capacity.find(item.first);
+                            const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
+                            if (used_named[item.first] + item.second > capacity) {
+                                named_ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!named_ok) continue;
+                    const long long hint = duration_hints.count(def.name) ? duration_hints.at(def.name) : 0;
+                    const long long score = hint * 1000000 +
+                        def.resources.memory_mb * 10000 +
+                        static_cast<long long>(def.resources.cpu) * 1000 +
+                        static_cast<long long>(critical_depth[static_cast<std::size_t>(idx)]);
+                    if (best_position == ready_queue.size() || score > best_score) {
+                        best_position = position;
+                        best_score = score;
+                    }
                 }
-                if (!named_ok) break;
+                if (best_position == ready_queue.size()) break;
+                const int idx = ready_queue[best_position];
+                ready_queue.erase(ready_queue.begin() + static_cast<std::ptrdiff_t>(best_position));
+                auto& rt = runtime[static_cast<std::size_t>(idx)];
+                const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
                 rt.state = 2;
                 rt.report.queue_ms = elapsed_ms(rt.ready_time);
                 rt.report.started_ms = elapsed_ms(run_start);
                 ++running;
-                used_cpu += cpu;
-                used_memory += memory;
+                used_cpu += def.resources.cpu;
+                used_memory += def.resources.memory_mb;
                 for (const auto& item : def.resources.named)
                     used_named[item.first] += item.second;
                 for (const auto& name : def.exclusive_resources)
                     active_exclusive.insert(name);
                 work_queue.push_back(idx);
-                it = ready_queue.erase(it);
-                if (running >= workers) break;
             }
             // Work may have been queued after workers entered their wait;
             // wake them even when the ready queue is empty on this pass.
@@ -5416,8 +6848,29 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     reports.reserve(graph.topo_order.size());
     for (int idx : graph.topo_order)
         reports.push_back(runtime[static_cast<std::size_t>(idx)].report);
+    json::Document test_report_summaries = json::Document::make_array();
+    bool test_aggregation_error = false;
+    std::string test_aggregation_message;
+    (void)aggregate_test_reports(root, runner.config(), reports, test_report_summaries,
+                                 test_aggregation_error, test_aggregation_message);
+    if (options.shard_total == 0) {
+        for (const auto& report : reports) {
+            if (report.status == "executed" || report.status == "failed" ||
+                report.status == "cache-hit" || report.status == "up-to-date") {
+                if (report.execute_ms > 0)
+                    duration_hints[report.task] = report.execute_ms;
+                else if (report.duration_ms > 0 && !duration_hints.count(report.task))
+                    duration_hints[report.task] = report.duration_ms;
+            }
+        }
+        save_duration_hints();
+    }
     bool all_success = true;
     for (const auto& report : reports) if (!report.success) { all_success = false; break; }
+    if (test_aggregation_error) {
+        all_success = false;
+        if (first_failure_exit == 0) first_failure_exit = 1;
+    }
     if (!service_ok && !cancelled_state) {
         all_success = false;
         if (first_failure_exit == 0) first_failure_exit = 1;
@@ -5459,6 +6912,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         if (reports.size() == 1) {
             json::Document single = report_to_json(reports.front());
             append_remote_stats(single);
+            if (!test_report_summaries.array.empty()) single["test_reports"] = test_report_summaries;
             const auto diagnostics = runner.diagnostics();
             if (!diagnostics.empty()) {
                 json::Document diag = json::Document::make_array();
@@ -5489,6 +6943,9 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 for (const auto& dep : report.dependencies) (void)dep;
             }
             d["critical_path_ms"] = static_cast<double>(critical);
+            if (!test_report_summaries.array.empty()) d["test_reports"] = test_report_summaries;
+            if (test_aggregation_error && !test_aggregation_message.empty())
+                d["test_report_error"] = test_aggregation_message;
             d["tasks"] = tasks;
             const auto diagnostics = runner.diagnostics();
             if (!diagnostics.empty()) {
@@ -5509,6 +6966,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 if (!report.error.empty()) console::error(report.error);
             }
         }
+        if (test_aggregation_error && !test_aggregation_message.empty())
+            console::error(test_aggregation_message);
     }
     if (options.profile) {
         auto build_profile = [&]() {
@@ -6027,6 +7486,22 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         return 0;
     }
     auto child_args = rewrite_watch_child_args(argc, argv);
+#ifndef _WIN32
+    const char* previous_watch_services = std::getenv("NIFT_WATCH_SERVICES");
+    const std::string saved_watch_services = previous_watch_services ? previous_watch_services : "";
+    const bool had_watch_services = previous_watch_services != nullptr;
+    ::setenv("NIFT_WATCH_SERVICES", "1", 1);
+    struct WatchServicesGuard {
+        fs::path root;
+        bool had_previous = false;
+        std::string previous;
+        ~WatchServicesGuard() {
+            stop_watch_services_for_root(root);
+            if (had_previous) ::setenv("NIFT_WATCH_SERVICES", previous.c_str(), 1);
+            else ::unsetenv("NIFT_WATCH_SERVICES");
+        }
+    } watch_services_guard{root, had_watch_services, saved_watch_services};
+#endif
     auto run_cycle = [&]() -> int {
         std::vector<char*> raw;
         raw.reserve(child_args.size() + 1);
@@ -6657,11 +8132,11 @@ void rewrite_pruned_root_manifests(const fs::path& root, const fs::path& out,
                     kept_packages[entry.first] = entry.second;
                 }
                 lock["packages"] = kept_packages;
-                if (kept_packages.is_object() && kept_packages.has("") &&
-                    kept_packages[""].is_object() && kept_packages[""].has("workspaces")) {
+                if (lock["packages"].is_object() && lock["packages"].has("") &&
+                    lock["packages"][""].is_object() && lock["packages"][""].has("workspaces")) {
                     json::Document paths = json::Document::make_array();
                     for (const auto& path : selected_paths) paths.push_back(path);
-                    auto& workspaces = kept_packages[""]["workspaces"];
+                    auto& workspaces = lock["packages"][""]["workspaces"];
                     if (workspaces.is_array()) workspaces = paths;
                     else if (workspaces.is_object() && workspaces.has("packages"))
                         workspaces["packages"] = paths;
@@ -6754,6 +8229,47 @@ void rewrite_pruned_root_manifests(const fs::path& root, const fs::path& out,
                     filesystem::write_file(pyproject.string(), value);
                 }
             }
+        }
+    }
+    // pnpm workspace package list.
+    const fs::path pnpm_workspace = out / "pnpm-workspace.yaml";
+    if (fs::is_regular_file(pnpm_workspace, ec)) {
+        const auto text = filesystem::read_file_checked(pnpm_workspace);
+        if (text) {
+            std::istringstream in(*text);
+            std::string line;
+            std::string rewritten;
+            bool in_packages = false;
+            bool wrote_packages = false;
+            auto write_packages = [&]() {
+                if (wrote_packages) return;
+                rewritten += "packages:\n";
+                for (const auto& path : selected_paths) rewritten += "  - " + path + "\n";
+                wrote_packages = true;
+            };
+            while (std::getline(in, line)) {
+                const std::string trimmed = lockfile_trim(line);
+                const std::size_t indent = line.find_first_not_of(" \t");
+                if (!in_packages && trimmed == "packages:") {
+                    in_packages = true;
+                    write_packages();
+                    continue;
+                }
+                if (in_packages) {
+                    if (!trimmed.empty() && trimmed.front() != '-' && indent == 0) {
+                        in_packages = false;
+                        rewritten += line + "\n";
+                    }
+                    continue;
+                }
+                rewritten += line + "\n";
+            }
+            if (!wrote_packages) rewritten += "packages:\n" + [&] {
+                std::string block;
+                for (const auto& path : selected_paths) block += "  - " + path + "\n";
+                return block;
+            }();
+            filesystem::write_file(pnpm_workspace.string(), rewritten);
         }
     }
     // Go workspace use list.

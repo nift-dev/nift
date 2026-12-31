@@ -423,17 +423,19 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
                 return false;
             }
     }
-    for (const auto& entry : config.tasks) {
-        for (const auto& ref : entry.second.toolchain_refs)
-            if (!config.toolchains.count(ref)) {
-                error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
-                return false;
-            }
-        for (const auto& ref : entry.second.external_inputs)
-            if (!config.external_inputs.count(ref)) {
-                error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
-                return false;
-            }
+    if (!config.toolchains.empty() || !config.external_inputs.empty()) {
+        for (const auto& entry : config.tasks) {
+            for (const auto& ref : entry.second.toolchain_refs)
+                if (!config.toolchains.count(ref)) {
+                    error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
+                    return false;
+                }
+            for (const auto& ref : entry.second.external_inputs)
+                if (!config.external_inputs.count(ref)) {
+                    error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
+                    return false;
+                }
+        }
     }
     if (config.workspace.enabled) {
         if (workspace_doc != nullptr && workspace_doc->has("resources")) {
@@ -683,6 +685,13 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
         config.task_coordinator_timeout_seconds = static_cast<int>(item.num);
     }
+    if (value.has("task-coordinator-source-distribution")) {
+        if (!value["task-coordinator-source-distribution"].is_bool()) {
+            error = "task-coordinator-source-distribution must be a boolean";
+            return false;
+        }
+        config.task_coordinator_source = value["task-coordinator-source-distribution"].boolean;
+    }
     if (value.has("task-coordinator-poll-ms")) {
         const auto& item = value["task-coordinator-poll-ms"];
         if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
@@ -717,6 +726,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "task-environment-secrets",
         "task-coordinator-url", "task-coordinator-token-env", "task-coordinator-project",
         "task-coordinator-timeout-seconds", "task-coordinator-poll-ms",
+        "task-coordinator-source-distribution",
         "inputSets", "outputSets", "toolchains", "externalInputs", "workspace", "resources",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };

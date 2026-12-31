@@ -61,6 +61,8 @@ struct TaskDefinition {
     TaskResources resources;
     // v4.26 round 2: persistent services, strict environments and expansion.
     bool persistent = false;
+    std::string restart_policy = "on-failure";
+    int restart_delay_ms = 0;
     std::string readiness_command;
     int readiness_timeout_seconds = 30;
     int readiness_interval_ms = 100;
@@ -81,7 +83,17 @@ struct TaskDefinition {
     std::vector<std::string> split_tests_inputs;
     std::vector<std::string> split_tests_outputs;
     bool aggregate_only = false;
+    int retries = 0;
+    int retry_delay_ms = 0;
+    std::string split_junit_template;
+    std::string split_json_template;
+    std::string split_aggregate_junit;
+    std::string split_aggregate_json;
+    std::string split_parent;
+    std::string split_item;
     bool distributed_allowed = true;
+    int priority = 0;
+    std::vector<std::string> capabilities;
     std::string dependency_mode = "declared";
     // Workspace expansion metadata (never part of the task fingerprint).
     std::string project_id;
@@ -98,6 +110,8 @@ struct WorkspaceProject {
     std::string metadata_file;
     std::vector<std::string> tags;
     std::string visibility = "public";
+    std::string package_name;
+    std::vector<std::string> dependency_names;
 };
 
 struct BoundaryRule {
@@ -117,6 +131,7 @@ struct WorkspaceConfig {
     std::vector<BoundaryRule> boundaries;
     std::string project_cycle_policy = "error";
     bool auto_adapters = false;
+    bool source_boundaries = false;
 };
 
 

@@ -77,6 +77,7 @@ struct Config {
     std::string task_coordinator_project = "default";
     int task_coordinator_timeout_seconds = 60;
     int task_coordinator_poll_ms = 100;
+    bool task_coordinator_source = false;
 };
 
 // feature-site-dx: build warning kinds (stable names; used by --no-warn= and

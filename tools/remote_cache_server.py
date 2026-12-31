@@ -231,7 +231,7 @@ def validate_manifest(manifest: dict, ns: str, key: str, store: Store) -> None:
 
 def make_handler(store: Store, verbose: bool = False):
     class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.0"
+        protocol_version = "HTTP/1.1"
         server_version = "NiftRemoteCache/1.0"
 
         def log_message(self, fmt, *args):
@@ -291,6 +291,7 @@ def make_handler(store: Store, verbose: bool = False):
         def do_POST(self):
             parsed = self.parse_path()
             if not parsed:
+                self.close_connection = True
                 self.send_json(400, {"error": "invalid path"})
                 return
             ns, kind, action = parsed
@@ -312,6 +313,7 @@ def make_handler(store: Store, verbose: bool = False):
                 self.send_json(400, {"error": "invalid content length"})
                 return
             if length < 0 or length > MAX_JSON_BYTES:
+                self.close_connection = True
                 self.send_json(413, {"error": "payload too large"})
                 return
             raw = self.rfile.read(length)
@@ -336,6 +338,8 @@ def make_handler(store: Store, verbose: bool = False):
             # objects are reported explicitly so clients can recover/fallback.
             self.send_response(200)
             self.send_header("Content-Type", "application/x-nift-object-pack")
+            self.send_header("Connection", "close")
+            self.close_connection = True
             self.end_headers()
             try:
                 buffer = bytearray()
@@ -361,6 +365,7 @@ def make_handler(store: Store, verbose: bool = False):
         def do_PUT(self):
             parsed = self.parse_path()
             if not parsed:
+                self.close_connection = True
                 self.send_json(400, {"error": "invalid path"})
                 return
             ns, kind, ident = parsed
@@ -372,6 +377,7 @@ def make_handler(store: Store, verbose: bool = False):
             is_pack = kind == "objects" and ident == "pack"
             limit = store.max_pack_bytes if is_pack else (store.max_object_bytes if kind == "objects" else MAX_JSON_BYTES)
             if length < 0 or length > limit:
+                self.close_connection = True
                 self.send_json(413, {"error": "payload too large"})
                 return
             if not store.authorized(self.bearer_token(), need_write=True, namespace=ns):

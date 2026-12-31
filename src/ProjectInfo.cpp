@@ -3335,7 +3335,7 @@ std::shared_ptr<const nift::RuntimeValue> ProjectInfo::read_shared_runtime_json(
     const auto bytes = read_shared_source(normalized);
     if (!bytes) { error = "JSON file is not readable"; return {}; }
     if (!nift_json::parse(*bytes, document, error)) return {};
-    auto value = std::make_shared<const nift::RuntimeValue>(nift::runtime_from_json(document));
+    auto value = std::make_shared<const nift::RuntimeValue>(nift::runtime_from_json(std::move(document)));
     shared_runtime_json_cache_.emplace(key, value);
     return value;
 }

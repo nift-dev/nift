@@ -817,6 +817,33 @@ RuntimeValue runtime_from_json(const json::Document& document) {
     return value;
 }
 
+RuntimeValue runtime_from_json(json::Document&& document) {
+    RuntimeValue value;
+    switch (document.type) {
+        case json::Type::Null: break;
+        case json::Type::Boolean:
+            value.type = RuntimeType::Boolean; value.boolean = document.boolean; break;
+        case json::Type::Number:
+            value.type = RuntimeType::Number; value.num = document.num; break;
+        case json::Type::StrNumber:
+            value.type = RuntimeType::StrNumber; value.num = document.num; value.string = std::move(document.string); break;
+        case json::Type::String:
+            value.type = RuntimeType::String; value.string = std::move(document.string); break;
+        case json::Type::Array:
+            value = RuntimeValue::make_array();
+            value.array.reserve(document.array.size());
+            for (auto& item : document.array) value.array.push_back(runtime_from_json(std::move(item)));
+            break;
+        case json::Type::Object:
+            value = RuntimeValue::make_object();
+            value.object.reserve(document.object.size());
+            for (auto& entry : document.object)
+                value.object.emplace_back(std::move(entry.first), runtime_from_json(std::move(entry.second)));
+            break;
+    }
+    return value;
+}
+
 namespace {
 bool runtime_to_json_without_timer(const RuntimeValue& value, json::Document& output, std::string& error) {
 #ifdef NIFT_TEST_JSON_PREFLIGHT_STATS

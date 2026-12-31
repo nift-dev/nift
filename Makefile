@@ -3257,6 +3257,14 @@ test-v425-task-runner-crossplatform: $(TARGET)
 test-v426-task-runner: $(TARGET)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v426_task_runner.py
 
+V426_FILESYSTEM_TEST := $(TEST_DIR)/nift-v426-filesystem$(EXEEXT)
+$(V426_FILESYSTEM_TEST): src/FileSystem.cpp tests/v426_filesystem_correctness.cpp
+	@mkdir -p "$(TEST_DIR)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DNIFT_TEST_FILESYSTEM_FAULTS src/FileSystem.cpp tests/v426_filesystem_correctness.cpp -o "$@"
+.PHONY: test-v426-filesystem-correctness
+test-v426-filesystem-correctness: $(V426_FILESYSTEM_TEST)
+	"$(V426_FILESYSTEM_TEST)" "$(CURDIR)/$(TEST_DIR)/v426-fs-correctness"
+
 test-v419-upgrade-compat: $(TARGET)
 	@test -n "$(NIFT_V418_BIN)" || { echo "NIFT_V418_BIN is required"; exit 2; }
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v419_upgrade_compat.py --nift "$(CURDIR)/$(TARGET)" --baseline "$(NIFT_V418_BIN)"

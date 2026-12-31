@@ -79,7 +79,8 @@ class Coordinator:
                     record["attempts"] = int(record.get("attempts", 0)) + 1
                 self.jobs[str(job_id)] = record
                 if isinstance(record.get("key"), str):
-                    self.jobs_by_key[(record["project"], record["key"])] = str(job_id)
+                    self.jobs_by_key[(record["project"], record["key"],
+                                      str(record.get("sourceRevision", "")))] = str(job_id)
         workers = data.get("workers", {})
         if isinstance(workers, dict):
             for worker_id, worker in workers.items():
@@ -154,11 +155,19 @@ class Coordinator:
     def expire_leases(self, now: float) -> None:
         for job in self.jobs.values():
             if job["status"] == "running" and job.get("lease_expires", 0) <= now:
-                job["status"] = "pending"
+                attempts = job.get("attempts", 0) + 1
+                job["attempts"] = attempts
                 job["worker"] = None
                 job["lease"] = None
                 job["lease_expires"] = 0
-                job["attempts"] = job.get("attempts", 0) + 1
+                max_attempts = max(1, int(job.get("maxAttempts", 3)))
+                if attempts >= max_attempts:
+                    job["status"] = "failed"
+                    job["finished"] = now
+                    job["exitCode"] = 1
+                    job["error"] = "job lease expired after maximum attempts"
+                else:
+                    job["status"] = "pending"
 
     def artifact_path(self, project: str, sha: str) -> Path:
         return self.root / "projects" / project / "artifacts" / sha[:2] / sha
@@ -353,9 +362,36 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     if not isinstance(body.get(key), str) or not body[key]:
                         self.send_json(400, {"error": f"{key} is required"})
                         return
+                source_revision = body.get("sourceRevision", "")
+                if not isinstance(source_revision, str):
+                    self.send_json(400, {"error": "sourceRevision must be a string"})
+                    return
+                source_artifact = body.get("sourceArtifact", "")
+                if not isinstance(source_artifact, str) or (source_artifact and not SHA_RE.match(source_artifact)):
+                    self.send_json(400, {"error": "invalid sourceArtifact"})
+                    return
+                capabilities = body.get("capabilities", [])
+                if not isinstance(capabilities, list) or not all(isinstance(x, str) and x for x in capabilities):
+                    self.send_json(400, {"error": "capabilities must be an array of strings"})
+                    return
+                named_resources = body.get("namedResources", {})
+                if not isinstance(named_resources, dict):
+                    self.send_json(400, {"error": "namedResources must be an object"})
+                    return
+                clean_named = {}
+                for name, count in named_resources.items():
+                    try:
+                        value = int(count)
+                    except Exception:
+                        self.send_json(400, {"error": "namedResources values must be integers"})
+                        return
+                    if value < 0:
+                        self.send_json(400, {"error": "namedResources values must be non-negative"})
+                        return
+                    clean_named[str(name)] = value
                 with coord.lock:
                     coord.expire_leases(now)
-                    existing = coord.jobs_by_key.get((project, body["key"]))
+                    existing = coord.jobs_by_key.get((project, body["key"], source_revision))
                     if existing:
                         self.send_json(200, coord.jobs[existing])
                         return
@@ -370,6 +406,14 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         "outputs": body.get("outputs", []),
                         "minCpus": max(1, int(body.get("minCpus", 1))),
                         "minMemoryMb": max(0.0, float(body.get("minMemoryMb", 0.0))),
+                        "namedResources": clean_named,
+                        "capabilities": capabilities,
+                        "priority": int(body.get("priority", 0)),
+                        "criticalPath": int(body.get("criticalPath", 0)),
+                        "maxAttempts": max(1, int(body.get("maxAttempts", 3))),
+                        "sourceRevision": source_revision,
+                        "sourceArtifact": source_artifact,
+                        "sourceSize": int(body.get("sourceSize", 0)),
                         "timeoutSeconds": int(body.get("timeoutSeconds", 300)),
                         "status": "pending", "worker": None, "lease": None,
                         "lease_expires": 0, "attempts": 0,
@@ -378,7 +422,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         "resultOutputs": [], "error": "",
                     }
                     coord.jobs[job_id] = record
-                    coord.jobs_by_key[(project, body["key"])] = job_id
+                    coord.jobs_by_key[(project, body["key"], source_revision)] = job_id
                     coord.save_state()
                     self.send_json(201, record)
                 return
@@ -398,12 +442,22 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     if worker is None or worker.get("token_hash") != coord.token_hash(token):
                         self.send_json(403, {"error": "worker identity not authorised for this token"})
                         return
+                    requested_exit = int(body.get("exitCode", 1))
+                    if record["status"] in ("done", "failed"):
+                        if record.get("lease") == body.get("lease") and \
+                           record.get("worker") == body.get("worker") and \
+                           record.get("exitCode") == requested_exit:
+                            self.send_json(200, {"ok": True, "status": record["status"],
+                                                 "idempotent": True})
+                            return
+                        self.send_json(409, {"error": "stale or invalid lease"})
+                        return
                     if record["status"] != "running" or record.get("lease") != body.get("lease") or \
                        record.get("worker") != body.get("worker"):
                         self.send_json(409, {"error": "stale or invalid lease"})
                         return
-                    record["status"] = "done" if int(body.get("exitCode", 1)) == 0 else "failed"
-                    record["exitCode"] = int(body.get("exitCode", 1))
+                    record["status"] = "done" if requested_exit == 0 else "failed"
+                    record["exitCode"] = requested_exit
                     record["stdout"] = str(body.get("stdout", ""))[:65536]
                     record["stderr"] = str(body.get("stderr", ""))[:65536]
                     record["resultOutputs"] = body.get("outputs", [])
@@ -435,7 +489,8 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     coord.workers[worker_id] = {
                         "id": worker_id, "platform": str(body.get("platform", "")),
                         "cpus": int(body.get("cpus", 1)), "memoryMb": int(body.get("memoryMb", 0)),
-                        "named": body.get("named", {}), "heartbeat": now,
+                        "named": body.get("named", {}),
+                        "capabilities": body.get("capabilities", []), "heartbeat": now,
                         "token_hash": coord.token_hash(token), "namespaces": namespaces,
                         "registered": coord.workers.get(worker_id, {}).get("registered", now),
                     }
@@ -460,9 +515,15 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     worker["heartbeat"] = now
                     platform = str(body.get("platform", ""))
                     assignment = None
-                    for record in coord.jobs.values():
-                        if record["status"] != "pending":
-                            continue
+                    worker_caps = set(worker.get("capabilities", []) or [])
+                    worker_named = worker.get("named", {}) or {}
+                    candidates = sorted(
+                        (r for r in coord.jobs.values() if r["status"] == "pending"),
+                        key=lambda r: (-int(r.get("priority", 0)),
+                                       -int(r.get("criticalPath", 0)),
+                                       float(r.get("submitted", 0)),
+                                       str(r.get("id", ""))))
+                    for record in candidates:
                         if not coord.project_allowed(token, "worker", record["project"]):
                             continue
                         if record.get("platform") and platform and record["platform"] != platform:
@@ -472,6 +533,13 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         needed_memory = float(record.get("minMemoryMb", 0.0))
                         worker_memory = float(worker.get("memoryMb", 0.0))
                         if needed_memory > 0 and worker_memory > 0 and needed_memory > worker_memory:
+                            continue
+                        required_caps = record.get("capabilities", []) or []
+                        if any(capability not in worker_caps for capability in required_caps):
+                            continue
+                        needed_named = record.get("namedResources", {}) or {}
+                        if any(int(amount) > int(worker_named.get(name, 0))
+                               for name, amount in needed_named.items()):
                             continue
                         record["status"] = "running"
                         record["worker"] = worker_id

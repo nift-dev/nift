@@ -1376,12 +1376,15 @@ def test_website_isolation():
 
 
 class CoordinatorServer:
-    def __init__(self, root, token="secret", extra=None):
+    def __init__(self, root, token="secret", extra=None, port=None):
         self.root = pathlib.Path(root)
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        self.port = sock.getsockname()[1]
-        sock.close()
+        if port is None:
+            sock = socket.socket()
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+            sock.close()
+        else:
+            self.port = port
         script = str(pathlib.Path(pathlib.Path(__file__).resolve().parents[1]) / "tools" / "distributed_coordinator.py")
         args = [sys.executable, script, "--host", "127.0.0.1", "--port", str(self.port),
                 "--root", str(self.root)]
@@ -2029,9 +2032,13 @@ def test_round7_distributed_security_and_secrets():
         st, _ = api("POST", f"/v1/projects/proj-a/jobs/{assigned['id']}/complete",
                     {"worker": "w-a", "lease": assigned["lease"], "exitCode": 0}, "worker-a")
         check(st == 200, f"valid completion failed: {st}")
+        st, duplicate = api("POST", f"/v1/projects/proj-a/jobs/{assigned['id']}/complete",
+                            {"worker": "w-a", "lease": assigned["lease"], "exitCode": 0}, "worker-a")
+        check(st == 200 and duplicate.get("idempotent") is True,
+              f"idempotent duplicate completion not accepted: {st} {duplicate}")
         st, _ = api("POST", f"/v1/projects/proj-a/jobs/{assigned['id']}/complete",
-                    {"worker": "w-a", "lease": assigned["lease"], "exitCode": 0}, "worker-a")
-        check(st == 409, f"duplicate completion accepted: {st}")
+                    {"worker": "w-a", "lease": "different", "exitCode": 0}, "worker-a")
+        check(st == 409, f"conflicting duplicate completion accepted: {st}")
         # Worker-a must not see remaining proj-b job.
         st, polled_none = api("POST", "/v1/workers/w-a/poll", {"platform": "p"}, "worker-a")
         check(st == 200 and polled_none.get("job") is None,
@@ -2458,6 +2465,975 @@ def test_round7_8_lockfiles_adapters_html():
         d.close()
 
 
+def test_round9_lockfile_slices():
+    def run_case(name, adapter, lock_name, root_files, files, unrelated_edit, related_edit):
+        root = pathlib.Path(tempfile.mkdtemp(prefix=f"nift-lock-{name}-"))
+        try:
+            p = Project(root)
+            for rel, content in root_files.items():
+                p.write(rel, content)
+            for rel, content in files.items():
+                p.write(rel, content)
+            p.config(top=True, workspace={
+                "adapter": adapter, "projects": ["apps/a", "apps/b"],
+                "tasks": {"build": {"command": "sh -c 'echo built > out.txt'",
+                                     "inputs": ["src/**", f"${{WORKSPACE_ROOT}}/{lock_name}"],
+                                     "outputs": ["out.txt"], "cache": True}},
+            })
+            _, d1 = p.json_run(["run", "build", "--all-projects", "--json"])
+            check(d1.get("status") == "ok", f"{name} initial lockfile build failed: {d1}")
+            entries = p.read(lock_name)
+            p.write(lock_name, unrelated_edit(entries))
+            _, d2 = p.json_run(["run", "build", "--all-projects", "--json"])
+            st2 = {t["task"]: t["status"] for t in d2.get("tasks", [])}
+            check(st2.get("a:build") == "up-to-date" and st2.get("b:build") == "executed",
+                  f"{name} unrelated lockfile edit invalidated wrong project: {st2}")
+            entries2 = p.read(lock_name)
+            p.write(lock_name, related_edit(entries2))
+            _, d3 = p.json_run(["run", "build", "--all-projects", "--json"])
+            st3 = {t["task"]: t["status"] for t in d3.get("tasks", [])}
+            check(st3.get("a:build") == "executed" and st3.get("b:build") == "up-to-date",
+                  f"{name} related lockfile edit did not invalidate target: {st3}")
+            # A second identical build settles to cache reuse.
+            _, d4 = p.json_run(["run", "build", "--all-projects", "--json"])
+            st4 = {t["task"]: t["status"] for t in d4.get("tasks", [])}
+            check(all(v == "up-to-date" for v in st4.values()),
+                  f"{name} lockfile slice did not settle: {st4}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    # pnpm
+    run_case("pnpm", "js", "pnpm-lock.yaml",
+        {"package.json": json.dumps({"name": "root", "private": True, "workspaces": ["apps/*"]}),
+         "pnpm-workspace.yaml": "packages:\n  - apps/*\n"},
+        {"apps/a/package.json": json.dumps({"name": "a", "dependencies": {"left-pad": "1.0.0"}}),
+         "apps/a/src/a": "a",
+         "apps/b/package.json": json.dumps({"name": "b", "dependencies": {"other": "1.0.0"}}),
+         "apps/b/src/b": "b",
+         "pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n  .:\n    name: root\n  apps/a:\n    dependencies:\n      left-pad:\n        specifier: 1.0.0\n        version: 1.0.0\n  apps/b:\n    dependencies:\n      other:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-left}\n  other@1.0.0:\n    resolution: {integrity: sha512-other}\nsnapshots:\n  left-pad@1.0.0: {}\n  other@1.0.0: {}\n"},
+        lambda t: t.replace("sha512-other", "sha512-other-v2"),
+        lambda t: t.replace("sha512-left", "sha512-left-v2"))
+    # Yarn classic with transitive dependency
+    run_case("yarn", "js", "yarn.lock",
+        {"package.json": json.dumps({"name": "root", "private": True, "workspaces": ["apps/*"]})},
+        {"apps/a/package.json": json.dumps({"name": "a", "dependencies": {"left-pad": "1.0.0"}}),
+         "apps/a/src/a": "a",
+         "apps/b/package.json": json.dumps({"name": "b", "dependencies": {"other": "1.0.0"}}),
+         "apps/b/src/b": "b",
+         "yarn.lock": "# yarn lockfile v1\n\n\"left-pad@1.0.0\":\n  version \"1.0.0\"\n  resolved \"https://registry/left-pad.tgz\"\n\nother@1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry/other.tgz\"\n  dependencies:\n    transitive \"2.0.0\"\n\ntransitive@2.0.0:\n  version \"2.0.0\"\n  resolved \"https://registry/transitive.tgz\"\n"},
+        lambda t: t.replace('transitive@2.0.0:\n  version "2.0.0"', 'transitive@2.0.0:\n  version "2.0.1"'),
+        lambda t: t.replace('"left-pad@1.0.0":\n  version "1.0.0"', '"left-pad@1.0.0":\n  version "1.0.1"'))
+    # Bun text lockfile (JSONC)
+    bun_lock = json.dumps({"lockfileVersion": 1,
+        "workspaces": {"": {"name": "root", "workspaces": ["apps/*"]},
+                       "apps/a": {"name": "a", "dependencies": {"left-pad": "1.0.0"}},
+                       "apps/b": {"name": "b", "dependencies": {"other": "1.0.0"}}},
+        "packages": {"left-pad": ["left-pad@1.0.0", "", {"dependencies": {}}, "sha-left"],
+                     "other": ["other@1.0.0", "", {"dependencies": {}}, "sha-other"]}}, indent=2)
+    run_case("bun", "js", "bun.lock",
+        {"package.json": json.dumps({"name": "root", "private": True, "workspaces": ["apps/*"]})},
+        {"apps/a/package.json": json.dumps({"name": "a", "dependencies": {"left-pad": "1.0.0"}}),
+         "apps/a/src/a": "a",
+         "apps/b/package.json": json.dumps({"name": "b", "dependencies": {"other": "1.0.0"}}),
+         "apps/b/src/b": "b",
+         "bun.lock": "// generated lock\n" + bun_lock.replace("}", "}\n")},
+        lambda t: t.replace("sha-other", "sha-other-v2"),
+        lambda t: t.replace("sha-left", "sha-left-v2"))
+    # Cargo.lock
+    cargo_lock = "version = 3\n\n[[package]]\nname = \"left-pad\"\nversion = \"1.0.0\"\nsource = \"registry+left\"\n\n[[package]]\nname = \"other\"\nversion = \"1.0.0\"\nsource = \"registry+other\"\n\n[[package]]\nname = \"unused\"\nversion = \"0.1.0\"\n"
+    run_case("cargo", "rust", "Cargo.lock",
+        {"Cargo.toml": "[workspace]\nmembers = [\"apps/a\", \"apps/b\"]\n"},
+        {"apps/a/Cargo.toml": "[package]\nname = \"a\"\nversion = \"0.1.0\"\n[dependencies]\nleft-pad = \"1.0\"\n",
+         "apps/a/src/a": "a", "apps/a/src/lib.rs": "",
+         "apps/b/Cargo.toml": "[package]\nname = \"b\"\nversion = \"0.1.0\"\n[dependencies]\nother = \"1.0\"\n",
+         "apps/b/src/b": "b", "apps/b/src/lib.rs": "",
+         "Cargo.lock": cargo_lock},
+        lambda t: t.replace('source = "registry+other"', 'source = "registry+other-v2"'),
+        lambda t: t.replace('source = "registry+left"', 'source = "registry+left-v2"'))
+    # uv.lock with project dependency arrays
+    uv_lock = "version = 1\n\n[[package]]\nname = \"a\"\nversion = \"0.1.0\"\ndependencies = [\n    { name = \"left-pad\" },\n]\n\n[[package]]\nname = \"left-pad\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"other\"\nversion = \"1.0.0\"\n"
+    run_case("uv", "python", "uv.lock",
+        {"pyproject.toml": "[tool.uv.workspace]\nmembers = [\"apps/a\", \"apps/b\"]\n"},
+        {"apps/a/pyproject.toml": "[project]\nname = \"a\"\nversion = \"0.1.0\"\ndependencies = [\"left-pad==1.0\"]\n",
+         "apps/a/src/a.py": "a = 1\n",
+         "apps/b/pyproject.toml": "[project]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\"other==1.0\"]\n",
+         "apps/b/src/b.py": "b = 1\n",
+         "uv.lock": uv_lock},
+        lambda t: t.replace('name = "other"\nversion = "1.0.0"', 'name = "other"\nversion = "1.0.1"'),
+        lambda t: t.replace('name = "left-pad"\nversion = "1.0.0"', 'name = "left-pad"\nversion = "1.0.1"'))
+    # poetry.lock with transitive dependency table
+    poetry_lock = "[[package]]\nname = \"left-pad\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"other\"\nversion = \"1.0.0\"\n\n[package.dependencies]\ntransitive = \"^2.0\"\n\n[[package]]\nname = \"transitive\"\nversion = \"2.0.0\"\n"
+    run_case("poetry", "python", "poetry.lock",
+        {"pyproject.toml": "[tool.uv.workspace]\nmembers = [\"apps/a\", \"apps/b\"]\n"},
+        {"apps/a/pyproject.toml": "[tool.poetry]\nname = \"a\"\nversion = \"0.1.0\"\n[tool.poetry.dependencies]\nleft-pad = \"^1.0\"\npython = \">=3.10\"\n",
+         "apps/a/src/a.py": "a = 1\n",
+         "apps/b/pyproject.toml": "[tool.poetry]\nname = \"b\"\nversion = \"0.1.0\"\n[tool.poetry.dependencies]\nother = \"^1.0\"\npython = \">=3.10\"\n",
+         "apps/b/src/b.py": "b = 1\n",
+         "poetry.lock": poetry_lock},
+        lambda t: t.replace('name = "transitive"\nversion = "2.0.0"', 'name = "transitive"\nversion = "2.0.1"'),
+        lambda t: t.replace('name = "left-pad"\nversion = "1.0.0"', 'name = "left-pad"\nversion = "1.0.1"'))
+    # Pipfile.lock
+    run_case("pipfile", "python", "Pipfile.lock",
+        {},
+        {"apps/a/pyproject.toml": "[project]\nname = \"a\"\nversion = \"0.1.0\"\ndependencies = [\"left-pad==1.0\"]\n",
+         "apps/a/src/a.py": "a = 1\n",
+         "apps/b/pyproject.toml": "[project]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\"other==1.0\"]\n",
+         "apps/b/src/b.py": "b = 1\n",
+         "Pipfile.lock": json.dumps({"_meta": {}, "default": {"left-pad": {"version": "==1.0"}, "other": {"version": "==1.0"}}})},
+        lambda t: t.replace('"other": {"version": "==1.0"}', '"other": {"version": "==1.1"}'),
+        lambda t: t.replace('"left-pad": {"version": "==1.0"}', '"left-pad": {"version": "==1.1"}'))
+    # requirements.txt
+    run_case("requirements", "python", "requirements.txt",
+        {},
+        {"apps/a/pyproject.toml": "[project]\nname = \"a\"\nversion = \"0.1.0\"\ndependencies = [\"left-pad==1.0\"]\n",
+         "apps/a/src/a.py": "a = 1\n",
+         "apps/b/pyproject.toml": "[project]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\"other==1.0\"]\n",
+         "apps/b/src/b.py": "b = 1\n",
+         "requirements.txt": "left-pad==1.0\nother==1.0\n"},
+        lambda t: t.replace("other==1.0", "other==1.1"),
+        lambda t: t.replace("left-pad==1.0", "left-pad==1.1"))
+    # go.sum
+    run_case("go", "go", "go.sum",
+        {"go.work": "go 1.22\n\nuse (\n\t./apps/a\n\t./apps/b\n)\n"},
+        {"apps/a/go.mod": "module example.com/a\n\ngo 1.22\n\nrequire example.com/left-pad v1.0.0\n",
+         "apps/a/src/a.go": "package a\n",
+         "apps/b/go.mod": "module example.com/b\n\ngo 1.22\n\nrequire example.com/other v1.0.0\n",
+         "apps/b/src/b.go": "package b\n",
+         "go.sum": "example.com/left-pad v1.0.0 h1:left\nother.example/unrelated v9.0.0 h1:unused-example\nexample.com/other v1.0.0 h1:other\n"},
+        lambda t: t.replace("other.example/unrelated v9.0.0", "other.example/unrelated v9.1.0") if False else t.replace("example.com/other v1.0.0 h1:other", "example.com/other v1.0.1 h1:other"),
+        lambda t: t.replace("example.com/left-pad v1.0.0 h1:left", "example.com/left-pad v1.0.1 h1:left"))
+    # packages.lock.json
+    dotnet_lock = json.dumps({"version": 1, "dependencies": {"net8.0": {
+        "LeftPad": {"type": "Direct", "resolved": "1.0.0", "dependencies": {"LeftTrans": "2.0.0"}},
+        "LeftTrans": {"type": "Transitive", "resolved": "2.0.0"},
+        "Other": {"type": "Direct", "resolved": "1.0.0", "dependencies": {"OtherTrans": "2.0.0"}},
+        "OtherTrans": {"type": "Transitive", "resolved": "2.0.0"}}}}, indent=2)
+    run_case("dotnet", "dotnet", "packages.lock.json",
+        {},
+        {"apps/a/a.csproj": "<Project><ItemGroup><PackageReference Include=\"LeftPad\" Version=\"1.0.0\" /></ItemGroup></Project>\n",
+         "apps/a/src/a.cs": "class A {}\n",
+         "apps/b/b.csproj": "<Project><ItemGroup><PackageReference Include=\"Other\" Version=\"1.0.0\" /></ItemGroup></Project>\n",
+         "apps/b/src/b.cs": "class B {}\n",
+         "packages.lock.json": dotnet_lock},
+        lambda t: (lambda d: (d["dependencies"]["net8.0"]["OtherTrans"].__setitem__("resolved", "2.0.1"), json.dumps(d, indent=2))[1])(json.loads(t)),
+        lambda t: (lambda d: (d["dependencies"]["net8.0"]["LeftPad"].__setitem__("resolved", "1.0.1"), json.dumps(d, indent=2))[1])(json.loads(t)))
+    # Maven pom.xml root dependency blocks
+    pom_root = "<project><groupId>g</groupId><artifactId>root</artifactId><dependencies>\n<dependency><groupId>g</groupId><artifactId>left-pad</artifactId><version>1.0</version></dependency>\n<dependency><groupId>g</groupId><artifactId>other</artifactId><version>1.0</version></dependency>\n</dependencies></project>\n"
+    run_case("maven", "maven", "pom.xml",
+        {"pom.xml": pom_root},
+        {"apps/a/pom.xml": "<project><artifactId>a</artifactId><dependencies><dependency><groupId>g</groupId><artifactId>left-pad</artifactId><version>1.0</version></dependency></dependencies></project>\n",
+         "apps/a/src/a.java": "class A {}\n",
+         "apps/b/pom.xml": "<project><artifactId>b</artifactId><dependencies><dependency><groupId>g</groupId><artifactId>other</artifactId><version>1.0</version></dependency></dependencies></project>\n",
+         "apps/b/src/b.java": "class B {}\n"},
+        lambda t: t.replace("<artifactId>other</artifactId><version>1.0</version>", "<artifactId>other</artifactId><version>1.1</version>"),
+        lambda t: t.replace("<artifactId>left-pad</artifactId><version>1.0</version>", "<artifactId>left-pad</artifactId><version>1.1</version>"))
+    # Gradle lockfile
+    run_case("gradle", "gradle", "gradle.lockfile",
+        {},
+        {"apps/a/build.gradle": "dependencies {\n  implementation 'com.example:left-pad:1.0'\n}\n",
+         "apps/a/src/a.java": "class A {}\n",
+         "apps/b/build.gradle": "dependencies {\n  implementation 'com.example:other:1.0'\n}\n",
+         "apps/b/src/b.java": "class B {}\n",
+         "gradle.lockfile": "com.example:left-pad:1.0=compileClasspath\ncom.example:other:1.0=compileClasspath\n"},
+        lambda t: t.replace("com.example:other:1.0=compileClasspath", "com.example:other:1.1=compileClasspath"),
+        lambda t: t.replace("com.example:left-pad:1.0=compileClasspath", "com.example:left-pad:1.1=compileClasspath"))
+
+
+def test_round9_adapters_boundaries_pruning():
+    # Script-based custom adapter discovery and content-hash caching.
+    a = Project()
+    try:
+        script = a.write(".nift/adapters/myeco.sh",
+            "#!/bin/sh\n"
+            "echo x >> \"$COUNTER_FILE\"\n"
+            "cat <<'JSON'\n"
+            "{\"schema\":\"nift-adapter-v1\",\"name\":\"myeco\",\"detect\":[\"myeco.json\"],"
+            "\"rootPatterns\":[\"proj\"],\"manifest\":\"myeco.json\","
+            "\"tasks\":{\"build\":{\"command\":\"echo script-build-v1\",\"cache\":false}}}\n"
+            "JSON\n")
+        a.write("proj/myeco.json", json.dumps({"name": "proj", "dependencies": {}}))
+        a.config(top=True, workspace={"adapter": "myeco", "projects": ["proj"]})
+        counter = a.root / "calls.log"
+        env = {"COUNTER_FILE": str(counter)}
+        r = a.run(["tasks", "--json"], env=env)
+        check(r.returncode == 0 and "proj:build" in r.stdout,
+              f"script adapter discovery failed: {r.stdout} {r.stderr}")
+        check(counter.exists() and counter.read_text().count("x") == 1,
+              "script adapter was not executed exactly once")
+        r2 = a.run(["tasks", "--json"], env=env)
+        check(r2.returncode == 0 and counter.read_text().count("x") == 1,
+              f"script adapter cache missed on unchanged script: calls={counter.read_text().count('x')}")
+        # Script content change invalidates the cache and replaces the definition.
+        script.write_text(script.read_text().replace("script-build-v1", "script-build-v2"))
+        r3 = a.run(["tasks", "--json"], env=env)
+        check(r3.returncode == 0 and counter.read_text().count("x") == 2 and
+              "script-build-v2" in r3.stdout,
+              f"script adapter cache did not invalidate: {r3.stdout} calls={counter.read_text().count('x')}")
+        # Corrupt cached output is ignored/regenerated, and failing scripts fail clearly.
+        (a.root / ".nift/tasks/adapters-cache.json").write_text("{broken\n")
+        r4 = a.run(["tasks", "--json"], env=env)
+        check(r4.returncode == 0 and counter.read_text().count("x") == 3,
+              "corrupt adapter cache was not regenerated")
+        script.write_text("#!/bin/sh\nexit 7\n")
+        r5 = a.run(["tasks", "--json"], env=env)
+        check(r5.returncode != 0 and "exited with status 7" in (r5.stdout + r5.stderr),
+              f"failing adapter script was not reported: {r5.stdout} {r5.stderr}")
+    finally:
+        a.close()
+
+    # Source-level boundary detection for undeclared cross-project imports.
+    b = Project()
+    try:
+        b.write("apps/a/src/a.js", "import value from 'pkg-b';\nexport default value;\n")
+        b.write("apps/b/index.js", "module.exports = 1;\n")
+        b.write("apps/a/package.json", json.dumps({"name": "pkg-a"}))
+        b.write("apps/b/package.json", json.dumps({"name": "pkg-b"}))
+        b.write("apps/a/.nift/project.json", json.dumps({"id": "a", "tags": ["scope:app"]}))
+        b.write("apps/b/.nift/project.json", json.dumps({"id": "b", "tags": ["scope:shared"]}))
+        b.config(top=True, workspace={
+            "adapter": "js", "projects": ["apps/*"],
+            "boundaries": [{"from": "scope:app", "allow": ["scope:shared"]}],
+            "tasks": {"build": {"command": "true", "cache": False}},
+        })
+        r = b.run(["projects", "--json"])
+        check(r.returncode != 0 and "source boundary violation" in (r.stdout + r.stderr) and
+              "pkg-b" in (r.stdout + r.stderr),
+              f"undeclared source import not detected: {r.stdout} {r.stderr}")
+        # Declaring the dependency satisfies source boundaries and boundary rules.
+        b.write("apps/a/.nift/project.json", json.dumps({"id": "a", "tags": ["scope:app"], "dependsOn": ["b"]}))
+        r2 = b.run(["projects", "--json"])
+        check(r2.returncode == 0, f"declared source dependency rejected: {r2.stdout} {r2.stderr}")
+        # A declared import that violates tag boundaries still fails.
+        b.write("apps/b/.nift/project.json", json.dumps({"id": "b", "tags": ["scope:private"]}))
+        r3 = b.run(["projects", "--json"])
+        check(r3.returncode != 0 and "boundary violation" in (r3.stdout + r3.stderr),
+              f"declared source import bypassed tag boundary: {r3.stdout} {r3.stderr}")
+        # Explicit sourceBoundaries=false opts out of source scanning.
+        b.config(top=True, workspace={
+            "adapter": "js", "projects": ["apps/*"], "sourceBoundaries": False,
+            "tasks": {"build": {"command": "true", "cache": False}},
+        })
+        b.write("apps/a/.nift/project.json", json.dumps({"id": "a", "tags": ["scope:app"]}))
+        r4 = b.run(["projects", "--json"])
+        check(r4.returncode == 0, f"sourceBoundaries=false did not disable scan: {r4.stdout} {r4.stderr}")
+        # Python source import detection.
+        py = Project()
+        try:
+            py.write("libs/core/core.py", "VALUE = 1\n")
+            py.write("libs/app/app.py", "from core_mod import VALUE\n")
+            py.write("libs/app/pyproject.toml", "[project]\nname = \"app-proj\"\nversion = \"0.1\"\n")
+            py.write("libs/core/pyproject.toml", "[project]\nname = \"core-mod\"\nversion = \"0.1\"\n")
+            py.config(top=True, workspace={
+                "adapter": "python", "projects": ["libs/app", "libs/core"],
+                "sourceBoundaries": True,
+                "tasks": {"build": {"command": "true", "cache": False}},
+            })
+            r5 = py.run(["projects", "--json"])
+            check(r5.returncode != 0 and "source boundary violation" in (r5.stdout + r5.stderr),
+                  f"python source import not detected: {r5.stdout} {r5.stderr}")
+        finally:
+            py.close()
+    finally:
+        b.close()
+
+    # Prune pnpm workspace metadata and validate the reduced workspace shape.
+    c = Project()
+    try:
+        c.write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - libs/*\n")
+        c.write("package.json", json.dumps({"name": "root", "private": True, "workspaces": ["apps/*", "libs/*"]}))
+        c.write("apps/a/package.json", json.dumps({"name": "a", "dependencies": {"core": "1.0.0"}}))
+        c.write("apps/a/src/a", "a")
+        c.write("apps/b/package.json", json.dumps({"name": "b", "dependencies": {}}))
+        c.write("apps/b/src/b", "b")
+        c.write("libs/core/package.json", json.dumps({"name": "core", "dependencies": {}}))
+        c.write("libs/core/src/c", "c")
+        c.config(top=True, workspace={
+            "adapter": "js", "projects": ["apps/*", "libs/*"],
+            "tasks": {"build": {"command": "sh -c 'echo built > out.txt'", "inputs": ["src/**"],
+                                 "outputs": ["out.txt"], "cache": True}},
+        })
+        _, dpr = c.json_run(["prune", "a", "--out", "pruned", "--json"])
+        check(dpr.get("projects") == ["a", "core"], f"prune dependency closure wrong: {dpr}")
+        ws = (c.root / "pruned/pnpm-workspace.yaml").read_text()
+        check("apps/a" in ws and "libs/core" in ws and "apps/b" not in ws and "libs/*" not in ws,
+              f"pruned pnpm-workspace.yaml wrong: {ws}")
+    finally:
+        c.close()
+
+    # Actual installation and build from a pruned npm workspace (offline,
+    # local workspace dependencies only).
+    npm = shutil.which("npm")
+    n = Project()
+    try:
+        n.write("package.json", json.dumps({"name": "root", "private": True, "workspaces": ["apps/*"]}))
+        n.write("apps/a/package.json", json.dumps({"name": "a", "version": "1.0.0", "dependencies": {"b": "1.0.0"},
+                                                    "scripts": {"build": "node src/index.js > built.txt"}}))
+        n.write("apps/a/src/index.js", 'const b = require("b"); console.log("a", b.value);\n')
+        n.write("apps/b/package.json", json.dumps({"name": "b", "version": "1.0.0", "main": "index.js"}))
+        n.write("apps/b/index.js", "module.exports = {value: 42};\n")
+        n.write("apps/c/package.json", json.dumps({"name": "c", "version": "1.0.0", "main": "index.js"}))
+        n.write("apps/c/index.js", "module.exports = {value: 99};\n")
+        n.config(top=True, workspace={
+            "adapter": "js", "projects": ["apps/*"],
+            "tasks": {"build": {"command": "npm run build", "inputs": ["src/**", "package.json"],
+                                 "outputs": ["built.txt"], "cache": True}},
+        })
+        if npm:
+            gen = subprocess.run([npm, "install", "--package-lock-only", "--ignore-scripts",
+                                  "--no-audit", "--no-fund"], cwd=n.root, text=True,
+                                 capture_output=True, timeout=60)
+            check(gen.returncode == 0 and n.exists("package-lock.json"),
+                  f"npm lock fixture creation failed: {gen.stdout} {gen.stderr}")
+            _, dpr = n.json_run(["prune", "a", "--out", "pruned", "--json"])
+            check(dpr.get("projects") == ["a", "b"], f"npm prune closure wrong: {dpr}")
+            pruned = n.root / "pruned"
+            lock = json.loads((pruned / "package-lock.json").read_text())
+            check(lock["packages"][""]["workspaces"] == ["apps/a", "apps/b"] and
+                  "apps/c" not in lock["packages"],
+                  f"pruned npm lock workspaces/packages wrong: {sorted(lock['packages'])}")
+            ci = subprocess.run([npm, "ci", "--ignore-scripts", "--offline", "--no-audit",
+                                 "--no-fund"], cwd=pruned, text=True, capture_output=True, timeout=90)
+            check(ci.returncode == 0, f"pruned npm ci failed: {ci.stdout} {ci.stderr}")
+            build = subprocess.run([npm, "run", "build", "--workspace=a"], cwd=pruned,
+                                   text=True, capture_output=True, timeout=60)
+            check(build.returncode == 0 and (pruned / "apps/a/built.txt").exists() and
+                  "a 42" in (pruned / "apps/a/built.txt").read_text(),
+                  f"pruned npm workspace build failed: {build.stdout} {build.stderr}")
+    finally:
+        n.close()
+
+
+def test_round10_distributed_advanced():
+    import urllib.request, urllib.error
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="nift-distadv-"))
+    coord = CoordinatorServer(tmp / "coord", None, [
+        "--grant", "admin:rw:*",
+        "--lease-seconds", "1",
+    ])
+    def api(method, path, body=None, token="admin", base=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request((base or coord.url) + path, data=data, method=method,
+                                     headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                return response.status, json.loads(response.read().decode() or "{}")
+        except urllib.error.HTTPError as exc:
+            try:
+                payload = json.loads(exc.read().decode() or "{}")
+            except Exception:
+                payload = {}
+            return exc.code, payload
+    def submit(key, **extra):
+        body = {"key": key * 64, "task": "t", "command": "true", "platform": "p"}
+        body.update(extra)
+        return api("POST", "/v1/projects/demo/jobs", body)
+    def complete(worker_id, job, exit_code=0):
+        return api("POST", f"/v1/projects/demo/jobs/{job['id']}/complete",
+                   {"worker": worker_id, "lease": job["lease"], "exitCode": exit_code})
+    try:
+        # Capability, named-resource and priority scheduling.
+        st, low = submit("a", priority=1, criticalPath=1)
+        check(st in (200, 201), f"low priority submit failed: {st} {low}")
+        st, high = submit("b", priority=5, criticalPath=3, capabilities=["gpu"],
+                          namedResources={"slot": 2})
+        check(st in (200, 201), f"high priority submit failed: {st} {high}")
+        st, _ = api("POST", "/v1/workers/register",
+                    {"id": "w1", "platform": "p", "cpus": 4, "memoryMb": 1000,
+                     "capabilities": [], "named": {"slot": 1}}, token="admin")
+        check(st == 200, f"w1 register failed: {st}")
+        st, polled = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        got = polled.get("job")
+        check(st == 200 and got and got["id"] == low["id"],
+              f"worker without capability got wrong job: {polled}")
+        st, _ = complete("w1", got)
+        check(st == 200, f"w1 completion failed: {st}")
+        st, _ = api("POST", "/v1/workers/register",
+                    {"id": "w2", "platform": "p", "cpus": 4, "memoryMb": 1000,
+                     "capabilities": ["gpu"], "named": {"slot": 1}}, token="admin")
+        check(st == 200, f"w2 register failed: {st}")
+        st, polled2 = api("POST", "/v1/workers/w2/poll", {"platform": "p"}, token="admin")
+        check(st == 200 and polled2.get("job") is None,
+              f"worker with insufficient named resource got job: {polled2}")
+        st, _ = api("POST", "/v1/workers/register",
+                    {"id": "w3", "platform": "p", "cpus": 4, "memoryMb": 1000,
+                     "capabilities": ["gpu"], "named": {"slot": 2}}, token="admin")
+        check(st == 200, f"w3 register failed: {st}")
+        st, polled3 = api("POST", "/v1/workers/w3/poll", {"platform": "p"}, token="admin")
+        got3 = polled3.get("job")
+        check(st == 200 and got3 and got3["id"] == high["id"],
+              f"capability/named-resource worker got wrong job: {polled3}")
+        st, _ = complete("w3", got3)
+        check(st == 200, f"w3 completion failed: {st}")
+        # Priority and critical-path ordering among otherwise equal jobs.
+        st, cp1 = submit("c", priority=5, criticalPath=1)
+        st2, cp10 = submit("d", priority=5, criticalPath=10)
+        check(st in (200, 201) and st2 in (200, 201), "priority submit failed")
+        st, polled4 = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        first = polled4.get("job")
+        check(st == 200 and first and first["id"] == cp10["id"],
+              f"critical-path ordering not applied: {polled4}")
+        st, _ = complete("w1", first)
+        st, polled5 = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        second = polled5.get("job")
+        check(st == 200 and second and second["id"] == cp1["id"],
+              f"priority ordering second job wrong: {polled5}")
+        st, _ = complete("w1", second)
+        # Same cache key but different source revision must not deduplicate.
+        st, r1 = submit("e", sourceRevision="one")
+        st2, r2 = submit("e", sourceRevision="two")
+        check(st in (200, 201) and st2 in (200, 201) and r1["id"] != r2["id"],
+              f"different source revisions deduplicated incorrectly: {r1} {r2}")
+        # Drain the two source-revision jobs, then test worker failure recovery
+        # via lease expiry and reissue.
+        st, polled = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        drained = []
+        while polled.get("job") is not None:
+            drained.append(polled["job"])
+            st, _ = complete("w1", polled["job"])
+            st, polled = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        st, retry_job = submit("f")
+        st, polled = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, token="admin")
+        assigned = polled.get("job")
+        check(assigned is not None, "no job assigned for failure recovery test")
+        time.sleep(1.2)
+        st, polled2 = api("POST", "/v1/workers/w2/poll", {"platform": "p"}, token="admin")
+        reassigned = polled2.get("job")
+        check(reassigned is not None and reassigned["id"] == assigned["id"] and
+              reassigned["lease"] != assigned["lease"] and reassigned.get("attempts", 0) >= 1,
+              f"expired lease was not reissued after worker failure: {polled2}")
+        st, _ = complete("w2", reassigned)
+        check(st == 200, f"reassigned job completion failed: {st}")
+        st, final = api("GET", f"/v1/projects/demo/jobs/{assigned['id']}", token="admin")
+        check(st == 200 and final.get("status") == "done", f"recovered job not done: {final}")
+    finally:
+        coord.stop()
+
+    # Coordinator restart persists and requeues a running job.
+    state_root = tmp / "coord-restart"
+    c1 = CoordinatorServer(state_root, None, ["--grant", "admin:rw:*", "--lease-seconds", "60"])
+    try:
+        st, job = api("POST", "/v1/projects/demo/jobs",
+                      {"key": "r" * 64, "task": "t", "command": "true", "platform": "p"},
+                      token="admin", base=c1.url)
+        st, _ = api("POST", "/v1/workers/register", {"id": "wr", "platform": "p"},
+                    token="admin", base=c1.url)
+        st, polled = api("POST", "/v1/workers/wr/poll", {"platform": "p"},
+                         token="admin", base=c1.url)
+        check(st == 200 and polled.get("job") and polled["job"]["id"] == job["id"],
+              f"restart fixture assignment failed: {polled}")
+        port = c1.port
+    finally:
+        c1.stop()
+    c2 = CoordinatorServer(state_root, None, ["--grant", "admin:rw:*", "--lease-seconds", "60"], port=port)
+    try:
+        st, recovered = api("GET", f"/v1/projects/demo/jobs/{job['id']}",
+                            token="admin", base=c2.url)
+        check(st == 200 and recovered.get("status") == "pending" and
+              recovered.get("attempts", 0) >= 1,
+              f"restart did not requeue running job: {recovered}")
+        st, _ = api("POST", "/v1/workers/register", {"id": "wr2", "platform": "p"},
+                    token="admin", base=c2.url)
+        st, polled = api("POST", "/v1/workers/wr2/poll", {"platform": "p"},
+                         token="admin", base=c2.url)
+        got = polled.get("job")
+        check(st == 200 and got and got["id"] == job["id"],
+              f"restarted coordinator did not reassign job: {polled}")
+        st, _ = api("POST", f"/v1/projects/demo/jobs/{job['id']}/complete",
+                    {"worker": "wr2", "lease": got["lease"], "exitCode": 0},
+                    token="admin", base=c2.url)
+        check(st == 200, f"completion after restart failed: {st}")
+    finally:
+        c2.stop()
+
+    # Source distribution creates an isolated per-job worker workspace; the
+    # worker checkout itself need not contain project sources.
+    src_tmp = tmp / "source"
+    client = Project(src_tmp / "client", git=True)
+    client.git("config", "user.email", "test@example.com")
+    client.git("config", "user.name", "Nift Test")
+    env_base = os.environ.copy()
+    env_base["NIFT_BIN"] = NIFT
+    coord3 = CoordinatorServer(tmp / "coord-source", "secret", ["--lease-seconds", "5"])
+    worker = None
+    try:
+        client.write("src/in.txt", "source-data\n")
+        client.config({
+            "build": {"command": "sh -c 'pwd > where.txt; cat src/in.txt > out.txt'",
+                      "inputs": ["src/**"], "outputs": ["out.txt", "where.txt"], "cache": True},
+            "gitsrc": {"command": "sh -c 'echo git-ok > out.txt'",
+                       "inputs": [], "outputs": ["out.txt"], "cache": True},
+        })
+        client.commit("initial")
+        worker_dir = tmp / "worker-fresh"
+        worker_dir.mkdir()
+        worker = subprocess.Popen([NIFT, "worker", "--coordinator", coord3.url,
+                                   "--token-env", "NIFT_COORDINATOR_TOKEN",
+                                   "--workdir", str(worker_dir), "--poll-ms", "40"],
+                                  env=env_base | {"NIFT_COORDINATOR_TOKEN": "secret"},
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.4)
+        _, d = client.json_run(["run", "build", "--distributed", "--distributed-source",
+                                "--coordinator", coord3.url,
+                                "--distributed-timeout-seconds", "15", "--json"],
+                               env={"NIFT_COORDINATOR_TOKEN": "secret"})
+        check(d.get("status") == "executed" and d.get("source") == "distributed-worker" and
+              d.get("distributed_worker"),
+              f"source-distributed job failed: {d}")
+        check(client.read("out.txt") == "source-data\n" and
+              "/.nift/work/jobs/" in client.read("where.txt"),
+              f"source-distributed isolated workspace not used: {d} where={client.read('where.txt') if client.exists('where.txt') else None}")
+        check(not (worker_dir / "src/in.txt").exists() and
+              not (worker_dir / "out.txt").exists() and
+              not (worker_dir / ".nift/work/jobs").exists() or
+              not any((worker_dir / ".nift/work/jobs").glob("*")),
+              "isolated job workspace was not cleaned from worker host")
+        # Source revision verification against a dirty worker checkout fails closed.
+        worker.terminate(); worker.wait(timeout=3); worker = None
+        dirty_dir = tmp / "worker-dirty"
+        shutil.copytree(client.root, dirty_dir,
+                        ignore=shutil.ignore_patterns(".nift"))
+        (dirty_dir / "src/in.txt").write_text("dirty-worker\n")
+        worker = subprocess.Popen([NIFT, "worker", "--coordinator", coord3.url,
+                                   "--token-env", "NIFT_COORDINATOR_TOKEN",
+                                   "--workdir", str(dirty_dir), "--poll-ms", "40"],
+                                  env=env_base | {"NIFT_COORDINATOR_TOKEN": "secret"},
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.4)
+        shutil.rmtree(client.root / "out.txt", ignore_errors=True)
+        (client.root / "out.txt").unlink(missing_ok=True)
+        (client.root / "where.txt").unlink(missing_ok=True)
+        r = client.run(["run", "gitsrc", "--distributed", "--coordinator", coord3.url,
+                        "--distributed-timeout-seconds", "8", "--json"],
+                       env={"NIFT_COORDINATOR_TOKEN": "secret"})
+        check(r.returncode != 0 and "source revision mismatch" in (r.stdout + r.stderr),
+              f"source revision mismatch was not rejected: {r.stdout} {r.stderr}")
+    finally:
+        if worker:
+            worker.terminate()
+            try:
+                worker.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+        coord3.stop()
+
+    # Network interruption and coordinator restart during an active job: the
+    # client retries status polling and the job is recovered/rerun.
+    net_root = tmp / "coord-net"
+    cnet = CoordinatorServer(net_root, "secret", ["--lease-seconds", "10"])
+    worker = None
+    try:
+        net_client = Project(tmp / "net-client")
+        net_client.write("src/a", "a")
+        net_client.config({
+            "build": {"command": "sh -c 'sleep 0.8; echo net-ok > out.txt'",
+                      "inputs": ["src/**"], "outputs": ["out.txt"], "cache": True},
+        }, **{"task-coordinator-url": cnet.url, "task-coordinator-project": "net"})
+        net_worker_dir = tmp / "net-worker"
+        net_worker_dir.mkdir()
+        worker = subprocess.Popen([NIFT, "worker", "--coordinator", cnet.url,
+                                   "--token-env", "NIFT_COORDINATOR_TOKEN",
+                                   "--workdir", str(net_worker_dir), "--poll-ms", "40"],
+                                  env=env_base | {"NIFT_COORDINATOR_TOKEN": "secret"},
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.4)
+        env = os.environ.copy()
+        env["NIFT_BIN"] = NIFT
+        env["NIFT_COORDINATOR_TOKEN"] = "secret"
+        client_proc = subprocess.Popen([NIFT, "run", "build", "--distributed",
+                                        "--distributed-timeout-seconds", "20", "--json"],
+                                       cwd=net_client.root, env=env, text=True,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.5)
+        port = cnet.port
+        cnet.stop()
+        cnet = CoordinatorServer(net_root, "secret", ["--lease-seconds", "10"], port=port)
+        out, err = client_proc.communicate(timeout=30)
+        data = json.loads(out) if out.strip().startswith("{") else {}
+        check(client_proc.returncode == 0 and data.get("status") == "executed" and
+              net_client.read("out.txt").strip() == "net-ok",
+              f"network interruption/restart recovery failed: rc={client_proc.returncode} out={out[-500:]} err={err[-500:]}")
+    finally:
+        if worker:
+            worker.terminate()
+            try:
+                worker.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+        cnet.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_round10_persistent_http_pooling():
+    import threading
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="nift-pool-"))
+    server = CacheServer(tmp / "srv", "pooltok")
+    class CountProxy:
+        def __init__(self, target_port):
+            self.listener = socket.socket()
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.listener.bind(("127.0.0.1", 0))
+            self.listener.listen(64)
+            self.port = self.listener.getsockname()[1]
+            self.target_port = target_port
+            self.connections = 0
+            self.lock = threading.Lock()
+            self.stop_event = threading.Event()
+            self.thread = threading.Thread(target=self._accept, daemon=True)
+            self.thread.start()
+        def _pipe(self, source, destination):
+            try:
+                while True:
+                    data = source.recv(65536)
+                    if not data:
+                        break
+                    destination.sendall(data)
+            except OSError:
+                pass
+            finally:
+                try:
+                    destination.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
+        def _handle(self, client):
+            try:
+                upstream = socket.create_connection(("127.0.0.1", self.target_port), timeout=5)
+            except OSError:
+                client.close()
+                return
+            t1 = threading.Thread(target=self._pipe, args=(client, upstream), daemon=True)
+            t2 = threading.Thread(target=self._pipe, args=(upstream, client), daemon=True)
+            t1.start(); t2.start()
+            t1.join(); t2.join()
+            try: client.close()
+            except OSError: pass
+            try: upstream.close()
+            except OSError: pass
+        def _accept(self):
+            while not self.stop_event.is_set():
+                try:
+                    client, _ = self.listener.accept()
+                except OSError:
+                    break
+                with self.lock:
+                    self.connections += 1
+                threading.Thread(target=self._handle, args=(client,), daemon=True).start()
+        def stop(self):
+            self.stop_event.set()
+            try: self.listener.close()
+            except OSError: pass
+    proxy = CountProxy(server.port)
+    try:
+        names = [f"t{i}" for i in range(6)]
+        def make(root):
+            p = Project(root)
+            tasks = {name: {"command": f"sh -c 'echo {name} > out-{name}.txt'",
+                            "inputs": [], "outputs": [f"out-{name}.txt"], "cache": True}
+                     for name in names}
+            p.config(tasks, **{"task-remote-cache-url": f"http://127.0.0.1:{proxy.port}",
+                               "task-remote-cache-namespace": "pool"})
+            return p
+        pub = make(tmp / "pub")
+        _, dp = pub.json_run(["run", "--roots", *names, "--workers", "1", "--json"],
+                             env={"NIFT_TASK_CACHE_TOKEN": "pooltok"})
+        check(dp.get("status") == "ok" and dp.get("exit_code") == 0,
+              f"pool publish run failed: {dp}")
+        publish_connections = proxy.connections
+        # 18 logical requests over six tasks; the persistent pool must reuse a
+        # single keep-alive connection for sequential requests.
+        check(publish_connections <= 3,
+              f"persistent HTTP pool did not reuse connections: {publish_connections} connections for 6 tasks")
+        rest = make(tmp / "rest")
+        _, dr = rest.json_run(["run", "--roots", *names, "--workers", "1", "--json"],
+                              env={"NIFT_TASK_CACHE_TOKEN": "pooltok"})
+        check(dr.get("status") == "ok" and all(t.get("source") == "remote" for t in dr.get("tasks", [])),
+              f"pool restore run did not hit remote: {dr}")
+        total = proxy.connections
+        check(total <= publish_connections + len(names) + 2,
+              f"persistent HTTP pool restore used too many connections: {total} total")
+        # Keep-alive request count far exceeds connection count.
+        check(proxy.connections < len(names) * 3,
+              f"connection pooling had no measurable effect: {proxy.connections} connections")
+        # Proxy transparently works with authentication and no token leak.
+        check("pooltok" not in json.dumps(dp) and "pooltok" not in json.dumps(dr),
+              "remote token leaked while pooling")
+    finally:
+        proxy.stop()
+        server.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_round11_test_orchestration():
+    # Retry policies: succeeds after configured retries, attempts reported,
+    # and persistent failure is never cached as success.
+    r = Project()
+    try:
+        r.write("counter.txt", "0")
+        r.config({
+            "flaky": {"command": "sh -c 'n=$(cat counter.txt); n=$((n+1)); echo $n > counter.txt; if [ $n -lt 3 ]; then echo fail; exit 1; fi; echo ok > out.txt'",
+                      "inputs": [], "outputs": ["out.txt"], "cache": True,
+                      "retries": 2, "retryDelayMs": 0},
+            "always_fail": {"command": "sh -c 'echo x >> fail-runs.log; exit 2'",
+                            "inputs": [], "cache": True, "retries": 1, "retryDelayMs": 0},
+        })
+        _, df = r.json_run(["run", "flaky", "--json"])
+        check(df.get("status") == "executed" and df.get("attempts") == 3 and df.get("exit_code") == 0,
+              f"retry policy did not succeed after retries: {df}")
+        _, df2 = r.json_run(["run", "flaky", "--json"])
+        check(df2.get("status") == "up-to-date", f"retried success was not cached: {df2}")
+        bad = r.run(["run", "always_fail", "--json"])
+        parsed = json.loads(bad.stdout)
+        check(bad.returncode != 0 and parsed.get("status") == "failed" and
+              parsed.get("attempts") == 2 and r.read("fail-runs.log").count("x") == 2,
+              f"failing retry policy wrong: {parsed}")
+        bad2 = r.run(["run", "always_fail", "--json"])
+        check(bad2.returncode != 0 and r.read("fail-runs.log").count("x") == 4,
+              "failed task was incorrectly cached after retries")
+    finally:
+        r.close()
+
+    # Real pytest split execution with JUnit/JSON aggregation, stable identities,
+    # failure attribution, inventory tracking and historical duration caching.
+    p = Project()
+    try:
+        p.write("run_test.sh", "#!/bin/sh\nitem=\"$1\"; junit=\"$2\"; json=\"$3\"\n"
+                "mkdir -p \"$(dirname \"$junit\")\" \"$(dirname \"$json\")\"\n"
+                "pytest -q -p no:cacheprovider --junitxml=\"$junit\" \"$item\"\n"
+                "rc=$?\n"
+                "if [ \"$rc\" -eq 0 ]; then ok=true; else ok=false; fi\n"
+                "printf '{\"item\":\"%s\",\"ok\":%s,\"rc\":%d}\\n' \"$item\" \"$ok\" \"$rc\" > \"$json\"\n"
+                "exit \"$rc\"\n", mode=0o755)
+        p.write("tests/test_a.py", "def test_a1():\n    assert 1 == 1\n\ndef test_a2():\n    assert 2 == 2\n")
+        p.write("tests/test_b.py", "def test_b1():\n    assert 3 == 3\n\ndef test_b2():\n    assert 4 == 4\n")
+        p.config({
+            "split": {
+                "command": "sh run_test.sh {item} {junit} {json}",
+                "inputs": ["{item}", "run_test.sh"],
+                "env": {"PYTHONDONTWRITEBYTECODE": "1"},
+                "splitTests": {
+                    "framework": "pytest", "patterns": ["tests/test_*.py"],
+                    "junit": "reports/junit-{slug}.xml",
+                    "json": "reports/result-{slug}.json",
+                    "junitAggregate": "reports/junit.xml",
+                    "jsonAggregate": "reports/results.json",
+                },
+                "cache": True,
+            },
+        })
+        _, d1 = p.json_run(["run", "split", "--json"])
+        part_names = sorted(t["task"] for t in d1.get("tasks", []) if "#" in t.get("task", ""))
+        check(d1.get("status") == "ok" and len(part_names) == 2,
+              f"pytest split inventory wrong: {part_names} {d1}")
+        check("split#tests_test_a.py" in part_names and "split#tests_test_b.py" in part_names,
+              f"stable split identities wrong: {part_names}")
+        agg = json.loads(p.read("reports/results.json"))
+        check(agg.get("totals", {}).get("tests") == 4 and
+              agg.get("totals", {}).get("failures") == 0 and
+              agg.get("totals", {}).get("missing_reports") == 0 and
+              len(agg.get("parts", [])) == 2,
+              f"JSON test aggregation wrong: {agg}")
+        junit = p.read("reports/junit.xml")
+        check(junit.count("<testcase") == 4 and "failures=\"0\"" in junit,
+              f"JUnit aggregation wrong: {junit[:300]}")
+        check(p.exists(".nift/tasks/durations.json"), "historical duration cache not written")
+        # Adding a test to one file invalidates only that part and grows inventory.
+        p.write("tests/test_b.py", "def test_b1():\n    assert 3 == 3\n\ndef test_b2():\n    assert 4 == 4\n\ndef test_b3():\n    assert 5 == 5\n")
+        _, d2 = p.json_run(["run", "split", "--json"])
+        statuses = {t["task"]: t["status"] for t in d2.get("tasks", [])}
+        check(statuses.get("split#tests_test_a.py") == "up-to-date" and
+              statuses.get("split#tests_test_b.py") == "executed",
+              f"adding a test invalidated wrong split tasks: {statuses}")
+        agg2 = json.loads(p.read("reports/results.json"))
+        check(agg2.get("totals", {}).get("tests") == 5,
+              f"test inventory did not track added test: {agg2}")
+        # Failure attribution: a failed test marks only its part failed, cannot
+        # be cached as success, and appears in aggregated JUnit/JSON reports.
+        p.write("tests/test_a.py", "def test_a1():\n    assert 1 == 1\n\ndef test_a2():\n    assert 2 == 3\n")
+        _, d3 = p.json_run(["run", "split", "--json"], expect_rc=1)
+        statuses3 = {t["task"]: t["status"] for t in d3.get("tasks", [])}
+        check(d3.get("status") == "failed" and
+              statuses3.get("split#tests_test_a.py") == "failed",
+              f"failed split test not attributed: {d3}")
+        agg3 = json.loads(p.read("reports/results.json"))
+        check(agg3.get("totals", {}).get("failures", 0) >= 1 and agg3.get("failures") and
+              any(f.get("task") == "split#tests_test_a.py" for f in agg3.get("failures", [])),
+              f"failure attribution missing from JSON report: {agg3}")
+        junit3 = p.read("reports/junit.xml")
+        check("<failure" in junit3 and "failures=\"1\"" in junit3,
+              f"failure attribution missing from JUnit report: {junit3[:400]}")
+        rfail = p.run(["run", "split", "--json"])
+        check(rfail.returncode != 0, "failed split test was erroneously cached")
+        # Fix and rename a test file: new identity, old test inventory disappears,
+        # and aggregate counts match discovered parts exactly.
+        p.write("tests/test_a.py", "def test_a1():\n    assert 1 == 1\n\ndef test_a2():\n    assert 2 == 2\n")
+        (p.root / "tests/test_b.py").unlink()
+        p.write("tests/test_c.py", "def test_c1():\n    assert 6 == 6\n\ndef test_c2():\n    assert 7 == 7\n")
+        _, dlist = p.json_run(["tasks", "--json"])
+        names4 = sorted(t["name"] for t in dlist.get("tasks", []) if t["name"].startswith("split#"))
+        check("split#tests_test_c.py" in names4 and "split#tests_test_b.py" not in names4,
+              f"renamed test file did not update split inventory: {names4}")
+        _, d4 = p.json_run(["run", "split", "--json"])
+        agg4 = json.loads(p.read("reports/results.json"))
+        check(d4.get("status") == "ok" and agg4.get("discovered") == 2 and
+              agg4.get("totals", {}).get("tests") == 4 and
+              agg4.get("totals", {}).get("missing_reports") == 0,
+              f"inventory after rename wrong: {agg4}")
+    finally:
+        p.close()
+
+    # Balanced duration-aware sharding: partition covers every part once,
+    # non-empty, historical durations steer the split, empty shard fails.
+    sh = Project()
+    try:
+        for name in ("test_a.py", "test_b.py", "test_c.py"):
+            sh.write(f"tests/{name}", "def test_x():\n    assert True\n")
+        sh.config({
+            "split": {
+                "command": "true",
+                "inputs": ["tests/**"],
+                "splitTests": {"framework": "pytest", "patterns": ["tests/test_*.py"]},
+                "cache": False,
+            },
+        })
+        _, dlist = sh.json_run(["tasks", "--json"])
+        parts = sorted(t["name"] for t in dlist.get("tasks", []) if "#" in t.get("name", ""))
+        check(len(parts) == 3, f"shard fixture parts wrong: {parts}")
+        heavy = parts[0]
+        sh.write(".nift/tasks/durations.json",
+                 json.dumps({heavy: 1000, parts[1]: 100, parts[2]: 100}))
+        _, ds1 = sh.json_run(["run", "split", "--shard", "1/2", "--json"])
+        set1 = {t["task"] for t in ds1.get("tasks", [ds1])}
+        _, ds2 = sh.json_run(["run", "split", "--shard", "2/2", "--json"])
+        set2 = {t["task"] for t in ds2.get("tasks", [ds2])}
+        check(set1 == {heavy} and set1.isdisjoint(set2) and set1 | set2 == set(parts) and
+              set2 == set(parts) - {heavy},
+              f"balanced shard partition wrong: shard1={set1} shard2={set2} parts={parts}")
+        r = sh.run(["run", "split", "--shard", "4/4", "--json"])
+        check(r.returncode != 0 and "selects no test tasks" in (r.stdout + r.stderr),
+              f"empty shard did not fail: {r.stdout} {r.stderr}")
+        r2 = sh.run(["run", "split", "--shard", "0/2"])
+        check(r2.returncode != 0, "invalid shard index accepted")
+    finally:
+        sh.close()
+
+    # Framework-aware auto discovery: CTest, GoogleTest and .NET.
+    f = Project()
+    try:
+        f.write("CMakeLists.txt", "enable_testing()\nadd_test(NAME unit_one COMMAND true)\nadd_test(unit_two true)\n")
+        f.write("tests/sample_test.cpp", "TEST(MathSuite, Adds) { EXPECT_EQ(1, 1); }\n"
+                "TEST_F(Fixture, Works) {}\n")
+        f.write("src/MyTests.cs", "namespace Demo.Tests {\npublic class MyTests {\n[Fact]\npublic void Adds() {}\n[Theory]\npublic void Works() {}\n}\n}\n")
+        f.config({
+            "ctest": {"command": "true", "inputs": ["CMakeLists.txt"],
+                      "splitTests": {"framework": "ctest"}, "cache": False},
+            "gtest": {"command": "true", "inputs": ["tests/sample_test.cpp"],
+                      "splitTests": {"framework": "gtest"}, "cache": False},
+            "dotnet": {"command": "true", "inputs": ["src/MyTests.cs"],
+                       "splitTests": {"framework": "dotnet"}, "cache": False},
+        })
+        _, dt = f.json_run(["tasks", "--json"])
+        names = [t["name"] for t in dt.get("tasks", [])]
+        check("ctest#unit_one" in names and "ctest#unit_two" in names,
+              f"CTest auto discovery failed: {names}")
+        check("gtest#MathSuite.Adds" in names and "gtest#Fixture.Works" in names,
+              f"GoogleTest auto discovery failed: {names}")
+        check("dotnet#Demo.Tests.MyTests.Adds" in names and
+              "dotnet#Demo.Tests.MyTests.Works" in names,
+              f".NET auto discovery failed: {names}")
+    finally:
+        f.close()
+
+
+def test_round12_watch_persistent_services():
+    p = Project()
+    pid_dir = pathlib.Path(tempfile.mkdtemp(prefix="nift-watch-pid-"))
+    proc = None
+    try:
+        pid_file = pid_dir / "service.pid"
+        def write_config(description="v1", command_extra=""):
+            command = ("sh -c 'echo run >> service-runs.log; echo $$ > " + str(pid_file) +
+                       "; echo ready > ready.txt; sleep 60" + command_extra + "'")
+            p.config({
+                "database": {"command": command, "persistent": True, "cache": False,
+                             "description": description,
+                             "restart": "on-failure", "restartDelayMs": 0,
+                             "readiness": {"command": "test -f ready.txt", "timeoutSeconds": 5,
+                                           "intervalMs": 20}},
+                "verify": {"command": "sh -c 'echo verify >> verify-runs.log; cat ready.txt > out.txt'",
+                           "services": ["database"], "inputs": [], "outputs": ["out.txt"],
+                           "cache": True},
+            })
+        write_config()
+        env = os.environ.copy()
+        env["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "watch", "--roots", "database", "verify",
+                                 "--watch-interval-ms", "80", "--watch-debounce-ms", "20",
+                                 "--watch-max-runs", "3"],
+                                cwd=p.root, env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        def wait_until(condition, timeout=12):
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                if condition():
+                    return True
+                if proc.poll() is not None:
+                    return False
+                time.sleep(0.05)
+            return False
+        check(wait_until(lambda: p.exists("out.txt") and p.exists("service-runs.log") and
+                         p.read("service-runs.log").count("run") == 1),
+              f"watch initial persistent service cycle failed: out={p.read('out.txt') if p.exists('out.txt') else None} runs={p.read('service-runs.log') if p.exists('service-runs.log') else None} err={proc.stderr.read() if proc.poll() is not None else ''}")
+        first_pid = int(pid_file.read_text().strip())
+        # Change the service definition: watch must restart it and dependency
+        # task cache keys must change for the new service generation.
+        write_config(description="v2", command_extra=" # v2")
+        check(wait_until(lambda: p.read("service-runs.log").count("run") == 2 and
+                         p.read("verify-runs.log").count("verify") == 2),
+              f"watch service restart did not rerun dependent: runs={p.read('service-runs.log')} verify={p.read('verify-runs.log') if p.exists('verify-runs.log') else None}")
+        second_pid = int(pid_file.read_text().strip())
+        check(second_pid != first_pid, "watch service restart reused old PID")
+        # Kill the service; next cycle must restart under on-failure policy and
+        # invalidate dependent task results via generation change.
+        os.kill(second_pid, signal.SIGKILL)
+        time.sleep(0.2)
+        write_config(description="v3", command_extra=" # v2")
+        check(wait_until(lambda: p.read("service-runs.log").count("run") >= 3 and
+                         p.read("verify-runs.log").count("verify") >= 3),
+              f"watch service crash was not restarted: runs={p.read('service-runs.log')} verify={p.read('verify-runs.log')}")
+        try:
+            out, err = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+        check(proc.returncode == 0, f"watch max-runs with services failed: rc={proc.returncode} {err[-300:]}")
+        final_pid = int(pid_file.read_text().strip())
+        time.sleep(0.3)
+        alive = True
+        try:
+            os.kill(final_pid, 0)
+        except ProcessLookupError:
+            alive = False
+        check(not alive, f"watch did not stop persistent service on exit (pid {final_pid})")
+        # Invalid restart policy is rejected at config validation.
+        bad = Project()
+        try:
+            bad.config({"svc": {"command": "sleep 1", "persistent": True, "cache": False,
+                                 "restart": "sometimes"}})
+            r = bad.run(["tasks", "--json"])
+            check(r.returncode != 0 and "restart must be" in (r.stdout + r.stderr),
+                  f"invalid restart policy accepted: {r.stdout} {r.stderr}")
+        finally:
+            bad.close()
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=3)
+        p.close()
+        shutil.rmtree(pid_dir, ignore_errors=True)
+
+
 def test_legacy_cache_compat():
     baseline = pathlib.Path(os.environ.get("NIFT_V425_BASELINE", ""))
     if not baseline.is_file():
@@ -2518,6 +3494,12 @@ def main():
         ("round7 distributed security and secrets", test_round7_distributed_security_and_secrets),
         ("round7 fingerprints observed splitting", test_round7_fingerprints_observed_splitting),
         ("round7 lockfiles adapters html", test_round7_8_lockfiles_adapters_html),
+        ("round9 lockfile slices", test_round9_lockfile_slices),
+        ("round9 adapters boundaries pruning", test_round9_adapters_boundaries_pruning),
+        ("round10 distributed advanced", test_round10_distributed_advanced),
+        ("round10 persistent http pooling", test_round10_persistent_http_pooling),
+        ("round11 test orchestration", test_round11_test_orchestration),
+        ("round12 watch persistent services", test_round12_watch_persistent_services),
         ("legacy cache compatibility", test_legacy_cache_compat),
     ]
     selected = sys.argv[1:]

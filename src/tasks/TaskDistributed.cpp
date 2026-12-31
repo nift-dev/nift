@@ -197,18 +197,30 @@ std::string tail_log(const fs::path& path, std::size_t limit = 64 * 1024) {
 
 } // namespace
 
+bool coordinator_upload_artifact(const CoordinatorSettings& settings,
+                                 const std::string& sha256,
+                                 const fs::path& source, std::string& error) {
+    if (sha256.size() != 64) { error = "invalid artifact digest"; return false; }
+    const auto verified = nift::crypto::sha256_file(source);
+    if (!verified.ok() || nift::crypto::sha256_hex(verified.digest) != sha256) {
+        error = "artifact digest mismatch before upload";
+        return false;
+    }
+    std::string base = settings.url;
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    const std::string project = settings.project.empty() ? "default" : settings.project;
+    const std::string url = base + "/v1/projects/" + project + "/artifacts/" + sha256;
+    HttpOutcome response = http_call(settings, "PUT", url, {}, source, error);
+    if (!response.ok || (response.status != 200 && response.status != 201)) {
+        if (error.empty()) error = "coordinator artifact upload failed (HTTP " +
+                                    std::to_string(response.status) + ")";
+        return false;
+    }
+    return true;
+}
+
 bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
-                                 const std::string& task_name,
-                                 const std::string& cache_key,
-                                 const std::string& command,
-                                 const std::string& cwd,
-                                 const std::string& platform,
-                                 const std::map<std::string, std::string>& env,
-                                 const std::string& env_mode,
-                                 const std::vector<std::string>& output_patterns,
-                                 int min_cpus,
-                                 long long min_memory_mb,
-                                 int task_timeout_seconds,
+                                 const DistributedJobRequest& request,
                                  DistributedJobResult& result,
                                  std::string& error,
                                  const std::function<bool()>& cancelled) {
@@ -219,25 +231,50 @@ bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
     const std::string project = settings.project.empty() ? "default" : settings.project;
     const std::string jobs_url = base + "/v1/projects/" + project + "/jobs";
     json::Document body = json::Document::make_object();
-    body["key"] = cache_key;
-    body["task"] = task_name;
-    body["command"] = command;
-    body["cwd"] = cwd;
-    body["platform"] = platform;
-    body["envMode"] = env_mode;
-    body["minCpus"] = min_cpus > 0 ? min_cpus : 1;
-    body["minMemoryMb"] = min_memory_mb > 0 ? static_cast<double>(min_memory_mb) : 0.0;
-    body["timeoutSeconds"] = task_timeout_seconds;
+    body["key"] = request.cache_key;
+    body["task"] = request.task_name;
+    body["command"] = request.command;
+    body["cwd"] = request.cwd;
+    body["platform"] = request.platform;
+    body["envMode"] = request.env_mode;
+    body["minCpus"] = request.min_cpus > 0 ? request.min_cpus : 1;
+    body["minMemoryMb"] = request.min_memory_mb > 0 ? static_cast<double>(request.min_memory_mb) : 0.0;
+    body["timeoutSeconds"] = request.task_timeout_seconds;
+    body["priority"] = request.priority;
+    body["criticalPath"] = request.critical_path;
+    body["maxAttempts"] = request.max_attempts > 0 ? request.max_attempts : 3;
+    if (!request.source_revision.empty()) body["sourceRevision"] = request.source_revision;
+    if (!request.source_artifact.empty()) {
+        body["sourceArtifact"] = request.source_artifact;
+        body["sourceSize"] = static_cast<double>(request.source_size);
+    }
     json::Document env_doc = json::Document::make_object();
-    for (const auto& item : env) env_doc[item.first] = item.second;
+    for (const auto& item : request.env) env_doc[item.first] = item.second;
     body["env"] = env_doc;
     json::Document outputs = json::Document::make_array();
-    for (const auto& pattern : output_patterns) outputs.push_back(pattern);
+    for (const auto& pattern : request.output_patterns) outputs.push_back(pattern);
     body["outputs"] = outputs;
-    HttpOutcome submitted = http_call(settings, "POST", jobs_url, body.dump(), {}, error);
-    if (!submitted.ok) {
-        if (error.empty()) error = "cannot submit distributed job";
-        return false;
+    json::Document named = json::Document::make_object();
+    for (const auto& item : request.named_resources)
+        named[item.first] = static_cast<double>(item.second);
+    body["namedResources"] = named;
+    json::Document capabilities = json::Document::make_array();
+    for (const auto& item : request.capabilities) capabilities.push_back(item);
+    body["capabilities"] = capabilities;
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(std::max(1, settings.timeout_seconds));
+    HttpOutcome submitted;
+    for (int attempt = 0;; ++attempt) {
+        if (cancelled && cancelled()) { error = "cancelled"; return false; }
+        submitted = http_call(settings, "POST", jobs_url, body.dump(), {}, error);
+        if (submitted.ok) break;
+        if (error.find("authentication") != std::string::npos) return false;
+        if (std::chrono::steady_clock::now() >= deadline) {
+            if (error.empty()) error = "cannot submit distributed job";
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(
+            std::min<long long>(500, 25LL * (attempt + 1))));
     }
     json::Document job;
     if (!nift_json::parse(submitted.body, job, error) || !job.is_object() ||
@@ -247,8 +284,6 @@ bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
     }
     const std::string job_id = job["id"].string;
     const std::string job_url = jobs_url + "/" + job_id;
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::seconds(std::max(1, settings.timeout_seconds));
     for (;;) {
         if (cancelled && cancelled()) {
             error = "cancelled";
@@ -288,14 +323,25 @@ bool coordinator_submit_and_wait(const CoordinatorSettings& settings,
             return false;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(std::max(10, settings.poll_ms)));
-        HttpOutcome polled = http_call(settings, "GET", job_url, {}, {}, error);
+        std::string poll_error;
+        HttpOutcome polled = http_call(settings, "GET", job_url, {}, {}, poll_error);
         if (!polled.ok) {
-            if (error.empty()) error = "distributed job status request failed";
-            return false;
+            // Transient network/coordinator restart failures are retried until
+            // the deadline; authentication failures remain fatal.
+            if (poll_error.find("authentication") != std::string::npos) {
+                error = poll_error;
+                return false;
+            }
+            if (polled.status == 404) {
+                error = "coordinator lost job " + job_id;
+                return false;
+            }
+            continue;
         }
         if (!nift_json::parse(polled.body, job, error) || !job.is_object()) {
             if (error.empty()) error = "invalid coordinator status response";
-            return false;
+            else error.clear();
+            continue;
         }
     }
 }
@@ -369,6 +415,53 @@ bool coordinator_download_artifact(const CoordinatorSettings& settings,
     return true;
 }
 
+std::string coord_trim(std::string value) {
+    while (!value.empty() && (value.back() == '\n' || value.back() == '\r' ||
+                              value.back() == ' ' || value.back() == '\t'))
+        value.pop_back();
+    std::size_t start = 0;
+    while (start < value.size() && (value[start] == ' ' || value[start] == '\t')) ++start;
+    return value.substr(start);
+}
+
+std::string local_git_source_revision(const fs::path& root) {
+    std::string git;
+    if (!nift_find_executable("git", git)) return {};
+    auto run_git = [&](const std::vector<std::string>& args, std::string& output) {
+        ProcessSpec spec;
+        spec.program = git;
+        spec.cwd = root;
+        spec.args = {"-C", root.string()};
+        spec.args.insert(spec.args.end(), args.begin(), args.end());
+        const ProcessResult result = nift_run_process(spec, true, false, 1024 * 1024);
+        if (!result.launched || result.exit_code != 0) return false;
+        output = result.out;
+        return true;
+    };
+    std::string head, status;
+    if (!run_git({"rev-parse", "HEAD"}, head)) return {};
+    while (!head.empty() && (head.back() == '\n' || head.back() == '\r' || head.back() == ' ')) head.pop_back();
+    if (head.size() < 7) return {};
+    if (!run_git({"status", "--porcelain"}, status)) status.clear();
+    // Ignore Nift-owned derived state in the dirty check so a build on one
+    // machine does not change the source revision used for verification.
+    std::string filtered;
+    {
+        std::istringstream in(status);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.size() > 3) {
+                const std::string path = line.substr(3);
+                if (path.rfind(".nift/", 0) == 0) continue;
+            }
+            filtered += line;
+            filtered += "\n";
+        }
+    }
+    const auto digest = nift::crypto::sha256_bytes(filtered.data(), filtered.size());
+    return "git:" + head + ":dirty:" + nift::crypto::sha256_hex(digest);
+}
+
 int run_worker_command(int argc, char** argv) {
     std::string coordinator;
     std::string token_env = "NIFT_COORDINATOR_TOKEN";
@@ -377,6 +470,8 @@ int run_worker_command(int argc, char** argv) {
     long long max_jobs = 0;
     long long poll_ms = 200;
     std::string platform_override;
+    std::vector<std::string> capabilities;
+    std::map<std::string, long long> named_resources;
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         auto value = [&](const std::string& name, std::string& target) -> bool {
@@ -390,7 +485,8 @@ int run_worker_command(int argc, char** argv) {
         };
         if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: nift worker --coordinator URL --workdir PATH [--token-env VAR] "
-                         "[--id ID] [--max-jobs N] [--poll-ms N] [--platform PLATFORM]\n";
+                         "[--id ID] [--max-jobs N] [--poll-ms N] [--platform PLATFORM] "
+                         "[--capability NAME]... [--named-resource NAME=COUNT]...\n";
             return 0;
         }
         if (arg == "--coordinator" || arg.rfind("--coordinator=", 0) == 0) {
@@ -423,6 +519,35 @@ int run_worker_command(int argc, char** argv) {
             std::string text;
             if (!value("--poll-ms", text) || text.empty()) return 1;
             try { poll_ms = std::stoll(text); } catch (...) { return 1; }
+            continue;
+        }
+        if (arg == "--capability" || arg.rfind("--capability=", 0) == 0 ||
+            arg == "--capabilities" || arg.rfind("--capabilities=", 0) == 0) {
+            const std::string name = arg.rfind("--capabilities", 0) == 0 ? "--capabilities" : "--capability";
+            std::string text;
+            if (!value(name, text)) return 1;
+            std::istringstream items(text);
+            std::string item;
+            while (std::getline(items, item, ',')) {
+                item = coord_trim(item);
+                if (!item.empty() && std::find(capabilities.begin(), capabilities.end(), item) == capabilities.end())
+                    capabilities.push_back(item);
+            }
+            continue;
+        }
+        if (arg == "--named-resource" || arg.rfind("--named-resource=", 0) == 0) {
+            std::string text;
+            if (!value("--named-resource", text)) return 1;
+            const std::size_t eq = text.find('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 >= text.size()) {
+                std::cerr << "error: --named-resource expects NAME=COUNT\n";
+                return 1;
+            }
+            try {
+                const long long count = std::stoll(text.substr(eq + 1));
+                if (count < 0) return 1;
+                named_resources[text.substr(0, eq)] = count;
+            } catch (...) { return 1; }
             continue;
         }
         std::cerr << "error: unknown worker option '" << arg << "'\n";
@@ -462,6 +587,13 @@ int run_worker_command(int argc, char** argv) {
             memory_mb = static_cast<long long>(pages) * page_size / (1024LL * 1024LL);
 #endif
         body["memoryMb"] = static_cast<double>(memory_mb);
+        json::Document capability_array = json::Document::make_array();
+        for (const auto& item : capabilities) capability_array.push_back(item);
+        body["capabilities"] = capability_array;
+        json::Document named_doc = json::Document::make_object();
+        for (const auto& item : named_resources)
+            named_doc[item.first] = static_cast<double>(item.second);
+        body["named"] = named_doc;
         std::string error;
         HttpOutcome registered = http_call(settings, "POST", base + "/v1/workers/register",
                                            body.dump(), {}, error);
@@ -508,7 +640,107 @@ int run_worker_command(int argc, char** argv) {
         const std::string lease = job.has("lease") && job["lease"].is_string() ? job["lease"].string : "";
         const std::string command = job.has("command") && job["command"].is_string() ? job["command"].string : "";
         const std::string job_cwd = job.has("cwd") && job["cwd"].is_string() ? job["cwd"].string : "";
-        fs::path cwd = root;
+        const fs::path log_dir = root / ".nift" / "tasks" / "tmp";
+        fs::create_directories(log_dir, ec);
+        fs::path job_base = root;
+        fs::path isolated_workspace;
+        std::string prepare_error;
+        const std::string source_artifact = job.has("sourceArtifact") && job["sourceArtifact"].is_string()
+            ? job["sourceArtifact"].string : "";
+        const std::string source_revision = job.has("sourceRevision") && job["sourceRevision"].is_string()
+            ? job["sourceRevision"].string : "";
+        if (!source_artifact.empty()) {
+            auto is_hex_sha = [](const std::string& value) {
+                if (value.size() != 64) return false;
+                for (unsigned char c : value)
+                    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+                return true;
+            };
+            if (!is_hex_sha(source_artifact)) {
+                prepare_error = "invalid source artifact digest";
+            } else if (!source_revision.empty() && source_revision != "sha256:" + source_artifact) {
+                prepare_error = "source revision does not match source artifact";
+            } else {
+                std::string safe_job_id;
+                for (char c : job_id)
+                    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')
+                        safe_job_id.push_back(c);
+                if (safe_job_id.empty()) safe_job_id = "job";
+                const std::string lease_tag = lease.size() > 8 ? lease.substr(0, 8) : lease;
+                isolated_workspace = root / ".nift" / "work" / "jobs" /
+                    (safe_job_id + "-" + lease_tag);
+                std::error_code prep_ec;
+                fs::remove_all(isolated_workspace, prep_ec);
+                fs::create_directories(isolated_workspace, prep_ec);
+                if (prep_ec) {
+                    prepare_error = "cannot create isolated job workspace";
+                } else {
+                    const fs::path archive_path = log_dir / ("source-" + source_artifact.substr(0, 16) +
+                        "-" + std::to_string(process_id()) + "-" + std::to_string(jobs_done) + ".tar");
+                    CoordinatorSettings artifact_settings = settings;
+                    artifact_settings.project = project;
+                    std::string download_error;
+                    if (!coordinator_download_artifact(artifact_settings, source_artifact, archive_path,
+                                                       download_error)) {
+                        prepare_error = "source artifact download failed: " + download_error;
+                    } else {
+                        std::string tar_path;
+                        if (!nift_find_executable("tar", tar_path)) tar_path = "tar";
+                        ProcessSpec list_spec;
+                        list_spec.program = tar_path;
+                        list_spec.cwd = isolated_workspace;
+                        list_spec.args = {"-tf", archive_path.string()};
+                        const ProcessResult listed = nift_run_process(list_spec, true, false, 4 * 1024 * 1024);
+                        if (!listed.launched || listed.exit_code != 0) {
+                            prepare_error = "cannot inspect source artifact archive";
+                        } else {
+                            bool safe_archive = !listed.out.empty();
+                            std::istringstream listing(listed.out);
+                            std::string entry;
+                            while (std::getline(listing, entry)) {
+                                if (!entry.empty() && entry.back() == '\r') entry.pop_back();
+                                if (entry.empty()) continue;
+                                while (entry.rfind("./", 0) == 0) entry.erase(0, 2);
+                                if (entry.empty()) continue;
+                                if (entry.front() == '/' || entry.find('\\') != std::string::npos) {
+                                    safe_archive = false; break;
+                                }
+                                std::istringstream segments(entry);
+                                std::string segment;
+                                while (std::getline(segments, segment, '/')) {
+                                    if (segment == "..") { safe_archive = false; break; }
+                                }
+                                if (!safe_archive) break;
+                            }
+                            if (!safe_archive) {
+                                prepare_error = "source artifact contains unsafe paths";
+                            } else {
+                                ProcessSpec extract_spec;
+                                extract_spec.program = tar_path;
+                                extract_spec.cwd = isolated_workspace;
+                                extract_spec.args = {"-xf", archive_path.string(), "-C",
+                                                     isolated_workspace.string(),
+                                                     "--no-same-owner", "--no-same-permissions"};
+                                const ProcessResult extracted = nift_run_process(extract_spec, true, false, 1024 * 1024);
+                                if (!extracted.launched || extracted.exit_code != 0) {
+                                    prepare_error = "source artifact extraction failed";
+                                } else {
+                                    job_base = isolated_workspace;
+                                }
+                            }
+                        }
+                        fs::remove(archive_path, prep_ec);
+                    }
+                }
+            }
+        } else if (!source_revision.empty()) {
+            const std::string local_revision = local_git_source_revision(root);
+            if (local_revision.empty() || local_revision != source_revision)
+                prepare_error = "source revision mismatch (expected " + source_revision +
+                    ", worker has " + (local_revision.empty() ? std::string("no git checkout") : local_revision) + ")";
+        }
+        fs::path cwd = job_base;
         if (!job_cwd.empty()) {
             const fs::path relative_cwd(job_cwd);
             bool safe_cwd = !relative_cwd.is_absolute();
@@ -516,12 +748,11 @@ int run_worker_command(int argc, char** argv) {
                 if (part == "..") safe_cwd = false;
             if (!safe_cwd) {
                 std::cerr << "worker: rejected unsafe job cwd '" << job_cwd << "'\n";
+                if (!isolated_workspace.empty()) fs::remove_all(isolated_workspace, ec);
                 continue;
             }
-            cwd = root / relative_cwd;
+            cwd = job_base / relative_cwd;
         }
-        const fs::path log_dir = root / ".nift" / "tasks" / "tmp";
-        fs::create_directories(log_dir, ec);
         const fs::path out_log = log_dir / ("worker-out-" + std::to_string(process_id()) + "-" +
                                            std::to_string(jobs_done));
         const fs::path err_log = log_dir / ("worker-err-" + std::to_string(process_id()) + "-" +
@@ -565,11 +796,17 @@ int run_worker_command(int argc, char** argv) {
                 }
             }
         });
-        const ProcessResult executed = nift_run_process(spec, false, false);
-        const int exit_code = executed.launched ? executed.exit_code : 1;
-        std::string stdout_text = tail_log(out_log);
-        std::string stderr_text = tail_log(err_log);
-        if (!executed.launched && !executed.error.empty()) stderr_text += executed.error + "\n";
+        int exit_code = 1;
+        std::string stdout_text, stderr_text;
+        if (prepare_error.empty()) {
+            const ProcessResult executed = nift_run_process(spec, false, false);
+            exit_code = executed.launched ? executed.exit_code : 1;
+            stdout_text = tail_log(out_log);
+            stderr_text = tail_log(err_log);
+            if (!executed.launched && !executed.error.empty()) stderr_text += executed.error + "\n";
+        } else {
+            stderr_text = prepare_error + "\n";
+        }
         std::error_code remove_ec;
         fs::remove(out_log, remove_ec);
         remove_ec.clear();
@@ -577,7 +814,8 @@ int run_worker_command(int argc, char** argv) {
         std::vector<OutputEntry> collected;
         std::string collect_error, skip_reason;
         std::uint64_t bytes_written = 0;
-        bool outputs_ok = true;
+        bool outputs_ok = prepare_error.empty();
+        std::string complete_error = prepare_error;
         if (exit_code == 0 && job.has("outputs") && job["outputs"].is_array() &&
             !job["outputs"].array.empty()) {
             TaskDefinition task;
@@ -593,19 +831,18 @@ int run_worker_command(int argc, char** argv) {
                 task.outputs.push_back(normalized);
             }
             const SnapshotStatus status = outputs_ok ? collect_outputs(
-                root, task, nullptr, false, collected, bytes_written, collect_error,
-                skip_reason, root / ".nift" / "task-cache") : SnapshotStatus::Unsafe;
+                job_base, task, nullptr, false, collected, bytes_written, collect_error,
+                skip_reason, job_base / ".nift" / "task-cache") : SnapshotStatus::Unsafe;
             if (status != SnapshotStatus::Ok) {
                 outputs_ok = false;
                 stderr_text += "worker output collection failed: " +
                                (collect_error.empty() ? skip_reason : collect_error) + "\n";
             }
         }
-        std::string complete_error;
         if (outputs_ok) {
             for (const auto& entry : collected) {
                 if (entry.type != "file") continue;
-                const fs::path source = root / entry.path;
+                const fs::path source = job_base / entry.path;
                 std::string upload_error;
                 HttpOutcome uploaded = http_call(settings, "PUT",
                     base + "/v1/projects/" + project + "/artifacts/" + entry.sha256,
@@ -617,10 +854,14 @@ int run_worker_command(int argc, char** argv) {
                 }
             }
         }
+        if (!isolated_workspace.empty()) {
+            std::error_code cleanup_ec;
+            fs::remove_all(isolated_workspace, cleanup_ec);
+        }
         json::Document complete = json::Document::make_object();
         complete["worker"] = worker_id;
         complete["lease"] = lease;
-        complete["exitCode"] = outputs_ok ? exit_code : 1;
+        complete["exitCode"] = (outputs_ok && prepare_error.empty()) ? exit_code : 1;
         complete["stdout"] = stdout_text;
         complete["stderr"] = stderr_text;
         complete["error"] = outputs_ok ? "" : complete_error;

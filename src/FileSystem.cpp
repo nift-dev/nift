@@ -28,6 +28,44 @@
 
 namespace fs = std::filesystem;
 namespace filesystem {
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+namespace {
+std::atomic<unsigned long long> test_write_chunk_limit{0};
+std::atomic<long long> test_write_fail_after{-1};
+std::atomic<int> test_write_errno{0};
+std::atomic<long long> test_close_fail_after{-1};
+std::atomic<int> test_close_errno{0};
+std::atomic<long long> test_open_fail_after{-1};
+std::atomic<long long> test_write_eintr_after{-1};
+std::atomic<int> test_open_errno{0};
+}
+void test_filesystem_reset_faults() {
+    test_write_chunk_limit.store(0, std::memory_order_relaxed);
+    test_write_fail_after.store(-1, std::memory_order_relaxed);
+    test_write_errno.store(0, std::memory_order_relaxed);
+    test_close_fail_after.store(-1, std::memory_order_relaxed);
+    test_close_errno.store(0, std::memory_order_relaxed);
+    test_open_fail_after.store(-1, std::memory_order_relaxed);
+    test_open_errno.store(0, std::memory_order_relaxed);
+    test_write_eintr_after.store(-1, std::memory_order_relaxed);
+}
+void test_filesystem_interrupt_write_once() { test_write_eintr_after.store(1, std::memory_order_relaxed); }
+void test_filesystem_set_write_chunk_limit(std::size_t limit) {
+    test_write_chunk_limit.store(limit, std::memory_order_relaxed);
+}
+void test_filesystem_fail_write_after(long long calls, int error_number) {
+    test_write_fail_after.store(calls, std::memory_order_relaxed);
+    test_write_errno.store(error_number, std::memory_order_relaxed);
+}
+void test_filesystem_fail_close_after(long long calls, int error_number) {
+    test_close_fail_after.store(calls, std::memory_order_relaxed);
+    test_close_errno.store(error_number, std::memory_order_relaxed);
+}
+void test_filesystem_fail_open_after(long long calls, int error_number) {
+    test_open_fail_after.store(calls, std::memory_order_relaxed);
+    test_open_errno.store(error_number, std::memory_order_relaxed);
+}
+#endif
 #ifndef _WIN32
 namespace {
 // Thread-local directory-fd acceleration for repeated lookups in the same
@@ -60,20 +98,36 @@ struct CachedDirFd {
     std::string parent;
     int fd = -1;
     std::uint64_t last_used = 0;
+    std::uint64_t dev = 0;
+    std::uint64_t ino = 0;
     CachedDirFd() = default;
-    CachedDirFd(std::string p, int f, std::uint64_t used) : parent(std::move(p)), fd(f), last_used(used) {}
+    CachedDirFd(std::string p, int f, std::uint64_t used, std::uint64_t d = 0, std::uint64_t i = 0)
+        : parent(std::move(p)), fd(f), last_used(used), dev(d), ino(i) {}
     CachedDirFd(const CachedDirFd&) = delete;
     CachedDirFd& operator=(const CachedDirFd&) = delete;
-    CachedDirFd(CachedDirFd&& other) noexcept : parent(std::move(other.parent)), fd(other.fd), last_used(other.last_used) { other.fd = -1; }
+    CachedDirFd(CachedDirFd&& other) noexcept
+        : parent(std::move(other.parent)), fd(other.fd), last_used(other.last_used), dev(other.dev), ino(other.ino) { other.fd = -1; }
     CachedDirFd& operator=(CachedDirFd&& other) noexcept {
         if (this != &other) {
             if (fd >= 0) { ::close(fd); dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); }
-            parent = std::move(other.parent); fd = other.fd; last_used = other.last_used; other.fd = -1;
+            parent = std::move(other.parent); fd = other.fd; last_used = other.last_used;
+            dev = other.dev; ino = other.ino; other.fd = -1;
         }
         return *this;
     }
     ~CachedDirFd() { if (fd >= 0) { ::close(fd); dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); } }
 };
+// A cached directory descriptor must not silently write into an unlinked or
+// replaced directory. Revalidate the path identity on each hit; if the path
+// now names a different inode, drop the stale descriptor and let the caller
+// fall back to the full path (which then becomes the fresh cached identity).
+static bool dir_identity_matches(const std::string& parent, std::uint64_t dev, std::uint64_t ino) {
+    struct stat current {};
+    if (::stat(parent.c_str(), &current) != 0) return false;
+    return S_ISDIR(current.st_mode) &&
+           static_cast<std::uint64_t>(current.st_dev) == dev &&
+           static_cast<std::uint64_t>(current.st_ino) == ino;
+}
 struct DirFdLookup {
     int fd = -1;
     const char* base = nullptr;
@@ -122,6 +176,8 @@ public:
         seen_.clear();
         last_valid_ = false;
         last_fd_ = -1;
+        last_dev_ = 0;
+        last_ino_ = 0;
     }
     void invalidate(const char* path) {
         if (!path) return;
@@ -132,7 +188,7 @@ public:
         auto it = entries_.find(dir_hash(parent));
         if (it != entries_.end() && it->second.parent.size() == parent.size() &&
             std::memcmp(it->second.parent.data(), parent.data(), parent.size()) == 0) {
-            if (it->second.fd == last_fd_) { last_valid_ = false; last_fd_ = -1; }
+            if (it->second.fd == last_fd_) { last_valid_ = false; last_fd_ = -1; last_dev_ = 0; last_ino_ = 0; }
             if (it->second.fd >= 0) { ::close(it->second.fd); it->second.fd = -1; dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); }
             entries_.erase(it);
         }
@@ -154,7 +210,22 @@ public:
             std::memcmp(path, last_parent_.data(), last_parent_.size()) == 0 &&
             std::memchr(path + last_parent_.size() + 1, '/',
                         length - last_parent_.size() - 1) == nullptr) {
-            return {last_fd_, path + last_parent_.size() + 1};
+            if (dir_identity_matches(last_parent_, last_dev_, last_ino_))
+                return {last_fd_, path + last_parent_.size() + 1};
+            const std::uint64_t stale_hash = dir_hash(last_parent_);
+            auto stale = entries_.find(stale_hash);
+            if (stale != entries_.end()) {
+                if (stale->second.fd >= 0) {
+                    ::close(stale->second.fd);
+                    stale->second.fd = -1;
+                    dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed);
+                }
+                entries_.erase(stale);
+            }
+            last_valid_ = false;
+            last_fd_ = -1;
+            last_dev_ = 0;
+            last_ino_ = 0;
         }
         const char* slash = end;
         while (slash > path) {
@@ -168,8 +239,18 @@ public:
         if (found != entries_.end()) {
             if (found->second.parent.size() == parent.size() &&
                 std::memcmp(found->second.parent.data(), parent.data(), parent.size()) == 0) {
+                if (!dir_identity_matches(found->second.parent, found->second.dev, found->second.ino)) {
+                    if (found->second.fd >= 0) {
+                        ::close(found->second.fd);
+                        found->second.fd = -1;
+                        dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed);
+                    }
+                    entries_.erase(found);
+                    if (last_valid_ && last_fd_ < 0) { last_valid_ = false; last_fd_ = -1; }
+                    return {};
+                }
                 found->second.last_used = ++clock_;
-                remember_last(found->second.parent, found->second.fd);
+                remember_last(found->second.parent, found->second.fd, found->second.dev, found->second.ino);
                 return {found->second.fd, slash + 1};
             }
             return {};
@@ -190,21 +271,31 @@ public:
         do fd = ::open(std::string(parent).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         while (fd < 0 && errno == EINTR);
         if (fd < 0) { dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); return {}; }
-        entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_});
-        remember_last(std::string(parent), fd);
+        struct stat info {};
+        std::uint64_t dev = 0, ino = 0;
+        if (::fstat(fd, &info) == 0) {
+            dev = static_cast<std::uint64_t>(info.st_dev);
+            ino = static_cast<std::uint64_t>(info.st_ino);
+        }
+        entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_, dev, ino});
+        remember_last(std::string(parent), fd, dev, ino);
         return {fd, slash + 1};
     }
 private:
-    void remember_last(std::string_view parent, int fd) {
+    void remember_last(std::string_view parent, int fd, std::uint64_t dev = 0, std::uint64_t ino = 0) {
         if (last_valid_ && last_fd_ == fd && last_parent_.size() == parent.size()) return;
         last_parent_.assign(parent.data(), parent.size());
         last_fd_ = fd;
+        last_dev_ = dev;
+        last_ino_ = ino;
         last_valid_ = true;
     }
     std::unordered_map<std::uint64_t, CachedDirFd> entries_;
     std::unordered_map<std::uint64_t, unsigned char> seen_;
     std::string last_parent_;
     int last_fd_ = -1;
+    std::uint64_t last_dev_ = 0;
+    std::uint64_t last_ino_ = 0;
     bool last_valid_ = false;
     std::uint64_t clock_ = 0;
     std::uint64_t generation_ = 0;
@@ -628,17 +719,64 @@ static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 #ifndef _WIN32
     const DirFdLookup dir = thread_dir_fd_cache().lookup(temp.c_str());
     if (dir.fd >= 0) {
-        const int fd = open_cached_or_path(temp.c_str(), dir, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        int fd;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+        const long long fail_open = test_open_fail_after.load();
+        if (fail_open >= 0) {
+            if (fail_open == 0) { errno = test_open_errno.load(); return false; }
+            test_open_fail_after.fetch_sub(1);
+        }
+#endif
+        fd = open_cached_or_path(temp.c_str(), dir, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (fd < 0 && (errno == ENOENT || errno == ENOTDIR)) {
+            // A cached "parent already exists" decision can become stale when
+            // another process/user removes or replaces the directory. Recreate
+            // and retry once rather than failing the write.
+            std::error_code parent_ec;
+            fs::create_directories(temp.parent_path(), parent_ec);
+            if (!parent_ec || fs::is_directory(temp.parent_path(), parent_ec)) {
+                const DirFdLookup fresh_dir = thread_dir_fd_cache().lookup(temp.c_str());
+                fd = open_cached_or_path(temp.c_str(), fresh_dir,
+                                         O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+            }
+        }
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+        if (fd < 0 && test_open_fail_after.load() == -1 && test_open_errno.load() != 0)
+            errno = test_open_errno.load();
+#endif
         if (fd < 0) return false;
-        struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
         std::size_t offset = 0;
         while (offset < contents.size()) {
-            const ssize_t n = ::write(fd, contents.data() + offset, contents.size() - offset);
+            std::size_t wanted = contents.size() - offset;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+            const long long fail_after = test_write_fail_after.load();
+            if (fail_after >= 0) {
+                if (fail_after == 0) { ::close(fd); errno = test_write_errno.load(); return false; }
+                test_write_fail_after.fetch_sub(1);
+            }
+            const unsigned long long chunk = test_write_chunk_limit.load();
+            if (chunk > 0 && wanted > chunk) wanted = static_cast<std::size_t>(chunk);
+            const long long eintr_after = test_write_eintr_after.load();
+            if (eintr_after >= 0) {
+                if (eintr_after == 0) { test_write_eintr_after.store(-1); errno = EINTR; continue; }
+                test_write_eintr_after.fetch_sub(1);
+            }
+#endif
+            const ssize_t n = ::write(fd, contents.data() + offset, wanted);
             if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) return false;
+            if (n <= 0) { ::close(fd); return false; }
             offset += static_cast<std::size_t>(n);
         }
-        return true;
+        bool close_ok = true;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+        const long long fail_close = test_close_fail_after.load();
+        if (fail_close >= 0) {
+            if (fail_close == 0) { ::close(fd); errno = test_close_errno.load(); return false; }
+            test_close_fail_after.fetch_sub(1);
+        }
+#endif
+        if (::close(fd) != 0) close_ok = false;
+        return close_ok;
     }
 #endif
     std::ofstream file(temp, std::ios::binary | std::ios::trunc);
@@ -891,6 +1029,14 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
     int fd = open_for_write(mode == fs::perms::unknown
         ? (fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read)
         : mode);
+    if (fd < 0 && (errno == ENOENT || errno == ENOTDIR)) {
+        std::error_code parent_ec;
+        fs::create_directories(path.parent_path(), parent_ec);
+        if (!parent_ec || fs::is_directory(path.parent_path(), parent_ec))
+            fd = open_for_write(mode == fs::perms::unknown
+                ? (fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read)
+                : mode);
+    }
     if (fd < 0 && (errno == EACCES || errno == EROFS)) {
         const fs::perms writable = fs::perms::owner_read | fs::perms::owner_write |
                                    fs::perms::group_read | fs::perms::others_read;
@@ -901,14 +1047,43 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
         struct CloseFd { int fd; ~CloseFd() { if (fd >= 0) ::close(fd); } } guard{fd};
         std::size_t offset = 0;
         while (offset < contents.size()) {
-            const ssize_t written = ::write(fd, contents.data() + offset, contents.size() - offset);
+            std::size_t wanted = contents.size() - offset;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+            const long long fail_after = test_write_fail_after.load();
+            if (fail_after >= 0) {
+                if (fail_after == 0) { errno = test_write_errno.load(); return false; }
+                test_write_fail_after.fetch_sub(1);
+            }
+            const unsigned long long chunk = test_write_chunk_limit.load();
+            if (chunk > 0 && wanted > chunk) wanted = static_cast<std::size_t>(chunk);
+            const long long eintr_after = test_write_eintr_after.load();
+            if (eintr_after >= 0) {
+                if (eintr_after == 0) { test_write_eintr_after.store(-1); errno = EINTR; continue; }
+                test_write_eintr_after.fetch_sub(1);
+            }
+#endif
+            const ssize_t written = ::write(fd, contents.data() + offset, wanted);
             if (written < 0 && errno == EINTR) continue;
             if (written <= 0) return false;
             offset += static_cast<std::size_t>(written);
         }
         const auto target_bits = static_cast<unsigned>(mode & fs::perms::all);
-        if (mode != fs::perms::unknown && ::fchmod(fd, static_cast<mode_t>(target_bits)) != 0)
-            return false;
+        if (mode != fs::perms::unknown) {
+            int chmod_rc;
+            do chmod_rc = ::fchmod(fd, static_cast<mode_t>(target_bits));
+            while (chmod_rc != 0 && errno == EINTR);
+            if (chmod_rc != 0) return false;
+        }
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+        const long long fail_close = test_close_fail_after.load();
+        if (fail_close >= 0) {
+            if (fail_close == 0) { errno = test_close_errno.load(); return false; }
+            test_close_fail_after.fetch_sub(1);
+        }
+#endif
+        const int close_rc = ::close(fd);
+        guard.fd = -1;
+        if (close_rc != 0) return false;
         return true;
     }
 #endif

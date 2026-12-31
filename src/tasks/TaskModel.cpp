@@ -151,7 +151,8 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
         "resources", "toolchain", "toolchains", "externalInputs", "exclusiveResources",
         "exclusive", "persistent", "readiness", "services", "envMode", "envAllow",
         "envPassThrough", "secretEnv", "expand", "distributed", "splitTests",
-        "dependencyMode", "lockfileInputs"
+        "dependencyMode", "lockfileInputs", "priority", "capabilities",
+        "retries", "retryDelayMs", "restart", "restartDelayMs"
     };
     for (const auto& entry : value.object) {
         if (!allowed.count(entry.first)) {
@@ -463,6 +464,32 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
                 task.lockfile_inputs.push_back(normalized);
         }
     }
+    if (value.has("priority")) {
+        long long priority = 0;
+        if (!detail::read_integer(value["priority"], -1000000, 1000000, priority)) {
+            error = context + " priority must be an integer between -1000000 and 1000000";
+            return false;
+        }
+        task.priority = static_cast<int>(priority);
+    }
+    if (!read_string_array(value, context, "capabilities", task.capabilities, error))
+        return false;
+    if (value.has("retries")) {
+        long long retries = 0;
+        if (!detail::read_integer(value["retries"], 0, 100, retries)) {
+            error = context + " retries must be an integer between 0 and 100";
+            return false;
+        }
+        task.retries = static_cast<int>(retries);
+    }
+    if (value.has("retryDelayMs")) {
+        long long delay = 0;
+        if (!detail::read_integer(value["retryDelayMs"], 0, 60000, delay)) {
+            error = context + " retryDelayMs must be an integer between 0 and 60000";
+            return false;
+        }
+        task.retry_delay_ms = static_cast<int>(delay);
+    }
     if (value.has("dependencyMode")) {
         if (!read_string(value, context, "dependencyMode", task.dependency_mode, error))
             return false;
@@ -472,6 +499,22 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
             return false;
         }
     }
+    if (value.has("restart")) {
+        if (!read_string(value, context, "restart", task.restart_policy, error)) return false;
+        if (task.restart_policy != "always" && task.restart_policy != "on-failure" &&
+            task.restart_policy != "never") {
+            error = context + " restart must be always, on-failure or never";
+            return false;
+        }
+    }
+    if (value.has("restartDelayMs")) {
+        long long delay = 0;
+        if (!detail::read_integer(value["restartDelayMs"], 0, 60000, delay)) {
+            error = context + " restartDelayMs must be an integer between 0 and 60000";
+            return false;
+        }
+        task.restart_delay_ms = static_cast<int>(delay);
+    }
     if (value.has("splitTests")) {
         const auto& split = value["splitTests"];
         if (!split.is_object()) {
@@ -479,7 +522,9 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
             return false;
         }
         static const std::set<std::string> split_keys = {
-            "framework", "patterns", "items", "command", "inputs", "outputs"
+            "framework", "patterns", "items", "command", "inputs", "outputs",
+            "junit", "json", "junitAggregate", "jsonAggregate",
+            "retries", "retryDelayMs"
         };
         for (const auto& item : split.object)
             if (!split_keys.count(item.first)) {
@@ -509,6 +554,30 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
                                task.split_tests_inputs, error)) return false;
         if (!read_string_array(split, context + " splitTests", "outputs",
                                task.split_tests_outputs, error)) return false;
+        if (!read_string(split, context + " splitTests", "junit",
+                         task.split_junit_template, error)) return false;
+        if (!read_string(split, context + " splitTests", "json",
+                         task.split_json_template, error)) return false;
+        if (!read_string(split, context + " splitTests", "junitAggregate",
+                         task.split_aggregate_junit, error)) return false;
+        if (!read_string(split, context + " splitTests", "jsonAggregate",
+                         task.split_aggregate_json, error)) return false;
+        if (split.has("retries")) {
+            long long retries = 0;
+            if (!detail::read_integer(split["retries"], 0, 100, retries)) {
+                error = context + " splitTests retries must be an integer between 0 and 100";
+                return false;
+            }
+            task.retries = static_cast<int>(retries);
+        }
+        if (split.has("retryDelayMs")) {
+            long long delay = 0;
+            if (!detail::read_integer(split["retryDelayMs"], 0, 60000, delay)) {
+                error = context + " splitTests retryDelayMs must be an integer between 0 and 60000";
+                return false;
+            }
+            task.retry_delay_ms = static_cast<int>(delay);
+        }
         for (auto& pattern : task.split_tests_patterns) {
             std::string normalized;
             const bool excluded = pattern_is_exclusion(pattern);
@@ -610,6 +679,7 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
                                       std::string& error) {
     auto resolve = [&](std::vector<std::string>& patterns, const std::string& context,
                        const std::string& key, bool outputs) -> bool {
+        if (patterns.empty()) return true;
         std::vector<std::string> result;
         for (const auto& item : patterns) {
             if (item.size() > 1 && item.front() == '@') {
@@ -633,6 +703,7 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
     };
     auto validate = [&](std::vector<std::string>& patterns, const std::string& context,
                         const std::string& key, bool outputs) -> bool {
+        if (patterns.empty()) return true;
         std::vector<std::string> normalized_patterns;
         for (const auto& item : patterns) {
             const bool excluded = !item.empty() && item.front() == '!';
@@ -869,7 +940,8 @@ bool parse_workspace_config(const json::Document* value, WorkspaceConfig& worksp
     }
     static const std::set<std::string> allowed = {
         "projects", "tasks", "adapter", "adapters", "packageScripts", "projectFile",
-        "resources", "boundaries", "projectCyclePolicy", "allowProjectCycles"
+        "resources", "boundaries", "projectCyclePolicy", "allowProjectCycles",
+        "sourceBoundaries"
     };
     for (const auto& item : value->object) {
         if (!allowed.count(item.first)) {
@@ -1003,6 +1075,12 @@ bool parse_workspace_config(const json::Document* value, WorkspaceConfig& worksp
             workspace.boundaries.push_back(std::move(rule));
         }
     }
+    if (value->has("sourceBoundaries")) {
+        if (!read_bool(*value, "workspace", "sourceBoundaries", workspace.source_boundaries,
+                       error)) return false;
+    } else if (!workspace.boundaries.empty()) {
+        workspace.source_boundaries = true;
+    }
     if (!read_bool(*value, "workspace", "packageScripts", workspace.package_scripts, error))
         return false;
     if (!read_string(*value, "workspace", "projectFile", workspace.project_file, error))
@@ -1060,7 +1138,7 @@ bool parse_task_table(const json::Document& table,
         } else if (!detail::parse_task_definition(name, value, task, error)) {
             return false;
         }
-        tasks[name] = std::move(task);
+        tasks.emplace(name, std::move(task));
     }
     return true;
 }

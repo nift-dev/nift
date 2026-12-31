@@ -16,7 +16,11 @@
 #include <sstream>
 #ifndef _WIN32
 #include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 #endif
 
@@ -174,6 +178,438 @@ bool same_outputs(const std::vector<OutputEntry>& a, const std::vector<OutputEnt
     return true;
 }
 
+
+#ifndef _WIN32
+struct ParsedHttpUrl {
+    std::string host;
+    int port = 80;
+    std::string path = "/";
+};
+
+bool parse_http_url(const std::string& url, ParsedHttpUrl& parsed, std::string& error) {
+    if (url.rfind("http://", 0) != 0) { error = "not a plain http URL"; return false; }
+    const std::string rest = url.substr(7);
+    const std::size_t slash = rest.find('/');
+    const std::string authority = slash == std::string::npos ? rest : rest.substr(0, slash);
+    parsed.path = slash == std::string::npos ? "/" : rest.substr(slash);
+    if (authority.empty() || authority.find('@') != std::string::npos ||
+        authority.find(' ') != std::string::npos || authority.find('\r') != std::string::npos ||
+        authority.find('\n') != std::string::npos) {
+        error = "invalid remote cache URL authority";
+        return false;
+    }
+    if (!authority.empty() && authority.front() == '[') {
+        const std::size_t close = authority.find(']');
+        if (close == std::string::npos) { error = "invalid IPv6 remote cache URL"; return false; }
+        parsed.host = authority.substr(1, close - 1);
+        if (close + 1 < authority.size()) {
+            if (authority[close + 1] != ':') { error = "invalid remote cache URL port"; return false; }
+            try { parsed.port = std::stoi(authority.substr(close + 2)); }
+            catch (...) { error = "invalid remote cache URL port"; return false; }
+        }
+    } else {
+        const std::size_t colon = authority.rfind(':');
+        if (colon != std::string::npos && authority.find(':') == colon) {
+            parsed.host = authority.substr(0, colon);
+            try {
+                parsed.port = std::stoi(authority.substr(colon + 1));
+            } catch (...) { error = "invalid remote cache URL port"; return false; }
+        } else {
+            parsed.host = authority;
+        }
+    }
+    if (parsed.host.empty() || parsed.port <= 0 || parsed.port > 65535) {
+        error = "invalid remote cache URL";
+        return false;
+    }
+    return true;
+}
+
+struct PersistentConnection {
+    int fd = -1;
+    std::string host;
+    int port = 0;
+};
+
+class PersistentHttpPool {
+public:
+    ~PersistentHttpPool() {
+        std::lock_guard<std::mutex> guard(mutex_);
+        for (auto& conn : idle_) if (conn.fd >= 0) ::close(conn.fd);
+    }
+    int acquire(const std::string& host, int port, int timeout_ms, std::string& error,
+                bool fresh = false) {
+        if (!fresh) {
+            std::lock_guard<std::mutex> guard(mutex_);
+            for (std::size_t i = 0; i < idle_.size(); ++i) {
+                if (idle_[i].host == host && idle_[i].port == port) {
+                    const int fd = idle_[i].fd;
+                    idle_.erase(idle_.begin() + static_cast<std::ptrdiff_t>(i));
+                    return fd;
+                }
+            }
+        }
+        struct addrinfo hints {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        struct addrinfo* results = nullptr;
+        const std::string port_text = std::to_string(port);
+        if (::getaddrinfo(host.c_str(), port_text.c_str(), &hints, &results) != 0 || results == nullptr) {
+            error = "cannot resolve remote cache host";
+            return -1;
+        }
+        int fd = -1;
+        for (struct addrinfo* ai = results; ai != nullptr; ai = ai->ai_next) {
+            fd = ::socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+            if (fd < 0) continue;
+            const int flags = ::fcntl(fd, F_GETFL, 0);
+            if (flags >= 0) ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+            int rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
+            if (rc != 0 && errno == EINPROGRESS) {
+                struct pollfd pfd { fd, POLLOUT, 0 };
+                const int prc = ::poll(&pfd, 1, timeout_ms);
+                if (prc > 0) {
+                    int so_error = 0;
+                    socklen_t length = sizeof(so_error);
+                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &length) == 0 && so_error == 0)
+                        rc = 0;
+                    else errno = so_error;
+                } else {
+                    errno = prc == 0 ? ETIMEDOUT : errno;
+                }
+            }
+            if (rc == 0) {
+                if (flags >= 0) ::fcntl(fd, F_SETFL, flags);
+                break;
+            }
+            ::close(fd);
+            fd = -1;
+        }
+        ::freeaddrinfo(results);
+        if (fd < 0) error = "cannot connect to remote cache server: " + std::string(std::strerror(errno));
+        return fd;
+    }
+    void release(int fd, const std::string& host, int port) {
+        if (fd < 0) return;
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (idle_.size() >= 32 || host.size() > 255) {
+            ::close(fd);
+            return;
+        }
+        PersistentConnection conn;
+        conn.fd = fd;
+        conn.host = host;
+        conn.port = port;
+        idle_.push_back(std::move(conn));
+    }
+    void discard(int fd) { if (fd >= 0) ::close(fd); }
+private:
+    std::mutex mutex_;
+    std::vector<PersistentConnection> idle_;
+};
+
+PersistentHttpPool& persistent_http_pool() {
+    static PersistentHttpPool* pool = new PersistentHttpPool();
+    return *pool;
+}
+
+struct PersistentHttpResult {
+    bool received = false;
+    long status = 0;
+    std::string error;
+};
+
+bool send_all(int fd, const char* data, std::size_t size, int timeout_ms, std::string& error) {
+    std::size_t offset = 0;
+    while (offset < size) {
+        struct pollfd pfd { fd, POLLOUT, 0 };
+        const int prc = ::poll(&pfd, 1, timeout_ms);
+        if (prc <= 0) {
+            error = prc == 0 ? "remote cache send timed out" : "remote cache send failed";
+            return false;
+        }
+        const ssize_t written = ::send(fd, data + offset, size - offset, MSG_NOSIGNAL);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) { error = "remote cache send failed"; return false; }
+        offset += static_cast<std::size_t>(written);
+    }
+    return true;
+}
+
+bool recv_more(int fd, std::string& buffer, int timeout_ms, bool& eof, std::string& error) {
+    eof = false;
+    char chunk[65536];
+    for (;;) {
+        struct pollfd pfd { fd, POLLIN, 0 };
+        const int prc = ::poll(&pfd, 1, timeout_ms);
+        if (prc == 0) { error = "remote cache receive timed out"; return false; }
+        if (prc < 0) {
+            if (errno == EINTR) continue;
+            error = "remote cache receive failed";
+            return false;
+        }
+        const ssize_t got = ::recv(fd, chunk, sizeof(chunk), 0);
+        if (got < 0 && errno == EINTR) continue;
+        if (got < 0) { error = "remote cache receive failed"; return false; }
+        if (got == 0) { eof = true; return true; }
+        buffer.append(chunk, static_cast<std::size_t>(got));
+        return true;
+    }
+}
+
+PersistentHttpResult persistent_http_request(
+    const std::string& method, const std::string& url,
+    const fs::path& output_path, const fs::path& upload_path,
+    const std::string& content_type, const std::string& token, int timeout_ms) {
+    PersistentHttpResult result;
+    ParsedHttpUrl parsed;
+    if (!parse_http_url(url, parsed, result.error)) return result;
+    std::uint64_t upload_size = 0;
+    if (method == "PUT" || method == "POST") {
+        std::error_code size_ec;
+        upload_size = fs::file_size(upload_path, size_ec);
+        if (size_ec) {
+            result.error = "cannot read remote cache upload file";
+            return result;
+        }
+    }
+    const std::string host_header = parsed.host.find(':') != std::string::npos
+        ? "[" + parsed.host + "]:" + std::to_string(parsed.port)
+        : (parsed.port == 80 ? parsed.host : parsed.host + ":" + std::to_string(parsed.port));
+    std::string request;
+    request.reserve(512);
+    request += method + " " + parsed.path + " HTTP/1.1\r\n";
+    request += "Host: " + host_header + "\r\n";
+    request += "User-Agent: nift-remote-cache/1\r\n";
+    request += "Accept: */*\r\n";
+    request += "Connection: keep-alive\r\n";
+    if (!token.empty()) request += "Authorization: Bearer " + token + "\r\n";
+    if (!content_type.empty()) request += "Content-Type: " + content_type + "\r\n";
+    if (method == "PUT" || method == "POST")
+        request += "Content-Length: " + std::to_string(upload_size) + "\r\n";
+    request += "\r\n";
+    for (int connection_attempt = 0; connection_attempt < 2; ++connection_attempt) {
+        std::string connect_error;
+        const int fd = persistent_http_pool().acquire(
+            parsed.host, parsed.port, timeout_ms, connect_error, connection_attempt > 0);
+        if (fd < 0) {
+            result.error = connect_error.empty() ? "cannot connect to remote cache server" : connect_error;
+            return result;
+        }
+        std::string send_error;
+        bool sent = send_all(fd, request.data(), request.size(), timeout_ms, send_error);
+        if (sent && (method == "PUT" || method == "POST") && upload_size > 0) {
+            std::ifstream upload(upload_path, std::ios::binary);
+            if (!upload) {
+                persistent_http_pool().discard(fd);
+                result.error = "cannot read remote cache upload file";
+                return result;
+            }
+            char chunk[65536];
+            while (sent && upload) {
+                upload.read(chunk, static_cast<std::streamsize>(sizeof(chunk)));
+                const std::streamsize got = upload.gcount();
+                if (got > 0) sent = send_all(fd, chunk, static_cast<std::size_t>(got), timeout_ms, send_error);
+            }
+            if (sent && !upload.eof()) sent = false;
+        }
+        if (!sent) {
+            persistent_http_pool().discard(fd);
+            result.error = send_error.empty() ? "cannot send remote cache request" : send_error;
+            if (connection_attempt == 0) continue;
+            return result;
+        }
+        std::string buffer;
+        bool eof = false;
+        std::string header_error;
+        bool ok = true;
+        std::size_t header_end = std::string::npos;
+        while ((header_end = buffer.find("\r\n\r\n")) == std::string::npos) {
+            bool got_eof = false;
+            if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error)) { ok = false; break; }
+            if (got_eof) { header_error = "remote cache connection closed before response"; ok = false; break; }
+        }
+        if (!ok) {
+            persistent_http_pool().discard(fd);
+            result.error = header_error;
+            if (connection_attempt == 0) continue;
+            return result;
+        }
+        const std::string header_block = buffer.substr(0, header_end);
+        buffer.erase(0, header_end + 4);
+        std::istringstream header_stream(header_block);
+        std::string status_line;
+        if (!std::getline(header_stream, status_line)) {
+            persistent_http_pool().discard(fd);
+            result.error = "invalid remote cache HTTP response";
+            if (connection_attempt == 0) continue;
+            return result;
+        }
+        if (!status_line.empty() && status_line.back() == '\r') status_line.pop_back();
+        long status = 0;
+        if (status_line.rfind("HTTP/", 0) == 0) {
+            const std::size_t space = status_line.find(' ');
+            if (space != std::string::npos) {
+                try { status = std::stol(status_line.substr(space + 1)); } catch (...) { status = 0; }
+            }
+        }
+        if (status <= 0) {
+            persistent_http_pool().discard(fd);
+            result.error = "invalid remote cache HTTP status";
+            if (connection_attempt == 0) continue;
+            return result;
+        }
+        const bool http11 = status_line.rfind("HTTP/1.1", 0) == 0;
+        long content_length = -1;
+        bool chunked = false;
+        bool connection_close = !http11;
+        std::string line;
+        while (std::getline(header_stream, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const std::size_t colon = line.find(':');
+            if (colon == std::string::npos) continue;
+            std::string name = line.substr(0, colon);
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::string value = trim(line.substr(colon + 1));
+            if (name == "content-length") {
+                try { content_length = std::stol(value); } catch (...) { content_length = -1; }
+            } else if (name == "transfer-encoding") {
+                std::transform(value.begin(), value.end(), value.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (value.find("chunked") != std::string::npos) chunked = true;
+            } else if (name == "connection") {
+                std::transform(value.begin(), value.end(), value.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (value.find("close") != std::string::npos) connection_close = true;
+                else if (value.find("keep-alive") != std::string::npos) connection_close = false;
+            }
+        }
+        std::ofstream out;
+        if (!output_path.empty()) {
+            out.open(output_path, std::ios::binary | std::ios::trunc);
+            if (!out) {
+                persistent_http_pool().discard(fd);
+                result.error = "cannot open remote cache response file";
+                return result;
+            }
+        }
+        auto write_body = [&](const char* data, std::size_t size) -> bool {
+            if (output_path.empty()) return true;
+            out.write(data, static_cast<std::streamsize>(size));
+            return bool(out);
+        };
+        bool body_ok = true;
+        bool read_to_eof = false;
+        if (method != "HEAD") {
+            if (chunked) {
+                for (;;) {
+                    std::size_t line_end = std::string::npos;
+                    while ((line_end = buffer.find("\r\n")) == std::string::npos) {
+                        bool got_eof = false;
+                        if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error) || got_eof) {
+                            body_ok = false; break;
+                        }
+                    }
+                    if (!body_ok) break;
+                    const std::string size_line = buffer.substr(0, line_end);
+                    buffer.erase(0, line_end + 2);
+                    std::size_t chunk_size = 0;
+                    try {
+                        chunk_size = static_cast<std::size_t>(
+                            std::stoull(size_line.substr(0, size_line.find(';')), nullptr, 16));
+                    } catch (...) { body_ok = false; break; }
+                    if (chunk_size == 0) {
+                        std::size_t trailer_end = std::string::npos;
+                        while (buffer.size() < 2 ||
+                               !(buffer.compare(0, 2, "\r\n") == 0)) {
+                            if ((trailer_end = buffer.find("\r\n\r\n")) != std::string::npos) break;
+                            bool got_eof = false;
+                            if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error) || got_eof) {
+                                body_ok = false; break;
+                            }
+                        }
+                        if (!body_ok) break;
+                        if (buffer.compare(0, 2, "\r\n") == 0) buffer.erase(0, 2);
+                        else if (trailer_end != std::string::npos) buffer.erase(0, trailer_end + 4);
+                        buffer.clear();
+                        break;
+                    }
+                    std::size_t remaining = chunk_size;
+                    while (remaining > 0) {
+                        while (buffer.empty()) {
+                            bool got_eof = false;
+                            if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error) || got_eof) {
+                                body_ok = false; break;
+                            }
+                        }
+                        if (!body_ok) break;
+                        const std::size_t take = std::min<std::size_t>(remaining, buffer.size());
+                        if (!write_body(buffer.data(), take)) { body_ok = false; break; }
+                        buffer.erase(0, take);
+                        remaining -= take;
+                    }
+                    if (!body_ok) break;
+                    while (buffer.size() < 2) {
+                        bool got_eof = false;
+                        if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error) || got_eof) {
+                            body_ok = false; break;
+                        }
+                    }
+                    if (!body_ok) break;
+                    if (buffer.compare(0, 2, "\r\n") != 0) { body_ok = false; break; }
+                    buffer.erase(0, 2);
+                }
+            } else if (content_length >= 0) {
+                std::uint64_t remaining = static_cast<std::uint64_t>(content_length);
+                while (remaining > 0) {
+                    while (buffer.empty()) {
+                        bool got_eof = false;
+                        if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error) || got_eof) {
+                            body_ok = false; break;
+                        }
+                    }
+                    if (!body_ok) break;
+                    const std::size_t take = static_cast<std::size_t>(
+                        std::min<std::uint64_t>(remaining, buffer.size()));
+                    if (!write_body(buffer.data(), take)) { body_ok = false; break; }
+                    buffer.erase(0, take);
+                    remaining -= take;
+                }
+            } else {
+                read_to_eof = true;
+                connection_close = true;
+                if (!buffer.empty() && !write_body(buffer.data(), buffer.size())) body_ok = false;
+                buffer.clear();
+                while (body_ok) {
+                    bool got_eof = false;
+                    if (!recv_more(fd, buffer, timeout_ms, got_eof, header_error)) { body_ok = false; break; }
+                    if (got_eof) break;
+                    if (!buffer.empty() && !write_body(buffer.data(), buffer.size())) { body_ok = false; break; }
+                    buffer.clear();
+                }
+            }
+        } else {
+            // HEAD has no body; ignore any unread buffer (should be empty).
+        }
+        if (out) out.close();
+        if (!body_ok) {
+            persistent_http_pool().discard(fd);
+            result.error = header_error.empty() ? "remote cache response body truncated" : header_error;
+            if (connection_attempt == 0) continue;
+            return result;
+        }
+        if (connection_close || read_to_eof) persistent_http_pool().discard(fd);
+        else persistent_http_pool().release(fd, parsed.host, parsed.port);
+        result.received = true;
+        result.status = status;
+        result.error.clear();
+        return result;
+    }
+    return result;
+}
+#endif
+
 } // namespace
 
 RemoteCacheClient::RemoteCacheClient(RemoteCacheSettings settings, fs::path temp_dir)
@@ -261,6 +697,61 @@ RemoteCacheClient::RequestResult RemoteCacheClient::request(
     std::error_code dir_ec;
     fs::create_directories(temp_dir_, dir_ec);
     if (dir_ec) { error = "cannot create remote cache temporary directory"; return result; }
+#ifndef _WIN32
+    const bool http_proxy_configured =
+        std::getenv("http_proxy") != nullptr || std::getenv("HTTP_PROXY") != nullptr ||
+        std::getenv("all_proxy") != nullptr || std::getenv("ALL_PROXY") != nullptr;
+    if (url.rfind("http://", 0) == 0 && !http_proxy_configured) {
+        const int max_attempts = std::max(0, settings_.retries) + 1;
+        for (int attempt = 0; attempt < max_attempts; ++attempt) {
+            if (cancel_check_ && cancel_check_()) { error = "cancelled"; return result; }
+            if ((method == "PUT" || method == "POST") && upload_path.empty()) {
+                error = method + " request missing upload path";
+                return result;
+            }
+            if (method != "GET" && method != "HEAD" && method != "PUT" && method != "POST") {
+                error = "unsupported remote cache HTTP method";
+                return result;
+            }
+            const PersistentHttpResult direct = persistent_http_request(
+                method, url, output_path, upload_path, content_type, token_,
+                std::max(1, settings_.timeout_seconds) * 1000);
+            if (direct.received) {
+                const long status = direct.status;
+                const bool transient_http = status == 408 || status == 429 || status >= 500;
+                if (!transient_http) {
+                    result.ok = true;
+                    result.status = status;
+                    return result;
+                }
+                result.status = status;
+                result.error = "remote cache HTTP " + std::to_string(status);
+            } else {
+                result.status = 0;
+                std::string detail = direct.error;
+                if (!token_.empty()) {
+                    std::size_t position = 0;
+                    while ((position = detail.find(token_, position)) != std::string::npos) {
+                        detail.replace(position, token_.size(), "[redacted]");
+                        position += 10;
+                    }
+                }
+                result.error = "remote cache transport error" +
+                               (detail.empty() ? "" : ": " + detail);
+            }
+            if (attempt + 1 < max_attempts) {
+                if (cancel_check_ && cancel_check_()) { error = "cancelled"; return result; }
+                std::this_thread::sleep_for(std::chrono::milliseconds(25 * (attempt + 1)));
+            }
+        }
+        error = result.error;
+        {
+            std::lock_guard<std::mutex> guard(stats_mutex_);
+            ++stats_.errors;
+        }
+        return result;
+    }
+#endif
     const unsigned long long sequence = request_counter_.fetch_add(1, std::memory_order_relaxed);
     fs::path auth_config;
     if (!token_.empty()) {
