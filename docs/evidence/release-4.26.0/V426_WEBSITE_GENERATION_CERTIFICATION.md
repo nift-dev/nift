@@ -39,7 +39,7 @@ Raw samples in `website_regression_1000_r2.json` show quantised 32 ms/65 ms wall
 
 ## Runtime 2.0 and existing guards
 
-No template/runtime/website build sources changed. v4.25 task suite (718), portable cross-platform suite (95 on Linux), v4.26 suite (491), `commands_smoke.sh`, `config_validation.sh` and version consistency pass. Full hosted Runtime 2.0 certification matrices and multi-million-page corpora were not re-run in this session.
+No website engine/template/parser/build sources changed; `src/nift.cpp` only adds a Linux executable-mapping trim after trace-descriptor initialization. v4.25 task suite (718), portable cross-platform suite (95 on Linux), v4.26 suite (608), `commands_smoke.sh`, `config_validation.sh` and version consistency pass. Full hosted Runtime 2.0 certification matrices and multi-million-page corpora were not re-run in this session.
 
 ## Gate summary
 
@@ -53,3 +53,10 @@ No template/runtime/website build sources changed. v4.25 task suite (718), porta
 | Runtime 2.0 full certification / multi-million-page corpora | NOT RUN this round |
 | Windows/macOS/FreeBSD/32-bit packaging | NOT RUN this round |
 | Two independent website reviews | NOT PERFORMED |
+
+
+## Round 7–8 refresh
+
+- After JSON duplicate-key optimization, task-model relocation, and release-binary stripping/executable-mapping trim, the 1000-page synthetic website still produces identical output trees (`output_tree_equality.equal: true`).
+- Paired full-build median ratio measured 0.809 in the final alternating 16-pair run and ~0.99–1.00 in earlier regression runs; targeted and noop paired medians are ~1.00 within host time-slice noise. Final paired RSS median: baseline 9,276 KiB vs candidate 9,536 KiB (+2.8%, within the 3% target); evidence JSON `website_rss_paired_r7_final.json` and `website_regression_1000_r7.json` are retained under `docs/evidence/release-4.26.0/`. Raw 32/65 ms quantisation on this shared host produces noisy per-series medians.
+- Note: `src/nift.cpp` now performs `/proc/self/maps` + `madvise` on Linux after trace-descriptor initialization; ordinary website build logic/output are unchanged but syscall counts include those startup calls. The earlier statement that no runtime sources changed applies only to the website engine/template/parser sources.

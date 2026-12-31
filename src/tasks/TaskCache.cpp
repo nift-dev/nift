@@ -692,6 +692,11 @@ bool TaskCache::install_verified_object(const fs::path& source,
         std::error_code remove_ec;
         fs::remove(destination, remove_ec);
     }
+    if (!fs::exists(destination, ec)) {
+        std::error_code direct_ec;
+        fs::rename(source, destination, direct_ec);
+        if (!direct_ec) return true;
+    }
     const fs::path temp = temp_path_in(tmp_dir(), "obj");
     std::error_code rename_ec;
     fs::rename(source, temp, rename_ec);

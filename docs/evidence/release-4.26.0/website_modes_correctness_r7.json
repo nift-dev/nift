@@ -1,0 +1,100 @@
+{
+  "modified": {
+    "baseline_v425": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "candidate_v426": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "equal_full": true,
+    "equal_noop_zero": true,
+    "equal_edited_trees": true,
+    "equal_timestamp_only": true
+  },
+  "hash": {
+    "baseline_v425": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "candidate_v426": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "equal_full": true,
+    "equal_noop_zero": true,
+    "equal_edited_trees": true,
+    "equal_timestamp_only": true
+  },
+  "hybrid": {
+    "baseline_v425": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "candidate_v426": {
+      "full_rc": 0,
+      "noop_rc": 0,
+      "noop_zero_rebuild": true,
+      "edit_rc": 0,
+      "edited_tree": [
+        200,
+        "315241adadebd52ab3d0211cb3a717213c84ee529a70c0265a0a2ac87033e5e2"
+      ],
+      "touch_rc": 0,
+      "timestamp_only_zero_rebuild": true
+    },
+    "equal_full": true,
+    "equal_noop_zero": true,
+    "equal_edited_trees": true,
+    "equal_timestamp_only": true
+  },
+  "v425_state_reused_by_v426": {
+    "rc": 0,
+    "up_to_date": true
+  },
+  "v426_state_reused_by_v425": {
+    "rc": 0,
+    "up_to_date": true
+  }
+}

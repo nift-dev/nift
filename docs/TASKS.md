@@ -806,7 +806,7 @@ If the generator reruns but produces byte-identical outputs with identical modes
 }
 ```
 
-`${VAR}` references are expanded from the environment; unset variables are an explicit error. Fingerprints include logical identity, relative paths, types, sizes, SHA-256 content, permissions, symlinks, envInputs and excluded files. Portable external inputs (default) omit the machine-specific absolute path so two machines with identical relocated trees share keys; set `portable: false` when absolute paths affect results. Directory scans and file hashes are shared across tasks within an invocation and invalidated after task execution or restoration. Directory fingerprints are exhaustive by default; explicitly supplied immutable manifests are not implemented in v4.26.
+`${VAR}` references are expanded from the environment; unset variables are an explicit error. Fingerprints include logical identity, relative paths, types, sizes, SHA-256 content, permissions, symlinks, envInputs and excluded files. Portable external inputs (default) omit the machine-specific absolute path so two machines with identical relocated trees share keys; set `portable: false` when absolute paths affect results. Directory scans and file hashes are shared across tasks within an invocation and invalidated after task execution or restoration. Directory fingerprints are exhaustive by default. Optional `manifest` + `manifestTrust` (`validate` verifies the manifest digest and listed inputs; `declared` trusts the manifest digest/declared identity) allow reusable external fingerprints; `nift external-manifest PATH --out FILE [--input PATTERN]...` generates a `nift-external-manifest-v1` manifest. Manifest paths may use `${VAR}` expansion (absolute paths are allowed for external trees); manifest entry paths are validated and escaping/unsafe entries are rejected, and SHA-256 fields must be lowercase hex.
 
 ## Named toolchains and persistent probes
 
@@ -1003,8 +1003,9 @@ The v4.25 schema (v1 manifests and task state) and key domain remain unchanged f
 ## Deferred beyond v4.26
 
 - Distributed task execution across worker machines and cross-machine cache-miss leases (duplicate cold executions are permitted and reported honestly).
-- Automatic test splitting, permanent background daemon/watch mode and managed persistent services. A bounded v4.27 design is documented in the v4.26 handover: foreground watch mode reusing the graph with debounced dynamic file sets; task-scoped services with readiness checks, named resources, timeout and process-tree cleanup; both would need dedicated cancellation/race certification before shipping.
-- Externally supplied immutable fingerprint manifests/Merkle tree acceleration, persistent HTTP connection pooling (requests currently use curl per logical request, mitigated by packed/query batch endpoints), and comprehensive ecosystem adapters beyond the initial metadata/package-script/ecosystem-manifest set.
+- Permanent background daemon/watch mode and watch-persistent services (foreground watch and per-cycle services are implemented; keeping services alive across watch cycles remains future work).
+- Persistent HTTP connection pooling (requests currently use curl per logical request, mitigated by packed/query batch endpoints), and broader ecosystem-specific framework auto-discovery (explicit `splitTests.items` covers unsupported test frameworks).
+- Hosted Linode cross-machine certification and Windows/macOS/FreeBSD/ARM/32-bit certification remain release-process work.
 - OS-enforced CPU/memory limits (scheduling declarations remain estimates/budgets).
 
 ---
@@ -1073,9 +1074,9 @@ Project files may declare `tags`, `visibility` (`public`/`internal`), `allowedDe
 
 ## Ecosystem adapters, dynamic expansion, pruning and auditing
 
-- **Adapters**: `workspace.adapter`/`adapters`/`auto` support initial discovery for JavaScript/TypeScript (npm/pnpm/Yarn/Bun metadata + package scripts), Rust/Cargo, Python/uv, Go, CMake, .NET, Maven, Gradle, sbt and Sphinx/MkDocs/Doxygen. Adapters read manifests/workspace declarations, infer internal dependencies and add standard build/test/check tasks when no workspace task templates are supplied. Conservative explicit project configuration remains the language-independent source of truth.
-- **Dynamic expansion / test splitting**: task `expand: {"items": [...]}` or `{"fromFiles": ["tests/**/*.py"]}` expands into `task#0`, `task#1`, ... parts with `{item}`, `{slug}`, `{index}` substitution and an aggregate task named `task` depending on all parts. Parts are independently scheduled/cacheable; overlapping static outputs are rejected; workspace fromFiles are project-prefixed and placeholders project-relative. `nift run task` runs the aggregate and all parts; changing one item reruns only its part. This is the explicit splitting mechanism for test suites (use `pytest {item}`, `node --test {item}`, etc.).
-- **Pruning**: `nift prune <project>... --out PATH [--json] [--force]` copies the dependency-closed workspace subset, project metadata, `${WORKSPACE_ROOT}/` files, common root manifests/lockfiles/licences and rewrites `workspace.projects` to the selected closure. Caches/VCS/node_modules are omitted. Lockfiles are copied whole (not trimmed) to preserve correctness; each reduced workspace should be built and verified against the original.
+- **Adapters**: `workspace.adapter`/`adapters`/`auto` support discovery for JavaScript/TypeScript (npm/pnpm/Yarn/Bun metadata + package scripts), Rust/Cargo, Python/uv, Go, CMake, .NET, Maven, Gradle, sbt, Sphinx, MkDocs, Doxygen, Make, Ninja and Nift websites, plus declarative custom adapters in `.nift/adapters/*.json` (`schema: nift-adapter-v1`, `name`, optional `detect`, `rootPatterns`, `manifest`, `nameField`, `dependenciesField`, `tasks`). Adapters read manifests/workspace declarations, infer internal dependencies and add standard build/test/lint/fmt/docs/package-script tasks when no workspace task templates are supplied. Persistent dev/start/serve/watch scripts are inferred with cache disabled. Conservative explicit project configuration remains the language-independent source of truth.
+- **Dynamic expansion / test splitting**: task `expand: {"items": [...]}`, `{"fromFiles": ["tests/**/*.py"]}` or `{"fromJson": "tests.json"}` expands into stable `task#<slug>` parts (deterministic hash suffix on slug collisions) with `{item}`, `{slug}`, `{index}`, `{stem}` substitution and an aggregate task named `task` depending on all parts. Parts are independently scheduled/cacheable; overlapping static outputs are rejected; workspace fromFiles/fromJson are project-prefixed and placeholders project-relative. `nift run task` runs the aggregate and all parts; changing one item reruns only its part. Framework-aware `splitTests` sugar is documented below.
+- **Pruning**: `nift prune <project>... --out PATH [--json] [--force]` copies the dependency-closed workspace subset, project metadata, `${WORKSPACE_ROOT}/` files, common root manifests/lockfiles/licences and rewrites `workspace.projects` to the selected closure. Caches/VCS/node_modules are omitted. For JavaScript workspaces `package.json` workspaces and `package-lock.json` packages are filtered to the selected dependency closure; Cargo/pyproject/go.work selected-project metadata is rewritten. Each reduced workspace should be built and verified against the original.
 - **Filesystem auditing**: `--audit-inputs`, `--audit-outputs`, `--infer-inputs` run task commands under Linux `strace -f` file syscall tracing (when available; other platforms report a diagnostic). Observed project paths are compared with declared input/output patterns; undeclared inputs/outputs are reported in JSON (`undeclared_inputs`, `undeclared_outputs`, `suggested_inputs`) and diagnostics. Inferred inputs are suggestions only and never silently alter cache keys. Auditing is observation, not sandboxing; cache hits skip command execution and therefore cannot be audited.
 - **Toolchain validation**: named toolchains support `required` (failure is a task error) and `expect` (ECMAScript-style regular expression matched against captured probe output), with persistent probe caching still keyed by declared dependencies.
 
@@ -1103,3 +1104,44 @@ Client task graph/fingerprinting/scheduling stay local; cache misses are submitt
 ## v4.27 continuation
 
 Remaining work: hosted Linode certification for website/remote/distributed benchmarks, Windows/macOS/FreeBSD/ARM/32-bit certification of the new optional features, event-driven watch backends and watch-persistent services, distributed workspace isolation/source transfer and richer worker capability/resource scheduling, dynamic filesystem dependency tracing beyond Linux strace, precise lockfile slice fingerprints, fingerprint manifests/Merkle acceleration, additional ecosystem adapters, and independent reviews.
+
+
+# v4.26 Round 7–8 extensions
+
+## Stable dynamic task identities and framework test splitting
+
+`expand.items`, `expand.fromFiles` and `expand.fromJson` generate stable expanded task ids: `task#<slug>` for plain item names and a deterministic suffix hash on slug collisions. `expand.fromJson` reads a JSON array (or an object with an `items` array) of strings or objects (`name`/`id`/`item`/`path`) from a project-relative file (including `${WORKSPACE_ROOT}/...`), records the manifest as an input, and keeps ids deterministic when items are reordered.
+
+`splitTests` is framework-aware sugar over dynamic expansion. Supported frameworks: `pytest`, `jest`, `vitest`, `playwright`, `cargo` (file-based discovery/command defaults) and `ctest`, `gtest`, `dotnet` (require explicit `items`). Options: `framework`, `patterns`, `items`, `command`, `inputs`, `outputs`. Split tasks default to cacheable unless `cache: false` is explicit; a task may use framework defaults with no command/script, otherwise it must declare exactly one of `command`/`script`. Workspace/project split patterns and inputs/outputs are project-prefixed. `expand.items` remains the generic low-level form.
+
+## Dependency modes (`dependencyMode`)
+
+Task field `dependencyMode` selects `declared` (default legacy behavior), `audit`, `strict` or `observed`:
+
+- `strict` requires complete input/output declarations; undeclared filesystem reads/writes or unavailable auditing fail the task.
+- `audit` reports undeclared reads/writes and marks the task uncacheable when observation is incomplete.
+- `observed` persists an observation contract per task, stabilizes it over two runs, adds observed inputs to the fingerprint, and refuses to cache tasks that create undeclared outputs. Missing/unsupported tracing fails safely. Non-system file accesses outside the project make the trace incomplete, so strict/observed fail closed and audit results are not cached.
+- Linux uses `strace`; other platforms report an explicit unsupported diagnostic instead of silently weakening the mode. Contract/state files live under `.nift/tasks/`.
+
+## Lockfile slices (`lockfileInputs`)
+
+`lockfileInputs` declares lockfiles whose relevant dependency slice participates in the task key. For `package-lock.json` v3, Nift maps project package names/dependencies through the lockfile workspace/package entries so an unrelated project's lockfile change does not invalidate other projects, while a relevant dependency change does. Missing lockfiles are represented by a deterministic missing marker. Workspace JavaScript tasks auto-extract `${WORKSPACE_ROOT}/package-lock.json` when applicable. `tasks --json` exposes `lockfileInputs` and `dependencyMode`.
+
+## Persistent file hashing and external fingerprint manifests
+
+Input hashing uses a persistent cache at `.nift/tasks/fingerprints/file-hashes-v1.tsv`, keyed by file identity, size, mtime, POSIX ctime (Windows change time), and mode/type. Same-size/same-mtime content edits with changed ctime invalidate correctly; cache files are disposable derived state and never delete user files. `externalInputs.<name>.manifest` + `manifestTrust` (`validate`/`declared`) reuse immutable external fingerprints; manifests include logical identity, relative paths, types, sizes, SHA-256, modes, symlinks and excluded entries, and are generated with `nift external-manifest PATH --out FILE [--input PATTERN]... [--json]`.
+
+## Graph HTML and changed-input diagnostics
+
+`nift graph --html=FILE` writes a self-contained HTML task graph (topological order, dependencies/dependants, affected highlighting); it combines with `--json` or can be used alone. Cache revalidation failures after execution now report the specific changed input/environment/toolchain/external/lockfile paths in `error` and structured `reasons`, rather than only a generic mutation message.
+
+## Adapter expansion
+
+Make and Ninja adapters infer targets/tasks from build files; the Nift website adapter exposes an inferred `build` task (`nift build --all`, cache disabled) and project metadata without affecting ordinary website builds. Custom declarative adapters are loaded from `.nift/adapters/*.json` and can be selected by `workspace.adapter` or auto-detected. Package scripts for persistent development servers are inferred with cache disabled.
+
+## Distributed hardening
+
+- Workers only receive jobs for projects authorized by their coordinator token grant; worker ids are bound to token hashes so a token cannot hijack another worker's lease; cross-token poll/complete/registration is rejected.
+- Workers send periodic lease heartbeats and renew leases for long jobs; stale or duplicate completions are rejected with 409.
+- Tasks that depend on secret environment values are forced local (`distributed-local-secret`) so secrets never leave the client host; tasks can opt out of remote execution with `"distributed": false`.
+- Workers execute in their configured checkout; untrusted code still requires containers/VMs. Remote/distributed protocols remain dependency-free Python reference implementations plus the native client.

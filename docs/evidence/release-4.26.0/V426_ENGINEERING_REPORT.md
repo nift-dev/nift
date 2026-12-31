@@ -1,4 +1,4 @@
-# Nift v4.26 — Expanded engineering report (Rounds 1–6)
+# Nift v4.26 — Expanded engineering report (Rounds 1–8)
 
 ## Functionality matrix
 
@@ -23,7 +23,8 @@
 | Profiling/trace, restore optimization, cache compatibility | Implemented + tested |
 | Hosted Linode cross-machine/website certification | BLOCKED — no Linode credentials available this session |
 | Cross-platform Windows/macOS/FreeBSD/ARM/32-bit certification | NOT RUN this session |
-| Independent external reviews | NOT PERFORMED (self-review only) |
+| Round 7–8: dependency modes/observed contracts, persistent file hashes, external manifests, lockfile slices, stable split ids/`splitTests`, JS lockfile pruning, Make/Ninja/Nift/custom adapters, graph HTML, changed-input diagnostics, distributed worker heartbeat/token binding/secret locality | Implemented + tested locally (see `V426_ROUNDS_7_14_REPORT.md`) |
+| Independent external reviews | NOT PERFORMED (self-review/subagent review only) |
 
 ## Security hardening (independent review of Round 1 findings)
 
@@ -37,7 +38,7 @@
 
 ## Correctness evidence
 
-- v4.26 suite: **491 checks passed, 0 failures** (`tests/v426_task_runner.py`, `make test-v426-task-runner`), covering Round 1 plus watch, services, strict env/secrets, queries, boundaries, adapters, expansion, pruning, audit, required/expect toolchains, distributed multi-worker/fallback/lease fencing/auth scoping and MCP.
+- v4.26 suite: **608 checks passed, 0 failures** (491 in the Round 1–6 checkpoint; see updated log) (`tests/v426_task_runner.py`, `make test-v426-task-runner`), covering Round 1 plus watch, services, strict env/secrets, queries, boundaries, adapters, expansion, pruning, audit, required/expect toolchains, distributed multi-worker/fallback/lease fencing/auth scoping and MCP.
 - v4.25 suite: **718 checks passed, 0 failures**.
 - Portable cross-platform suite: **95 checks passed, 0 failures** on Linux.
 - `commands_smoke.sh`, `config_validation.sh`, version consistency: pass.
@@ -104,3 +105,10 @@ All keys/commands are documented in `docs/TASKS.md` (v4.26 sections) and the web
 3. Independent architecture/security/website reviews by separate reviewers were not performed.
 4. Watch mode is foreground polling (no OS event backend, services restart per cycle); distributed workers assume project source checkout and trusted hosts, no isolated per-task workspace sandbox, simple FIFO scheduling; no persistent HTTP connection pooling; lockfile slices/precise dependency invalidation, fingerprint manifests/Merkle acceleration and additional adapters remain future work.
 5. Competitive Turborepo/Nx/Just/Ninja refresh not run; real Disney full publish/staging against original `/data` environments not run locally.
+
+
+## Round 7–8 continuation addendum
+
+- Test count updated: v4.26 suite **608 checks**, v4.25 suite 718, portable cross-platform 95; `test-jsonic` smoke/adversarial pass; commands/config/version checks pass.
+- Implemented observed/audit/strict dependency modes, persistent file-hash cache, external fingerprint manifests and generator, package-lock v3 slice fingerprints, stable expanded identities/`expand.fromJson`, framework `splitTests`, JS lockfile/workspace pruning, Make/Ninja/Nift/custom declarative adapters, `graph --html`, changed-input diagnostics, and distributed worker scoping/token binding/lease heartbeats/secret-local enforcement.
+- Website paired full-build time ratios remain ~1.00 (final 16-pair run 0.809 with host noise); final paired RSS evidence in `docs/evidence/release-4.26.0/website_rss_paired_r7_final.json`: baseline 9,276 KiB vs candidate 9,536 KiB (+2.8%). Release builds strip the CLI executable on GNU builds and trim speculative Linux executable mappings after trace initialization. Hosted Linode and cross-platform certification remain blocked; see `V426_ROUNDS_7_14_REPORT.md` for detailed limitations.

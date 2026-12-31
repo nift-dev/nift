@@ -27,6 +27,8 @@ struct ExternalInputDefinition {
     std::vector<std::string> env_inputs;
     bool portable = true;
     bool allow_missing = false;
+    std::string manifest;
+    std::string manifest_trust = "validate";
 };
 
 struct TaskResources {
@@ -48,11 +50,13 @@ struct TaskDefinition {
     std::map<std::string, std::string> env;
     std::vector<std::string> env_inputs;
     bool cache = false;
+    bool cache_explicit = false;
     bool portable = true;
     std::string description;
     std::vector<std::string> toolchain;
     std::vector<std::string> toolchain_refs;
     std::vector<std::string> external_inputs;
+    std::vector<std::string> lockfile_inputs;
     std::vector<std::string> exclusive_resources;
     TaskResources resources;
     // v4.26 round 2: persistent services, strict environments and expansion.
@@ -68,7 +72,17 @@ struct TaskDefinition {
     bool expand_enabled = false;
     std::vector<std::string> expand_items;
     std::vector<std::string> expand_from_files;
+    std::string expand_from_json;
+    bool split_tests_enabled = false;
+    std::string split_tests_framework;
+    std::vector<std::string> split_tests_patterns;
+    std::vector<std::string> split_tests_items;
+    std::string split_tests_command;
+    std::vector<std::string> split_tests_inputs;
+    std::vector<std::string> split_tests_outputs;
     bool aggregate_only = false;
+    bool distributed_allowed = true;
+    std::string dependency_mode = "declared";
     // Workspace expansion metadata (never part of the task fingerprint).
     std::string project_id;
     std::string project_path;

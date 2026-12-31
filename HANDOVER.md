@@ -651,3 +651,11 @@ non-publishing Release artifacts workflow dispatch with version 4.9.0 and inspec
 the actual four archives/checksums. STOP before tag/publication/Chocolatey.
 Official post-v4.9 benchmarks remain deferred; frozen `20261008-v480` and Labs
 remain untouched.
+
+
+## Round 7–8 continuation (local session)
+
+- Committed checkpoint remains `7685a015` plus uncommitted Round 7–8 changes in `dev` (TaskModel.cpp split, dependency modes, manifests/file hash cache, lockfile slices, stable splitTests, adapters, graph HTML, distributed hardening, Makefile strip + Linux executable trim).
+- Tests: v4.26 608, v4.25 718, cross-platform 95, commands/config/version/jsonic pass.
+- Reports updated: `docs/evidence/release-4.26.0/V426_ROUNDS_7_14_REPORT.md`, engineering/website reports, ReleaseNotes, docs/TASKS.md. Final evidence logs and `website_rss_paired_r7_final.json` / `website_regression_1000_r7.json` are in `docs/evidence/release-4.26.0/`.
+- Blockers: no Linode token; no Windows/macOS/FreeBSD/ARM/32-bit runners; watch-persistent services, JUnit aggregation, hosted/cross-platform certification remain future work.

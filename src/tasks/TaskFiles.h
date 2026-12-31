@@ -33,9 +33,15 @@ public:
     void store(const std::string& key, const std::string& signature,
                const std::string& sha256, std::uint64_t size);
     void clear();
+    void load(const std::filesystem::path& path);
+    bool save(const std::filesystem::path& path);
+    bool dirty() const;
+    std::size_t size() const;
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::map<std::string, CachedFileHash> entries_;
+    bool dirty_ = false;
+    std::uint64_t generation_ = 0;
 };
 
 bool collect_inputs(const std::filesystem::path& root, const TaskDefinition& task,

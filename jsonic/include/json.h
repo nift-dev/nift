@@ -12,7 +12,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <unordered_set>
 #include <utility>
 #include <type_traits>
 
@@ -203,13 +202,15 @@ public:
             parser.expect('{', "expected root JSON object");
             parser.skip_whitespace();
             bool found = false;
-            std::unordered_set<std::string> seen_keys;
+            std::vector<std::string> seen_keys;
             if (!parser.consume('}')) {
                 while (true) {
                     parser.skip_whitespace();
                     if (parser.finished() || parser.peek() != '"') parser.fail("expected quoted object key");
                     std::string key = parser.parse_string();
-                    if (!seen_keys.insert(key).second) parser.fail("duplicate object key '" + key + "'");
+                    for (const auto& existing : seen_keys)
+                        if (existing == key) parser.fail("duplicate object key '" + key + "'");
+                    seen_keys.push_back(key);
                     parser.skip_whitespace();
                     parser.expect(':', "expected ':' after object key");
                     parser.skip_whitespace();
@@ -390,18 +391,58 @@ private:
             }
         }
 
+        static std::uint64_t key_hash(std::string_view text) {
+            std::uint64_t hash = 14695981039346656037ULL;
+            for (unsigned char c : text) {
+                hash ^= c;
+                hash *= 1099511628211ULL;
+            }
+            return hash;
+        }
+
+        static void hash_insert(std::vector<std::size_t>& buckets,
+                                const std::string& key, std::size_t index) {
+            std::size_t slot = static_cast<std::size_t>(key_hash(key)) & (buckets.size() - 1);
+            while (buckets[slot] != static_cast<std::size_t>(-1))
+                slot = (slot + 1) & (buckets.size() - 1);
+            buckets[slot] = index;
+        }
+
         Document parse_object(std::size_t depth) {
             expect('{', "expected '{'");
             Document result = Document::make_object();
             result.object.reserve(4);
+            std::vector<std::size_t> buckets;
+            const bool reject_duplicates =
+                options_.duplicate_keys == DuplicateKeyPolicy::Reject;
             skip_whitespace();
             if (consume('}')) return result;
             while (true) {
                 skip_whitespace();
                 if (finished() || peek() != '"') fail("expected quoted object key");
                 std::string key = parse_string();
-                if (options_.duplicate_keys == DuplicateKeyPolicy::Reject && result.has(key))
-                    fail("duplicate object key '" + key + "'");
+                if (reject_duplicates) {
+                    if (buckets.empty() && result.object.size() < 16) {
+                        if (result.has(key)) fail("duplicate object key '" + key + "'");
+                    } else {
+                        if (buckets.empty() || (result.object.size() + 1) * 4 >= buckets.size() * 3) {
+                            std::vector<std::size_t> bigger(
+                                buckets.empty() ? 64 : buckets.size() * 2,
+                                static_cast<std::size_t>(-1));
+                            for (std::size_t index = 0; index < result.object.size(); ++index)
+                                hash_insert(bigger, result.object[index].first, index);
+                            buckets.swap(bigger);
+                        }
+                        std::size_t slot = static_cast<std::size_t>(key_hash(key)) &
+                                           (buckets.size() - 1);
+                        while (buckets[slot] != static_cast<std::size_t>(-1)) {
+                            if (result.object[buckets[slot]].first == key)
+                                fail("duplicate object key '" + key + "'");
+                            slot = (slot + 1) & (buckets.size() - 1);
+                        }
+                        buckets[slot] = result.object.size();
+                    }
+                }
                 skip_whitespace();
                 expect(':', "expected ':' after object key");
                 result.object.emplace_back(std::move(key), parse_value(depth + 1));

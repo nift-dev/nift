@@ -79,6 +79,32 @@ class Coordinator:
                     return True
         return False
 
+    def token_hash(self, token: str | None) -> str:
+        return hashlib.sha256((token or "").encode()).hexdigest()
+
+    def project_allowed(self, token: str | None, need: str, project: str) -> bool:
+        if not self.tokens:
+            return True
+        if not token:
+            return False
+        for role, namespaces in self.tokens.get(token, []):
+            if role == "rw":
+                capabilities = {"submit", "worker", "read", "write"}
+            elif role == "client":
+                capabilities = {"submit", "read", "write"}
+            elif role == "worker":
+                capabilities = {"worker", "read", "write"}
+            elif role == "ro":
+                capabilities = {"read"}
+            else:
+                continue
+            if need not in capabilities:
+                continue
+            for pattern in namespaces:
+                if pattern == "*" or fnmatch.fnmatchcase(project, pattern):
+                    return True
+        return False
+
     def expire_leases(self, now: float) -> None:
         for job in self.jobs.values():
             if job["status"] == "running" and job.get("lease_expires", 0) <= now:
@@ -176,11 +202,32 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(403, {"error": "forbidden"})
                     return
                 now = time.time()
+                caller_namespaces = []
+                for _role, patterns in coord.tokens.get(token, []):
+                    for pattern in patterns:
+                        if pattern not in caller_namespaces:
+                            caller_namespaces.append(pattern)
                 with coord.lock:
                     coord.expire_leases(now)
                     items = []
                     for worker in coord.workers.values():
-                        item = dict(worker)
+                        if coord.tokens:
+                            if worker.get("token_hash") != coord.token_hash(token):
+                                visible = False
+                                for cp in caller_namespaces:
+                                    if cp == "*":
+                                        visible = True
+                                        break
+                                    for wp in worker.get("namespaces", []):
+                                        if wp == "*" or cp == wp or fnmatch.fnmatchcase(wp, cp) or \
+                                           fnmatch.fnmatchcase(cp, wp):
+                                            visible = True
+                                            break
+                                    if visible:
+                                        break
+                                if not visible:
+                                    continue
+                        item = {k: v for k, v in worker.items() if k != "token_hash"}
                         item["online"] = now - worker.get("heartbeat", 0) <= max(10.0, coord.lease_seconds)
                         items.append(item)
                     self.send_json(200, {"workers": items})
@@ -298,6 +345,10 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     if not record or record["project"] != project:
                         self.send_json(404, {"error": "job not found"})
                         return
+                    worker = coord.workers.get(str(body.get("worker", "")))
+                    if worker is None or worker.get("token_hash") != coord.token_hash(token):
+                        self.send_json(403, {"error": "worker identity not authorised for this token"})
+                        return
                     if record["status"] != "running" or record.get("lease") != body.get("lease") or \
                        record.get("worker") != body.get("worker"):
                         self.send_json(409, {"error": "stale or invalid lease"})
@@ -321,13 +372,26 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(400, {"error": "invalid worker id"})
                     return
                 with coord.lock:
+                    existing_worker = coord.workers.get(worker_id)
+                    if existing_worker is not None and \
+                       existing_worker.get("token_hash") != coord.token_hash(token):
+                        self.send_json(403, {"error": "worker identity belongs to another credential"})
+                        return
+                    namespaces = []
+                    for _role, patterns in coord.tokens.get(token, []):
+                        for pattern in patterns:
+                            if pattern not in namespaces:
+                                namespaces.append(pattern)
                     coord.workers[worker_id] = {
                         "id": worker_id, "platform": str(body.get("platform", "")),
                         "cpus": int(body.get("cpus", 1)), "memoryMb": int(body.get("memoryMb", 0)),
                         "named": body.get("named", {}), "heartbeat": now,
+                        "token_hash": coord.token_hash(token), "namespaces": namespaces,
                         "registered": coord.workers.get(worker_id, {}).get("registered", now),
                     }
-                    self.send_json(200, {"worker": coord.workers[worker_id]})
+                    public_worker = {k: v for k, v in coord.workers[worker_id].items()
+                                     if k != "token_hash"}
+                    self.send_json(200, {"worker": public_worker})
                 return
             # Worker poll/lease
             worker_match = WORKER_RE.match(path)
@@ -339,12 +403,16 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                 with coord.lock:
                     coord.expire_leases(now)
                     worker = coord.workers.get(worker_id)
-                    if worker is not None:
-                        worker["heartbeat"] = now
+                    if worker is None or worker.get("token_hash") != coord.token_hash(token):
+                        self.send_json(403, {"error": "worker identity not authorised for this token"})
+                        return
+                    worker["heartbeat"] = now
                     platform = str(body.get("platform", ""))
                     assignment = None
                     for record in coord.jobs.values():
                         if record["status"] != "pending":
+                            continue
+                        if not coord.project_allowed(token, "worker", record["project"]):
                             continue
                         if record.get("platform") and platform and record["platform"] != platform:
                             continue
@@ -354,7 +422,38 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         record["lease_expires"] = now + coord.lease_seconds
                         assignment = record
                         break
-                    self.send_json(200, {"job": assignment})
+                    self.send_json(200, {"job": assignment, "leaseSeconds": coord.lease_seconds})
+                return
+            # Worker lease heartbeat/renewal
+            heartbeat_match = re.match(r"^/v1/workers/([A-Za-z0-9._-]+)/heartbeat$", path)
+            if heartbeat_match:
+                worker_id = heartbeat_match.group(1)
+                if not coord.authorized(token, {"worker"}):
+                    self.send_json(403, {"error": "forbidden"})
+                    return
+                with coord.lock:
+                    coord.expire_leases(now)
+                    worker = coord.workers.get(worker_id)
+                    if worker is None or worker.get("token_hash") != coord.token_hash(token):
+                        self.send_json(403, {"error": "worker identity not authorised for this token"})
+                        return
+                    worker["heartbeat"] = now
+                    project = str(body.get("project", ""))
+                    job_id = str(body.get("job", ""))
+                    lease = str(body.get("lease", ""))
+                    record = coord.jobs.get(job_id)
+                    if not record or record["project"] != project:
+                        self.send_json(404, {"error": "job not found"})
+                        return
+                    if record["status"] != "running" or record.get("worker") != worker_id or \
+                       record.get("lease") != lease:
+                        self.send_json(409, {"error": "stale or invalid lease"})
+                        return
+                    if not coord.project_allowed(token, "worker", project):
+                        self.send_json(403, {"error": "forbidden"})
+                        return
+                    record["lease_expires"] = now + coord.lease_seconds
+                    self.send_json(200, {"ok": True, "leaseExpires": record["lease_expires"]})
                 return
             self.send_json(404, {"error": "not found"})
 

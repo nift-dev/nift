@@ -1,5 +1,6 @@
 CXX ?= g++
 CC ?= cc
+STRIP ?= strip
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -pedantic -pthread
 CFLAGS ?= -std=c99 -O2 -Wall -Wextra -pedantic
 CPPFLAGS ?= -Isrc -Iinclude -Iminifypp/include -Iminifypp/src -Imarkuppp/include -Imarkuppp/vendor/cmark
@@ -146,6 +147,11 @@ $(TARGET): $(CLI_OBJECTS) $(CLI_MANIFEST) $(LIBFFI_A) tests/abi/restricted-symbo
 	@bash scripts/build/check-config.sh $(CC) -Imarkuppp/vendor/cmark $(CFLAGS) -- $(MARKUP_C_OBJECTS)
 	@bash scripts/build/check-symbol-refs.sh tests/abi/restricted-symbol-refs.txt $(CLI_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(CLI_OBJECTS) $(CLI_MANIFEST) $(LDLIBS) -o $@
+ifneq ($(OS),Windows_NT)
+	@if [ "$(notdir $(CXX))" = "g++" ] || [ "$(notdir $(CXX))" = "c++" ]; then \
+		$(STRIP) $@; \
+	fi
+endif
 
 ifeq ($(OS),Windows_NT)
 $(CLI_MANIFEST): src/build/windows-cli.rc src/build/windows-cli.manifest

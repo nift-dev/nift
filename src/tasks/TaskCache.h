@@ -50,9 +50,12 @@ struct TaskState {
     std::map<std::string, std::string> env_input_hashes;
     std::map<std::string, std::string> toolchain_hashes;
     std::map<std::string, std::string> external_hashes;
+    std::map<std::string, std::string> lockfile_hashes;
     std::map<std::string, std::string> dependencies;
     std::map<std::string, std::string> content_dependencies;
     std::map<std::string, InputEntry> inputs;
+    std::vector<std::string> observed_inputs;
+    std::vector<std::string> observed_outputs;
     std::vector<OutputEntry> outputs;
     std::string last_success_unix;
     long long last_duration_ms = 0;

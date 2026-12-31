@@ -164,6 +164,8 @@ struct TaskReport {
     std::vector<std::string> undeclared_inputs;
     std::vector<std::string> undeclared_outputs;
     std::vector<std::string> suggested_inputs;
+    std::vector<std::string> observed_inputs;
+    std::vector<std::string> observed_outputs;
     std::vector<std::string> dependencies;
     std::vector<Reason> reasons;
 };
@@ -188,9 +190,11 @@ struct Fingerprint {
     std::map<std::string, std::string> env_input_hashes;
     std::map<std::string, std::string> toolchain_hashes;
     std::map<std::string, std::string> external_hashes;
+    std::map<std::string, std::string> lockfile_hashes;
     std::map<std::string, std::string> dependencies;
     std::map<std::string, std::string> content_dependencies;
     std::map<std::string, InputEntry> inputs;
+    std::map<std::string, InputEntry> observed_inputs;
     std::uint64_t hashed_bytes = 0;
 };
 
@@ -208,6 +212,7 @@ struct RunOptions {
     std::string profile_path;
     std::string trace_path;
     std::string cache_policy;
+    std::string graph_html_path;
     long long watch_interval_ms = 300;
     long long watch_debounce_ms = 100;
     long long watch_max_runs = 0;
@@ -451,6 +456,48 @@ fs::path state_path(const fs::path& root, const std::string& task_name) {
     return root / ".nift" / "tasks" / "state" / (sha256_text(task_name) + ".json");
 }
 
+fs::path observed_contract_path(const fs::path& root, const std::string& task_name) {
+    return root / ".nift" / "tasks" / "observed" / (sha256_text(task_name) + ".json");
+}
+
+bool load_observed_contract(const fs::path& root, const std::string& task_name,
+                            std::vector<std::string>& inputs,
+                            std::vector<std::string>& outputs) {
+    inputs.clear();
+    outputs.clear();
+    const fs::path path = observed_contract_path(root, task_name);
+    json::Document document;
+    std::string error;
+    if (!load_json_file(path, document, error) || !document.is_object()) return false;
+    if (!document.has("schema") || !document["schema"].is_number() ||
+        static_cast<int>(document["schema"].num) != 1) return false;
+    auto load_array = [&](const char* key, std::vector<std::string>& target) {
+        if (!document.has(key) || !document[key].is_array()) return;
+        for (const auto& item : document[key].array)
+            if (item.is_string()) target.push_back(item.string);
+    };
+    load_array("observedInputs", inputs);
+    load_array("observedOutputs", outputs);
+    return true;
+}
+
+bool save_observed_contract(const fs::path& root, const std::string& task_name,
+                            const std::vector<std::string>& inputs,
+                            const std::vector<std::string>& outputs) {
+    json::Document document = json::Document::make_object();
+    document["schema"] = 1;
+    document["task"] = task_name;
+    json::Document input_array = json::Document::make_array();
+    for (const auto& item : inputs) input_array.push_back(item);
+    document["observedInputs"] = input_array;
+    json::Document output_array = json::Document::make_array();
+    for (const auto& item : outputs) output_array.push_back(item);
+    document["observedOutputs"] = output_array;
+    std::error_code ec;
+    fs::create_directories(observed_contract_path(root, task_name).parent_path(), ec);
+    return !ec && save_json_file(observed_contract_path(root, task_name), document);
+}
+
 json::Document output_entry_to_json(const OutputEntry& entry, bool include_mtime) {
     json::Document d = json::Document::make_object();
     d["path"] = entry.path;
@@ -548,6 +595,7 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
     load_map("envInputHashes", state.env_input_hashes);
     load_map("toolchainHashes", state.toolchain_hashes);
     load_map("externalHashes", state.external_hashes);
+    load_map("lockfileHashes", state.lockfile_hashes);
     load_map("dependencies", state.dependencies);
     load_map("contentDependencies", state.content_dependencies);
     if (d.has("inputs") && d["inputs"].is_object()) {
@@ -596,6 +644,13 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
             state.inputs[item.first] = std::move(entry);
         }
     }
+    auto load_string_array = [&](const char* key, std::vector<std::string>& target) {
+        if (!d.has(key) || !d[key].is_array()) return;
+        for (const auto& item : d[key].array)
+            if (item.is_string()) target.push_back(item.string);
+    };
+    load_string_array("observedInputs", state.observed_inputs);
+    load_string_array("observedOutputs", state.observed_outputs);
     if (d.has("outputs") && d["outputs"].is_array()) {
         for (const auto& item : d["outputs"].array) {
             OutputEntry entry;
@@ -633,6 +688,7 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
     save_map("envInputHashes", state.env_input_hashes);
     save_map("toolchainHashes", state.toolchain_hashes);
     save_map("externalHashes", state.external_hashes);
+    save_map("lockfileHashes", state.lockfile_hashes);
     save_map("dependencies", state.dependencies);
     save_map("contentDependencies", state.content_dependencies);
     json::Document inputs = json::Document::make_object();
@@ -649,6 +705,14 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
         inputs[item.first] = value;
     }
     d["inputs"] = inputs;
+    auto save_string_array = [&](const char* key, const std::vector<std::string>& values) {
+        if (values.empty()) return;
+        json::Document array = json::Document::make_array();
+        for (const auto& item : values) array.push_back(item);
+        d[key] = array;
+    };
+    save_string_array("observedInputs", state.observed_inputs);
+    save_string_array("observedOutputs", state.observed_outputs);
     json::Document outputs = json::Document::make_array();
     for (const auto& entry : state.outputs) outputs.push_back(output_entry_to_json(entry, true));
     d["outputs"] = outputs;
@@ -909,6 +973,7 @@ public:
             remote_->set_cancel_check(
                 [] { return build_cancel::active() && build_cancel::requested(); });
         }
+        load_input_hash_cache();
     }
 
     const fs::path& root() const { return root_; }
@@ -955,7 +1020,19 @@ public:
         std::lock_guard<std::mutex> guard(input_cache_mutex_);
         input_scan_cache_.clear();
         external_scan_cache_.clear();
-        file_hash_cache_.clear();
+        // File content hashes remain valid because lookups compare a metadata
+        // signature that includes ctime/change time (POSIX/Windows).
+    }
+
+    void load_input_hash_cache() {
+        file_hash_cache_.load(root_ / ".nift" / "tasks" / "fingerprints" /
+                              "file-hashes-v1.tsv");
+    }
+
+    void save_input_hash_cache() {
+        if (!options_.dry_run)
+            file_hash_cache_.save(root_ / ".nift" / "tasks" / "fingerprints" /
+                                  "file-hashes-v1.tsv");
     }
 
     struct ServiceHandle {
@@ -1196,6 +1273,15 @@ private:
             if (!current.content_dependencies.count(item.first))
                 reasons.push_back(Reason{"content-dependency-changed", {}, item.first, {}});
         }
+        for (const auto& item : current.lockfile_hashes) {
+            const auto old = previous.lockfile_hashes.find(item.first);
+            if (old == previous.lockfile_hashes.end() || old->second != item.second)
+                reasons.push_back(Reason{"lockfile-changed", item.first, {}, {}});
+        }
+        for (const auto& item : previous.lockfile_hashes) {
+            if (!current.lockfile_hashes.count(item.first))
+                reasons.push_back(Reason{"lockfile-changed", item.first, {}, {}});
+        }
         for (const auto& item : current.external_hashes) {
             const auto old = previous.external_hashes.find(item.first);
             if (old == previous.external_hashes.end() || old->second != item.second)
@@ -1410,6 +1496,132 @@ bool Runner::check_service_failures(std::string& error) const {
 #endif
     return true;
 }
+
+namespace {
+bool valid_sha256_text(const std::string& value) {
+    if (value.size() != 64) return false;
+    for (unsigned char c : value) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+}
+}
+
+namespace {
+std::string lockfile_slice_digest(const fs::path& root, const Config& config,
+                                  const TaskDefinition& task, const std::string& lockfile,
+                                  std::string& error) {
+    const fs::path path = root / lockfile;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        return sha256_text("lockfile-missing:" + lockfile);
+    }
+    const std::string filename = fs::path(lockfile).filename().string();
+    if (filename == "package-lock.json") {
+        json::Document document;
+        std::string parse_error;
+        if (load_json_file(path, document, parse_error) && document.is_object() &&
+            document.has("packages") && document["packages"].is_object()) {
+            std::string project_path;
+            if (!task.project_id.empty()) {
+                for (const auto& project : config.workspace_projects)
+                    if (project.id == task.project_id) { project_path = project.path; break; }
+            }
+            if (!project_path.empty()) {
+                const auto& packages = document["packages"].object;
+                auto find_package = [&](const std::string& key) -> const json::Document* {
+                    for (const auto& entry : packages)
+                        if (entry.first == key) return &entry.second;
+                    return nullptr;
+                };
+                const json::Document* project_entry = find_package(project_path);
+                if (project_entry != nullptr) {
+                    std::map<std::string, std::string> selected;
+                    std::deque<std::string> pending_packages;
+                    pending_packages.push_back(project_path);
+                    std::set<std::string> visited_keys;
+                    bool complete = true;
+                    while (!pending_packages.empty()) {
+                        const std::string key = pending_packages.front();
+                        pending_packages.pop_front();
+                        if (!visited_keys.insert(key).second) continue;
+                        const json::Document* entry = find_package(key);
+                        if (entry == nullptr) { complete = false; break; }
+                        selected[key] = entry->dump();
+                        if (entry->is_object() && entry->has("link") && (*entry)["link"].is_bool() &&
+                            (*entry)["link"].boolean && entry->has("resolved") &&
+                            (*entry)["resolved"].is_string()) {
+                            const std::string target = (*entry)["resolved"].string;
+                            if (find_package(target) != nullptr) pending_packages.push_back(target);
+                            else { complete = false; break; }
+                        }
+                        std::set<std::string> names;
+                        for (const char* field : {"dependencies", "devDependencies",
+                                                  "peerDependencies", "optionalDependencies"}) {
+                            if (!entry->is_object() || !entry->has(field) ||
+                                !(*entry)[field].is_object()) continue;
+                            for (const auto& dep : (*entry)[field].object) names.insert(dep.first);
+                        }
+                        for (const auto& name : names) {
+                            std::vector<std::string> candidates;
+                            std::string ancestor = key;
+                            while (true) {
+                                if (!ancestor.empty() && fs::path(ancestor).filename() != "node_modules")
+                                    candidates.push_back(ancestor + "/node_modules/" + name);
+                                const std::size_t slash = ancestor.rfind('/');
+                                if (slash == std::string::npos) break;
+                                ancestor = ancestor.substr(0, slash);
+                            }
+                            candidates.push_back("node_modules/" + name);
+                            std::string found_key;
+                            for (const auto& candidate : candidates) {
+                                if (find_package(candidate) != nullptr) {
+                                    found_key = candidate;
+                                    break;
+                                }
+                            }
+                            if (found_key.empty()) {
+                                for (const auto& candidate : packages) {
+                                    const std::string suffix = "/node_modules/" + name;
+                                    if (candidate.first.size() > suffix.size() &&
+                                        candidate.first.compare(candidate.first.size() - suffix.size(),
+                                                                suffix.size(), suffix) == 0) {
+                                        found_key = candidate.first;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!found_key.empty()) pending_packages.push_back(found_key);
+                        }
+                    }
+                    if (complete) {
+                        DigestWriter digest("nift-lockfile-slice-v1");
+                        digest.field("lockfile", filename);
+                        if (document.has("lockfileVersion") &&
+                            document["lockfileVersion"].is_number())
+                            digest.field("lockfileVersion",
+                                         std::to_string(document["lockfileVersion"].num));
+                        for (const auto& item : selected) {
+                            digest.field("path", item.first);
+                            digest.field("entry", item.second);
+                        }
+                        return digest.hex();
+                    }
+                }
+            }
+        }
+    }
+    const auto hashed = nift::crypto::sha256_file(path);
+    if (!hashed.ok()) {
+        error = "cannot hash lockfile " + lockfile;
+        return {};
+    }
+    DigestWriter digest("nift-lockfile-full-v1");
+    digest.field("lockfile", lockfile);
+    digest.field("sha256", nift::crypto::sha256_hex(hashed.digest));
+    return digest.hex();
+}
+} // namespace
 
 bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previous,
                                  bool has_previous, TaskReport& report, Fingerprint& fp,
@@ -1713,6 +1925,80 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.inputs)
         if (item.second.type == "file") fp.hashed_bytes += item.second.size;
 
+    if (task.dependency_mode == "observed" && !previous.observed_inputs.empty()) {
+        for (const auto& observed_path : previous.observed_inputs) {
+            std::string normalized;
+            if (!normalize_relative_pattern(observed_path, normalized) ||
+                normalized != observed_path || is_private_task_path(observed_path))
+                continue;
+            TaskDefinition observed_task;
+            observed_task.inputs = {observed_path};
+            std::map<std::string, InputEntry> observed_entries;
+            std::string observed_error;
+            if (!collect_inputs(root_, observed_task, observed_entries, observed_error,
+                                cache_.root(), &file_hash_cache_)) {
+                error = "cannot fingerprint observed input '" + observed_path + "': " +
+                        observed_error;
+                return false;
+            }
+            if (observed_entries.empty()) {
+                InputEntry missing;
+                missing.type = "missing";
+                fp.observed_inputs[observed_path] = missing;
+                fp.inputs[observed_path] = missing;
+            } else {
+                for (const auto& item : observed_entries) {
+                    fp.observed_inputs[item.first] = item.second;
+                    fp.inputs[item.first] = item.second;
+                }
+            }
+        }
+    }
+    for (const auto& lockfile : task.lockfile_inputs) {
+        std::string lockfile_error;
+        const std::string digest = lockfile_slice_digest(root_, config_, task, lockfile,
+                                                         lockfile_error);
+        if (!lockfile_error.empty()) {
+            error = lockfile_error;
+            return false;
+        }
+        fp.lockfile_hashes[lockfile] = digest;
+    }
+    auto external_digest = [&](const std::string& ref, const ExternalInputDefinition& def,
+                               const fs::path& external_root,
+                               const std::map<std::string, InputEntry>& entries) {
+        DigestWriter ext("nift-external-input-v1");
+        ext.field("name", ref);
+        if (!def.portable) ext.field("path", external_root.generic_string());
+        {
+            std::vector<std::string> env_names = def.env_inputs;
+            std::sort(env_names.begin(), env_names.end());
+            for (const auto& name : env_names) {
+                std::string value;
+                bool set = false;
+                const auto declared = task.env.find(name);
+                if (declared != task.env.end()) { value = declared->second; set = true; }
+                else if (const char* env = std::getenv(name.c_str())) { value = env; set = true; }
+                ext.field("envName", name);
+                if (set) { ext.field("envState", "set"); ext.field("envValue", value); }
+                else ext.field("envState", "unset");
+            }
+        }
+        if (entries.empty()) ext.field("empty", "1");
+        for (const auto& item : entries) {
+            ext.field("path", item.first);
+            ext.field("type", item.second.type);
+            ext.field_u64("mode", item.second.mode);
+            if (item.second.type == "file") {
+                ext.field_u64("size", item.second.size);
+                ext.field("sha256", item.second.sha256);
+            } else if (item.second.type == "symlink") {
+                ext.field("link", item.second.link_target);
+                ext.field("sha256", item.second.sha256);
+            }
+        }
+        return ext.hex();
+    };
     for (const auto& ref : task.external_inputs) {
         const auto found = config_.external_inputs.find(ref);
         if (found == config_.external_inputs.end()) {
@@ -1741,6 +2027,133 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         if (external_root.is_relative()) external_root = root_ / external_root;
         external_root = external_root.lexically_normal();
         std::error_code ec;
+        std::map<std::string, InputEntry> manifest_entries;
+        bool has_manifest = false;
+        if (!def.manifest.empty()) {
+            std::string manifest_path = def.manifest;
+            for (;;) {
+                const std::size_t begin = manifest_path.find("${");
+                if (begin == std::string::npos) break;
+                const std::size_t close = manifest_path.find('}', begin + 2);
+                if (close == std::string::npos) {
+                    error = "external input manifest '" + def.manifest + "' has an unterminated environment reference";
+                    return false;
+                }
+                const std::string name = manifest_path.substr(begin + 2, close - begin - 2);
+                const char* value = std::getenv(name.c_str());
+                if (value == nullptr) {
+                    error = "external input manifest references unset environment variable '" + name + "'";
+                    return false;
+                }
+                manifest_path.replace(begin, close - begin + 1, value);
+            }
+            fs::path manifest_file(manifest_path);
+            if (manifest_file.is_relative()) manifest_file = root_ / manifest_file;
+            manifest_file = manifest_file.lexically_normal();
+            json::Document manifest_doc;
+            std::string manifest_error;
+            if (!load_json_file(manifest_file, manifest_doc, manifest_error) ||
+                !manifest_doc.is_object()) {
+                error = "cannot read external input manifest '" + def.manifest + "'" +
+                        (manifest_error.empty() ? "" : ": " + manifest_error);
+                return false;
+            }
+            if (!manifest_doc.has("schema") || !manifest_doc["schema"].is_string() ||
+                manifest_doc["schema"].string != "nift-external-manifest-v1") {
+                error = "external input manifest '" + def.manifest + "' has an unsupported schema";
+                return false;
+            }
+            if (!manifest_doc.has("entries") || !manifest_doc["entries"].is_array()) {
+                error = "external input manifest '" + def.manifest + "' is missing entries";
+                return false;
+            }
+            for (const auto& item : manifest_doc["entries"].array) {
+                if (!item.is_object() || !item.has("path") || !item["path"].is_string() ||
+                    !item.has("type") || !item["type"].is_string()) {
+                    error = "external input manifest contains an invalid entry";
+                    return false;
+                }
+                InputEntry entry;
+                const std::string raw_path = item["path"].string;
+                std::string normalized;
+                if (!normalize_relative_pattern(raw_path, normalized) ||
+                    normalized != raw_path || is_private_task_path(raw_path) ||
+                    raw_path.find(".nift-task-restore-") != std::string::npos) {
+                    error = "external input manifest contains an unsafe path: " + raw_path;
+                    return false;
+                }
+                if (manifest_entries.count(raw_path)) {
+                    error = "external input manifest contains a duplicate path: " + raw_path;
+                    return false;
+                }
+                entry.type = item["type"].string;
+                if (item.has("mode")) {
+                    if (!state_integer_in_range(item["mode"], 0.0, 0777.0)) {
+                        error = "external input manifest contains an invalid mode";
+                        return false;
+                    }
+                    entry.mode = static_cast<unsigned>(item["mode"].num);
+                }
+                if (entry.type == "file") {
+                    if (!item.has("size") || !state_integer_in_range(
+                            item["size"], 0.0,
+                            static_cast<double>(std::numeric_limits<std::uint64_t>::max())) ||
+                        !item.has("sha256") || !item["sha256"].is_string() ||
+                        item["sha256"].string.size() != 64) {
+                        error = "external input manifest contains an invalid file entry";
+                        return false;
+                    }
+                    entry.size = static_cast<std::uint64_t>(item["size"].num);
+                    entry.sha256 = item["sha256"].string;
+                } else if (entry.type == "symlink") {
+                    if (!item.has("link") || !item["link"].is_string() ||
+                        item["link"].string.empty()) {
+                        error = "external input manifest contains an invalid symlink entry";
+                        return false;
+                    }
+                    entry.link_target = item["link"].string;
+                    if (item.has("sha256")) {
+                        if (!item["sha256"].is_string() ||
+                            !valid_sha256_text(item["sha256"].string)) {
+                            error = "external input manifest contains an invalid symlink digest";
+                            return false;
+                        }
+                        entry.sha256 = item["sha256"].string;
+                    }
+                } else if (entry.type != "directory") {
+                    error = "external input manifest contains an unknown entry type";
+                    return false;
+                }
+                manifest_entries[raw_path] = std::move(entry);
+            }
+            DigestWriter manifest_digest("nift-external-manifest-v1");
+            for (const auto& item : manifest_entries) {
+                manifest_digest.field("path", item.first);
+                manifest_digest.field("type", item.second.type);
+                manifest_digest.field_u64("mode", item.second.mode);
+                if (item.second.type == "file") {
+                    manifest_digest.field_u64("size", item.second.size);
+                    manifest_digest.field("sha256", item.second.sha256);
+                } else if (item.second.type == "symlink") {
+                    manifest_digest.field("link", item.second.link_target);
+                    if (!item.second.sha256.empty())
+                        manifest_digest.field("sha256", item.second.sha256);
+                }
+            }
+            const std::string computed_manifest_digest = manifest_digest.hex();
+            if (!manifest_doc.has("digest") || !manifest_doc["digest"].is_string() ||
+                manifest_doc["digest"].string != computed_manifest_digest) {
+                error = "external input manifest '" + def.manifest +
+                        "' digest mismatch or missing";
+                return false;
+            }
+            has_manifest = true;
+        }
+        if (has_manifest && def.manifest_trust == "declared") {
+            fp.external_hashes[ref] = external_digest(ref, def, external_root,
+                                                      manifest_entries);
+            continue;
+        }
         if (!fs::exists(external_root, ec)) {
             if (def.allow_missing) {
                 fp.external_hashes[ref] = sha256_text("external-missing:" + ref);
@@ -1789,39 +2202,18 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
             external_scan_cache_[scan_key] = entries;
         }
-        DigestWriter ext("nift-external-input-v1");
-        ext.field("name", ref);
-        if (!def.portable) ext.field("path", external_root.generic_string());
-        {
-            std::vector<std::string> env_names = def.env_inputs;
-            std::sort(env_names.begin(), env_names.end());
-            for (const auto& name : env_names) {
-                std::string value;
-                bool set = false;
-                const auto declared = task.env.find(name);
-                if (declared != task.env.end()) { value = declared->second; set = true; }
-                else if (const char* env = std::getenv(name.c_str())) { value = env; set = true; }
-                ext.field("envName", name);
-                if (set) { ext.field("envState", "set"); ext.field("envValue", value); }
-                else ext.field("envState", "unset");
+        const std::string current_digest = external_digest(ref, def, external_root, entries);
+        if (has_manifest) {
+            const std::string manifest_digest = external_digest(ref, def, external_root,
+                                                                manifest_entries);
+            if (manifest_digest != current_digest) {
+                error = "external input manifest '" + def.manifest +
+                        "' does not match the current external tree or environment";
+                return false;
             }
         }
-        if (entries.empty()) ext.field("empty", "1");
-        for (const auto& item : entries) {
-            ext.field("path", item.first);
-            ext.field("type", item.second.type);
-            ext.field_u64("mode", item.second.mode);
-            if (item.second.type == "file") {
-                ext.field_u64("size", item.second.size);
-                ext.field("sha256", item.second.sha256);
-            } else if (item.second.type == "symlink") {
-                ext.field("link", item.second.link_target);
-                ext.field("sha256", item.second.sha256);
-            }
-        }
-        fp.external_hashes[ref] = ext.hex();
+        fp.external_hashes[ref] = current_digest;
     }
-
     report.input_ms += elapsed_ms(input_start);
     {
         DigestWriter config("nift-task-config-v1");
@@ -1846,6 +2238,12 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         if (!task.external_inputs.empty()) {
             for (const auto& ref : task.external_inputs)
                 config.field("externalInput", ref);
+        }
+        if (task.dependency_mode != "declared")
+            config.field("dependencyMode", task.dependency_mode);
+        if (!task.lockfile_inputs.empty()) {
+            for (const auto& lockfile : task.lockfile_inputs)
+                config.field("lockfileInput", lockfile);
         }
         fp.config_sha = config.hex();
     }
@@ -1882,6 +2280,8 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.env_input_hashes) key_digest.field("envInput:" + item.first, item.second);
     for (const auto& item : fp.toolchain_hashes) key_digest.field("toolchain:" + item.first, item.second);
     for (const auto& item : fp.external_hashes) key_digest.field("ext:" + item.first, item.second);
+    for (const auto& item : fp.lockfile_hashes)
+        key_digest.field("lockfile:" + item.first, item.second);
     for (const auto& item : fp.dependencies) key_digest.field("dep:" + item.first, item.second);
     for (const auto& item : fp.content_dependencies)
         key_digest.field("depContent:" + item.first, item.second);
@@ -1916,6 +2316,8 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
 EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                 long long queue_ms) {
     const TaskDefinition& task = *node.definition;
+    const bool strict_dependency_mode = task.dependency_mode == "strict";
+    const bool observed_dependency_mode = task.dependency_mode == "observed";
     auto build_chain = [&]() {
         std::vector<std::string> reversed;
         std::set<std::string> seen;
@@ -2139,6 +2541,13 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         diagnostic("ignoring invalid task state for '" + node.name + "': " + state_error);
         has_previous = false;
     }
+    if (observed_dependency_mode) {
+        std::vector<std::string> contract_inputs, contract_outputs;
+        if (load_observed_contract(root_, node.name, contract_inputs, contract_outputs)) {
+            previous_state.observed_inputs = std::move(contract_inputs);
+            previous_state.observed_outputs = std::move(contract_outputs);
+        }
+    }
 
     Fingerprint fp;
     std::string fingerprint_error;
@@ -2147,7 +2556,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     if (is_cancelled())
         return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
 
-    const bool incremental_eligible = task.cache || !task.outputs.empty() || !task.inputs.empty();
+    const bool incremental_eligible = !strict_dependency_mode &&
+        (task.cache || !task.outputs.empty() || !task.inputs.empty());
     bool state_outputs_valid = false;
     if (has_previous && previous_state.key == fp.key) {
         std::string reason_path, reason_type;
@@ -2211,7 +2621,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         return valid;
     };
 
-    const bool cache_lookup = task.cache && cache_enabled_ && !options_.force && runtime_.local_read;
+    const bool cache_lookup = task.cache && cache_enabled_ && !options_.force &&
+                              runtime_.local_read && !strict_dependency_mode;
     if (options_.dry_run) {
         std::string action = "execute";
         std::string status = "cache-miss";
@@ -2249,7 +2660,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
 
     FileLock key_lock;
     bool key_held = false;
-    bool use_cache = task.cache && cache_enabled_;
+    bool use_cache = task.cache && cache_enabled_ && !strict_dependency_mode;
     auto cancelled_cb = [] { return build_cancel::active() && build_cancel::requested(); };
     auto mark_failed = [&](const std::string& message, int code, const std::string& status) {
         if (use_cache && key_held && runtime_.local_write) {
@@ -2320,9 +2731,12 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.env_input_hashes = fp.env_input_hashes;
         state.toolchain_hashes = fp.toolchain_hashes;
         state.external_hashes = fp.external_hashes;
+        state.lockfile_hashes = fp.lockfile_hashes;
         state.dependencies = fp.dependencies;
         state.content_dependencies = fp.content_dependencies;
         state.inputs = fp.inputs;
+        state.observed_inputs = previous_state.observed_inputs;
+        state.observed_outputs = previous_state.observed_outputs;
         state.outputs = manifest.outputs;
         refresh_output_signatures(root_, state.outputs);
         state.last_success_unix = std::to_string(unix_seconds());
@@ -2668,6 +3082,29 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     ProcessResult result;
     bool distributed_executed = false;
     if (options_.distributed) {
+        bool secret_dependency = !task.env_secret.empty();
+        if (!secret_dependency) {
+            for (const auto& name : config_.task_env_secrets) {
+                if (task.env.count(name) || std::find(task.env_inputs.begin(),
+                                                      task.env_inputs.end(), name) !=
+                                              task.env_inputs.end()) {
+                    secret_dependency = true;
+                    break;
+                }
+            }
+        }
+        if (!task.distributed_allowed) {
+            diagnostic("task '" + node.name + "' disables distributed execution; executing locally");
+            out.report.reasons.push_back(Reason{"distributed-disabled", {}, {}, {}});
+        } else if (task.dependency_mode != "declared") {
+            diagnostic("task '" + node.name + "' uses dependencyMode '" + task.dependency_mode +
+                       "'; executing locally for filesystem auditing");
+            out.report.reasons.push_back(Reason{"distributed-local-dependency-mode", {}, {}, {}});
+        } else if (secret_dependency) {
+            diagnostic("task '" + node.name +
+                       "' uses secret environment variables; executing locally instead of distributed execution");
+            out.report.reasons.push_back(Reason{"distributed-local-secret", {}, {}, {}});
+        } else {
         std::string coordinator_url = options_.coordinator_url.empty()
             ? config_.task_coordinator_url : options_.coordinator_url;
         if (coordinator_url.empty()) {
@@ -2872,12 +3309,13 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                 }
             }
         }
+        }
     }
     bool audit_active = false;
     fs::path audit_log;
     if (!distributed_executed) {
         const bool audit_requested = options_.audit_inputs || options_.audit_outputs ||
-                                     options_.infer_inputs;
+                                     options_.infer_inputs || task.dependency_mode != "declared";
         if (audit_requested) {
 #ifndef _WIN32
             std::string strace_path;
@@ -2903,6 +3341,12 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             diagnostic("filesystem auditing is not implemented on Windows in this candidate; running without audit");
 #endif
         }
+        if (audit_requested && !audit_active &&
+            (strict_dependency_mode || observed_dependency_mode)) {
+            return finish_failure("dependencyMode '" + task.dependency_mode +
+                                  "' requires filesystem dependency auditing, but the audit mechanism is unavailable",
+                                  1, "failed");
+        }
     }
     const Clock::time_point execute_start = Clock::now();
     if (!distributed_executed) {
@@ -2911,17 +3355,39 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     clear_input_caches();
     const long long execute_ms = elapsed_ms(execute_start);
     out.report.execute_ms = execute_ms;
+    bool audit_incomplete = false;
+    bool observed_contract_changed = false;
+    bool observed_unsafe = false;
+    bool strict_violation = false;
     if (audit_active) {
         std::ifstream audit_in(audit_log);
         std::set<std::string> undeclared_inputs, undeclared_outputs;
-        std::regex syscall_re(R"(^[0-9]+\s+([A-Za-z0-9_]+)\()");
+        std::set<std::string> all_inputs, all_outputs;
+        std::regex syscall_re(R"(^([0-9]+)\s+([A-Za-z0-9_]+)\()");
         std::regex quoted_re(R"(\"([^\"]*)\")");
+        std::regex return_pid_re(R"(=\s+([0-9]+)\s*$)");
+        std::regex success_re(R"(=\s+0\s*$)");
         std::string line;
         const fs::path task_cwd = spec.cwd.empty() ? root_ : spec.cwd;
+        std::map<long long, fs::path> pid_cwds;
         while (std::getline(audit_in, line)) {
             std::smatch syscall_match;
             if (!std::regex_search(line, syscall_match, syscall_re)) continue;
-            const std::string syscall = syscall_match[1].str();
+            long long pid = 0;
+            try { pid = std::stoll(syscall_match[1].str()); } catch (...) { pid = 0; }
+            const std::string syscall = syscall_match[2].str();
+            if (!pid_cwds.count(pid)) pid_cwds[pid] = task_cwd;
+            if (syscall == "clone" || syscall == "fork" || syscall == "vfork" ||
+                syscall == "clone3") {
+                std::smatch child_match;
+                if (std::regex_search(line, child_match, return_pid_re)) {
+                    try {
+                        const long long child = std::stoll(child_match[1].str());
+                        if (child > 0 && !pid_cwds.count(child)) pid_cwds[child] = pid_cwds[pid];
+                    } catch (...) {}
+                }
+                continue;
+            }
             const bool is_open = syscall == "open" || syscall == "openat" ||
                                  syscall == "openat2" || syscall == "creat";
             bool writes = syscall == "creat" || syscall == "rename" || syscall == "renameat" ||
@@ -2937,27 +3403,56 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                          line.find("O_TRUNC") != std::string::npos;
                 writes = write_flags || syscall == "creat";
             }
-            const bool reads = !writes && (is_open || syscall == "stat" || syscall == "lstat" ||
-                                           syscall == "newfstatat" || syscall == "access" ||
-                                           syscall == "faccessat" || syscall == "readlink" ||
-                                           syscall == "readlinkat" || syscall == "chdir");
-            if (!writes && !reads) continue;
+            const bool is_chdir = syscall == "chdir" || syscall == "fchdir";
+            const bool reads = !writes && !is_chdir &&
+                (is_open || syscall == "stat" || syscall == "lstat" ||
+                 syscall == "newfstatat" || syscall == "statx" || syscall == "access" ||
+                 syscall == "faccessat" || syscall == "faccessat2" ||
+                 syscall == "readlink" || syscall == "readlinkat");
+            if (!writes && !reads && !is_chdir) continue;
+            if (line.find("= -1 ENOENT") != std::string::npos) continue;
+            const fs::path current_cwd = pid_cwds.count(pid) ? pid_cwds[pid] : task_cwd;
             for (std::sregex_iterator it(line.begin(), line.end(), quoted_re), end;
                  it != end; ++it) {
                 const std::string raw_path = (*it)[1].str();
                 if (raw_path.empty() || raw_path.find('\0') != std::string::npos) continue;
                 fs::path path(raw_path);
-                if (path.is_relative()) path = task_cwd / path;
+                if (path.is_relative()) path = current_cwd / path;
                 path = path.lexically_normal();
-                if (!filesystem::path_within(root_, path)) continue;
+                if (is_chdir) {
+                    if (std::regex_search(line, success_re)) pid_cwds[pid] = path;
+                    continue;
+                }
+                if (!filesystem::path_within(root_, path) && path != root_) {
+                    const std::string absolute = path.generic_string();
+                    const bool system_path =
+                        absolute == "/" ||
+                        absolute.rfind("/usr/", 0) == 0 || absolute == "/usr" ||
+                        absolute.rfind("/lib/", 0) == 0 || absolute == "/lib" ||
+                        absolute.rfind("/lib64/", 0) == 0 || absolute == "/lib64" ||
+                        absolute.rfind("/bin/", 0) == 0 || absolute == "/bin" ||
+                        absolute.rfind("/sbin/", 0) == 0 || absolute == "/sbin" ||
+                        absolute.rfind("/etc/", 0) == 0 || absolute == "/etc" ||
+                        absolute.rfind("/proc/", 0) == 0 || absolute == "/proc" ||
+                        absolute.rfind("/dev/", 0) == 0 || absolute == "/dev" ||
+                        absolute.rfind("/sys/", 0) == 0 || absolute == "/sys";
+                    std::error_code dir_ec;
+                    if (!system_path && !fs::is_directory(path, dir_ec)) {
+                        audit_incomplete = true;
+                        undeclared_inputs.insert(absolute);
+                    }
+                    continue;
+                }
                 const std::string relative = path.lexically_relative(root_).generic_string();
                 if (relative.empty() || is_private_task_path(relative)) continue;
                 if (filesystem::path_within(path, cache_.root())) continue;
                 if (writes) {
+                    all_outputs.insert(relative);
                     if (!output_path_allowed(task.outputs, relative))
                         undeclared_outputs.insert(relative);
                 } else if (reads) {
                     if (task.is_script() && relative == task.script) continue;
+                    all_inputs.insert(relative);
                     if (input_paths_for_task(task.inputs, relative)) continue;
                     if (output_path_allowed(task.outputs, relative)) continue;
                     undeclared_inputs.insert(relative);
@@ -2965,10 +3460,25 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             }
         }
         audit_in.close();
+        std::error_code size_ec;
+        const auto audit_size = fs::file_size(audit_log, size_ec);
+        if (size_ec || audit_size == 0) {
+            audit_incomplete = true;
+        } else {
+            std::ifstream tail_in(audit_log, std::ios::binary);
+            if (tail_in) {
+                tail_in.seekg(static_cast<std::streamoff>(audit_size - 1));
+                char last = '\n';
+                tail_in.get(last);
+                if (last != '\n') audit_incomplete = true;
+            }
+        }
         std::error_code audit_ec;
         fs::remove(audit_log, audit_ec);
         out.report.undeclared_inputs.assign(undeclared_inputs.begin(), undeclared_inputs.end());
         out.report.undeclared_outputs.assign(undeclared_outputs.begin(), undeclared_outputs.end());
+        out.report.observed_inputs.assign(all_inputs.begin(), all_inputs.end());
+        out.report.observed_outputs.assign(all_outputs.begin(), all_outputs.end());
         if (!out.report.undeclared_inputs.empty())
             diagnostic("task '" + node.name + "' observed undeclared inputs: " +
                        [&]() {
@@ -3002,8 +3512,18 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                            return joined;
                        }());
         }
+        if (audit_incomplete)
+            diagnostic("filesystem audit trace for '" + node.name + "' was incomplete");
+        if (strict_dependency_mode &&
+            (audit_incomplete || !undeclared_inputs.empty() || !undeclared_outputs.empty())) {
+            strict_violation = true;
+        }
+        if (observed_dependency_mode) {
+            observed_unsafe = !undeclared_outputs.empty();
+            observed_contract_changed =
+                out.report.observed_inputs != previous_state.observed_inputs;
+        }
     }
-
     bool stdout_truncated = false, stderr_truncated = false;
     out.report.stdout_log = redact_secrets_copy(
         read_log_capture(stdout_path, kLogCaptureLimit, stdout_truncated), secret_values);
@@ -3029,6 +3549,28 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         const int code = result.exit_code > 0 ? result.exit_code : 1;
         return mark_failed(message, code, "failed");
     }
+    if (strict_violation) {
+        std::string detail;
+        if (audit_incomplete) detail = "incomplete audit trace";
+        if (!out.report.undeclared_inputs.empty()) {
+            if (!detail.empty()) detail += "; ";
+            detail += "undeclared inputs: ";
+            for (std::size_t i = 0; i < out.report.undeclared_inputs.size(); ++i) {
+                if (i) detail += ", ";
+                detail += out.report.undeclared_inputs[i];
+            }
+        }
+        if (!out.report.undeclared_outputs.empty()) {
+            if (!detail.empty()) detail += "; ";
+            detail += "undeclared outputs: ";
+            for (std::size_t i = 0; i < out.report.undeclared_outputs.size(); ++i) {
+                if (i) detail += ", ";
+                detail += out.report.undeclared_outputs[i];
+            }
+        }
+        return mark_failed("strict dependency contract violation for '" + node.name +
+                           "': " + detail, 1, "failed");
+    }
     // Revalidate the complete fingerprint after execution: an input, script or
     // environment change racing with the task must not publish a mismatched
     // result under the pre-execution key.
@@ -3040,9 +3582,61 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                  recheck_fp, recheck_error))
             return mark_failed("cannot revalidate task inputs after execution: " + recheck_error,
                                1, "failed");
-        if (recheck_fp.key != fp.key)
-            return mark_failed("task inputs changed during execution; result not cached",
-                               1, "failed");
+        if (recheck_fp.key != fp.key) {
+            std::vector<std::string> changed;
+            for (const auto& item : recheck_fp.inputs) {
+                const auto old = fp.inputs.find(item.first);
+                if (old == fp.inputs.end())
+                    changed.push_back("input-added " + item.first);
+                else if (old->second.type != item.second.type ||
+                         old->second.size != item.second.size ||
+                         old->second.sha256 != item.second.sha256 ||
+                         old->second.link_target != item.second.link_target ||
+                         old->second.mode != item.second.mode)
+                    changed.push_back("input-changed " + item.first);
+            }
+            for (const auto& item : fp.inputs)
+                if (!recheck_fp.inputs.count(item.first))
+                    changed.push_back("input-removed " + item.first);
+            for (const auto& item : recheck_fp.env_hashes) {
+                const auto old = fp.env_hashes.find(item.first);
+                if (old == fp.env_hashes.end() || old->second != item.second)
+                    changed.push_back("environment-changed " + item.first);
+            }
+            for (const auto& item : recheck_fp.env_input_hashes) {
+                const auto old = fp.env_input_hashes.find(item.first);
+                if (old == fp.env_input_hashes.end() || old->second != item.second)
+                    changed.push_back("env-input-changed " + item.first);
+            }
+            for (const auto& item : recheck_fp.toolchain_hashes) {
+                const auto old = fp.toolchain_hashes.find(item.first);
+                if (old == fp.toolchain_hashes.end() || old->second != item.second)
+                    changed.push_back("toolchain-changed " + item.first);
+            }
+            for (const auto& item : recheck_fp.external_hashes) {
+                const auto old = fp.external_hashes.find(item.first);
+                if (old == fp.external_hashes.end() || old->second != item.second)
+                    changed.push_back("external-input-changed " + item.first);
+            }
+            for (const auto& item : recheck_fp.lockfile_hashes) {
+                const auto old = fp.lockfile_hashes.find(item.first);
+                if (old == fp.lockfile_hashes.end() || old->second != item.second)
+                    changed.push_back("lockfile-changed " + item.first);
+            }
+            std::string detail;
+            for (const auto& item : changed) {
+                if (!detail.empty()) detail += ", ";
+                detail += item;
+                const std::size_t space = item.find(' ');
+                out.report.reasons.push_back(Reason{
+                    space == std::string::npos ? item : item.substr(0, space),
+                    space == std::string::npos ? std::string() : item.substr(space + 1),
+                    {}, {}});
+            }
+            if (detail.empty()) detail = "task fingerprint changed during execution";
+            return mark_failed("task inputs changed during execution: " + detail +
+                               "; result not cached", 1, "failed");
+        }
     }
 
     const Clock::time_point collect_start = Clock::now();
@@ -3114,12 +3708,46 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     }
 
+    if (observed_dependency_mode && !audit_incomplete && !observed_unsafe) {
+        save_observed_contract(root_, node.name, out.report.observed_inputs,
+                               out.report.observed_outputs);
+    }
+    if (observed_dependency_mode &&
+        (observed_contract_changed || audit_incomplete || observed_unsafe)) {
+        if (!audit_incomplete) {
+            if (!save_observed_contract(root_, node.name, out.report.observed_inputs,
+                                        out.report.observed_outputs))
+                diagnostic("cannot persist observed dependency contract for '" + node.name + "'");
+        }
+        if (observed_unsafe)
+            diagnostic("observed task '" + node.name +
+                       "' wrote undeclared outputs; result not cached");
+        remove_task_state(root_, node.name);
+        out.report.status = "executed";
+        out.report.action = "execute";
+        out.report.source = distributed_executed ? "distributed-worker" : "execution";
+        out.report.exit_code = 0;
+        out.report.duration_ms = elapsed();
+        out.report.success = true;
+        out.success = true;
+        out.result_fingerprint = result_fingerprint_from_outputs(fp.key, outputs) + ":observed";
+        out.content_fingerprint = content_fingerprint_from_outputs(outputs) + ":observed";
+        return out;
+    }
     bool manifest_published = false;
+    const bool audit_uncacheable = task.dependency_mode == "audit" && audit_incomplete;
+    if (audit_uncacheable) {
+        out.report.cacheable = false;
+        out.report.reasons.push_back(Reason{"audit-incomplete", {}, {}, {}});
+        diagnostic("dependencyMode 'audit' trace for '" + node.name +
+                   "' was incomplete; result not cached");
+    }
     const bool want_local_publish = task.cache && use_cache && key_held &&
-                                    publish_lock_held && runtime_.local_write && !is_cancelled();
+                                    publish_lock_held && runtime_.local_write && !is_cancelled() &&
+                                    !audit_uncacheable;
     const bool want_remote_publish = task.cache && cache_enabled_ && key_held && remote_ &&
                                      remote_->write_enabled() && !remote_manifest_rejected &&
-                                     !is_cancelled();
+                                     !is_cancelled() && !audit_uncacheable;
     if (want_local_publish || want_remote_publish) {
         const Clock::time_point publish_start = Clock::now();
         CacheManifest manifest;
@@ -3222,6 +3850,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     }
 
     if (task.cache || !task.inputs.empty() || !task.outputs.empty()) {
+        if (audit_uncacheable) {
+            remove_task_state(root_, node.name);
+        } else {
         if (is_cancelled()) {
             if (manifest_published) invalidate_entry();
             return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -3240,15 +3871,24 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.env_input_hashes = fp.env_input_hashes;
         state.toolchain_hashes = fp.toolchain_hashes;
         state.external_hashes = fp.external_hashes;
+        state.lockfile_hashes = fp.lockfile_hashes;
         state.dependencies = fp.dependencies;
         state.content_dependencies = fp.content_dependencies;
         state.inputs = fp.inputs;
+        if (observed_dependency_mode) {
+            state.observed_inputs = out.report.observed_inputs;
+            state.observed_outputs = out.report.observed_outputs;
+        } else {
+            state.observed_inputs = previous_state.observed_inputs;
+            state.observed_outputs = previous_state.observed_outputs;
+        }
         state.outputs = outputs;
         refresh_output_signatures(root_, state.outputs);
         state.last_success_unix = std::to_string(unix_seconds());
         state.last_duration_ms = execute_ms;
         std::string state_write_error;
         if (!write_task_state(root_, state, state_write_error)) diagnostic(state_write_error);
+        }
     }
     if (is_cancelled()) {
         if (manifest_published) invalidate_entry();
@@ -3329,6 +3969,16 @@ json::Document report_to_json(const TaskReport& report) {
         json::Document array = json::Document::make_array();
         for (const auto& item : report.suggested_inputs) array.push_back(item);
         d["suggested_inputs"] = array;
+    }
+    if (!report.observed_inputs.empty()) {
+        json::Document array = json::Document::make_array();
+        for (const auto& item : report.observed_inputs) array.push_back(item);
+        d["observed_inputs"] = array;
+    }
+    if (!report.observed_outputs.empty()) {
+        json::Document array = json::Document::make_array();
+        for (const auto& item : report.observed_outputs) array.push_back(item);
+        d["observed_outputs"] = array;
     }
     d["schema_version"] = 2;
     json::Document deps = json::Document::make_array();
@@ -3501,6 +4151,11 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
             if (arg == "--all-projects") { options.all_projects = true; continue; }
             if (arg == "--staged") { options.affected_staged = true; continue; }
             if (arg == "--unstaged") { options.affected_unstaged = true; continue; }
+            if (arg.rfind("--html=", 0) == 0) {
+                options.graph_html_path = arg.substr(7);
+                if (options.graph_html_path.empty()) { error = "--html requires a path"; return false; }
+                continue;
+            }
             if (arg == "--profile") { options.profile = true; continue; }
             if (arg.rfind("--profile=", 0) == 0) {
                 options.profile = true;
@@ -3891,6 +4546,14 @@ int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) 
                 json::Document outputs = json::Document::make_array();
                 for (const auto& output : task.outputs) outputs.push_back(output);
                 item["outputs"] = outputs;
+                if (!task.lockfile_inputs.empty()) {
+                    json::Document lockfiles = json::Document::make_array();
+                    for (const auto& lockfile : task.lockfile_inputs) lockfiles.push_back(lockfile);
+                    item["lockfileInputs"] = lockfiles;
+                }
+                if (task.dependency_mode != "declared")
+                    item["dependencyMode"] = task.dependency_mode;
+                item["distributed"] = task.distributed_allowed;
                 if (!task.cwd.empty()) item["cwd"] = task.cwd;
                 json::Document env = json::Document::make_array();
                 for (const auto& env_item : task.env) env.push_back(env_item.first);
@@ -4740,6 +5403,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             runner.diagnostic(service_failure);
     }
     runner.stop_services();
+    runner.save_input_hash_cache();
 
     std::vector<TaskReport> reports;
     reports.reserve(graph.topo_order.size());
@@ -5573,6 +6237,60 @@ int run_graph_command(int argc, char** argv) {
         console::error(graph.error);
         return 1;
     }
+    if (!options.graph_html_path.empty()) {
+        fs::path html_path(options.graph_html_path);
+        if (html_path.is_relative()) html_path = root / html_path;
+        std::string html = "<!doctype html><html><head><meta charset=\"utf-8\">"
+                           "<title>Nift task graph</title><style>body{font-family:system-ui,sans-serif;"
+                           "margin:2rem;background:#111;color:#eee}h1{font-size:1.2rem}"
+                           "code{color:#9fe}li{margin:.25rem 0}.affected{color:#ffb86c}</style></head><body>"
+                           "<h1>Nift task graph</h1><ul id=\"graph\"></ul><script>const graph=";
+        json::Document graph_doc = json::Document::make_array();
+        for (int index : graph.topo_order) {
+            const auto& node = graph.nodes[static_cast<std::size_t>(index)];
+            json::Document item = json::Document::make_object();
+            item["name"] = node.name;
+            json::Document deps = json::Document::make_array();
+            for (const auto& dep : node.deps) deps.push_back(dep);
+            item["dependsOn"] = deps;
+            json::Document dependants = json::Document::make_array();
+            for (const auto& dep : node.dependents) dependants.push_back(dep);
+            item["dependants"] = dependants;
+            item["affected"] = options.affected ? affected_tasks.count(node.name) != 0 : true;
+            graph_doc.push_back(item);
+        }
+        html += graph_doc.dump();
+        std::string graph_json = graph_doc.dump();
+        std::string escaped_json;
+        escaped_json.reserve(graph_json.size());
+        for (char c : graph_json) {
+            if (c == '<') escaped_json += "\\u003c";
+            else if (c == '>') escaped_json += "\\u003e";
+            else if (c == '&') escaped_json += "\\u0026";
+            else escaped_json.push_back(c);
+        }
+        html += escaped_json;
+        html += ";const list=document.getElementById('graph');"
+                "for(const n of graph){const li=document.createElement('li');"
+                "if(n.affected)li.className='affected';"
+                "const code=document.createElement('code');code.textContent=n.name;"
+                "li.appendChild(code);"
+                "if(n.dependsOn.length)li.appendChild(document.createTextNode(' -> '+n.dependsOn.join(', ')));"
+                "if(n.dependants.length)li.appendChild(document.createTextNode(' (dependants: '+n.dependants.join(', ')+')'));"
+                "list.appendChild(li);}"
+                "</script></body></html>\n";
+        std::error_code html_ec;
+        if (!html_path.parent_path().empty())
+            fs::create_directories(html_path.parent_path(), html_ec);
+        if (!filesystem::write_file(html_path.string(), html)) {
+            console::error("cannot write task graph HTML to " + html_path.generic_string());
+            return 1;
+        }
+        if (!options.json) {
+            std::cout << "wrote task graph HTML to " << html_path.generic_string() << "\n";
+            return 0;
+        }
+    }
     if (options.json) {
         json::Document document = json::Document::make_object();
         document["schema_version"] = 2;
@@ -5754,6 +6472,246 @@ void copy_workspace_root_pattern(const fs::path& root, const fs::path& out,
 }
 } // namespace
 
+namespace {
+void rewrite_pruned_root_manifests(const fs::path& root, const fs::path& out,
+                                   const std::vector<std::string>& selected_paths,
+                                   std::vector<std::string>& warnings) {
+    std::error_code ec;
+    // JavaScript workspaces + package-lock v2/v3 closure pruning.
+    const fs::path package_json = out / "package.json";
+    if (fs::is_regular_file(package_json, ec)) {
+        json::Document document;
+        std::string error;
+        if (load_json_file(package_json, document, error) && document.is_object() &&
+            document.has("workspaces")) {
+            json::Document paths = json::Document::make_array();
+            for (const auto& path : selected_paths) paths.push_back(path);
+            auto& workspaces = document["workspaces"];
+            if (workspaces.is_array()) workspaces = paths;
+            else if (workspaces.is_object() && workspaces.has("packages")) workspaces["packages"] = paths;
+            save_json_file(package_json, document);
+        }
+        const fs::path lockfile = out / "package-lock.json";
+        if (fs::is_regular_file(lockfile, ec)) {
+            json::Document lock;
+            std::string lock_error;
+            if (load_json_file(lockfile, lock, lock_error) && lock.is_object() &&
+                lock.has("packages") && lock["packages"].is_object()) {
+                const auto& packages = lock["packages"].object;
+                auto find_package = [&](const std::string& key) -> const json::Document* {
+                    for (const auto& entry : packages)
+                        if (entry.first == key) return &entry.second;
+                    return nullptr;
+                };
+                std::set<std::string> keep;
+                std::deque<std::string> pending;
+                keep.insert("");
+                pending.push_back("");
+                for (const auto& path : selected_paths) {
+                    keep.insert(path);
+                    pending.push_back(path);
+                }
+                // Include workspace link entries for selected projects.
+                for (const auto& entry : packages) {
+                    if (!entry.second.is_object() || !entry.second.has("link") ||
+                        !entry.second["link"].is_bool() || !entry.second["link"].boolean)
+                        continue;
+                    if (!entry.second.has("resolved") || !entry.second["resolved"].is_string())
+                        continue;
+                    const std::string target = entry.second["resolved"].string;
+                    if (std::find(selected_paths.begin(), selected_paths.end(), target) !=
+                        selected_paths.end()) {
+                        keep.insert(entry.first);
+                        pending.push_back(entry.first);
+                    }
+                }
+                std::set<std::string> visited;
+                while (!pending.empty()) {
+                    const std::string key = pending.front();
+                    pending.pop_front();
+                    if (!visited.insert(key).second) continue;
+                    const json::Document* entry = find_package(key);
+                    if (entry == nullptr) continue;
+                    std::set<std::string> names;
+                    for (const char* field : {"dependencies", "devDependencies",
+                                              "optionalDependencies", "peerDependencies"}) {
+                        if (!entry->is_object() || !entry->has(field) ||
+                            !(*entry)[field].is_object()) continue;
+                        for (const auto& dep : (*entry)[field].object) names.insert(dep.first);
+                    }
+                    for (const auto& name : names) {
+                        std::vector<std::string> candidates;
+                        std::string ancestor = key;
+                        while (true) {
+                            if (!ancestor.empty() && fs::path(ancestor).filename() != "node_modules")
+                                candidates.push_back(ancestor + "/node_modules/" + name);
+                            const std::size_t slash = ancestor.rfind('/');
+                            if (slash == std::string::npos) break;
+                            ancestor = ancestor.substr(0, slash);
+                        }
+                        candidates.push_back("node_modules/" + name);
+                        std::string found_key;
+                        for (const auto& candidate : candidates) {
+                            if (find_package(candidate) != nullptr) {
+                                found_key = candidate;
+                                break;
+                            }
+                        }
+                        if (found_key.empty()) {
+                            for (const auto& candidate : packages) {
+                                const std::string suffix = "/node_modules/" + name;
+                                if (candidate.first.size() > suffix.size() &&
+                                    candidate.first.compare(candidate.first.size() - suffix.size(),
+                                                            suffix.size(), suffix) == 0) {
+                                    found_key = candidate.first;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!found_key.empty() && keep.insert(found_key).second)
+                            pending.push_back(found_key);
+                    }
+                }
+                json::Document filtered = json::Document::make_array();
+                json::Document kept_packages = json::Document::make_object();
+                for (const auto& entry : packages) {
+                    if (!keep.count(entry.first)) continue;
+                    kept_packages[entry.first] = entry.second;
+                }
+                lock["packages"] = kept_packages;
+                if (kept_packages.is_object() && kept_packages.has("") &&
+                    kept_packages[""].is_object() && kept_packages[""].has("workspaces")) {
+                    json::Document paths = json::Document::make_array();
+                    for (const auto& path : selected_paths) paths.push_back(path);
+                    auto& workspaces = kept_packages[""]["workspaces"];
+                    if (workspaces.is_array()) workspaces = paths;
+                    else if (workspaces.is_object() && workspaces.has("packages"))
+                        workspaces["packages"] = paths;
+                }
+                if (lock.has("dependencies") && lock["dependencies"].is_object()) {
+                    json::Document kept_deps = json::Document::make_object();
+                    for (const auto& entry : lock["dependencies"].object) {
+                        if (find_package("node_modules/" + entry.first) != nullptr)
+                            kept_deps[entry.first] = entry.second;
+                    }
+                    lock["dependencies"] = kept_deps;
+                }
+                save_json_file(lockfile, lock);
+            } else if (!lock_error.empty() && lock_error != "file does not exist") {
+                warnings.push_back("package-lock.json could not be parsed for pruning; copied unchanged");
+            }
+        }
+    }
+    // Cargo workspace members.
+    const fs::path cargo_toml = out / "Cargo.toml";
+    if (fs::is_regular_file(cargo_toml, ec)) {
+        const auto text = filesystem::read_file_checked(cargo_toml);
+        if (text) {
+            std::string value = *text;
+            const std::size_t section = value.find("[workspace]");
+            const std::size_t section_end = section == std::string::npos ? std::string::npos
+                : value.find("\n[", section + 10);
+            if (section != std::string::npos) {
+                std::size_t members = value.find("members", section);
+                if (members != std::string::npos && section_end != std::string::npos &&
+                    members > section_end) members = std::string::npos;
+                if (members != std::string::npos &&
+                    value.compare(members, 7, "members") == 0) {
+                    std::size_t after = members + 7;
+                    while (after < value.size() &&
+                           (value[after] == ' ' || value[after] == '\t' || value[after] == '='))
+                        ++after;
+                    if (after >= value.size() || value[after] != '[') members = std::string::npos;
+                }
+                const std::size_t open = members == std::string::npos ? std::string::npos
+                                                                       : value.find('[', members);
+                const std::size_t close = open == std::string::npos ? std::string::npos
+                                                                    : value.find(']', open);
+                if (close != std::string::npos && (section_end == std::string::npos || close < section_end)) {
+                    std::string replacement = "members = [";
+                    for (std::size_t i = 0; i < selected_paths.size(); ++i) {
+                        if (i) replacement += ", ";
+                        replacement += "\"" + selected_paths[i] + "\"";
+                    }
+                    replacement += "]";
+                    value.replace(members, close - members + 1, replacement);
+                    filesystem::write_file(cargo_toml.string(), value);
+                }
+            }
+        }
+    }
+    // Python uv workspace members.
+    const fs::path pyproject = out / "pyproject.toml";
+    if (fs::is_regular_file(pyproject, ec)) {
+        const auto text = filesystem::read_file_checked(pyproject);
+        if (text) {
+            std::string value = *text;
+            const std::size_t section = value.find("[tool.uv.workspace]");
+            const std::size_t section_end = section == std::string::npos ? std::string::npos
+                : value.find("\n[", section + 19);
+            if (section != std::string::npos) {
+                std::size_t members = value.find("members", section);
+                if (members != std::string::npos && section_end != std::string::npos &&
+                    members > section_end) members = std::string::npos;
+                if (members != std::string::npos &&
+                    value.compare(members, 7, "members") == 0) {
+                    std::size_t after = members + 7;
+                    while (after < value.size() &&
+                           (value[after] == ' ' || value[after] == '\t' || value[after] == '='))
+                        ++after;
+                    if (after >= value.size() || value[after] != '[') members = std::string::npos;
+                }
+                const std::size_t open = members == std::string::npos ? std::string::npos
+                                                                       : value.find('[', members);
+                const std::size_t close = open == std::string::npos ? std::string::npos
+                                                                    : value.find(']', open);
+                if (close != std::string::npos && (section_end == std::string::npos || close < section_end)) {
+                    std::string replacement = "members = [";
+                    for (std::size_t i = 0; i < selected_paths.size(); ++i) {
+                        if (i) replacement += ", ";
+                        replacement += "\"" + selected_paths[i] + "\"";
+                    }
+                    replacement += "]";
+                    value.replace(members, close - members + 1, replacement);
+                    filesystem::write_file(pyproject.string(), value);
+                }
+            }
+        }
+    }
+    // Go workspace use list.
+    const fs::path go_work = out / "go.work";
+    if (fs::is_regular_file(go_work, ec)) {
+        const auto text = filesystem::read_file_checked(go_work);
+        if (text) {
+            std::string value = *text;
+            std::string use_block = "use (\n";
+            for (const auto& path : selected_paths)
+                use_block += "\t./" + path + "\n";
+            use_block += ")\n";
+            const std::size_t use_pos = value.find("use (");
+            if (use_pos != std::string::npos) {
+                const std::size_t close = value.find(')', use_pos);
+                if (close != std::string::npos) {
+                    value.replace(use_pos, close - use_pos + 1, use_block.substr(0, use_block.size() - 1));
+                } else {
+                    value += use_block;
+                }
+            } else {
+                const std::size_t line_pos = value.find("use ");
+                if (line_pos != std::string::npos) {
+                    const std::size_t line_end = value.find('\n', line_pos);
+                    value.insert(line_end == std::string::npos ? value.size() : line_end + 1,
+                                 use_block);
+                } else {
+                    value += "\n" + use_block;
+                }
+            }
+            filesystem::write_file(go_work.string(), value);
+        }
+    }
+}
+} // namespace
+
 int run_prune_command(int argc, char** argv) {
     const fs::path root = find_project_root(true);
     if (root.empty()) {
@@ -5884,6 +6842,15 @@ int run_prune_command(int argc, char** argv) {
             copy_tree_filtered(source, out / name, {}, file_count, byte_count, ignored_error);
         }
     }
+    {
+        std::vector<std::string> selected_paths;
+        for (const auto& id : selected) selected_paths.push_back(by_id.at(id)->path);
+        std::sort(selected_paths.begin(), selected_paths.end());
+        std::vector<std::string> warnings;
+        rewrite_pruned_root_manifests(root, out, selected_paths, warnings);
+        for (const auto& warning : warnings)
+            console::error("prune warning: " + warning);
+    }
     // Rewrite workspace projects in the pruned config to the selected closure.
     fs::path workspace_document_path = document.has("config") ? fs::path("config") : fs::path("");
     json::Document* workspace_holder = nullptr;
@@ -5921,6 +6888,116 @@ int run_prune_command(int argc, char** argv) {
         std::cout << console::good("pruned") << " " << selected.size() << " project(s) to "
                   << out.generic_string() << " (" << file_count << " files, " << byte_count
                   << " bytes)\n";
+    }
+    return 0;
+}
+
+int run_external_manifest_command(int argc, char** argv) {
+    std::string source;
+    std::string out_path;
+    bool json_output = false;
+    std::vector<std::string> patterns;
+    for (int i = 2; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--json") { json_output = true; continue; }
+        if (arg == "--out" || arg.rfind("--out=", 0) == 0) {
+            if (arg == "--out") {
+                if (i + 1 >= argc) { console::error("--out requires a path"); return 1; }
+                out_path = argv[++i];
+            } else out_path = arg.substr(6);
+            continue;
+        }
+        if (arg == "--input" || arg.rfind("--input=", 0) == 0) {
+            if (arg == "--input") {
+                if (i + 1 >= argc) { console::error("--input requires a pattern"); return 1; }
+                patterns.push_back(argv[++i]);
+            } else patterns.push_back(arg.substr(8));
+            continue;
+        }
+        if (!arg.empty() && arg[0] == '-') {
+            console::error("unknown external-manifest option '" + arg + "'");
+            return 1;
+        }
+        if (!source.empty()) { console::error("external-manifest accepts one path"); return 1; }
+        source = arg;
+    }
+    if (source.empty() || out_path.empty()) {
+        console::error("usage: nift external-manifest PATH --out FILE [--input PATTERN]... [--json]");
+        return 1;
+    }
+    fs::path root(source);
+    std::error_code ec;
+    root = fs::absolute(root, ec).lexically_normal();
+    if (!fs::exists(root, ec)) {
+        console::error("external path does not exist: " + root.generic_string());
+        return 1;
+    }
+    TaskDefinition scan;
+    if (patterns.empty()) scan.inputs = {"**"};
+    else scan.inputs = patterns;
+    std::map<std::string, InputEntry> entries;
+    std::string error;
+    if (fs::is_directory(root, ec)) {
+        if (!collect_inputs(root, scan, entries, error, {}, nullptr)) {
+            console::error(error);
+            return 1;
+        }
+    } else {
+        TaskDefinition file_task;
+        file_task.inputs = {root.filename().generic_string()};
+        if (!collect_inputs(root.parent_path(), file_task, entries, error, {}, nullptr)) {
+            console::error(error);
+            return 1;
+        }
+    }
+    json::Document manifest = json::Document::make_object();
+    manifest["schema"] = "nift-external-manifest-v1";
+    json::Document array = json::Document::make_array();
+    DigestWriter digest("nift-external-manifest-v1");
+    for (const auto& item : entries) {
+        json::Document entry = json::Document::make_object();
+        entry["path"] = item.first;
+        entry["type"] = item.second.type;
+        entry["mode"] = static_cast<double>(item.second.mode);
+        if (item.second.type == "file") {
+            entry["size"] = static_cast<double>(item.second.size);
+            entry["sha256"] = item.second.sha256;
+        } else if (item.second.type == "symlink") {
+            entry["link"] = item.second.link_target;
+            if (!item.second.sha256.empty()) entry["sha256"] = item.second.sha256;
+        }
+        array.push_back(entry);
+        digest.field("path", item.first);
+        digest.field("type", item.second.type);
+        digest.field_u64("mode", item.second.mode);
+        if (item.second.type == "file") {
+            digest.field_u64("size", item.second.size);
+            digest.field("sha256", item.second.sha256);
+        } else if (item.second.type == "symlink") {
+            digest.field("link", item.second.link_target);
+            if (!item.second.sha256.empty()) digest.field("sha256", item.second.sha256);
+        }
+    }
+    const std::string manifest_digest = digest.hex();
+    manifest["entries"] = array;
+    manifest["digest"] = manifest_digest;
+    const fs::path out(out_path);
+    std::error_code out_ec;
+    if (!out.parent_path().empty()) fs::create_directories(out.parent_path(), out_ec);
+    if (!save_json_file(out, manifest)) {
+        console::error("cannot write external manifest to " + out.generic_string());
+        return 1;
+    }
+    if (json_output) {
+        json::Document result = json::Document::make_object();
+        result["schema_version"] = 2;
+        result["out"] = out.lexically_normal().generic_string();
+        result["entries"] = static_cast<double>(entries.size());
+        result["digest"] = manifest_digest;
+        std::cout << result.dump(2) << "\n";
+    } else {
+        std::cout << "wrote external manifest with " << entries.size() << " entries to "
+                  << out.lexically_normal().generic_string() << "\n";
     }
     return 0;
 }
@@ -6168,7 +7245,7 @@ bool ensure_gitignore_line(const std::string& line) {
 bool handles_task_command(const std::string& command) {
     return command == "tasks" || command == "cache" || command == "watch" ||
            command == "projects" || command == "graph" || command == "explain" ||
-           command == "prune" || command == "worker";
+           command == "prune" || command == "worker" || command == "external-manifest";
 }
 
 int run_task_command(int argc, char** argv, const char* self_executable) {
@@ -6188,6 +7265,8 @@ int run_task_command(int argc, char** argv, const char* self_executable) {
         return run_prune_command(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "worker")
         return run_worker_command(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "external-manifest")
+        return run_external_manifest_command(argc, argv);
     return 1;
 }
 
@@ -6213,6 +7292,7 @@ void print_task_help_entries() {
     row("explain", "<task> [options]", "Explain task configuration and cache decisions");
     row("prune", "<project>... --out PATH", "Copy a dependency-closed workspace subset for deployment");
     row("worker", "--coordinator URL --workdir PATH", "Run a self-hosted distributed execution worker");
+    row("external-manifest", "PATH --out FILE", "Generate a validated reusable external input fingerprint manifest");
     row("run", "<task> [tasks...] [options]", "Run dependency-aware tasks with optional result caching");
 }
 

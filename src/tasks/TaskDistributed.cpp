@@ -486,13 +486,26 @@ int run_worker_command(int argc, char** argv) {
         }
         const auto& job = poll_doc["job"];
         if (!job.is_object()) continue;
+        double lease_seconds = 60.0;
+        if (poll_doc.has("leaseSeconds") && poll_doc["leaseSeconds"].is_number())
+            lease_seconds = poll_doc["leaseSeconds"].num;
         const std::string job_id = job.has("id") && job["id"].is_string() ? job["id"].string : "";
         const std::string project = job.has("project") && job["project"].is_string() ? job["project"].string : "default";
         const std::string lease = job.has("lease") && job["lease"].is_string() ? job["lease"].string : "";
         const std::string command = job.has("command") && job["command"].is_string() ? job["command"].string : "";
         const std::string job_cwd = job.has("cwd") && job["cwd"].is_string() ? job["cwd"].string : "";
         fs::path cwd = root;
-        if (!job_cwd.empty()) cwd = root / job_cwd;
+        if (!job_cwd.empty()) {
+            const fs::path relative_cwd(job_cwd);
+            bool safe_cwd = !relative_cwd.is_absolute();
+            for (const auto& part : relative_cwd)
+                if (part == "..") safe_cwd = false;
+            if (!safe_cwd) {
+                std::cerr << "worker: rejected unsafe job cwd '" << job_cwd << "'\n";
+                continue;
+            }
+            cwd = root / relative_cwd;
+        }
         const fs::path log_dir = root / ".nift" / "tasks" / "tmp";
         fs::create_directories(log_dir, ec);
         const fs::path out_log = log_dir / ("worker-out-" + std::to_string(process_id()) + "-" +
@@ -515,6 +528,29 @@ int run_worker_command(int argc, char** argv) {
         spec.stdout_path = out_log.string();
         spec.stderr_path = err_log.string();
         spec.own_process_group = true;
+        std::atomic<bool> heartbeat_stop{false};
+        std::atomic<bool> lease_lost{false};
+        std::thread heartbeat_thread([&]() {
+            const long long interval_ms = std::max(100LL, static_cast<long long>(lease_seconds * 1000.0 / 3.0));
+            while (!heartbeat_stop.load()) {
+                for (long long waited = 0; waited < interval_ms && !heartbeat_stop.load(); waited += 50)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                if (heartbeat_stop.load()) break;
+                json::Document beat = json::Document::make_object();
+                beat["project"] = project;
+                beat["job"] = job_id;
+                beat["lease"] = lease;
+                std::string beat_error;
+                HttpOutcome response = http_call(settings, "POST",
+                    base + "/v1/workers/" + worker_id + "/heartbeat", beat.dump(), {}, beat_error);
+                if (!response.ok) {
+                    if (response.status == 403 || response.status == 404 || response.status == 409) {
+                        lease_lost.store(true);
+                        break;
+                    }
+                }
+            }
+        });
         const ProcessResult executed = nift_run_process(spec, false, false);
         const int exit_code = executed.launched ? executed.exit_code : 1;
         std::string stdout_text = tail_log(out_log);
@@ -532,11 +568,19 @@ int run_worker_command(int argc, char** argv) {
             !job["outputs"].array.empty()) {
             TaskDefinition task;
             task.name = job.has("task") && job["task"].is_string() ? job["task"].string : "task";
-            for (const auto& pattern : job["outputs"].array)
-                if (pattern.is_string()) task.outputs.push_back(pattern.string);
-            const SnapshotStatus status = collect_outputs(
+            for (const auto& pattern : job["outputs"].array) {
+                if (!pattern.is_string()) continue;
+                std::string normalized;
+                if (!normalize_relative_pattern(pattern.string, normalized)) {
+                    outputs_ok = false;
+                    collect_error = "unsafe output pattern '" + pattern.string + "'";
+                    break;
+                }
+                task.outputs.push_back(normalized);
+            }
+            const SnapshotStatus status = outputs_ok ? collect_outputs(
                 root, task, nullptr, false, collected, bytes_written, collect_error,
-                skip_reason, root / ".nift" / "task-cache");
+                skip_reason, root / ".nift" / "task-cache") : SnapshotStatus::Unsafe;
             if (status != SnapshotStatus::Ok) {
                 outputs_ok = false;
                 stderr_text += "worker output collection failed: " +
@@ -584,13 +628,19 @@ int run_worker_command(int argc, char** argv) {
             }
         }
         complete["outputs"] = result_outputs;
-        HttpOutcome completed = http_call(settings, "POST",
-            base + "/v1/projects/" + project + "/jobs/" + job_id + "/complete",
-            complete.dump(), {}, complete_error);
-        if (!completed.ok) {
-            std::cerr << "worker: completion failed: "
-                      << (complete_error.empty() ? "unknown error" : complete_error) << "\n";
+        if (lease_lost.load()) {
+            std::cerr << "worker: lease lost for job " << job_id << "; discarding result\n";
+        } else {
+            HttpOutcome completed = http_call(settings, "POST",
+                base + "/v1/projects/" + project + "/jobs/" + job_id + "/complete",
+                complete.dump(), {}, complete_error);
+            if (!completed.ok) {
+                std::cerr << "worker: completion failed: "
+                          << (complete_error.empty() ? "unknown error" : complete_error) << "\n";
+            }
         }
+        heartbeat_stop.store(true);
+        if (heartbeat_thread.joinable()) heartbeat_thread.join();
         ++jobs_done;
         if (max_jobs > 0 && jobs_done >= max_jobs) return 0;
     }

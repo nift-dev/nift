@@ -11,6 +11,7 @@
 #include <map>
 #include <iostream>
 #include <regex>
+#include "Sha256.h"
 #include <set>
 #include <sstream>
 
@@ -123,8 +124,11 @@ json::Document task_to_json(const TaskDefinition& task) {
     add_strings("toolchain", task.toolchain);
     add_strings("toolchains", task.toolchain_refs);
     add_strings("externalInputs", task.external_inputs);
+    add_strings("lockfileInputs", task.lockfile_inputs);
     add_strings("exclusiveResources", task.exclusive_resources);
     if (task.persistent) d["persistent"] = true;
+    if (!task.distributed_allowed) d["distributed"] = false;
+    if (task.dependency_mode != "declared") d["dependencyMode"] = task.dependency_mode;
     if (!task.readiness_command.empty()) {
         json::Document readiness = json::Document::make_object();
         readiness["command"] = task.readiness_command;
@@ -145,7 +149,26 @@ json::Document task_to_json(const TaskDefinition& task) {
         json::Document files = json::Document::make_array();
         for (const auto& item : task.expand_from_files) files.push_back(item);
         expand["fromFiles"] = files;
+        if (!task.expand_from_json.empty()) expand["fromJson"] = task.expand_from_json;
         d["expand"] = expand;
+    }
+    if (task.split_tests_enabled) {
+        json::Document split = json::Document::make_object();
+        split["framework"] = task.split_tests_framework;
+        json::Document patterns = json::Document::make_array();
+        for (const auto& item : task.split_tests_patterns) patterns.push_back(item);
+        split["patterns"] = patterns;
+        json::Document items = json::Document::make_array();
+        for (const auto& item : task.split_tests_items) items.push_back(item);
+        split["items"] = items;
+        if (!task.split_tests_command.empty()) split["command"] = task.split_tests_command;
+        json::Document inputs = json::Document::make_array();
+        for (const auto& item : task.split_tests_inputs) inputs.push_back(item);
+        split["inputs"] = inputs;
+        json::Document outputs = json::Document::make_array();
+        for (const auto& item : task.split_tests_outputs) outputs.push_back(item);
+        split["outputs"] = outputs;
+        d["splitTests"] = split;
     }
     json::Document resources = json::Document::make_object();
     resources["cpu"] = task.resources.cpu;
@@ -169,7 +192,8 @@ bool apply_task_override(const TaskDefinition& base, const json::Document& overr
         "cwd", "args", "env", "envInputs", "cache", "portable", "description",
         "resources", "toolchain", "toolchains", "externalInputs", "exclusiveResources",
         "exclusive", "persistent", "readiness", "services", "envMode", "envAllow",
-        "envPassThrough", "secretEnv", "expand"
+        "envPassThrough", "secretEnv", "expand", "distributed", "splitTests",
+        "dependencyMode", "lockfileInputs"
     };
     for (const auto& entry : override_doc.object) {
         if (!allowed.count(entry.first)) {
@@ -687,6 +711,9 @@ bool detect_project_adapter(const fs::path& project_root, const std::string& con
     if (has("conf.py")) { adapter = "sphinx"; return true; }
     if (has("mkdocs.yml") || has("mkdocs.yaml")) { adapter = "mkdocs"; return true; }
     if (has("Doxyfile")) { adapter = "doxygen"; return true; }
+    if (has("Makefile") || has("GNUmakefile") || has("makefile")) { adapter = "make"; return true; }
+    if (has("build.ninja")) { adapter = "ninja"; return true; }
+    if (fs::exists(project_root / ".nift" / "tracked.json", ec)) { adapter = "nift"; return true; }
     for (fs::directory_iterator it(project_root, ec), end; !ec && it != end; it.increment(ec)) {
         if (it->path().extension() == ".csproj") { adapter = "dotnet"; return true; }
     }
@@ -876,14 +903,26 @@ void add_default_adapter_tasks(const std::string& adapter, const fs::path& root,
         add("check", "cargo check", {"src/**", "Cargo.toml", "Cargo.lock"}, {});
         add("build", "cargo build", {"src/**", "Cargo.toml", "Cargo.lock"}, {"target/debug/**"});
         add("test", "cargo test", {"src/**", "tests/**", "Cargo.toml", "Cargo.lock"}, {}, {"build"});
+        add("lint", "cargo clippy --all-targets", {"src/**", "tests/**", "Cargo.toml"}, {}, {"build"});
+        add("fmt", "cargo fmt --check", {"src/**", "tests/**", "Cargo.toml"}, {});
+        add("docs", "cargo doc --no-deps", {"src/**", "Cargo.toml"}, {"target/doc/**"});
     } else if (adapter == "python") {
         const bool uv = fs::exists(root / project.path / "uv.lock");
         add("build", "python3 -m build", {"src/**", "pyproject.toml", "uv.lock"}, {"dist/**"});
         add("test", uv ? "uv run pytest" : "pytest",
             {"src/**", "tests/**", "pyproject.toml", "uv.lock"}, {}, {"build"});
+        if (fs::exists(root / project.path / "ruff.toml") ||
+            fs::exists(root / project.path / ".ruff.toml"))
+            add("lint", "ruff check .", {"src/**", "tests/**", "pyproject.toml", "ruff.toml"}, {});
+        if (fs::exists(root / project.path / "conf.py"))
+            add("docs", "sphinx-build -b html . _build/html", {"**/*.rst", "**/*.md", "conf.py"},
+                {"_build/**"});
+        if (fs::exists(root / project.path / "mkdocs.yml"))
+            add("docs", "mkdocs build", {"docs/**", "mkdocs.yml"}, {"site/**"});
     } else if (adapter == "go") {
         add("build", "go build ./...", {"**/*.go", "go.mod", "go.sum"}, {});
         add("test", "go test ./...", {"**/*.go", "go.mod", "go.sum"}, {}, {"build"});
+        add("lint", "go vet ./...", {"**/*.go", "go.mod", "go.sum"}, {});
     } else if (adapter == "cmake") {
         add("build", "cmake -S . -B build && cmake --build build",
             {"src/**", "include/**", "CMakeLists.txt"}, {"build/**"});
@@ -892,17 +931,22 @@ void add_default_adapter_tasks(const std::string& adapter, const fs::path& root,
     } else if (adapter == "dotnet") {
         add("build", "dotnet build", {"**/*.cs", "**/*.csproj", "*.sln"}, {"bin/**", "obj/**"});
         add("test", "dotnet test", {"**/*.cs", "**/*.csproj"}, {}, {"build"});
+        add("fmt", "dotnet format --verify-no-changes", {"**/*.cs", "**/*.csproj"}, {});
     } else if (adapter == "maven") {
         add("build", "mvn -q package", {"src/**", "pom.xml"}, {"target/**"});
         add("test", "mvn -q test", {"src/**", "pom.xml"}, {}, {"build"});
+        add("docs", "mvn -q javadoc:javadoc", {"src/**", "pom.xml"}, {"target/site/**"});
     } else if (adapter == "gradle") {
         const std::string wrapper = fs::exists(root / project.path / "gradlew") ? "./gradlew" : "gradle";
         add("build", wrapper + " build", {"src/**", "build.gradle", "build.gradle.kts", "settings.gradle"},
             {"build/**"});
         add("test", wrapper + " test", {"src/**", "build.gradle", "build.gradle.kts"}, {}, {"build"});
+        add("docs", wrapper + " javadoc", {"src/**", "build.gradle", "build.gradle.kts"},
+            {"build/docs/**"});
     } else if (adapter == "sbt") {
         add("build", "sbt compile", {"src/**", "build.sbt", "project/**"}, {"target/**"});
         add("test", "sbt test", {"src/**", "build.sbt", "project/**"}, {}, {"build"});
+        add("fmt", "sbt scalafmtCheckAll", {"src/**", "build.sbt"}, {});
     } else if (adapter == "sphinx") {
         add("build", "sphinx-build -b html . _build/html", {"**/*.rst", "**/*.md", "conf.py"},
             {"_build/**"});
@@ -910,6 +954,49 @@ void add_default_adapter_tasks(const std::string& adapter, const fs::path& root,
         add("build", "mkdocs build", {"docs/**", "mkdocs.yml"}, {"site/**"});
     } else if (adapter == "doxygen") {
         add("build", "doxygen Doxyfile", {"**", "!html/**", "!xml/**"}, {"html/**", "xml/**"});
+    } else if (adapter == "make") {
+        const fs::path dir = root / project.path;
+        const fs::path makefile = fs::exists(dir / "Makefile") ? dir / "Makefile" :
+                                  (fs::exists(dir / "GNUmakefile") ? dir / "GNUmakefile" :
+                                   dir / "makefile");
+        const auto text = read_text_optional(makefile);
+        std::regex target_re(R"(^([A-Za-z0-9_.-]+)\s*:(?!=))");
+        std::set<std::string> targets;
+        std::istringstream in(text);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '\t' || line[0] == '#') continue;
+            std::smatch match;
+            if (std::regex_search(line, match, target_re)) {
+                const std::string target = match[1].str();
+                if (target != ".PHONY" && target.rfind(".", 0) != 0)
+                    targets.insert(target);
+            }
+        }
+        for (const auto& target : targets) {
+            if (target.find('%') != std::string::npos) continue;
+            if (target == "clean" || target == "distclean") continue;
+            add(target, "make " + target, {"Makefile", "GNUmakefile", "makefile", "src/**"}, {});
+        }
+    } else if (adapter == "ninja") {
+        const auto text = read_text_optional(root / project.path / "build.ninja");
+        std::regex target_re(R"(^build\s+([^:\s]+)\s*:)");
+        std::istringstream in(text);
+        std::string line;
+        std::set<std::string> targets;
+        while (std::getline(in, line)) {
+            std::smatch match;
+            if (std::regex_search(line, match, target_re)) targets.insert(match[1].str());
+        }
+        for (const auto& target : targets) {
+            if (target.rfind(".", 0) == 0 || target.find('$') != std::string::npos) continue;
+            add(target, "ninja " + target, {"build.ninja"}, {});
+        }
+    } else if (adapter == "nift") {
+        add("build", "nift build --all",
+            {"content/**", "templates/**", ".nift/tracked.json", ".nift/config.json"},
+            {"public/**"});
+        tasks["build"].cache = false;
     }
 }
 
@@ -919,23 +1006,183 @@ bool tag_pattern_matches(const std::string& pattern, const std::string& tag) {
 
 } // namespace
 
+struct CustomAdapterDefinition {
+    std::string name;
+    std::vector<std::string> detect_files;
+    std::vector<std::string> root_patterns;
+    std::string manifest;
+    std::string name_field = "name";
+    std::string dependencies_field = "dependencies";
+    std::map<std::string, TaskDefinition> tasks;
+};
+
+bool load_custom_adapters(const fs::path& root,
+                          std::map<std::string, CustomAdapterDefinition>& adapters,
+                          std::string& error) {
+    adapters.clear();
+    const fs::path dir = root / ".nift" / "adapters";
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return true;
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() == ".json") files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+    for (const auto& file : files) {
+        json::Document document;
+        std::string parse_error;
+        if (!load_json_file(file, document, parse_error) || !document.is_object()) {
+            error = "invalid custom adapter '" + file.generic_string() + "'" +
+                    (parse_error.empty() ? "" : ": " + parse_error);
+            return false;
+        }
+        static const std::set<std::string> allowed = {
+            "schema", "name", "version", "detect", "rootPatterns", "manifest",
+            "nameField", "dependenciesField", "tasks"
+        };
+        for (const auto& entry : document.object)
+            if (!allowed.count(entry.first)) {
+                error = "custom adapter '" + file.generic_string() + "' has unknown key '" +
+                        entry.first + "'";
+                return false;
+            }
+        if (!document.has("schema") || !document["schema"].is_string() ||
+            document["schema"].string != "nift-adapter-v1") {
+            error = "custom adapter '" + file.generic_string() + "' must declare schema nift-adapter-v1";
+            return false;
+        }
+        if (!document.has("name") || !document["name"].is_string() ||
+            document["name"].string.empty()) {
+            error = "custom adapter '" + file.generic_string() + "' must declare a name";
+            return false;
+        }
+        CustomAdapterDefinition adapter;
+        adapter.name = document["name"].string;
+        if (adapter.name == "." || adapter.name == ".." ||
+            adapter.name.find("..") != std::string::npos) {
+            error = "custom adapter has an invalid name";
+            return false;
+        }
+        for (unsigned char c : adapter.name)
+            if (!(std::isalnum(c) || c == '-' || c == '_' || c == '.')) {
+                error = "custom adapter has an invalid name";
+                return false;
+            }
+        if (document.has("detect")) {
+            if (!document["detect"].is_array()) {
+                error = "custom adapter detect must be an array of filenames";
+                return false;
+            }
+            for (const auto& item : document["detect"].array) {
+                if (!item.is_string() || item.string.empty() ||
+                    item.string.find("..") != std::string::npos ||
+                    item.string.find('\\') != std::string::npos ||
+                    item.string.find('/') != std::string::npos ||
+                    item.string.front() == '/' || item.string.find(':') != std::string::npos) {
+                    error = "custom adapter detect entries must be simple filenames";
+                    return false;
+                }
+                adapter.detect_files.push_back(item.string);
+            }
+        }
+        if (document.has("rootPatterns")) {
+            if (!document["rootPatterns"].is_array()) {
+                error = "custom adapter rootPatterns must be an array";
+                return false;
+            }
+            for (const auto& item : document["rootPatterns"].array) {
+                if (!item.is_string() || item.string.empty()) {
+                    error = "custom adapter rootPatterns entries must be non-empty strings";
+                    return false;
+                }
+                std::string normalized_pattern;
+                if (!normalize_relative_pattern(item.string, normalized_pattern)) {
+                    error = "custom adapter rootPatterns entries must be relative paths";
+                    return false;
+                }
+                adapter.root_patterns.push_back(normalized_pattern);
+            }
+        }
+        auto read_optional = [&](const char* key, std::string& target) -> bool {
+            if (!document.has(key)) return true;
+            if (!document[key].is_string() || document[key].string.empty()) {
+                error = std::string("custom adapter ") + key + " must be a non-empty string";
+                return false;
+            }
+            target = document[key].string;
+            return true;
+        };
+        if (!read_optional("manifest", adapter.manifest) ||
+            !read_optional("nameField", adapter.name_field) ||
+            !read_optional("dependenciesField", adapter.dependencies_field)) return false;
+        if (document.has("tasks")) {
+            if (!document["tasks"].is_object() ||
+                !parse_task_table(document["tasks"], adapter.tasks, error)) return false;
+        }
+        if (adapters.count(adapter.name)) {
+            error = "duplicate custom adapter name '" + adapter.name + "'";
+            return false;
+        }
+        adapters[adapter.name] = std::move(adapter);
+    }
+    return true;
+}
+
+bool enrich_custom_project(const fs::path& root, const CustomAdapterDefinition& adapter,
+                           DiscoveredProject& project) {
+    if (adapter.manifest.empty()) return false;
+    const fs::path manifest_path = root / project.path / adapter.manifest;
+    json::Document document;
+    std::string error;
+    if (!load_json_file(manifest_path, document, error) || !document.is_object()) return false;
+    if (document.has(adapter.name_field) && document[adapter.name_field].is_string()) {
+        project.package_name = document[adapter.name_field].string;
+        project.manifest_name = project.package_name;
+    }
+    if (document.has(adapter.dependencies_field) &&
+        document[adapter.dependencies_field].is_object()) {
+        for (const auto& dep : document[adapter.dependencies_field].object)
+            project.raw_dep_names.push_back(dep.first);
+    }
+    return true;
+}
+
 bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string& error) {
     config.workspace_projects.clear();
     if (!config.workspace.enabled) return true;
     if (!error.empty()) error.clear();
+    std::map<std::string, CustomAdapterDefinition> custom_adapters;
+    if (!load_custom_adapters(root, custom_adapters, error)) return false;
+    if (!config.workspace.adapter.empty() && config.workspace.adapter != "auto" &&
+        !custom_adapters.count(config.workspace.adapter)) {
+        static const std::set<std::string> builtin_adapters = {
+            "js", "rust", "cargo", "python", "uv", "go", "cmake", "dotnet", "maven",
+            "gradle", "sbt", "sphinx", "mkdocs", "doxygen", "make", "ninja", "nift"
+        };
+        if (!builtin_adapters.count(config.workspace.adapter)) {
+            error = "unsupported workspace adapter '" + config.workspace.adapter + "'";
+            return false;
+        }
+    }
 
     std::vector<std::string> patterns = config.workspace.project_patterns;
     if (patterns.empty() && !config.workspace.adapter.empty()) {
         if (config.workspace.adapter == "auto" || config.workspace.auto_adapters) {
             for (const char* candidate : {"js", "rust", "python", "go", "cmake", "dotnet",
                                           "maven", "gradle", "sbt", "sphinx", "mkdocs",
-                                          "doxygen"}) {
+                                          "doxygen", "make", "ninja", "nift"}) {
                 std::vector<std::string> found;
                 if (!read_adapter_root_patterns(root, candidate, found, error)) return false;
                 for (const auto& item : found)
                     if (std::find(patterns.begin(), patterns.end(), item) == patterns.end())
                         patterns.push_back(item);
             }
+            for (const auto& entry : custom_adapters)
+                for (const auto& item : entry.second.root_patterns)
+                    if (std::find(patterns.begin(), patterns.end(), item) == patterns.end())
+                        patterns.push_back(item);
+        } else if (custom_adapters.count(config.workspace.adapter)) {
+            patterns = custom_adapters.at(config.workspace.adapter).root_patterns;
         } else if (!read_adapter_root_patterns(root, config.workspace.adapter, patterns, error)) {
             return false;
         }
@@ -965,6 +1212,25 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         }
         bool has_adapter = detect_project_adapter(root / relative, config.workspace.adapter,
                                                   config.workspace.auto_adapters, project.adapter);
+        const CustomAdapterDefinition* custom_adapter = nullptr;
+        if (!config.workspace.adapter.empty() && custom_adapters.count(config.workspace.adapter)) {
+            project.adapter = config.workspace.adapter;
+            custom_adapter = &custom_adapters.at(config.workspace.adapter);
+        } else if (!has_adapter || config.workspace.adapter == "auto" ||
+                   config.workspace.auto_adapters) {
+            for (const auto& entry : custom_adapters) {
+                for (const auto& detect : entry.second.detect_files) {
+                    std::error_code detect_ec;
+                    if (fs::exists(root / relative / detect, detect_ec)) {
+                        project.adapter = entry.first;
+                        custom_adapter = &entry.second;
+                        has_adapter = true;
+                        break;
+                    }
+                }
+                if (custom_adapter != nullptr) break;
+            }
+        }
         (void)has_adapter;
         const fs::path package_file = root / relative / "package.json";
         if (project.adapter == "js" && filesystem::path_exists(package_file)) {
@@ -986,7 +1252,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 }
             }
         }
-        enrich_project_metadata(root, project);
+        if (custom_adapter != nullptr) enrich_custom_project(root, *custom_adapter, project);
+        else enrich_project_metadata(root, project);
         json::Document overrides;
         const fs::path metadata = root / relative /
             (config.workspace.project_file.empty() ? ".nift/project.json" : config.workspace.project_file);
@@ -1032,6 +1299,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                           raw == other.package_name;
             } else {
                 matched = raw == other.id || raw == other.manifest_name ||
+                          raw == other.package_name ||
                           raw == fs::path(other.path).filename().string();
             }
             if (!matched) continue;
@@ -1208,7 +1476,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             TaskDefinition task;
             if (!detail::parse_task_definition(entry.first, entry.second, task, error))
                 return false;
-            if (task.has_command() == task.is_script()) {
+            if (!task.split_tests_enabled && task.has_command() == task.is_script()) {
                 error = "project task '" + project.id + ":" + entry.first +
                         "' must declare a command or script";
                 return false;
@@ -1235,14 +1503,24 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                     if (runner == "yarn") task.command = "yarn run " + script.first;
                     else task.command = runner + " run " + script.first;
                     task.inputs = {"package.json"};
-                    task.cache = true;
+                    const bool service_like = script.first == "dev" || script.first == "start" ||
+                                              script.first == "serve" || script.first == "watch";
+                    task.persistent = service_like;
+                    task.cache = !service_like;
                     task.description = "package script '" + script.first + "'";
                     tasks[script.first] = std::move(task);
                 }
             }
         }
-        if (!project.adapter.empty() && project.adapter != "js" && tasks.empty())
-            add_default_adapter_tasks(project.adapter, root, project, tasks);
+        if (!project.adapter.empty() && project.adapter != "js" && tasks.empty()) {
+            const auto custom = custom_adapters.find(project.adapter);
+            if (custom != custom_adapters.end()) {
+                for (const auto& entry : custom->second.tasks)
+                    tasks[entry.first] = entry.second;
+            } else {
+                add_default_adapter_tasks(project.adapter, root, project, tasks);
+            }
+        }
         // Resolve input/output sets inside project overrides.
         if (!detail::resolve_task_pattern_sets(tasks, config.input_sets, config.output_sets, error))
             return false;
@@ -1369,6 +1647,76 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 transform_patterns(task.expand_from_files, project.path, "expand.fromFiles", error);
                 if (!error.empty()) return false;
             }
+            if (!base.expand_from_json.empty()) {
+                task.expand_from_json = transform_project_path(
+                    base.expand_from_json, project.path, "expand.fromJson", error, false);
+                if (!error.empty()) return false;
+            }
+            if (base.split_tests_enabled) {
+                if (!task.split_tests_patterns.empty()) {
+                    transform_patterns(task.split_tests_patterns, project.path,
+                                       "splitTests.patterns", error);
+                    if (!error.empty()) return false;
+                }
+                if (!task.split_tests_inputs.empty()) {
+                    transform_patterns(task.split_tests_inputs, project.path,
+                                       "splitTests.inputs", error);
+                    if (!error.empty()) return false;
+                }
+                if (!task.split_tests_outputs.empty()) {
+                    transform_patterns(task.split_tests_outputs, project.path,
+                                       "splitTests.outputs", error);
+                    if (!error.empty()) return false;
+                }
+            }
+            {
+                static const std::set<std::string> lockfile_names = {
+                    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"
+                };
+                std::vector<std::string> remaining_inputs;
+                for (const auto& pattern : task.inputs) {
+                    bool consumed = false;
+                    if (!pattern_is_exclusion(pattern)) {
+                        const std::string body = pattern_body(pattern);
+                        static const std::string root_prefix = "${WORKSPACE_ROOT}/";
+                        if (body.rfind(root_prefix, 0) == 0) {
+                            const std::string tail = body.substr(root_prefix.size());
+                            const std::string filename = fs::path(tail).filename().string();
+                            if (lockfile_names.count(filename) && tail.find('/') == std::string::npos) {
+                                std::string normalized;
+                                if (normalize_relative_pattern(tail, normalized)) {
+                                    if (std::find(task.lockfile_inputs.begin(),
+                                                  task.lockfile_inputs.end(), normalized) ==
+                                        task.lockfile_inputs.end())
+                                        task.lockfile_inputs.push_back(normalized);
+                                    consumed = true;
+                                }
+                            }
+                        }
+                    }
+                    if (!consumed) remaining_inputs.push_back(pattern);
+                }
+                task.inputs = std::move(remaining_inputs);
+                if (!task.lockfile_inputs.empty()) {
+                    std::vector<std::string> transformed_lockfiles;
+                    for (const auto& item : task.lockfile_inputs) {
+                        std::string normalized;
+                        if (item.rfind("${WORKSPACE_ROOT}/", 0) == 0) {
+                            if (!normalize_relative_pattern(item.substr(18), normalized)) {
+                                error = "invalid lockfile input '" + item + "'";
+                                return false;
+                            }
+                        } else if (!normalize_relative_pattern(item, normalized)) {
+                            error = "invalid lockfile input '" + item + "'";
+                            return false;
+                        }
+                        if (std::find(transformed_lockfiles.begin(), transformed_lockfiles.end(),
+                                      normalized) == transformed_lockfiles.end())
+                            transformed_lockfiles.push_back(normalized);
+                    }
+                    task.lockfile_inputs = std::move(transformed_lockfiles);
+                }
+            }
             transform_patterns(task.inputs, project.path, "inputs", error);
             if (!error.empty()) return false;
             transform_patterns(task.outputs, project.path, "outputs", error);
@@ -1488,7 +1836,8 @@ std::string slugify_item(const std::string& item) {
 }
 
 std::string substitute_expand_placeholders(const std::string& value, const std::string& item,
-                                           const std::string& slug, std::size_t index) {
+                                           const std::string& slug, std::size_t index,
+                                           const std::string& stem = {}) {
     std::string out = value;
     auto replace_all = [&](const std::string& needle, const std::string& replacement) {
         std::size_t position = 0;
@@ -1499,6 +1848,7 @@ std::string substitute_expand_placeholders(const std::string& value, const std::
     };
     replace_all("{item}", item);
     replace_all("{slug}", slug);
+    replace_all("{stem}", stem);
     replace_all("{index}", std::to_string(index));
     return out;
 }
@@ -1582,10 +1932,102 @@ bool validate_expanded_pattern(const std::string& pattern, bool outputs, const s
 bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& error) {
     std::vector<std::string> names;
     for (const auto& entry : config.tasks)
-        if (entry.second.expand_enabled) names.push_back(entry.first);
+        if (entry.second.expand_enabled || entry.second.split_tests_enabled)
+            names.push_back(entry.first);
     for (const auto& original_name : names) {
-        const TaskDefinition original = config.tasks.at(original_name);
+        TaskDefinition original = config.tasks.at(original_name);
+        if (original.split_tests_enabled) {
+            original.expand_enabled = true;
+            if (original.expand_items.empty() && original.expand_from_files.empty() &&
+                original.expand_from_json.empty()) {
+                original.expand_items = original.split_tests_items;
+                original.expand_from_files = original.split_tests_patterns;
+            }
+            if (original.command.empty() && original.script.empty()) {
+                if (!original.split_tests_command.empty()) {
+                    original.command = original.split_tests_command;
+                } else if (original.split_tests_framework == "pytest") {
+                    original.command = "pytest -q {item}";
+                } else if (original.split_tests_framework == "jest") {
+                    original.command = "jest {item}";
+                } else if (original.split_tests_framework == "vitest") {
+                    original.command = "vitest run {item}";
+                } else if (original.split_tests_framework == "playwright") {
+                    original.command = "playwright test {item}";
+                } else if (original.split_tests_framework == "cargo") {
+                    original.command = "cargo test --test {stem}";
+                } else if (original.split_tests_framework == "ctest") {
+                    original.command = "ctest --test-dir build --output-on-failure -R '^{item}$'";
+                } else if (original.split_tests_framework == "gtest") {
+                    original.command = "./build/tests --gtest_filter={item}*";
+                } else if (original.split_tests_framework == "dotnet") {
+                    original.command = "dotnet test --filter FullyQualifiedName~{item}";
+                }
+            }
+            if (original.expand_items.empty() && original.expand_from_files.empty() &&
+                original.expand_from_json.empty()) {
+                if (original.split_tests_framework == "pytest") {
+                    original.expand_from_files = {"tests/**/test_*.py", "tests/**/*_test.py"};
+                } else if (original.split_tests_framework == "jest" ||
+                           original.split_tests_framework == "vitest") {
+                    original.expand_from_files = {"**/*.test.js", "**/*.spec.js",
+                                                  "**/*.test.ts", "**/*.spec.ts"};
+                } else if (original.split_tests_framework == "playwright") {
+                    original.expand_from_files = {"**/*.spec.ts", "**/*.spec.js"};
+                } else if (original.split_tests_framework == "cargo") {
+                    original.expand_from_files = {"tests/*.rs"};
+                } else {
+                    error = "splitTests framework '" + original.split_tests_framework +
+                            "' requires explicit items, patterns or fromJson for " +
+                            original_name;
+                    return false;
+                }
+            }
+            if (original.inputs.empty())
+                original.inputs = original.split_tests_inputs.empty()
+                    ? std::vector<std::string>{"{item}"} : original.split_tests_inputs;
+            if (original.outputs.empty()) original.outputs = original.split_tests_outputs;
+            if (!original.cache_explicit) original.cache = true;
+        }
+        if (!original.expand_enabled) continue;
         std::vector<std::string> items = original.expand_items;
+        if (!original.expand_from_json.empty()) {
+            json::Document document;
+            std::string json_error;
+            if (!load_json_file(root / original.expand_from_json, document, json_error)) {
+                error = "cannot read expand fromJson '" + original.expand_from_json + "'" +
+                        (json_error.empty() ? "" : ": " + json_error);
+                return false;
+            }
+            const json::Document* array = nullptr;
+            if (document.is_array()) array = &document;
+            else if (document.is_object() && document.has("items") &&
+                     document["items"].is_array()) array = &document["items"];
+            else error = "expand fromJson '" + original.expand_from_json +
+                         "' must be an array or contain an items array";
+            if (array == nullptr) return false;
+            for (const auto& item : array->array) {
+                std::string value;
+                if (item.is_string()) value = item.string;
+                else if (item.is_object()) {
+                    for (const char* field : {"name", "id", "item", "path"}) {
+                        if (item.has(field) && item[field].is_string()) {
+                            value = item[field].string;
+                            break;
+                        }
+                    }
+                }
+                if (value.empty()) {
+                    error = "expand fromJson items must be non-empty strings or objects with name/id/item/path";
+                    return false;
+                }
+                if (std::find(items.begin(), items.end(), value) == items.end())
+                    items.push_back(value);
+            }
+            if (std::find(original.inputs.begin(), original.inputs.end(),
+                          original.expand_from_json) == original.inputs.end())
+                original.inputs.push_back(original.expand_from_json);
+        }
         if (!original.expand_from_files.empty()) {
             std::vector<std::string> file_items;
             if (!collect_expand_files(root, original.expand_from_files, file_items, error))
@@ -1601,39 +2043,65 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
         std::vector<TaskDefinition> parts;
         std::vector<std::string> part_names;
         std::map<std::string, std::string> output_owner;
-        for (std::size_t index = 0; index < items.size(); ++index) {
-            const std::string& raw_item = items[index];
+        std::set<std::string> used_part_names;
+        std::vector<std::string> display_items;
+        display_items.reserve(items.size());
+        std::map<std::string, std::size_t> slug_counts;
+        for (const auto& raw_item : items) {
             std::string item = raw_item;
             if (!original.project_path.empty() && item.rfind(original.project_path + "/", 0) == 0)
                 item = item.substr(original.project_path.size() + 1);
+            display_items.push_back(item);
+            ++slug_counts[slugify_item(item)];
+        }
+        for (std::size_t index = 0; index < items.size(); ++index) {
+            const std::string& raw_item = items[index];
+            const std::string item = display_items[index];
             const std::string slug = slugify_item(item);
+            std::string stem = fs::path(item).filename().string();
+            const std::size_t dot = stem.rfind('.');
+            if (dot != std::string::npos && dot > 0) stem = stem.substr(0, dot);
+            std::string stable_suffix = slug;
+            std::string candidate_name = original_name + "#" + stable_suffix;
+            if (slug_counts[slug] > 1 || used_part_names.count(candidate_name) ||
+                config.tasks.count(candidate_name)) {
+                const auto digest = nift::crypto::sha256_hex(
+                    nift::crypto::sha256_bytes(raw_item.data(), raw_item.size()));
+                stable_suffix = slug + "-" + digest.substr(0, 8);
+                candidate_name = original_name + "#" + stable_suffix;
+            }
+            while (used_part_names.count(candidate_name) || config.tasks.count(candidate_name)) {
+                candidate_name += "-x";
+            }
+            used_part_names.insert(candidate_name);
             TaskDefinition part = original;
             part.expand_enabled = false;
             part.expand_items.clear();
             part.expand_from_files.clear();
+            part.expand_from_json.clear();
             part.aggregate_only = false;
-            part.name = original_name + "#" + std::to_string(index);
+            part.name = candidate_name;
             if (part.has_command())
-                part.command = substitute_expand_placeholders(part.command, item, slug, index);
+                part.command = substitute_expand_placeholders(part.command, item, slug, index, stem);
             if (part.is_script())
-                part.script = substitute_expand_placeholders(part.script, item, slug, index);
+                part.script = substitute_expand_placeholders(part.script, item, slug, index, stem);
             if (!part.cwd.empty())
-                part.cwd = substitute_expand_placeholders(part.cwd, item, slug, index);
+                part.cwd = substitute_expand_placeholders(part.cwd, item, slug, index, stem);
             for (auto& arg : part.args)
-                arg = substitute_expand_placeholders(arg, item, slug, index);
+                arg = substitute_expand_placeholders(arg, item, slug, index, stem);
             for (auto& item_env : part.env)
-                item_env.second = substitute_expand_placeholders(item_env.second, item, slug, index);
+                item_env.second = substitute_expand_placeholders(item_env.second, item, slug, index, stem);
             for (auto& probe : part.toolchain)
-                probe = substitute_expand_placeholders(probe, item, slug, index);
+                probe = substitute_expand_placeholders(probe, item, slug, index, stem);
             if (!part.readiness_command.empty())
                 part.readiness_command = substitute_expand_placeholders(
-                    part.readiness_command, item, slug, index);
+                    part.readiness_command, item, slug, index, stem);
             for (auto& pattern : part.inputs) {
-                pattern = substitute_expand_placeholders(pattern, item, slug, index);
+                pattern = substitute_expand_placeholders(pattern, item, slug, index, stem);
                 if (!validate_expanded_pattern(pattern, false, part.name, error)) return false;
             }
             for (auto& pattern : part.outputs) {
-                pattern = substitute_expand_placeholders(pattern, item, slug, index);
+                pattern = substitute_expand_placeholders(pattern, item, slug, index, stem);
                 if (!validate_expanded_pattern(pattern, true, part.name, error)) return false;
                 if (!pattern_is_exclusion(pattern)) {
                     const auto existing = output_owner.find(pattern);
@@ -1666,6 +2134,13 @@ bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& e
         aggregator.expand_enabled = false;
         aggregator.expand_items.clear();
         aggregator.expand_from_files.clear();
+        aggregator.expand_from_json.clear();
+        aggregator.split_tests_enabled = false;
+        aggregator.split_tests_patterns.clear();
+        aggregator.split_tests_items.clear();
+        aggregator.split_tests_command.clear();
+        aggregator.split_tests_inputs.clear();
+        aggregator.split_tests_outputs.clear();
         aggregator.aggregate_only = true;
         aggregator.command.clear();
         aggregator.script.clear();
@@ -1813,6 +2288,8 @@ bool collect_affected_changed_files(const fs::path& root,
 }
 
 bool task_matches_changed_file(const TaskDefinition& task, const std::string& changed) {
+    for (const auto& lockfile : task.lockfile_inputs)
+        if (changed == lockfile) return true;
     if (task.inputs.empty()) {
         if (task.project_path.empty()) return true;
         if (changed == task.project_path) return true;

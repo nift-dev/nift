@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cctype>
 #include <fstream>
+#include <sstream>
 #include <set>
 #include <thread>
 #include <mutex>
@@ -13,6 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #else
+#include <process.h>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -20,6 +22,12 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
+
+#ifdef _WIN32
+#define nift_getpid _getpid
+#else
+#define nift_getpid getpid
 #endif
 
 namespace fs = std::filesystem;
@@ -159,10 +167,50 @@ bool has_symlink_component(const fs::path& root, const std::string& relative,
     return false;
 }
 
+std::string input_hash_signature(const fs::path& path) {
+#ifndef _WIN32
+    struct stat info {};
+    if (::stat(path.c_str(), &info) != 0) return {};
+    if (!S_ISREG(info.st_mode)) return {};
+    return std::to_string(static_cast<long long>(info.st_size)) + ":" +
+           std::to_string(static_cast<long long>(info.st_mtim.tv_sec)) + ":" +
+           std::to_string(static_cast<long long>(info.st_mtim.tv_nsec)) + ":" +
+           std::to_string(static_cast<long long>(info.st_ctim.tv_sec)) + ":" +
+           std::to_string(static_cast<long long>(info.st_ctim.tv_nsec)) + ":" +
+           std::to_string(static_cast<unsigned long long>(info.st_ino)) + ":" +
+           std::to_string(static_cast<unsigned long long>(info.st_dev)) + ":" +
+           std::to_string(static_cast<unsigned long long>(info.st_mode & 07777));
+#else
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    if (ec || !fs::is_regular_file(status)) return {};
+    const auto size = fs::file_size(path, ec);
+    if (ec) return {};
+    HANDLE handle = CreateFileW(path.wstring().c_str(), FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return {};
+    FILE_BASIC_INFO basic{};
+    BY_HANDLE_FILE_INFORMATION info{};
+    std::string signature;
+    if (GetFileInformationByHandleEx(handle, FileBasicInfo, &basic, sizeof(basic)) &&
+        GetFileInformationByHandle(handle, &info)) {
+        signature = std::to_string(static_cast<unsigned long long>(size)) + ":" +
+                    std::to_string(basic.ChangeTime.QuadPart) + ":" +
+                    std::to_string(basic.LastWriteTime.QuadPart) + ":" +
+                    std::to_string(info.nFileIndexHigh) + ":" +
+                    std::to_string(info.nFileIndexLow) + ":" +
+                    std::to_string(static_cast<unsigned long long>(basic.FileAttributes));
+    }
+    CloseHandle(handle);
+    return signature;
+#endif
+}
+
 bool hash_file_into(const fs::path& path, std::string& sha256, std::uint64_t& size,
                     std::string& error, SharedInputHashCache* hash_cache = nullptr) {
     if (hash_cache != nullptr) {
-        const std::string signature = file_mtime_signature(path);
+        const std::string signature = input_hash_signature(path);
         const std::string cache_key = path.lexically_normal().generic_string();
         CachedFileHash cached;
         if (!signature.empty() && hash_cache->lookup(cache_key, signature, cached)) {
@@ -486,11 +534,93 @@ void SharedInputHashCache::store(const std::string& key, const std::string& sign
                                  const std::string& sha256, std::uint64_t size) {
     std::lock_guard<std::mutex> guard(mutex_);
     entries_[key] = CachedFileHash{signature, sha256, size};
+    dirty_ = true;
+    ++generation_;
 }
 
 void SharedInputHashCache::clear() {
     std::lock_guard<std::mutex> guard(mutex_);
     entries_.clear();
+    dirty_ = false;
+    ++generation_;
+}
+
+bool SharedInputHashCache::dirty() const {
+    std::lock_guard<std::mutex> guard(mutex_);
+    return dirty_;
+}
+
+std::size_t SharedInputHashCache::size() const {
+    std::lock_guard<std::mutex> guard(mutex_);
+    return entries_.size();
+}
+
+void SharedInputHashCache::load(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return;
+    std::lock_guard<std::mutex> guard(mutex_);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t tab1 = line.find('\t');
+        if (tab1 == std::string::npos) continue;
+        const std::size_t tab2 = line.find('\t', tab1 + 1);
+        if (tab2 == std::string::npos) continue;
+        const std::string sha = line.substr(0, tab1);
+        const std::string signature = line.substr(tab1 + 1, tab2 - tab1 - 1);
+        const std::string key = line.substr(tab2 + 1);
+        if (sha.size() != 64 || signature.empty() || key.empty()) continue;
+        CachedFileHash entry;
+        entry.signature = signature;
+        entry.sha256 = sha;
+        const std::size_t colon = signature.find(':');
+        try {
+            entry.size = colon == std::string::npos
+                ? 0 : static_cast<std::uint64_t>(std::stoull(signature.substr(0, colon)));
+        } catch (...) { entry.size = 0; }
+        entries_[key] = std::move(entry);
+    }
+}
+
+bool SharedInputHashCache::save(const fs::path& path) {
+    std::map<std::string, CachedFileHash> snapshot;
+    std::uint64_t generation = 0;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!dirty_) return true;
+        snapshot = entries_;
+        generation = generation_;
+    }
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) return false;
+    static std::atomic<unsigned long long> save_counter{0};
+    const fs::path temp = path.string() + ".tmp-" +
+                          std::to_string(static_cast<unsigned long long>(nift_getpid())) + "-" +
+                          std::to_string(save_counter.fetch_add(1));
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        for (const auto& item : snapshot) {
+            if (item.first.find('\t') != std::string::npos ||
+                item.first.find('\n') != std::string::npos ||
+                item.first.find('\r') != std::string::npos) continue;
+            out << item.second.sha256 << '\t' << item.second.signature << '\t'
+                << item.first << '\n';
+        }
+        out.close();
+        if (!out) { fs::remove(temp, ec); return false; }
+    }
+    fs::rename(temp, path, ec);
+    if (ec) {
+        std::error_code copy_ec;
+        fs::copy_file(temp, path, fs::copy_options::overwrite_existing, copy_ec);
+        fs::remove(temp, ec);
+        if (copy_ec) return false;
+    }
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (generation_ == generation) dirty_ = false;
+    return true;
 }
 
 bool pattern_has_wildcard(const std::string& pattern) {
@@ -952,7 +1082,7 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
 #ifdef _WIN32
         static_cast<unsigned long long>(GetCurrentProcessId());
 #else
-        static_cast<unsigned long long>(getpid());
+        static_cast<unsigned long long>(nift_getpid());
 #endif
     auto unique_temp = [&](const fs::path& destination) {
         fs::path temp;
