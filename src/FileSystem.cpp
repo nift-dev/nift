@@ -329,9 +329,9 @@ std::optional<std::string> read_file_checked(const fs::path& path) {
 #endif
 }
 
-static void ensure_parent_directory(const fs::path& path) {
+static bool ensure_parent_directory_created(const fs::path& path) {
     const fs::path parent = path.parent_path();
-    if (parent.empty()) return;
+    if (parent.empty()) return false;
 
 #ifndef _WIN32
     // Build workers tend to alternate between a very small number of output and
@@ -343,13 +343,26 @@ static void ensure_parent_directory(const fs::path& path) {
     auto& recent_parents = recent.parents;
     std::size_t& recent_count = recent.count;
     for (std::size_t i = 0; i < recent_count; ++i)
-        if (recent_parents[i] == parent) return;
+        if (recent_parents[i] == parent) return false;
 #endif
 
     // Windows workers can fault when the CRT destroys the cached paths at
     // thread exit. Check/create the parent directly, with no owned TLS path.
     std::error_code error;
-    fs::create_directories(parent, error);
+    bool created = false;
+#ifdef _WIN32
+    created = fs::create_directories(parent, error);
+#else
+    if (::mkdir(parent.c_str(), 0777) == 0) {
+        created = true;
+    } else if (errno == EEXIST) {
+        created = false;
+    } else if (errno == ENOENT) {
+        created = fs::create_directories(parent, error);
+    } else {
+        error = std::error_code(errno, std::generic_category());
+    }
+#endif
 #ifndef _WIN32
     if (!error) {
         if (recent_count < recent_parents.size()) recent_parents[recent_count++] = parent;
@@ -359,6 +372,11 @@ static void ensure_parent_directory(const fs::path& path) {
         }
     }
 #endif
+    return created && !error;
+}
+
+static void ensure_parent_directory(const fs::path& path) {
+    (void)ensure_parent_directory_created(path);
 }
 
 static bool temporary_owner_pid(std::string_view name, unsigned long long& pid) {
@@ -852,7 +870,8 @@ bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& f
 // risk recovered by the .unfinished marker + repair protocol (run
 // automatically by the next build, D-020).
 bool write_direct_file(const fs::path& path, const std::string& contents, fs::perms mode, bool recover_stale_temporaries) {
-    ensure_parent_directory(path);
+    const bool parent_created = ensure_parent_directory_created(path);
+    if (parent_created) recover_stale_temporaries = false;
     // Direct writes do not create temps, but crash-leftover .nift-tmp-* files
     // (from authoritative/atomic writes or older builds) must still be
     // recovered by a relevant build pass. The epoch cache makes this a single
@@ -861,6 +880,38 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
     // million-file output directory must not enumerate the whole directory;
     // interrupted builds are recovered by the full repair epoch instead.
     if (recover_stale_temporaries) remove_stale_temporaries(path);
+#ifndef _WIN32
+    const auto open_for_write = [&](fs::perms creation_mode) {
+        const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
+        const mode_t bits = static_cast<mode_t>(creation_mode & fs::perms::all);
+        return dir.fd >= 0
+            ? openat(dir.fd, dir.base, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits)
+            : ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits);
+    };
+    int fd = open_for_write(mode == fs::perms::unknown
+        ? (fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read)
+        : mode);
+    if (fd < 0 && (errno == EACCES || errno == EROFS)) {
+        const fs::perms writable = fs::perms::owner_read | fs::perms::owner_write |
+                                   fs::perms::group_read | fs::perms::others_read;
+        if (!apply_mode(path, writable)) return false;
+        fd = open_for_write(writable);
+    }
+    if (fd >= 0) {
+        struct CloseFd { int fd; ~CloseFd() { if (fd >= 0) ::close(fd); } } guard{fd};
+        std::size_t offset = 0;
+        while (offset < contents.size()) {
+            const ssize_t written = ::write(fd, contents.data() + offset, contents.size() - offset);
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) return false;
+            offset += static_cast<std::size_t>(written);
+        }
+        const auto target_bits = static_cast<unsigned>(mode & fs::perms::all);
+        if (mode != fs::perms::unknown && ::fchmod(fd, static_cast<mode_t>(target_bits)) != 0)
+            return false;
+        return true;
+    }
+#endif
     auto write_now = [&]() {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         if (!file) return false;

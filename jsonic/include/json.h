@@ -588,32 +588,46 @@ private:
             }
 
             std::string result;
-            result.reserve(scan - raw_start + 8);
+            result.reserve((scan - raw_start) + 16);
+            if (scan > raw_start) {
+                validate_utf8_range(raw_start, scan);
+                result.append(source_.data() + raw_start, scan - raw_start);
+            }
+            position_ = scan;
             while (!finished()) {
-                char c = advance();
-                if (c == '"') return result;
-                if (static_cast<unsigned char>(c) < 0x20) fail("control character in JSON string");
-                if (static_cast<unsigned char>(c) >= 0x80) {
-                    const std::size_t start = position_ - 1;
-                    const std::size_t finish = validate_utf8_sequence(start, source_.size());
-                    result.append(source_.data() + start, finish - start);
-                    position_ = finish;
+                const unsigned char c = static_cast<unsigned char>(peek());
+                if (c == '"') {
+                    ++position_;
+                    return result;
+                }
+                if (c < 0x20) fail("control character in JSON string");
+                if (c == '\\') {
+                    ++position_;
+                    if (finished()) fail("incomplete escape sequence");
+                    switch (advance()) {
+                        case '"': result.push_back('"'); break;
+                        case '\\': result.push_back('\\'); break;
+                        case '/': result.push_back('/'); break;
+                        case 'b': result.push_back('\b'); break;
+                        case 'f': result.push_back('\f'); break;
+                        case 'n': result.push_back('\n'); break;
+                        case 'r': result.push_back('\r'); break;
+                        case 't': result.push_back('\t'); break;
+                        case 'u': append_utf8(result, parse_unicode_codepoint()); break;
+                        default: fail("invalid JSON escape sequence");
+                    }
                     continue;
                 }
-                if (c != '\\') { result.push_back(c); continue; }
-                if (finished()) fail("incomplete escape sequence");
-                switch (advance()) {
-                    case '"': result.push_back('"'); break;
-                    case '\\': result.push_back('\\'); break;
-                    case '/': result.push_back('/'); break;
-                    case 'b': result.push_back('\b'); break;
-                    case 'f': result.push_back('\f'); break;
-                    case 'n': result.push_back('\n'); break;
-                    case 'r': result.push_back('\r'); break;
-                    case 't': result.push_back('\t'); break;
-                    case 'u': append_utf8(result, parse_unicode_codepoint()); break;
-                    default: fail("invalid JSON escape sequence");
+                const std::size_t chunk_start = position_;
+                std::size_t chunk_end = chunk_start + 1;
+                while (chunk_end < source_.size()) {
+                    const unsigned char next = static_cast<unsigned char>(source_[chunk_end]);
+                    if (next == '"' || next == '\\' || next < 0x20) break;
+                    ++chunk_end;
                 }
+                validate_utf8_range(chunk_start, chunk_end);
+                result.append(source_.data() + chunk_start, chunk_end - chunk_start);
+                position_ = chunk_end;
             }
             fail("unterminated JSON string");
             return {};

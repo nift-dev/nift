@@ -670,3 +670,14 @@ remain untouched.
 - Remote 20k tiny-file restore improved ~3.47 s -> ~2.79 s (chunk 10k + server buffering); still ~4× synthetic regeneration.
 - Local task graph 50k listing 477 ms, dry-run 197 ms (targets <500/<250 met); 100k listing ~1.04 s; 500k listing ~4.92 s.
 - Reports: `docs/evidence/release-4.26.0/V426_CONTINUATION_2.md`. Remaining: CERN route-context/HTML publication optimisations, broader lockfile/workspace/pruning/adapter/test-aggregation/watch-service/cross-platform/competitive/full certification work.
+
+
+## Continuation 3 (CERN core optimisation + website regression update)
+
+- Removed Linux executable-mapping trimming (`src/nift.cpp`); task code-size pragmas + GC retained, TaskModel parser -O2; executable text ~10.7 MB (v4.25 10.63 MB).
+- Implemented JSON slow-string bulk copy/escape decode and fresh-output `write_direct_file` POSIX open/write/fchmod fast path + skip stale scans for newly created dirs + direct mkdir fast path.
+- Actual CERN prepared-record fixture (31,494 record pages, ~700 MB): output SHA-256 identical to v4.25; local full publication candidate 6.19 s vs baseline 6.42 s (disk-noise range documented).
+- Dedicated Linode 1000-page final candidate: full 113.96 vs 113.93 ms (CI 0.03%), targeted 15.64 vs 15.62 (CI 0.18%), single edit 31.72 vs 31.77 (CI 0.56%), noop raw 31.69 vs 31.67 (paired CI noisy/inconclusive), output identical, 16-pair RSS 8,714 vs 8,516 KiB (+2.33%).
+- Tests: v4.26 608, v4.25 718, cross-platform 95, JSON/commands/config/version pass.
+- Evidence: `docs/evidence/release-4.26.0/website_regression_1000_linode_candidate.json`, `V426_CERN_AND_REGRESSION_UPDATE.md`.
+- Linodes `nift-v426-r8` a-d left running for further certification; no credentials committed.
