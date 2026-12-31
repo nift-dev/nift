@@ -190,8 +190,12 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     }
     config.tasks_only = !has_config;
     if (!has_config) {
+        static const std::set<std::string> top_level_task_keys = {
+            "tasks", "inputSets", "outputSets", "toolchains", "externalInputs",
+            "workspace", "resources"
+        };
         for (const auto& entry : document.object)
-            if (entry.first != "tasks") {
+            if (!top_level_task_keys.count(entry.first)) {
                 error = "unknown config key '" + entry.first + "'";
                 return false;
             }
@@ -340,6 +344,89 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         return false;
     }
 
+    auto task_section = [&](const char* key) -> const json::Document* {
+        const bool in_config = value.has(key);
+        const bool in_top = document.has(key);
+        if (in_config && in_top) {
+            error = std::string(key) + " must be declared either in the config object or at the top level, not both";
+            return nullptr;
+        }
+        if (in_config) return &value[key];
+        if (in_top) return &document[key];
+        return nullptr;
+    };
+    auto section_failed = [&]() { return !error.empty(); };
+    const json::Document* input_sets_doc = task_section("inputSets");
+    if (section_failed()) return false;
+    const json::Document* output_sets_doc = task_section("outputSets");
+    if (section_failed()) return false;
+    const json::Document* toolchains_doc = task_section("toolchains");
+    if (section_failed()) return false;
+    const json::Document* external_doc = task_section("externalInputs");
+    if (section_failed()) return false;
+    const json::Document* workspace_doc = task_section("workspace");
+    if (section_failed()) return false;
+    const json::Document* resources_doc = task_section("resources");
+    if (section_failed()) return false;
+    if (!nift::tasks::detail::parse_string_table(input_sets_doc, "inputSets", config.input_sets, error) ||
+        !nift::tasks::detail::parse_string_table(output_sets_doc, "outputSets", config.output_sets, error) ||
+        !nift::tasks::detail::expand_pattern_sets(config.input_sets, "inputSets", error) ||
+        !nift::tasks::detail::expand_pattern_sets(config.output_sets, "outputSets", error) ||
+        !nift::tasks::detail::resolve_task_pattern_sets(config.tasks, config.input_sets, config.output_sets, error) ||
+        !nift::tasks::detail::parse_toolchains(toolchains_doc, config.toolchains, error) ||
+        !nift::tasks::detail::parse_external_inputs(external_doc, config.external_inputs, error) ||
+        !nift::tasks::detail::parse_workspace_config(workspace_doc, config.workspace, error) ||
+        !nift::tasks::detail::parse_resource_capacities(resources_doc, config.resource_capacities, error)) {
+        return false;
+    }
+    for (const auto& entry : config.tasks) {
+        for (const auto& ref : entry.second.toolchain_refs)
+            if (!config.toolchains.count(ref)) {
+                error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
+                return false;
+            }
+        for (const auto& ref : entry.second.external_inputs)
+            if (!config.external_inputs.count(ref)) {
+                error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
+                return false;
+            }
+    }
+    if (config.workspace.enabled) {
+        if (workspace_doc != nullptr && workspace_doc->has("resources")) {
+            if (!nift::tasks::detail::parse_resource_capacities(
+                    &(*workspace_doc)["resources"], config.workspace_resource_capacities, error))
+                return false;
+        }
+        if (!nift::tasks::detail::resolve_task_pattern_sets(
+                config.workspace.tasks, config.input_sets, config.output_sets, error))
+            return false;
+    }
+    auto validate_named_resources = [&](const std::map<std::string, nift::tasks::TaskDefinition>& table) -> bool {
+        for (const auto& entry : table) {
+            for (const auto& resource : entry.second.resources.named) {
+                if (!config.resource_capacities.count(resource.first) &&
+                    !config.workspace_resource_capacities.count(resource.first)) {
+                    error = "task '" + entry.first + "' has unknown resource '" + resource.first + "'";
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (config.resource_capacities.empty() && config.workspace_resource_capacities.empty()) {
+        // Keep the v4.25 diagnostic text for undeclared named resources.
+        for (auto& entry : config.tasks) {
+            if (!entry.second.resources.named.empty()) {
+                error = "task '" + entry.first + "' has unknown resource '" +
+                        entry.second.resources.named.begin()->first + "'";
+                return false;
+            }
+        }
+    } else if (!validate_named_resources(config.tasks) ||
+               !validate_named_resources(config.workspace.tasks)) {
+        return false;
+    }
+
     if (value.has("task-cache-dir")) {
         if (!value["task-cache-dir"].is_string() || value["task-cache-dir"].string.empty() ||
             value["task-cache-dir"].string.find('\0') != std::string::npos) {
@@ -401,6 +488,98 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
         config.task_memory_budget_mb = static_cast<long long>(item.num);
     }
+    if (value.has("task-cache-worktrees")) {
+        if (!value["task-cache-worktrees"].is_bool()) {
+            error = "task-cache-worktrees must be a boolean";
+            return false;
+        }
+        config.task_cache_worktrees = value["task-cache-worktrees"].boolean;
+    }
+    if (value.has("task-restore-workers")) {
+        const auto& item = value["task-restore-workers"];
+        if (!item.is_number() || !std::isfinite(item.num) ||
+            std::floor(item.num) != item.num || item.num < 0 || item.num > 1024) {
+            error = "task-restore-workers must be an integer between 0 and 1024";
+            return false;
+        }
+        config.task_restore_workers = static_cast<int>(item.num);
+    }
+    if (value.has("task-cache-policy")) {
+        if (!value["task-cache-policy"].is_string() || value["task-cache-policy"].string.empty()) {
+            error = "task-cache-policy must be a non-empty string";
+            return false;
+        }
+        config.task_cache_policy = value["task-cache-policy"].string;
+    }
+    if (value.has("task-remote-cache-url")) {
+        if (!value["task-remote-cache-url"].is_string() ||
+            value["task-remote-cache-url"].string.find('\0') != std::string::npos) {
+            error = "task-remote-cache-url must be a string";
+            return false;
+        }
+        config.task_remote_cache_url = value["task-remote-cache-url"].string;
+    }
+    if (value.has("task-remote-cache-namespace")) {
+        if (!value["task-remote-cache-namespace"].is_string()) {
+            error = "task-remote-cache-namespace must be a string";
+            return false;
+        }
+        config.task_remote_cache_namespace = value["task-remote-cache-namespace"].string;
+    }
+    if (value.has("task-remote-cache-token-env")) {
+        if (!value["task-remote-cache-token-env"].is_string() ||
+            value["task-remote-cache-token-env"].string.empty()) {
+            error = "task-remote-cache-token-env must be a non-empty string";
+            return false;
+        }
+        config.task_remote_cache_token_env = value["task-remote-cache-token-env"].string;
+    }
+    if (value.has("task-remote-cache-ca")) {
+        if (!value["task-remote-cache-ca"].is_string()) {
+            error = "task-remote-cache-ca must be a string";
+            return false;
+        }
+        config.task_remote_cache_ca = value["task-remote-cache-ca"].string;
+    }
+    if (value.has("task-remote-cache-signing-key-env")) {
+        if (!value["task-remote-cache-signing-key-env"].is_string()) {
+            error = "task-remote-cache-signing-key-env must be a string";
+            return false;
+        }
+        config.task_remote_cache_signing_key_env = value["task-remote-cache-signing-key-env"].string;
+    }
+    if (value.has("task-remote-cache-sign-required")) {
+        if (!value["task-remote-cache-sign-required"].is_bool()) {
+            error = "task-remote-cache-sign-required must be a boolean";
+            return false;
+        }
+        config.task_remote_cache_sign_required = value["task-remote-cache-sign-required"].boolean;
+    }
+    if (value.has("task-remote-cache-strict")) {
+        if (!value["task-remote-cache-strict"].is_bool()) {
+            error = "task-remote-cache-strict must be a boolean";
+            return false;
+        }
+        config.task_remote_cache_strict = value["task-remote-cache-strict"].boolean;
+    }
+    if (value.has("task-remote-timeout-seconds")) {
+        const auto& item = value["task-remote-timeout-seconds"];
+        if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
+            item.num < 1 || item.num > 3600) {
+            error = "task-remote-timeout-seconds must be an integer between 1 and 3600";
+            return false;
+        }
+        config.task_remote_timeout_seconds = static_cast<int>(item.num);
+    }
+    if (value.has("task-remote-retries")) {
+        const auto& item = value["task-remote-retries"];
+        if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
+            item.num < 0 || item.num > 20) {
+            error = "task-remote-retries must be an integer between 0 and 20";
+            return false;
+        }
+        config.task_remote_retries = static_cast<int>(item.num);
+    }
 
     // Unknown config keys fail loudly, exactly like the CLI: a project must
     // never believe a setting is honoured when it is not.
@@ -409,6 +588,11 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "default-template", "incremental-mode", "template-engine", "build-threads",
         "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "optional-content", "no-warn", "tasks",
         "task-cache-dir", "task-cache-max-bytes", "task-cache-retain-logs", "task-cache-namespace", "task-workers", "task-cpu-budget", "task-memory-budget-mb",
+        "task-cache-worktrees", "task-restore-workers", "task-cache-policy",
+        "task-remote-cache-url", "task-remote-cache-namespace", "task-remote-cache-token-env", "task-remote-cache-ca",
+        "task-remote-cache-signing-key-env", "task-remote-cache-sign-required", "task-remote-cache-strict",
+        "task-remote-timeout-seconds", "task-remote-retries",
+        "inputSets", "outputSets", "toolchains", "externalInputs", "workspace", "resources",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {

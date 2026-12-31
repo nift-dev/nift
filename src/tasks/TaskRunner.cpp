@@ -144,6 +144,7 @@ struct TaskReport {
 struct EvalResult {
     TaskReport report;
     std::string result_fingerprint;
+    std::string content_fingerprint;
     bool success = false;
 };
 
@@ -159,7 +160,9 @@ struct Fingerprint {
     std::map<std::string, std::string> env_hashes;
     std::map<std::string, std::string> env_input_hashes;
     std::map<std::string, std::string> toolchain_hashes;
+    std::map<std::string, std::string> external_hashes;
     std::map<std::string, std::string> dependencies;
+    std::map<std::string, std::string> content_dependencies;
     std::map<std::string, InputEntry> inputs;
     std::uint64_t hashed_bytes = 0;
 };
@@ -185,6 +188,7 @@ struct GraphNode {
     std::string name;
     const TaskDefinition* definition = nullptr;
     std::vector<std::string> deps;
+    std::vector<std::string> content_deps;
     std::vector<std::string> dependents;
     std::vector<std::string> forwarded;
     std::string parent;
@@ -492,7 +496,9 @@ bool load_task_state(const fs::path& root, const std::string& task_name, TaskSta
     load_map("envHashes", state.env_hashes);
     load_map("envInputHashes", state.env_input_hashes);
     load_map("toolchainHashes", state.toolchain_hashes);
+    load_map("externalHashes", state.external_hashes);
     load_map("dependencies", state.dependencies);
+    load_map("contentDependencies", state.content_dependencies);
     if (d.has("inputs") && d["inputs"].is_object()) {
         for (const auto& item : d["inputs"].object) {
             std::string normalized;
@@ -575,7 +581,9 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
     save_map("envHashes", state.env_hashes);
     save_map("envInputHashes", state.env_input_hashes);
     save_map("toolchainHashes", state.toolchain_hashes);
+    save_map("externalHashes", state.external_hashes);
     save_map("dependencies", state.dependencies);
+    save_map("contentDependencies", state.content_dependencies);
     json::Document inputs = json::Document::make_object();
     for (const auto& item : state.inputs) {
         json::Document value = json::Document::make_object();
@@ -627,6 +635,30 @@ std::string result_fingerprint_from_outputs(const std::string& key,
     if (outputs.empty()) value += "outputless";
     else value += output_digest(outputs);
     return value;
+}
+
+std::string content_fingerprint_from_outputs(const std::vector<OutputEntry>& outputs) {
+    std::vector<const OutputEntry*> sorted;
+    sorted.reserve(outputs.size());
+    for (const auto& entry : outputs) sorted.push_back(&entry);
+    std::sort(sorted.begin(), sorted.end(), [](const OutputEntry* a, const OutputEntry* b) {
+        return a->path < b->path;
+    });
+    DigestWriter digest("nift-task-output-content-v2");
+    if (sorted.empty()) digest.field("outputless", "1");
+    for (const auto* entry : sorted) {
+        digest.field("path", entry->path);
+        digest.field("type", entry->type);
+        digest.field_u64("mode", entry->mode & 0777);
+        if (entry->type == "file") {
+            digest.field_u64("size", entry->size);
+            digest.field("sha256", entry->sha256);
+        } else if (entry->type == "symlink") {
+            digest.field("link", entry->link_target);
+            digest.field("linkDirectory", entry->link_directory ? "1" : "0");
+        }
+    }
+    return "content:" + digest.hex();
 }
 
 std::string read_log_capture(const fs::path& path, std::size_t limit, bool& truncated) {
@@ -696,6 +728,13 @@ static GraphResult build_graph(const Config& config, const std::vector<std::stri
         for (const auto& dep : node.definition->depends_on)
             if (std::find(node.deps.begin(), node.deps.end(), dep) == node.deps.end())
                 node.deps.push_back(dep);
+        for (const auto& dep : node.definition->depends_on_content) {
+            if (std::find(node.deps.begin(), node.deps.end(), dep) == node.deps.end())
+                node.deps.push_back(dep);
+            if (std::find(node.content_deps.begin(), node.content_deps.end(), dep) ==
+                node.content_deps.end())
+                node.content_deps.push_back(dep);
+        }
         const int idx = static_cast<int>(result.nodes.size());
         result.nodes.push_back(std::move(node));
         result.index[name] = idx;
@@ -796,6 +835,18 @@ public:
         result_fingerprints_[task] = value;
     }
 
+    void set_content_fingerprint(const std::string& task, const std::string& value) {
+        std::lock_guard<std::mutex> guard(result_mutex_);
+        content_fingerprints_[task] = value;
+    }
+
+    void clear_input_caches() {
+        std::lock_guard<std::mutex> guard(input_cache_mutex_);
+        input_scan_cache_.clear();
+        external_scan_cache_.clear();
+        file_hash_cache_.clear();
+    }
+
     bool compute_fingerprint(const GraphNode& node, const TaskState& previous,
                              bool has_previous, TaskReport& report, Fingerprint& fp,
                              std::string& error);
@@ -811,16 +862,36 @@ private:
     bool cache_enabled_;
     std::mutex probe_mutex_;
     std::map<std::string, std::string> probe_cache_;
+    std::map<std::string, bool> persistent_probe_success_;
     std::mutex result_mutex_;
     std::map<std::string, std::string> result_fingerprints_;
+    std::map<std::string, std::string> content_fingerprints_;
+    std::mutex input_cache_mutex_;
+    std::map<std::string, std::map<std::string, InputEntry>> input_scan_cache_;
+    std::map<std::string, std::map<std::string, InputEntry>> external_scan_cache_;
+    SharedInputHashCache file_hash_cache_;
+    std::mutex persistent_probe_mutex_;
+    std::map<std::string, std::string> persistent_probe_memory_;
     std::mutex diagnostic_mutex_;
     std::vector<std::string> diagnostics_;
 
-    std::string run_toolchain_probe(const std::string& command) {
+    struct ProbeOutcome {
+        std::string digest;
+        bool success = false;
+    };
+
+    ProbeOutcome run_probe_impl(const std::string& command, const fs::path& context_cwd,
+                                const std::string& identity_extra) {
         {
             std::lock_guard<std::mutex> guard(probe_mutex_);
-            const auto found = probe_cache_.find(command);
-            if (found != probe_cache_.end()) return found->second;
+            const std::string cache_key = command + "\x1f" + context_cwd.generic_string() +
+                                          "\x1f" + identity_extra;
+            const auto found = probe_cache_.find(cache_key);
+            if (found != probe_cache_.end()) {
+                auto cached = persistent_probe_success_.find(found->second);
+                return ProbeOutcome{found->second,
+                    cached == persistent_probe_success_.end() ? true : cached->second};
+            }
         }
         ProcessSpec spec;
 #ifdef _WIN32
@@ -830,7 +901,7 @@ private:
         spec.program = "/bin/sh";
         spec.args = {"-c", command};
 #endif
-        spec.cwd = root_;
+        spec.cwd = context_cwd;
         const fs::path probe_dir = root_ / ".nift" / "tasks" / "tmp";
         std::error_code dir_ec;
         fs::create_directories(probe_dir, dir_ec);
@@ -854,6 +925,7 @@ private:
         }
         DigestWriter digest("nift-toolchain-probe-v1");
         digest.field("command", command);
+        if (!identity_extra.empty()) digest.field("identity", identity_extra);
         digest.field("launched", result.launched ? "1" : "0");
         digest.field("exit", std::to_string(result.exit_code));
         digest.field("error", result.error);
@@ -877,9 +949,19 @@ private:
         digest_capture("stdout", out_path, result.out);
         digest_capture("stderr", err_path, result.err);
         const std::string value = digest.hex();
-        std::lock_guard<std::mutex> guard(probe_mutex_);
-        probe_cache_[command] = value;
-        return value;
+        const bool success = result.launched && result.exit_code == 0;
+        {
+            std::lock_guard<std::mutex> guard(probe_mutex_);
+            const std::string cache_key = command + "\x1f" + context_cwd.generic_string() +
+                                          "\x1f" + identity_extra;
+            probe_cache_[cache_key] = value;
+            persistent_probe_success_[value] = success;
+        }
+        return ProbeOutcome{value, success};
+    }
+
+    std::string run_toolchain_probe(const std::string& command) {
+        return run_probe_impl(command, root_, {}).digest;
     }
 
     static void append_key_reasons(const TaskState& previous, bool has_previous,
@@ -946,6 +1028,24 @@ private:
         for (const auto& item : previous.dependencies) {
             if (!current.dependencies.count(item.first))
                 reasons.push_back(Reason{"dependency-changed", {}, item.first, {}});
+        }
+        for (const auto& item : current.content_dependencies) {
+            const auto old = previous.content_dependencies.find(item.first);
+            if (old == previous.content_dependencies.end() || old->second != item.second)
+                reasons.push_back(Reason{"content-dependency-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.content_dependencies) {
+            if (!current.content_dependencies.count(item.first))
+                reasons.push_back(Reason{"content-dependency-changed", {}, item.first, {}});
+        }
+        for (const auto& item : current.external_hashes) {
+            const auto old = previous.external_hashes.find(item.first);
+            if (old == previous.external_hashes.end() || old->second != item.second)
+                reasons.push_back(Reason{"external-input-changed", {}, item.first, {}});
+        }
+        for (const auto& item : previous.external_hashes) {
+            if (!current.external_hashes.count(item.first))
+                reasons.push_back(Reason{"external-input-changed", {}, item.first, {}});
         }
         if (reasons.empty())
             reasons.push_back(Reason{"task-config-changed", {}, {}, {}});
@@ -1016,10 +1116,237 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         else
             fp.toolchain_hashes[probe] = run_toolchain_probe(probe);
     }
+    for (const auto& ref : task.toolchain_refs) {
+        const auto found = config_.toolchains.find(ref);
+        if (found == config_.toolchains.end()) {
+            error = "unknown toolchain '" + ref + "'";
+            return false;
+        }
+        const ToolchainDefinition& def = found->second;
+        if (def.persistent && def.inputs.empty() && def.env_inputs.empty()) {
+            error = "persistent toolchain '" + ref + "' must declare inputs or envInputs";
+            return false;
+        }
+        DigestWriter deps("nift-toolchain-ref-deps-v1");
+        deps.field("name", ref);
+        deps.field("command", def.command);
+        deps.field("cwd", def.cwd);
+        std::vector<std::string> env_names = def.env_inputs;
+        std::sort(env_names.begin(), env_names.end());
+        for (const auto& name : env_names) {
+            std::string value;
+            bool set = false;
+            const auto declared = task.env.find(name);
+            if (declared != task.env.end()) { value = declared->second; set = true; }
+            else if (const char* env = std::getenv(name.c_str())) { value = env; set = true; }
+            deps.field("envName", name);
+            if (set) { deps.field("envState", "set"); deps.field("envValue", value); }
+            else deps.field("envState", "unset");
+        }
+        TaskDefinition input_task;
+        input_task.inputs = def.inputs;
+        std::map<std::string, InputEntry> ref_inputs;
+        {
+            const std::string cache_key = "toolchain:" + ref;
+            std::lock_guard<std::mutex> guard(input_cache_mutex_);
+            const auto cached = input_scan_cache_.find(cache_key);
+            if (cached != input_scan_cache_.end()) ref_inputs = cached->second;
+        }
+        if (ref_inputs.empty() && !def.inputs.empty()) {
+            std::string input_error;
+            if (!collect_inputs(root_, input_task, ref_inputs, input_error,
+                                cache_.root(), &file_hash_cache_)) {
+                error = "cannot fingerprint toolchain '" + ref + "': " + input_error;
+                return false;
+            }
+            std::lock_guard<std::mutex> guard(input_cache_mutex_);
+            input_scan_cache_["toolchain:" + ref] = ref_inputs;
+        }
+        for (const auto& item : ref_inputs) {
+            deps.field("inputPath", item.first);
+            deps.field("inputType", item.second.type);
+            deps.field_u64("inputMode", item.second.mode);
+            if (item.second.type == "file") {
+                deps.field_u64("inputSize", item.second.size);
+                deps.field("inputSha", item.second.sha256);
+            } else if (item.second.type == "symlink") {
+                deps.field("inputLink", item.second.link_target);
+                deps.field("inputSha", item.second.sha256);
+            }
+        }
+        const std::string dep_digest = deps.hex();
+        const std::string probe_key = "ref:" + ref;
+        if (options_.dry_run) {
+            fp.toolchain_hashes[probe_key] = sha256_text("probe-not-executed:" + ref + ":" + dep_digest);
+            continue;
+        }
+        if (def.persistent) {
+            const fs::path probe_cache_path =
+                root_ / ".nift" / "tasks" / "probes" / (dep_digest + ".json");
+            json::Document stored;
+            std::string stored_error;
+            if (load_json_file(probe_cache_path, stored, stored_error) &&
+                stored.is_object() && stored.has("schema") && stored["schema"].is_number() &&
+                static_cast<int>(stored["schema"].num) == 1 &&
+                stored.has("success") && stored["success"].is_bool() &&
+                stored["success"].boolean &&
+                stored.has("dependencies") && stored["dependencies"].is_string() &&
+                stored["dependencies"].string == dep_digest &&
+                stored.has("probe") && stored["probe"].is_string() &&
+                stored["probe"].string.size() == 64) {
+                fp.toolchain_hashes[probe_key] = stored["probe"].string;
+                continue;
+            }
+        }
+        const fs::path probe_cwd = def.cwd.empty() ? root_ : (root_ / def.cwd);
+        if (!filesystem::path_exists(probe_cwd) || !fs::is_directory(probe_cwd)) {
+            error = "toolchain '" + ref + "' working directory does not exist";
+            return false;
+        }
+        const ProbeOutcome outcome = run_probe_impl(def.command, probe_cwd, dep_digest);
+        if (!outcome.success) {
+            error = "toolchain probe '" + ref + "' failed";
+            return false;
+        }
+        fp.toolchain_hashes[probe_key] = outcome.digest;
+        if (def.persistent) {
+            const fs::path probe_cache_path =
+                root_ / ".nift" / "tasks" / "probes" / (dep_digest + ".json");
+            json::Document stored = json::Document::make_object();
+            stored["schema"] = 1;
+            stored["success"] = true;
+            stored["dependencies"] = dep_digest;
+            stored["probe"] = outcome.digest;
+            std::error_code dir_ec;
+            fs::create_directories(probe_cache_path.parent_path(), dir_ec);
+            if (!dir_ec) save_json_file(probe_cache_path, stored);
+        }
+    }
 
-    if (!collect_inputs(root_, task, fp.inputs, error, cache_.root())) return false;
+    {
+        const std::string cache_key = "task:" + [&]() {
+            std::string key;
+            for (const auto& pattern : task.inputs) { key += pattern; key.push_back('\x1f'); }
+            return key;
+        }();
+        bool cache_hit = false;
+        {
+            std::lock_guard<std::mutex> guard(input_cache_mutex_);
+            const auto found = input_scan_cache_.find(cache_key);
+            if (found != input_scan_cache_.end()) {
+                fp.inputs = found->second;
+                cache_hit = true;
+            }
+        }
+        if (!cache_hit) {
+            std::map<std::string, InputEntry> scanned;
+            if (!collect_inputs(root_, task, scanned, error, cache_.root(),
+                                &file_hash_cache_))
+                return false;
+            {
+                std::lock_guard<std::mutex> guard(input_cache_mutex_);
+                input_scan_cache_[cache_key] = scanned;
+            }
+            fp.inputs = std::move(scanned);
+        }
+    }
     for (const auto& item : fp.inputs)
         if (item.second.type == "file") fp.hashed_bytes += item.second.size;
+
+    for (const auto& ref : task.external_inputs) {
+        const auto found = config_.external_inputs.find(ref);
+        if (found == config_.external_inputs.end()) {
+            error = "unknown external input '" + ref + "'";
+            return false;
+        }
+        const ExternalInputDefinition& def = found->second;
+        std::string resolved = def.path;
+        for (;;) {
+            const std::size_t begin = resolved.find("${");
+            if (begin == std::string::npos) break;
+            const std::size_t close = resolved.find('}', begin + 2);
+            if (close == std::string::npos) {
+                error = "external input '" + ref + "' has an unterminated environment reference";
+                return false;
+            }
+            const std::string name = resolved.substr(begin + 2, close - begin - 2);
+            const char* value = std::getenv(name.c_str());
+            if (value == nullptr) {
+                error = "external input '" + ref + "' references unset environment variable '" + name + "'";
+                return false;
+            }
+            resolved.replace(begin, close - begin + 1, value);
+        }
+        fs::path external_root(resolved);
+        if (external_root.is_relative()) external_root = root_ / external_root;
+        external_root = external_root.lexically_normal();
+        std::error_code ec;
+        if (!fs::exists(external_root, ec)) {
+            if (def.allow_missing) {
+                fp.external_hashes[ref] = sha256_text("external-missing:" + ref);
+                continue;
+            }
+            error = "external input '" + ref + "' path does not exist";
+            return false;
+        }
+        const std::string scan_key = "external:" + ref + "\x1f" +
+            external_root.generic_string() + "\x1f" + [&]() {
+                std::string key;
+                for (const auto& pattern : def.inputs) { key += pattern; key.push_back('\x1f'); }
+                return key;
+            }();
+        std::map<std::string, InputEntry> entries;
+        bool cache_hit = false;
+        {
+            std::lock_guard<std::mutex> guard(input_cache_mutex_);
+            const auto cached = external_scan_cache_.find(scan_key);
+            if (cached != external_scan_cache_.end()) {
+                entries = cached->second;
+                cache_hit = true;
+            }
+        }
+        if (!cache_hit) {
+            TaskDefinition scan_task;
+            if (def.inputs.empty()) scan_task.inputs.push_back("**");
+            else scan_task.inputs = def.inputs;
+            std::string input_error;
+            if (fs::is_directory(external_root, ec)) {
+                if (!collect_inputs(external_root, scan_task, entries, input_error, {},
+                                    &file_hash_cache_)) {
+                    error = "cannot fingerprint external input '" + ref + "': " + input_error;
+                    return false;
+                }
+            } else {
+                TaskDefinition file_task;
+                const std::string name = external_root.filename().generic_string();
+                file_task.inputs = {name};
+                if (!collect_inputs(external_root.parent_path(), file_task, entries, input_error,
+                                    {}, &file_hash_cache_)) {
+                    error = "cannot fingerprint external input '" + ref + "': " + input_error;
+                    return false;
+                }
+            }
+            std::lock_guard<std::mutex> guard(input_cache_mutex_);
+            external_scan_cache_[scan_key] = entries;
+        }
+        DigestWriter ext("nift-external-input-v1");
+        ext.field("name", ref);
+        if (!def.portable) ext.field("path", external_root.generic_string());
+        if (entries.empty()) ext.field("empty", "1");
+        for (const auto& item : entries) {
+            ext.field("path", item.first);
+            ext.field("type", item.second.type);
+            ext.field_u64("mode", item.second.mode);
+            if (item.second.type == "file") {
+                ext.field_u64("size", item.second.size);
+                ext.field("sha256", item.second.sha256);
+            } else if (item.second.type == "symlink") {
+                ext.field("link", item.second.link_target);
+                ext.field("sha256", item.second.sha256);
+            }
+        }
+        fp.external_hashes[ref] = ext.hex();
+    }
 
     {
         DigestWriter config("nift-task-config-v1");
@@ -1033,14 +1360,31 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         config.field("portable", task.portable ? "1" : "0");
         for (const auto& pattern : task.inputs) config.field("inputPattern", pattern);
         for (const auto& pattern : task.outputs) config.field("outputPattern", pattern);
+        if (!task.depends_on_content.empty()) {
+            for (const auto& dependency : task.depends_on_content)
+                config.field("contentDependency", dependency);
+        }
+        if (!task.toolchain_refs.empty()) {
+            for (const auto& ref : task.toolchain_refs)
+                config.field("toolchainRef", ref);
+        }
+        if (!task.external_inputs.empty()) {
+            for (const auto& ref : task.external_inputs)
+                config.field("externalInput", ref);
+        }
         fp.config_sha = config.hex();
     }
 
     {
         std::lock_guard<std::mutex> guard(result_mutex_);
-        for (const auto& dependency : node.deps) {
+        for (const auto& dependency : task.depends_on) {
             const auto found = result_fingerprints_.find(dependency);
             fp.dependencies[dependency] = found == result_fingerprints_.end()
+                ? "missing" : found->second;
+        }
+        for (const auto& dependency : task.depends_on_content) {
+            const auto found = content_fingerprints_.find(dependency);
+            fp.content_dependencies[dependency] = found == content_fingerprints_.end()
                 ? "missing" : found->second;
         }
     }
@@ -1062,7 +1406,10 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.env_hashes) key_digest.field("env:" + item.first, item.second);
     for (const auto& item : fp.env_input_hashes) key_digest.field("envInput:" + item.first, item.second);
     for (const auto& item : fp.toolchain_hashes) key_digest.field("toolchain:" + item.first, item.second);
+    for (const auto& item : fp.external_hashes) key_digest.field("ext:" + item.first, item.second);
     for (const auto& item : fp.dependencies) key_digest.field("dep:" + item.first, item.second);
+    for (const auto& item : fp.content_dependencies)
+        key_digest.field("depContent:" + item.first, item.second);
     for (const auto& item : fp.inputs) {
         key_digest.field("inputPath", item.first);
         key_digest.field("inputType", item.second.type);
@@ -1189,6 +1536,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         out.report.exit_code = 0;
         out.success = true;
         out.result_fingerprint = result_fingerprint_from_outputs(fp.key, previous_state.outputs);
+        out.content_fingerprint = content_fingerprint_from_outputs(previous_state.outputs);
         return out;
     }
 
@@ -1247,6 +1595,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         out.success = true;
         out.result_fingerprint = result_fingerprint_from_outputs(fp.key, result_outputs) +
                                  (action == "execute" ? ":predicted-execute" : "");
+        out.content_fingerprint = content_fingerprint_from_outputs(result_outputs) +
+                                  (action == "execute" ? ":predicted-execute" : "");
         return out;
     }
 
@@ -1287,11 +1637,13 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
         if (is_cancelled()) { maintenance.unlock(); return false; }
         if (release_key && key_lock.held()) key_lock.unlock();
+        clear_input_caches();
         const bool ok = restore_outputs(root_, task, manifest, cache_,
                                         has_previous ? previous_state.outputs
                                                      : std::vector<OutputEntry>{},
                                         artifacts, bytes_read, bytes_written, restore_error,
-                                        cancelled_cb);
+                                        cancelled_cb,
+                                        config_.task_restore_workers);
         maintenance.unlock();
         out.report.restore_ms = elapsed_ms(restore_start);
         if (!ok) {
@@ -1316,7 +1668,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.env_hashes = fp.env_hashes;
         state.env_input_hashes = fp.env_input_hashes;
         state.toolchain_hashes = fp.toolchain_hashes;
+        state.external_hashes = fp.external_hashes;
         state.dependencies = fp.dependencies;
+        state.content_dependencies = fp.content_dependencies;
         state.inputs = fp.inputs;
         state.outputs = manifest.outputs;
         refresh_output_signatures(root_, state.outputs);
@@ -1336,6 +1690,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         out.report.exit_code = 0;
         out.success = true;
         out.result_fingerprint = result_fingerprint_from_outputs(fp.key, manifest.outputs);
+        out.content_fingerprint = content_fingerprint_from_outputs(manifest.outputs);
         restored = true;
         return true;
     };
@@ -1530,8 +1885,10 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     spec.stdout_path = stdout_path.string();
     spec.stderr_path = stderr_path.string();
 
+    clear_input_caches();
     const Clock::time_point execute_start = Clock::now();
     const ProcessResult result = nift_run_process(spec, false, false);
+    clear_input_caches();
     const long long execute_ms = elapsed_ms(execute_start);
 
     bool stdout_truncated = false, stderr_truncated = false;
@@ -1623,6 +1980,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         out.report.success = true;
         out.success = true;
         out.result_fingerprint = result_fingerprint_from_outputs(fp.key, outputs) + ":unwritten";
+        out.content_fingerprint = content_fingerprint_from_outputs(outputs) + ":unwritten";
         return out;
     }
 
@@ -1635,6 +1993,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                                : std::vector<OutputEntry>{},
                                   outputs, stale_error))
             return mark_failed(stale_error, 1, "failed");
+        clear_input_caches();
         if (is_cancelled())
             return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
     }
@@ -1696,7 +2055,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.env_hashes = fp.env_hashes;
         state.env_input_hashes = fp.env_input_hashes;
         state.toolchain_hashes = fp.toolchain_hashes;
+        state.external_hashes = fp.external_hashes;
         state.dependencies = fp.dependencies;
+        state.content_dependencies = fp.content_dependencies;
         state.inputs = fp.inputs;
         state.outputs = outputs;
         refresh_output_signatures(root_, state.outputs);
@@ -1718,6 +2079,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     out.report.success = true;
     out.success = true;
     out.result_fingerprint = result_fingerprint_from_outputs(fp.key, outputs);
+    out.content_fingerprint = content_fingerprint_from_outputs(outputs);
     return out;
 }
 
@@ -2172,6 +2534,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     struct Runtime {
         TaskReport report;
         std::string result_fp;
+        std::string content_fp;
         int remaining = 0;
         int state = 0; // 0 pending, 1 ready, 2 running, 3 done
         bool success = false;
@@ -2225,6 +2588,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                     std::lock_guard<std::mutex> lock(mutex);
                     runtime[static_cast<std::size_t>(idx)].report = std::move(result.report);
                     runtime[static_cast<std::size_t>(idx)].result_fp = std::move(result.result_fingerprint);
+                    runtime[static_cast<std::size_t>(idx)].content_fp = std::move(result.content_fingerprint);
                     runtime[static_cast<std::size_t>(idx)].success = result.success;
                     completion_queue.push_back(idx);
                 }
@@ -2320,6 +2684,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             ++done_count;
             if (rt.success) {
                 runner.set_result_fingerprint(rt.report.task, rt.result_fp);
+                runner.set_content_fingerprint(rt.report.task, rt.content_fp);
                 for (const auto& dep_name : graph.nodes[static_cast<std::size_t>(idx)].dependents) {
                     const int dep_idx = graph.index.at(dep_name);
                     auto& dep = runtime[static_cast<std::size_t>(dep_idx)];

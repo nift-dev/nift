@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -13,13 +14,34 @@ namespace nift::tasks {
 bool pattern_has_wildcard(const std::string& pattern);
 bool match_relative_pattern(const std::string& pattern, const std::string& path);
 bool output_path_allowed(const std::vector<std::string>& patterns, const std::string& path);
+bool path_is_excluded(const std::vector<std::string>& patterns, const std::string& path);
+bool input_pattern_matches(const std::string& pattern, const std::string& path);
+bool input_paths_for_task(const std::vector<std::string>& patterns, const std::string& path);
 
 std::string host_platform_signature();
 std::string file_mtime_signature(const std::filesystem::path& path);
 
+struct CachedFileHash {
+    std::string signature;
+    std::string sha256;
+    std::uint64_t size = 0;
+};
+
+class SharedInputHashCache {
+public:
+    bool lookup(const std::string& key, const std::string& signature, CachedFileHash& value);
+    void store(const std::string& key, const std::string& signature,
+               const std::string& sha256, std::uint64_t size);
+    void clear();
+private:
+    std::mutex mutex_;
+    std::map<std::string, CachedFileHash> entries_;
+};
+
 bool collect_inputs(const std::filesystem::path& root, const TaskDefinition& task,
                     std::map<std::string, InputEntry>& entries, std::string& error,
-                    const std::filesystem::path& excluded_cache_root = {});
+                    const std::filesystem::path& excluded_cache_root = {},
+                    SharedInputHashCache* hash_cache = nullptr);
 
 enum class SnapshotStatus { Ok, MissingLiteralOutput, Unsafe, IoError };
 
@@ -45,7 +67,8 @@ bool restore_outputs(const std::filesystem::path& root, const TaskDefinition& ta
                      std::uint64_t& artifacts_restored,
                      std::uint64_t& bytes_read, std::uint64_t& bytes_written,
                      std::string& error,
-                     const std::function<bool()>& cancelled = {});
+                     const std::function<bool()>& cancelled = {},
+                     int restore_workers = 0);
 
 bool remove_stale_outputs(const std::filesystem::path& root, const TaskDefinition& task,
                           const std::vector<OutputEntry>& previous_outputs,

@@ -44,6 +44,27 @@ struct Config {
     int task_cpu_budget = 0;
     long long task_memory_budget_mb = 0;
     bool tasks_only = false;
+    // v4.26 task-runner extensions. These are parsed purely and never trigger
+    // filesystem discovery during ordinary website builds.
+    std::map<std::string, std::vector<std::string>> input_sets;
+    std::map<std::string, std::vector<std::string>> output_sets;
+    std::map<std::string, nift::tasks::ToolchainDefinition> toolchains;
+    std::map<std::string, nift::tasks::ExternalInputDefinition> external_inputs;
+    nift::tasks::WorkspaceConfig workspace;
+    std::map<std::string, long long> resource_capacities;
+    std::map<std::string, long long> workspace_resource_capacities;
+    bool task_cache_worktrees = false;
+    int task_restore_workers = 0;
+    std::string task_cache_policy;
+    std::string task_remote_cache_url;
+    std::string task_remote_cache_namespace;
+    std::string task_remote_cache_token_env = "NIFT_TASK_CACHE_TOKEN";
+    std::string task_remote_cache_ca;
+    std::string task_remote_cache_signing_key_env;
+    bool task_remote_cache_sign_required = false;
+    bool task_remote_cache_strict = false;
+    int task_remote_timeout_seconds = 15;
+    int task_remote_retries = 2;
 };
 
 // feature-site-dx: build warning kinds (stable names; used by --no-warn= and

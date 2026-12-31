@@ -19,6 +19,10 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/ioctl.h>
+#include <linux/fs.h>
+#endif
 #else
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -644,6 +648,38 @@ bool TaskCache::materialize_object_to_temp(const std::string& sha256,
     std::error_code ec;
     fs::create_directories(destination_temp.parent_path(), ec);
     if (ec) { error = "cannot create restoration directory: " + ec.message(); return false; }
+#ifdef __linux__
+    {
+        // Copy-on-write reflink from the immutable cache object: never hardlink,
+        // because restored outputs are writable and must not mutate the cache.
+        const int source_fd = ::open(source.c_str(), O_RDONLY | O_CLOEXEC);
+        if (source_fd >= 0) {
+            const int dest_fd = ::open(destination_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (dest_fd >= 0) {
+                const int clone_result = ::ioctl(dest_fd, FICLONE, source_fd);
+                const int clone_errno = errno;
+                ::close(dest_fd);
+                ::close(source_fd);
+                if (clone_result == 0) {
+                    const auto verified = nift::crypto::sha256_file(destination_temp);
+                    if (verified.ok() && verified.size == expected_size &&
+                        nift::crypto::sha256_hex(verified.digest) == sha256) {
+                        bytes_read = verified.size;
+                        return true;
+                    }
+                    std::error_code remove_ec;
+                    fs::remove(destination_temp, remove_ec);
+                } else {
+                    std::error_code remove_ec;
+                    fs::remove(destination_temp, remove_ec);
+                    (void)clone_errno;
+                }
+            } else {
+                ::close(source_fd);
+            }
+        }
+    }
+#endif
     std::ofstream out(destination_temp, std::ios::binary | std::ios::trunc);
     if (!out) {
         error = "cannot write restored artifact temporary file";

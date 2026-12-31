@@ -49,7 +49,9 @@ struct TaskState {
     std::map<std::string, std::string> env_hashes;
     std::map<std::string, std::string> env_input_hashes;
     std::map<std::string, std::string> toolchain_hashes;
+    std::map<std::string, std::string> external_hashes;
     std::map<std::string, std::string> dependencies;
+    std::map<std::string, std::string> content_dependencies;
     std::map<std::string, InputEntry> inputs;
     std::vector<OutputEntry> outputs;
     std::string last_success_unix;
@@ -72,6 +74,8 @@ struct CacheManifest {
     bool stdout_truncated = false;
     bool stderr_truncated = false;
     std::string created_unix;
+    std::string signature_alg;
+    std::string signature;
 };
 
 enum class LockMode { Shared, Exclusive };

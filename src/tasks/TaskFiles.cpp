@@ -8,6 +8,7 @@
 #include <fstream>
 #include <set>
 #include <thread>
+#include <mutex>
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
@@ -95,6 +96,17 @@ std::string static_prefix_of(const std::string& pattern) {
     return prefix;
 }
 
+bool match_pattern_with_ancestors(const std::string& pattern, const std::string& path) {
+    const auto pat = split_segments(pattern);
+    const auto segments = split_segments(path);
+    if (match_segments_rec(pat, 0, segments, 0)) return true;
+    for (std::size_t i = 1; i < segments.size(); ++i) {
+        std::vector<std::string> prefix(segments.begin(), segments.begin() + static_cast<long>(i));
+        if (match_segments_rec(pat, 0, prefix, 0)) return true;
+    }
+    return false;
+}
+
 bool valid_manifest_relative_path(const std::string& raw, std::string& normalized) {
     if (raw.empty() || raw.find('\0') != std::string::npos) return false;
     if (raw.find('*') != std::string::npos || raw.find('?') != std::string::npos) return false;
@@ -148,7 +160,26 @@ bool has_symlink_component(const fs::path& root, const std::string& relative,
 }
 
 bool hash_file_into(const fs::path& path, std::string& sha256, std::uint64_t& size,
-                    std::string& error) {
+                    std::string& error, SharedInputHashCache* hash_cache = nullptr) {
+    if (hash_cache != nullptr) {
+        const std::string signature = file_mtime_signature(path);
+        const std::string cache_key = path.lexically_normal().generic_string();
+        CachedFileHash cached;
+        if (!signature.empty() && hash_cache->lookup(cache_key, signature, cached)) {
+            sha256 = cached.sha256;
+            size = cached.size;
+            return true;
+        }
+        const auto result = nift::crypto::sha256_file(path);
+        if (!result.ok()) {
+            error = "cannot read input file " + path.generic_string();
+            return false;
+        }
+        sha256 = nift::crypto::sha256_hex(result.digest);
+        size = result.size;
+        if (!signature.empty()) hash_cache->store(cache_key, signature, sha256, size);
+        return true;
+    }
     const auto result = nift::crypto::sha256_file(path);
     if (!result.ok()) {
         error = "cannot read input file " + path.generic_string();
@@ -162,7 +193,8 @@ bool hash_file_into(const fs::path& path, std::string& sha256, std::uint64_t& si
 void add_input_entry(const fs::path& root, const fs::path& absolute,
                       const std::string& relative,
                       std::map<std::string, InputEntry>& entries,
-                      std::string& error, bool& failed) {
+                      std::string& error, bool& failed,
+                      SharedInputHashCache* hash_cache = nullptr) {
     if (failed || entries.count(relative)) return;
     std::error_code ec;
     const auto link_status = fs::symlink_status(absolute, ec);
@@ -184,7 +216,7 @@ void add_input_entry(const fs::path& root, const fs::path& absolute,
         const auto target_status = fs::status(absolute, ec);
         if (!ec && fs::is_regular_file(target_status)) {
             entry.mode = static_cast<unsigned>(target_status.permissions() & fs::perms::all);
-            if (!hash_file_into(absolute, entry.sha256, entry.size, error)) {
+            if (!hash_file_into(absolute, entry.sha256, entry.size, error, hash_cache)) {
                 failed = true;
                 return;
             }
@@ -202,7 +234,7 @@ void add_input_entry(const fs::path& root, const fs::path& absolute,
             return;
         }
         entry.mode = static_cast<unsigned>(st.permissions() & fs::perms::all);
-        if (!hash_file_into(absolute, entry.sha256, entry.size, error)) {
+        if (!hash_file_into(absolute, entry.sha256, entry.size, error, hash_cache)) {
             failed = true;
             return;
         }
@@ -221,9 +253,12 @@ bool collect_input_directory(const fs::path& root, const fs::path& directory,
                              const std::string& relative_prefix,
                              std::map<std::string, InputEntry>& entries,
                              std::string& error,
-                             const fs::path& excluded_cache_root) {
+                             const fs::path& excluded_cache_root,
+                             const std::vector<std::string>& exclusions,
+                             SharedInputHashCache* hash_cache) {
+    if (path_is_excluded(exclusions, relative_prefix)) return true;
     bool failed = false;
-    add_input_entry(root, directory, relative_prefix, entries, error, failed);
+    add_input_entry(root, directory, relative_prefix, entries, error, failed, hash_cache);
     if (failed) return false;
     std::error_code ec;
     fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
@@ -249,7 +284,12 @@ bool collect_input_directory(const fs::path& root, const fs::path& directory,
         }
         if (is_restore_temp_path(it->path()) &&
             !fs::is_directory(entry_status)) continue;
-        add_input_entry(root, it->path(), relative, entries, error, failed);
+        if (path_is_excluded(exclusions, relative)) {
+            if (fs::is_directory(entry_status) && !fs::is_symlink(entry_status))
+                it.disable_recursion_pending();
+            continue;
+        }
+        add_input_entry(root, it->path(), relative, entries, error, failed, hash_cache);
         if (failed) break;
     }
     if (ec || failed) {
@@ -262,7 +302,10 @@ bool collect_input_directory(const fs::path& root, const fs::path& directory,
 bool collect_input_pattern(const fs::path& root, const std::string& pattern,
                            std::map<std::string, InputEntry>& entries,
                            std::string& error,
-                           const fs::path& excluded_cache_root) {
+                           const fs::path& excluded_cache_root,
+                           const std::vector<std::string>& exclusions,
+                           SharedInputHashCache* hash_cache) {
+    if (!pattern_has_wildcard(pattern) && path_is_excluded(exclusions, pattern)) return true;
     const fs::path exact = root / pattern;
     if (!pattern_has_wildcard(pattern)) {
         if (path_is_within(exact, excluded_cache_root)) {
@@ -273,10 +316,10 @@ bool collect_input_pattern(const fs::path& root, const std::string& pattern,
         const auto link_status = fs::symlink_status(exact, ec);
         if (ec || !fs::exists(link_status)) return true;
         if (fs::is_directory(link_status) && !fs::is_symlink(link_status)) {
-            return collect_input_directory(root, exact, pattern, entries, error, excluded_cache_root);
+            return collect_input_directory(root, exact, pattern, entries, error, excluded_cache_root, exclusions, hash_cache);
         }
         bool failed = false;
-        add_input_entry(root, exact, pattern, entries, error, failed);
+        add_input_entry(root, exact, pattern, entries, error, failed, hash_cache);
         return !failed;
     }
     const std::string prefix = static_prefix_of(pattern);
@@ -306,9 +349,14 @@ bool collect_input_pattern(const fs::path& root, const std::string& pattern,
         }
         if (excluded) continue;
         const std::string relative = it->path().lexically_relative(root).generic_string();
+        if (path_is_excluded(exclusions, relative)) {
+            if (fs::is_directory(entry_status) && !fs::is_symlink(entry_status))
+                it.disable_recursion_pending();
+            continue;
+        }
         if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
         if (is_restore_temp_path(it->path()) && !fs::is_directory(entry_status)) continue;
-        add_input_entry(root, it->path(), relative, entries, error, failed);
+        add_input_entry(root, it->path(), relative, entries, error, failed, hash_cache);
         if (failed) break;
     }
     if (ec || failed) {
@@ -422,6 +470,26 @@ bool write_staged_file(const fs::path& temp, const TaskCache& cache, const Outpu
 
 } // namespace
 
+bool SharedInputHashCache::lookup(const std::string& key, const std::string& signature,
+                                  CachedFileHash& value) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    const auto found = entries_.find(key);
+    if (found == entries_.end() || found->second.signature != signature) return false;
+    value = found->second;
+    return true;
+}
+
+void SharedInputHashCache::store(const std::string& key, const std::string& signature,
+                                 const std::string& sha256, std::uint64_t size) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    entries_[key] = CachedFileHash{signature, sha256, size};
+}
+
+void SharedInputHashCache::clear() {
+    std::lock_guard<std::mutex> guard(mutex_);
+    entries_.clear();
+}
+
 bool pattern_has_wildcard(const std::string& pattern) {
     return pattern.find_first_of("*?") != std::string::npos;
 }
@@ -430,13 +498,42 @@ bool match_relative_pattern(const std::string& pattern, const std::string& path)
     return match_segments_rec(split_segments(pattern), 0, split_segments(path), 0);
 }
 
-bool output_path_allowed(const std::vector<std::string>& patterns, const std::string& path) {
+bool path_is_excluded(const std::vector<std::string>& patterns, const std::string& path) {
     for (const auto& pattern : patterns) {
-        if (!pattern_has_wildcard(pattern)) {
-            if (path == pattern) return true;
-            if (path.size() > pattern.size() && path.compare(0, pattern.size(), pattern) == 0 &&
-                path[pattern.size()] == '/') return true;
-        } else if (match_relative_pattern(pattern, path)) {
+        if (!pattern_is_exclusion(pattern)) continue;
+        if (match_pattern_with_ancestors(pattern_body(pattern), path)) return true;
+    }
+    return false;
+}
+
+bool input_pattern_matches(const std::string& pattern, const std::string& path) {
+    if (pattern_is_exclusion(pattern)) return false;
+    const std::string body = pattern_body(pattern);
+    if (!pattern_has_wildcard(body)) {
+        if (path == body) return true;
+        if (path.size() > body.size() && path.compare(0, body.size(), body) == 0 &&
+            path[body.size()] == '/') return true;
+    }
+    return match_relative_pattern(body, path);
+}
+
+bool input_paths_for_task(const std::vector<std::string>& patterns, const std::string& path) {
+    if (path_is_excluded(patterns, path)) return false;
+    for (const auto& pattern : patterns)
+        if (input_pattern_matches(pattern, path)) return true;
+    return false;
+}
+
+bool output_path_allowed(const std::vector<std::string>& patterns, const std::string& path) {
+    if (path_is_excluded(patterns, path)) return false;
+    for (const auto& pattern : patterns) {
+        if (pattern_is_exclusion(pattern)) continue;
+        const std::string body = pattern_body(pattern);
+        if (!pattern_has_wildcard(body)) {
+            if (path == body) return true;
+            if (path.size() > body.size() && path.compare(0, body.size(), body) == 0 &&
+                path[body.size()] == '/') return true;
+        } else if (match_relative_pattern(body, path)) {
             return true;
         }
     }
@@ -492,10 +589,19 @@ std::string file_mtime_signature(const fs::path& path) {
 
 bool collect_inputs(const fs::path& root, const TaskDefinition& task,
                     std::map<std::string, InputEntry>& entries, std::string& error,
-                    const fs::path& excluded_cache_root) {
+                    const std::filesystem::path& excluded_cache_root,
+                    SharedInputHashCache* hash_cache) {
     entries.clear();
+    const auto& exclusions = task.inputs;
     for (const auto& pattern : task.inputs) {
-        if (!collect_input_pattern(root, pattern, entries, error, excluded_cache_root)) return false;
+        if (pattern_is_exclusion(pattern)) continue;
+        if (!collect_input_pattern(root, pattern_body(pattern), entries, error,
+                                   excluded_cache_root, exclusions, hash_cache))
+            return false;
+    }
+    for (auto it = entries.begin(); it != entries.end();) {
+        if (path_is_excluded(exclusions, it->first)) it = entries.erase(it);
+        else ++it;
     }
     return true;
 }
@@ -515,6 +621,7 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
     std::vector<fs::path> stale_restore_temps;
 
     auto add_entry = [&](const fs::path& absolute, const std::string& relative) -> SnapshotStatus {
+        if (path_is_excluded(task.outputs, relative)) return SnapshotStatus::Ok;
         if (is_private_task_path(relative)) {
             skip_reason = "declared output is inside Nift/Git metadata: " + relative;
             return SnapshotStatus::Unsafe;
@@ -600,6 +707,12 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
             }
             const std::string relative = relative_base + "/" +
                 it->path().lexically_relative(base).generic_string();
+            if (fs::is_directory(link_status) && !fs::is_symlink(link_status) &&
+                path_is_excluded(task.outputs, relative)) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (path_is_excluded(task.outputs, relative)) continue;
             const auto status = add_entry(it->path(), relative);
             if (status != SnapshotStatus::Ok) return status;
         }
@@ -611,6 +724,7 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
     };
 
     for (const auto& pattern : task.outputs) {
+        if (pattern_is_exclusion(pattern)) continue;
         const fs::path exact = root / pattern;
         if (!pattern_has_wildcard(pattern)) {
             std::error_code ec;
@@ -641,14 +755,16 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
             }
             for (; !ec && it != end; it.increment(ec)) {
                 const auto link_status = it->symlink_status(ec);
+                const std::string relative = it->path().lexically_relative(root).generic_string();
                 if (fs::is_directory(link_status) && !fs::is_symlink(link_status) &&
                     (is_private_scan_dir(it->path()) ||
-                     path_is_within(it->path(), excluded_cache_root))) {
+                     path_is_within(it->path(), excluded_cache_root) ||
+                     path_is_excluded(task.outputs, relative))) {
                     it.disable_recursion_pending();
                     continue;
                 }
                 if (path_is_within(it->path(), excluded_cache_root)) continue;
-                const std::string relative = it->path().lexically_relative(root).generic_string();
+                if (path_is_excluded(task.outputs, relative)) continue;
                 if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
                 const auto result = add_entry(it->path(), relative);
                 if (result != SnapshotStatus::Ok) return result;
@@ -749,6 +865,8 @@ bool validate_manifest_outputs(const TaskDefinition& task, const CacheManifest& 
     std::set<std::string> present;
     for (const auto& entry : manifest.outputs) present.insert(entry.path);
     for (const auto& pattern : task.outputs) {
+        if (pattern_is_exclusion(pattern)) continue;
+        if (path_is_excluded(task.outputs, pattern)) continue;
         if (!pattern_has_wildcard(pattern) && !present.count(pattern)) {
             error = "cache manifest is missing declared output: " + pattern;
             return false;
@@ -793,7 +911,8 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
                      const std::vector<OutputEntry>& previous_outputs,
                      std::uint64_t& artifacts_restored, std::uint64_t& bytes_read,
                      std::uint64_t& bytes_written, std::string& error,
-                     const std::function<bool()>& cancelled) {
+                     const std::function<bool()>& cancelled,
+                     int restore_workers) {
     artifacts_restored = 0;
     bytes_read = 0;
     bytes_written = 0;
@@ -851,26 +970,130 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         }
         staged_cleanup.clear();
     };
+    // Create parent directories once, shallow-to-deep order is unnecessary
+    // here because create_directories handles parents.
+    {
+        std::set<fs::path> parents;
+        for (const auto& entry : outputs) {
+            if (entry.type != "file") continue;
+            parents.insert((root / entry.path).parent_path());
+        }
+        for (const auto& parent : parents) {
+            std::error_code ec;
+            fs::create_directories(parent, ec);
+            if (ec) {
+                error = "cannot create output directory for " +
+                        parent.lexically_relative(root).generic_string() + ": " + ec.message();
+                return false;
+            }
+        }
+    }
+    struct StagedSlot {
+        const OutputEntry* entry = nullptr;
+        fs::path temp;
+        bool staged = false;
+        bool failed = false;
+        std::string error;
+        std::uint64_t bytes_read = 0;
+    };
+    std::vector<StagedSlot> slots;
+    slots.reserve(outputs.size());
     for (const auto& entry : outputs) {
         if (entry.type != "file") continue;
-        if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / entry.path;
         std::error_code ec;
-        fs::create_directories(destination.parent_path(), ec);
-        if (ec) {
-            cleanup_staged();
-            error = "cannot create output directory for " + entry.path + ": " + ec.message();
+        bool already_correct = false;
+        const auto status = fs::symlink_status(destination, ec);
+        if (!ec && fs::is_regular_file(status)) {
+            const auto size = fs::file_size(destination, ec);
+            if (!ec && size == entry.size) {
+#ifndef _WIN32
+                const auto perms = static_cast<unsigned>(fs::status(destination, ec).permissions() & fs::perms::all);
+                if (!ec && (perms & 0777) == (entry.mode & 0777)) {
+#else
+                if (true) {
+#endif
+                    const auto hashed = nift::crypto::sha256_file(destination);
+                    if (hashed.ok() && hashed.size == entry.size &&
+                        nift::crypto::sha256_hex(hashed.digest) == entry.sha256) {
+                        already_correct = true;
+                    }
+                }
+            }
+        }
+        if (already_correct) continue;
+        StagedSlot slot;
+        slot.entry = &entry;
+        slot.temp = unique_temp(destination);
+        slots.push_back(std::move(slot));
+    }
+    int workers = restore_workers;
+    if (workers <= 0) {
+        const unsigned hw = std::thread::hardware_concurrency();
+        workers = hw == 0 ? 1 : std::min<int>(4, static_cast<int>(hw));
+    }
+    workers = std::max(1, std::min<int>(workers, static_cast<int>(slots.size())));
+    if (workers <= 1) {
+        for (auto& slot : slots) {
+            if (is_cancelled()) { error = "cancelled"; return false; }
+            if (!write_staged_file(slot.temp, cache, *slot.entry, slot.bytes_read, slot.error)) {
+                slot.failed = true;
+                break;
+            }
+            slot.staged = true;
+        }
+    } else if (!slots.empty()) {
+        std::atomic<std::size_t> next{0};
+        std::atomic<bool> stop{false};
+        std::vector<std::thread> pool;
+        pool.reserve(static_cast<std::size_t>(workers));
+        for (int t = 0; t < workers; ++t) {
+            pool.emplace_back([&]() {
+                for (;;) {
+                    if (stop.load() || is_cancelled()) return;
+                    const std::size_t idx = next.fetch_add(1, std::memory_order_relaxed);
+                    if (idx >= slots.size()) return;
+                    auto& slot = slots[idx];
+                    if (!write_staged_file(slot.temp, cache, *slot.entry,
+                                           slot.bytes_read, slot.error)) {
+                        slot.failed = true;
+                        stop.store(true);
+                    } else {
+                        slot.staged = true;
+                    }
+                }
+            });
+        }
+        for (auto& thread : pool) thread.join();
+    }
+    for (auto& slot : slots) {
+        if (slot.failed) {
+            for (auto& cleanup_slot : slots) {
+                if (cleanup_slot.staged) {
+                    std::error_code cleanup_ec;
+                    fs::remove(cleanup_slot.temp, cleanup_ec);
+                }
+            }
+            error = (slot.error.empty() ? "cannot restore cached artifact" : slot.error) +
+                    " (" + slot.entry->path + ")";
             return false;
         }
-        const fs::path temp = unique_temp(destination);
-        std::string stage_error;
-        if (!write_staged_file(temp, cache, entry, bytes_read, stage_error)) {
-            cleanup_staged();
-            error = stage_error + " (" + entry.path + ")";
-            return false;
+    }
+    if (is_cancelled()) {
+        for (auto& cleanup_slot : slots) {
+            if (cleanup_slot.staged) {
+                std::error_code cleanup_ec;
+                fs::remove(cleanup_slot.temp, cleanup_ec);
+            }
         }
-        staged_cleanup.push_back(temp);
-        staged_files.push_back(StagedFile{&entry, temp});
+        error = "cancelled";
+        return false;
+    }
+    for (auto& slot : slots) {
+        if (!slot.staged) continue;
+        bytes_read += slot.bytes_read;
+        staged_cleanup.push_back(slot.temp);
+        staged_files.push_back(StagedFile{slot.entry, slot.temp});
     }
 
     // Remove stale task-owned outputs before materialising the new result.

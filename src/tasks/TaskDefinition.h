@@ -8,9 +8,28 @@
 
 namespace nift::tasks {
 
+struct ToolchainDefinition {
+    std::string name;
+    std::string command;
+    std::string cwd;
+    std::vector<std::string> inputs;
+    std::vector<std::string> env_inputs;
+    bool persistent = false;
+};
+
+struct ExternalInputDefinition {
+    std::string name;
+    std::string path;
+    std::vector<std::string> inputs;
+    std::vector<std::string> env_inputs;
+    bool portable = true;
+    bool allow_missing = false;
+};
+
 struct TaskResources {
     int cpu = 1;
     long long memory_mb = 0;
+    std::map<std::string, long long> named;
 };
 
 struct TaskDefinition {
@@ -18,6 +37,7 @@ struct TaskDefinition {
     std::string command;
     std::string script;
     std::vector<std::string> depends_on;
+    std::vector<std::string> depends_on_content;
     std::vector<std::string> inputs;
     std::vector<std::string> outputs;
     std::string cwd;
@@ -28,11 +48,24 @@ struct TaskDefinition {
     bool portable = true;
     std::string description;
     std::vector<std::string> toolchain;
+    std::vector<std::string> toolchain_refs;
+    std::vector<std::string> external_inputs;
+    std::vector<std::string> exclusive_resources;
     TaskResources resources;
 
     bool is_script() const { return !script.empty(); }
     bool has_command() const { return !command.empty(); }
 };
+
+struct WorkspaceConfig {
+    bool enabled = false;
+    std::vector<std::string> project_patterns;
+    std::map<std::string, TaskDefinition> tasks;
+    std::string adapter;
+    bool package_scripts = false;
+    std::string project_file = ".nift/project.json";
+};
+
 
 inline bool valid_task_name(const std::string& name) {
     if (name.empty()) return false;
@@ -81,6 +114,23 @@ inline bool normalize_relative_pattern(const std::string& input, std::string& ou
     }
     if (normalized.empty()) return false;
     output = std::move(normalized);
+    return true;
+}
+
+inline bool pattern_is_exclusion(const std::string& pattern) {
+    return pattern.size() > 1 && pattern.front() == '!';
+}
+
+inline std::string pattern_body(const std::string& pattern) {
+    return pattern_is_exclusion(pattern) ? pattern.substr(1) : pattern;
+}
+
+inline bool valid_resource_name(const std::string& name) {
+    if (name.empty() || name == "cpu" || name == "cpuSlots" || name == "memoryMb" || name == "memoryMB")
+        return false;
+    for (unsigned char c : name) {
+        if (!(std::isalnum(c) || c == '_' || c == '-' || c == '.')) return false;
+    }
     return true;
 }
 
