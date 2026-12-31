@@ -1,0 +1,123 @@
+{
+  "schema_version": 2,
+  "status": "ok",
+  "exit_code": 0,
+  "duration_ms": 8255,
+  "critical_path_ms": 8254,
+  "tasks": [
+    {
+      "task": "a",
+      "status": "executed",
+      "cacheable": true,
+      "source": "distributed-worker",
+      "action": "execute",
+      "cache_key": "234c127b4913cdaefe313108fa2192f9cf058fa3d4a695d93e7a0776929a54a2",
+      "exit_code": 0,
+      "duration_ms": 8143,
+      "original_duration_ms": 0,
+      "estimated_saved_ms": 0,
+      "artifacts_restored": 1,
+      "bytes_read": 0,
+      "bytes_written": 2,
+      "queue_ms": 0,
+      "started_ms": 0,
+      "finished_ms": 8143,
+      "hashing_ms": 0,
+      "toolchain_ms": 0,
+      "input_ms": 0,
+      "collect_ms": 0,
+      "execute_ms": 0,
+      "cache_lookup_ms": 0,
+      "remote_lookup_ms": 0,
+      "restore_ms": 0,
+      "publish_ms": 0,
+      "remote_publish_ms": 0,
+      "bytes_downloaded": 2,
+      "bytes_uploaded": 0,
+      "distributed_worker": "localhost-worker-24213",
+      "schema_version": 2,
+      "dependencies": [],
+      "reasons": [
+        {
+          "type": "first-run"
+        }
+      ]
+    },
+    {
+      "task": "b",
+      "status": "executed",
+      "cacheable": true,
+      "source": "distributed-worker",
+      "action": "execute",
+      "cache_key": "a2973b1a4bf69c7a31591ac3439d06f06a4ea4111bf796f8a8163f27a4f6a8b8",
+      "exit_code": 0,
+      "duration_ms": 4142,
+      "original_duration_ms": 0,
+      "estimated_saved_ms": 0,
+      "artifacts_restored": 1,
+      "bytes_read": 0,
+      "bytes_written": 2,
+      "queue_ms": 0,
+      "started_ms": 0,
+      "finished_ms": 4142,
+      "hashing_ms": 0,
+      "toolchain_ms": 0,
+      "input_ms": 0,
+      "collect_ms": 0,
+      "execute_ms": 0,
+      "cache_lookup_ms": 0,
+      "remote_lookup_ms": 0,
+      "restore_ms": 0,
+      "publish_ms": 0,
+      "remote_publish_ms": 0,
+      "bytes_downloaded": 2,
+      "bytes_uploaded": 0,
+      "distributed_worker": "localhost-worker-24213",
+      "schema_version": 2,
+      "dependencies": [],
+      "reasons": [
+        {
+          "type": "first-run"
+        }
+      ]
+    },
+    {
+      "task": "c",
+      "status": "executed",
+      "cacheable": true,
+      "source": "distributed-worker",
+      "action": "execute",
+      "cache_key": "cdd5899616a7af4415c6bf3978c70aa5771520b52c5cb51beede29cf3272d9b6",
+      "exit_code": 0,
+      "duration_ms": 8254,
+      "original_duration_ms": 0,
+      "estimated_saved_ms": 0,
+      "artifacts_restored": 1,
+      "bytes_read": 12,
+      "bytes_written": 12,
+      "queue_ms": 0,
+      "started_ms": 0,
+      "finished_ms": 8254,
+      "hashing_ms": 0,
+      "toolchain_ms": 0,
+      "input_ms": 0,
+      "collect_ms": 0,
+      "execute_ms": 0,
+      "cache_lookup_ms": 0,
+      "remote_lookup_ms": 0,
+      "restore_ms": 0,
+      "publish_ms": 0,
+      "remote_publish_ms": 0,
+      "bytes_downloaded": 12,
+      "bytes_uploaded": 0,
+      "distributed_worker": "localhost-worker-24213",
+      "schema_version": 2,
+      "dependencies": [],
+      "reasons": [
+        {
+          "type": "first-run"
+        }
+      ]
+    }
+  ]
+}

@@ -659,3 +659,14 @@ remain untouched.
 - Tests: v4.26 608, v4.25 718, cross-platform 95, commands/config/version/jsonic pass.
 - Reports updated: `docs/evidence/release-4.26.0/V426_ROUNDS_7_14_REPORT.md`, engineering/website reports, ReleaseNotes, docs/TASKS.md. Final evidence logs and `website_rss_paired_r7_final.json` / `website_regression_1000_r7.json` are in `docs/evidence/release-4.26.0/`.
 - Blockers: no Linode token; no Windows/macOS/FreeBSD/ARM/32-bit runners; watch-persistent services, JUnit aggregation, hosted/cross-platform certification remain future work.
+
+
+## Continuation 2 (Linode access + website/distributed hardening)
+
+- Commits: `cf284e48` (rounds 7-8 checkpoint), `28214a60` (resource scheduling, coordinator persistence, Linux inotify watch, remote pack batching, task code-size/GC optimisation). Linode credentials loaded from `/home/nick/.bashrc`; never printed/committed.
+- Four dedicated Linodes provisioned and **left running** for continuation: 115396770 (`nift-v426-r8-a`, 172.232.172.8), 115396774 (`b`, 172.238.33.10), 115396777 (`c`, 172.239.171.235), 115396781 (`d`, 172.238.35.233); all g6-dedicated-4 us-sea, tag `nift-v426-r8`.
+- Dedicated Linode 1000-page website: output equal; full 113.98 vs 113.98 ms; targeted 15.64 vs 15.62; single edit 31.77 vs 31.78; noop ~15.5 vs 15.5 (40-pair); RSS mixed 8,624 vs 8,292 (+4.0%) / single regression 8,640 vs 8,976 (-3.7%) — final ≥30-pair RSS re-certification needed. Evidence `docs/evidence/release-4.26.0/website_regression_1000_linode_final.json`.
+- Cross-machine distributed basic certification on a/c/d passed (lease renewal 2 s for 4 s tasks, output restore, worker source) `distributed_crossmachine_r8.json`; failure/restart/network/four-host tests still outstanding.
+- Remote 20k tiny-file restore improved ~3.47 s -> ~2.79 s (chunk 10k + server buffering); still ~4× synthetic regeneration.
+- Local task graph 50k listing 477 ms, dry-run 197 ms (targets <500/<250 met); 100k listing ~1.04 s; 500k listing ~4.92 s.
+- Reports: `docs/evidence/release-4.26.0/V426_CONTINUATION_2.md`. Remaining: CERN route-context/HTML publication optimisations, broader lockfile/workspace/pruning/adapter/test-aggregation/watch-service/cross-platform/competitive/full certification work.
