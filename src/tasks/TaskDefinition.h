@@ -52,9 +52,19 @@ struct TaskDefinition {
     std::vector<std::string> external_inputs;
     std::vector<std::string> exclusive_resources;
     TaskResources resources;
+    // Workspace expansion metadata (never part of the task fingerprint).
+    std::string project_id;
+    std::string project_path;
 
     bool is_script() const { return !script.empty(); }
     bool has_command() const { return !command.empty(); }
+};
+
+struct WorkspaceProject {
+    std::string id;
+    std::string path;
+    std::vector<std::string> dependency_ids;
+    std::string metadata_file;
 };
 
 struct WorkspaceConfig {

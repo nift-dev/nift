@@ -2,6 +2,7 @@
 #include "TaskCache.h"
 #include "TaskFiles.h"
 #include "TaskModel.h"
+#include "TaskWorkspace.h"
 
 #include "BuildCancel.h"
 #include "Console.h"
@@ -169,6 +170,17 @@ struct Fingerprint {
 
 struct RunOptions {
     bool force = false;
+    bool affected = false;
+    bool all_projects = false;
+    std::vector<std::string> project_filters;
+    std::string affected_base;
+    std::string affected_head;
+    bool affected_staged = false;
+    bool affected_unstaged = false;
+    std::string changed_files_path;
+    bool profile = false;
+    std::string profile_path;
+    std::string trace_path;
     bool dry_run = false;
     bool explain = false;
     bool json = false;
@@ -2161,6 +2173,101 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
             if (arg == "--explain") { options.explain = true; continue; }
             if (arg == "--json") { options.json = true; continue; }
             if (arg == "--no-cache") { options.no_cache = true; continue; }
+            if (arg == "--affected") { options.affected = true; continue; }
+            if (arg == "--all-projects") { options.all_projects = true; continue; }
+            if (arg == "--staged") { options.affected_staged = true; continue; }
+            if (arg == "--unstaged") { options.affected_unstaged = true; continue; }
+            if (arg == "--profile") { options.profile = true; continue; }
+            if (arg.rfind("--profile=", 0) == 0) {
+                options.profile = true;
+                options.profile_path = arg.substr(10);
+                if (options.profile_path.empty()) { error = "--profile requires a path"; return false; }
+                continue;
+            }
+            if (arg == "--trace" || arg.rfind("--trace=", 0) == 0) {
+                if (arg == "--trace") {
+                    if (i + 1 >= argc) { error = "--trace requires a path"; return false; }
+                    options.trace_path = argv[++i];
+                } else {
+                    options.trace_path = arg.substr(8);
+                    if (options.trace_path.empty()) { error = "--trace requires a path"; return false; }
+                }
+                options.profile = true;
+                continue;
+            }
+            if (arg == "--project" || arg.rfind("--project=", 0) == 0) {
+                std::string value;
+                if (arg == "--project") {
+                    if (i + 1 >= argc) { error = "--project requires a name or pattern"; return false; }
+                    value = argv[++i];
+                } else {
+                    value = arg.substr(10);
+                }
+                if (value.empty()) { error = "--project requires a name or pattern"; return false; }
+                options.project_filters.push_back(value);
+                continue;
+            }
+            if (arg == "--projects" || arg.rfind("--projects=", 0) == 0) {
+                std::string value;
+                if (arg == "--projects") {
+                    if (i + 1 >= argc) { error = "--projects requires project names or patterns"; return false; }
+                    value = argv[++i];
+                } else {
+                    value = arg.substr(11);
+                }
+                if (value.empty()) { error = "--projects requires project names or patterns"; return false; }
+                std::size_t start = 0;
+                while (start <= value.size()) {
+                    const std::size_t comma = value.find(',', start);
+                    const std::size_t end = comma == std::string::npos ? value.size() : comma;
+                    std::string item = value.substr(start, end - start);
+                    while (!item.empty() && (item.front() == ' ' || item.front() == '\t')) item.erase(item.begin());
+                    while (!item.empty() && (item.back() == ' ' || item.back() == '\t')) item.pop_back();
+                    if (item.empty()) { error = "--projects contains an empty pattern"; return false; }
+                    options.project_filters.push_back(item);
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                }
+                continue;
+            }
+            if (arg == "--base" || arg.rfind("--base=", 0) == 0) {
+                if (arg == "--base") {
+                    if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
+                        error = "--base requires a revision"; return false;
+                    }
+                    options.affected_base = argv[++i];
+                } else {
+                    options.affected_base = arg.substr(7);
+                    if (options.affected_base.empty()) { error = "--base requires a revision"; return false; }
+                }
+                continue;
+            }
+            if (arg == "--head" || arg.rfind("--head=", 0) == 0) {
+                if (arg == "--head") {
+                    if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
+                        error = "--head requires a revision"; return false;
+                    }
+                    options.affected_head = argv[++i];
+                } else {
+                    options.affected_head = arg.substr(7);
+                    if (options.affected_head.empty()) { error = "--head requires a revision"; return false; }
+                }
+                continue;
+            }
+            if (arg == "--changed-files" || arg.rfind("--changed-files=", 0) == 0) {
+                if (arg == "--changed-files") {
+                    if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
+                        error = "--changed-files requires a path or -"; return false;
+                    }
+                    options.changed_files_path = argv[++i];
+                } else {
+                    options.changed_files_path = arg.substr(16);
+                    if (options.changed_files_path.empty()) {
+                        error = "--changed-files requires a path or -"; return false;
+                    }
+                }
+                continue;
+            }
             if (arg == "--keep-going") { options.keep_going = true; options.fail_fast = false; continue; }
             if (arg == "--fail-fast") { options.fail_fast = true; options.keep_going = false; continue; }
             if (arg == "--list") { options.list_only = true; continue; }
@@ -2241,6 +2348,132 @@ std::string task_summary(const TaskDefinition& task) {
     if (!task.description.empty()) return task.description;
     if (task.has_command()) return task.command;
     return "script " + task.script;
+}
+
+bool project_selected(const Config& config, const RunOptions& options,
+                      const TaskDefinition& task) {
+    (void)config;
+    if (options.all_projects) return true;
+    if (options.project_filters.empty()) return true;
+    if (task.project_id.empty()) return true;
+    for (const auto& filter : options.project_filters) {
+        if (filter == task.project_id || filter == task.project_path ||
+            match_relative_pattern(filter, task.project_id) ||
+            match_relative_pattern(filter, task.project_path))
+            return true;
+    }
+    return false;
+}
+
+bool resolve_requested_roots(const Config& config, const RunOptions& options,
+                             std::vector<std::string>& roots, std::string& error) {
+    roots.clear();
+    const bool filtering = options.all_projects || !options.project_filters.empty();
+    for (const auto& requested : options.roots) {
+        const auto exact = config.tasks.find(requested);
+        if (exact != config.tasks.end()) {
+            if (!filtering || exact->second.project_id.empty() ||
+                project_selected(config, options, exact->second)) {
+                if (std::find(roots.begin(), roots.end(), requested) == roots.end())
+                    roots.push_back(requested);
+            }
+            continue;
+        }
+        std::vector<std::string> matches;
+        const std::size_t colon = requested.rfind(':');
+        const std::string base_name = colon == std::string::npos ? requested : requested.substr(colon + 1);
+        for (const auto& entry : config.tasks) {
+            if (entry.second.project_id.empty()) continue;
+            if (entry.first.size() <= base_name.size() ||
+                entry.first.compare(entry.first.size() - base_name.size(), base_name.size(), base_name) != 0 ||
+                entry.first[entry.first.size() - base_name.size() - 1] != ':')
+                continue;
+            if (filtering && !project_selected(config, options, entry.second)) continue;
+            matches.push_back(entry.first);
+        }
+        if (matches.empty()) {
+            // Preserve the original exact-task unknown diagnostic when there is no
+            // workspace-style task match and the requested name contains no ':'
+            if (colon != std::string::npos) {
+                error = "unknown task '" + requested + "'";
+                return false;
+            }
+            if (!config.workspace_projects.empty() && filtering) {
+                error = "no project tasks match '" + requested + "' and the requested project selection";
+                return false;
+            }
+            error = "unknown task '" + requested + "'";
+            return false;
+        }
+        for (const auto& match : matches)
+            if (std::find(roots.begin(), roots.end(), match) == roots.end())
+                roots.push_back(match);
+    }
+    return true;
+}
+
+std::set<std::string> compute_affected_set(const Config& config,
+                                           const std::vector<std::string>& changed_files) {
+    std::set<std::string> affected;
+    if (changed_files.empty()) return affected;
+    std::vector<std::string> all_roots;
+    for (const auto& entry : config.tasks) all_roots.push_back(entry.first);
+    if (all_roots.empty()) return affected;
+    GraphResult all_graph = build_graph(config, all_roots, {});
+    bool global_all = false;
+    for (const auto& changed : changed_files) {
+        if (changed_file_is_workspace_global(config, changed)) {
+            global_all = true;
+            break;
+        }
+        // Nift/Git private metadata other than the explicitly handled config
+        // files (task state, caches, locks) must never affect task planning.
+        if (is_private_task_path(changed)) continue;
+        bool matched_any = false;
+        bool explicitly_excluded = false;
+        bool declared_output = false;
+        for (const auto& entry : config.tasks) {
+            if (task_matches_changed_file(entry.second, changed)) {
+                affected.insert(entry.first);
+                matched_any = true;
+            }
+            if (path_is_excluded(entry.second.inputs, changed)) explicitly_excluded = true;
+            if (output_path_allowed(entry.second.outputs, changed)) declared_output = true;
+        }
+        if (matched_any) continue;
+        if (explicitly_excluded || declared_output) continue;
+        bool owned_by_project = false;
+        if (config.workspace.enabled) {
+            for (const auto& project : config.workspace_projects) {
+                if (changed == project.path || changed.rfind(project.path + "/", 0) == 0) {
+                    owned_by_project = true;
+                    for (const auto& entry : config.tasks) {
+                        if (entry.second.project_id == project.id) affected.insert(entry.first);
+                    }
+                    break;
+                }
+            }
+        }
+        if (!owned_by_project) {
+            global_all = true;
+            break;
+        }
+    }
+    if (global_all) {
+        for (const auto& entry : config.tasks) affected.insert(entry.first);
+    }
+    if (!all_graph.ok) return affected;
+    std::deque<std::string> queue(affected.begin(), affected.end());
+    while (!queue.empty()) {
+        const std::string current = queue.front();
+        queue.pop_front();
+        const auto found = all_graph.index.find(current);
+        if (found == all_graph.index.end()) continue;
+        for (const auto& dependent : all_graph.nodes[static_cast<std::size_t>(found->second)].dependents) {
+            if (affected.insert(dependent).second) queue.push_back(dependent);
+        }
+    }
+    return affected;
 }
 
 int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) {
@@ -2422,6 +2655,10 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         console::error(error);
         return 1;
     }
+    if (!expand_workspace_tasks(root, config, error)) {
+        console::error(error);
+        return 1;
+    }
     RunOptions options;
     bool want_help = false;
     if (!parse_run_options(argc, argv, 2, config, options, error, want_help)) {
@@ -2432,26 +2669,114 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         std::cout << "Usage: nift run [options] <task> [args...] [-- args...]\n"
                   << "       nift run <task> <task>...\n"
                   << "Options: --force --dry-run --explain --json --no-cache --keep-going --fail-fast\n"
-                  << "         --jobs N --workers N --cache-dir PATH --list --graph\n";
+                  << "         --jobs N --workers N --cache-dir PATH --list --graph\n"
+                  << "         --project NAME --projects PATTERNS --all-projects\n"
+                  << "         --affected [--base REV] [--head REV] [--staged|--unstaged]\n"
+                  << "         --changed-files PATH|-  --profile[=PATH] --trace PATH\n";
         return 0;
     }
-    if (options.roots.empty() || options.list_only)
-        return list_tasks_cli(config, options, options.graph_only);
+    if (options.affected_staged && options.affected_unstaged) {
+        console::error("--staged and --unstaged cannot be combined");
+        return 1;
+    }
+    std::vector<std::string> changed_files;
+    if (options.affected) {
+        AffectedFilesOptions affected_options;
+        affected_options.base = options.affected_base;
+        affected_options.head = options.affected_head;
+        affected_options.staged = options.affected_staged;
+        affected_options.unstaged = options.affected_unstaged;
+        affected_options.changed_files_path = options.changed_files_path;
+        if (!collect_affected_changed_files(root, affected_options, changed_files, error)) {
+            console::error(error);
+            return 1;
+        }
+    } else if (!options.changed_files_path.empty() ||
+               !options.affected_base.empty() || !options.affected_head.empty() ||
+               options.affected_staged || options.affected_unstaged) {
+        console::error("--base, --head, --staged, --unstaged and --changed-files require --affected");
+        return 1;
+    }
+    std::set<std::string> affected_set;
+    if (options.affected) affected_set = compute_affected_set(config, changed_files);
+
+    auto print_empty_affected = [&]() {
+        if (options.json) {
+            json::Document d = json::Document::make_object();
+            d["schema_version"] = 2;
+            d["status"] = "ok";
+            d["exit_code"] = 0;
+            d["affected"] = true;
+            json::Document files = json::Document::make_array();
+            for (const auto& file : changed_files) files.push_back(file);
+            d["changed_files"] = files;
+            d["tasks"] = json::Document::make_array();
+            std::cout << d.dump(2) << "\n";
+        } else if (!options.list_only) {
+            std::cout << "no tasks affected\n";
+        }
+        return 0;
+    };
+
+    if (options.roots.empty() || options.list_only) {
+        Config filtered = config;
+        for (auto it = filtered.tasks.begin(); it != filtered.tasks.end();) {
+            const bool selected = project_selected(filtered, options, it->second);
+            const bool affected = !options.affected || affected_set.count(it->first) != 0;
+            if (!selected || !affected) it = filtered.tasks.erase(it);
+            else ++it;
+        }
+        return list_tasks_cli(filtered, options, options.graph_only);
+    }
+    std::vector<std::string> resolved_roots;
+    if (!resolve_requested_roots(config, options, resolved_roots, error)) {
+        console::error(error);
+        if (!config.tasks.empty()) {
+            std::cerr << "  available tasks:";
+            for (const auto& entry : config.tasks) std::cerr << " " << entry.first;
+            std::cerr << "\n";
+        }
+        return 1;
+    }
+    if (options.affected) {
+        std::vector<std::string> filtered_roots;
+        for (const auto& name : resolved_roots)
+            if (affected_set.count(name)) filtered_roots.push_back(name);
+        resolved_roots = std::move(filtered_roots);
+        if (resolved_roots.empty()) return print_empty_affected();
+    }
+    if (resolved_roots.size() > 1 && !options.forwarded.empty()) {
+        console::error("cannot forward arguments to multiple root tasks");
+        return 1;
+    }
     if (options.graph_only) {
-        GraphResult graph = build_graph(config, options.roots, options.forwarded);
+        GraphResult graph = build_graph(config, resolved_roots, options.forwarded);
         if (!graph.ok) {
             console::error(graph.error);
             return 1;
         }
         if (options.json) {
             json::Document d = json::Document::make_object();
+            d["schema_version"] = 2;
+            if (options.affected) {
+                d["affected"] = true;
+                json::Document files = json::Document::make_array();
+                for (const auto& file : changed_files) files.push_back(file);
+                d["changed_files"] = files;
+            }
             json::Document nodes = json::Document::make_array();
             for (int idx : graph.topo_order) {
                 const auto& node = graph.nodes[static_cast<std::size_t>(idx)];
                 json::Document item = json::Document::make_object();
                 item["name"] = node.name;
+                if (!node.definition->project_id.empty())
+                    item["project"] = node.definition->project_id;
                 item["dependsOn"] = json::Document::make_array();
                 for (const auto& dep : node.deps) item["dependsOn"].push_back(dep);
+                if (!node.content_deps.empty()) {
+                    item["dependsOnContent"] = json::Document::make_array();
+                    for (const auto& dep : node.content_deps) item["dependsOnContent"].push_back(dep);
+                }
                 nodes.push_back(item);
             }
             d["tasks"] = nodes;
@@ -2472,14 +2797,16 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
 
     const bool advanced_option = options.force || options.dry_run || options.explain ||
         options.json || options.no_cache || options.keep_going || options.workers != 0 ||
-        !options.cache_dir_override.empty() || options.graph_only;
+        !options.cache_dir_override.empty() || options.graph_only || options.affected ||
+        options.all_projects || !options.project_filters.empty() || options.profile;
     const char* env_cache_limit = std::getenv("NIFT_TASK_CACHE_MAX_BYTES");
     const bool cache_limit_configured = config.task_cache_max_bytes > 0 ||
         (env_cache_limit != nullptr && *env_cache_limit != '\0');
-    if (options.roots.size() == 1 && !advanced_option && !cache_limit_configured) {
-        const auto found = config.tasks.find(options.roots.front());
+    if (resolved_roots.size() == 1 && !advanced_option && !cache_limit_configured &&
+        !config.workspace.enabled) {
+        const auto found = config.tasks.find(resolved_roots.front());
         if (found == config.tasks.end()) {
-            console::error("unknown task '" + options.roots.front() + "'");
+            console::error("unknown task '" + resolved_roots.front() + "'");
             if (!config.tasks.empty()) {
                 std::cerr << "  available tasks:";
                 for (const auto& entry : config.tasks) std::cerr << " " << entry.first;
@@ -2490,15 +2817,17 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             return 1;
         }
         const auto& task = found->second;
-        if (task.has_command() && task.depends_on.empty() && task.inputs.empty() &&
-            task.outputs.empty() && !task.cache && task.args.empty() && task.env.empty() &&
-            task.env_inputs.empty() && task.toolchain.empty() && task.cwd.empty() &&
-            task.resources.cpu == 1 && task.resources.memory_mb == 0) {
+        if (task.has_command() && task.depends_on.empty() && task.depends_on_content.empty() &&
+            task.inputs.empty() && task.outputs.empty() && !task.cache && task.args.empty() &&
+            task.env.empty() && task.env_inputs.empty() && task.toolchain.empty() &&
+            task.toolchain_refs.empty() && task.external_inputs.empty() && task.cwd.empty() &&
+            task.resources.cpu == 1 && task.resources.memory_mb == 0 &&
+            task.resources.named.empty() && task.exclusive_resources.empty()) {
             return run_legacy_fast_path(root, task, options.forwarded);
         }
     }
 
-    GraphResult graph = build_graph(config, options.roots, options.forwarded);
+    GraphResult graph = build_graph(config, resolved_roots, options.forwarded);
     if (!graph.ok) {
         console::error(graph.error);
         if (graph.error.rfind("unknown task '", 0) == 0) {

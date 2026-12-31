@@ -51,6 +51,7 @@ struct Config {
     std::map<std::string, nift::tasks::ToolchainDefinition> toolchains;
     std::map<std::string, nift::tasks::ExternalInputDefinition> external_inputs;
     nift::tasks::WorkspaceConfig workspace;
+    std::vector<nift::tasks::WorkspaceProject> workspace_projects;
     std::map<std::string, long long> resource_capacities;
     std::map<std::string, long long> workspace_resource_capacities;
     bool task_cache_worktrees = false;

@@ -182,9 +182,17 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     // DX2: a tasks-only `.nift/config.json` is accepted for `nift run`; the
     // established project commands keep their `config` object.
     const bool has_config = document.has("config");
-    const bool has_tasks = document.has("tasks");
+    bool has_tasks = document.has("tasks") && document["tasks"].is_object();
+    if (!has_config) {
+        static const std::set<std::string> task_sections = {
+            "inputSets", "outputSets", "toolchains", "externalInputs",
+            "workspace", "resources"
+        };
+        for (const auto& entry : document.object)
+            if (task_sections.count(entry.first)) has_tasks = true;
+    }
     if ((has_config && !document["config"].is_object()) ||
-        (!has_config && !(has_tasks && document["tasks"].is_object()))) {
+        (!has_config && !has_tasks)) {
         error = "invalid project config";
         return false;
     }
