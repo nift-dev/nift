@@ -1,0 +1,89 @@
+{
+  "candidate_cold": {
+    "seconds": 26.201,
+    "rc": 0,
+    "status": "ok",
+    "tasks": [
+      [
+        "digest",
+        "executed",
+        2016
+      ],
+      [
+        "verify",
+        "executed",
+        24179
+      ]
+    ]
+  },
+  "candidate_dependsOnContent_after_digest_key_change": {
+    "seconds": 1.961,
+    "rc": 0,
+    "status": "ok",
+    "tasks": [
+      [
+        "digest",
+        "executed",
+        "execution"
+      ],
+      [
+        "verify",
+        "up-to-date",
+        "incremental-state"
+      ]
+    ]
+  },
+  "candidate_cached_restore": {
+    "seconds": 2.013,
+    "rc": 0,
+    "status": "ok",
+    "tasks": [
+      [
+        "digest",
+        "executed",
+        "execution",
+        0
+      ],
+      [
+        "verify",
+        "cache-hit",
+        "project-cache",
+        1
+      ]
+    ]
+  },
+  "baseline_cold": {
+    "seconds": 26.443,
+    "rc": 0,
+    "status": "ok",
+    "tasks": [
+      [
+        "digest",
+        "executed",
+        1883
+      ],
+      [
+        "verify",
+        "executed",
+        24554
+      ]
+    ]
+  },
+  "baseline_dependsOn_after_digest_key_change": {
+    "seconds": 24.615,
+    "rc": 0,
+    "status": "ok",
+    "tasks": [
+      [
+        "digest",
+        "executed",
+        "execution"
+      ],
+      [
+        "verify",
+        "executed",
+        "execution"
+      ]
+    ]
+  }
+}

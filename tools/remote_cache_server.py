@@ -44,9 +44,11 @@ MAX_JSON_BYTES = 64 * 1024 * 1024
 class Store:
     def __init__(self, root: Path, max_object_bytes: int, read_only: bool,
                  tokens: dict[str, list[tuple[str, tuple[str, ...]]]],
-                 signing_key: bytes | None = None, require_signature: bool = False):
+                 signing_key: bytes | None = None, require_signature: bool = False,
+                 max_pack_bytes: int = 512 * 1024 * 1024):
         self.root = root
         self.max_object_bytes = max_object_bytes
+        self.max_pack_bytes = max_pack_bytes
         self.read_only = read_only
         self.tokens = tokens
         self.signing_key = signing_key
@@ -363,7 +365,8 @@ def make_handler(store: Store, verbose: bool = False):
             except ValueError:
                 self.send_json(400, {"error": "invalid content length"})
                 return
-            limit = store.max_object_bytes if kind == "objects" else MAX_JSON_BYTES
+            is_pack = kind == "objects" and ident == "pack"
+            limit = store.max_pack_bytes if is_pack else (store.max_object_bytes if kind == "objects" else MAX_JSON_BYTES)
             if length < 0 or length > limit:
                 self.send_json(413, {"error": "payload too large"})
                 return
@@ -374,6 +377,72 @@ def make_handler(store: Store, verbose: bool = False):
             if store.read_only:
                 self.drain(length)
                 self.send_json(403, {"error": "cache is read-only"})
+                return
+            if is_pack:
+                tmp_dir = store.root / "tmp"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                fd, pack_name = tempfile.mkstemp(prefix="pack-", dir=tmp_dir)
+                pack_path = Path(pack_name)
+                try:
+                    remaining = length
+                    with os.fdopen(fd, "wb") as out:
+                        while remaining > 0:
+                            chunk = self.rfile.read(min(1024 * 1024, remaining))
+                            if not chunk:
+                                raise ValueError("truncated pack upload")
+                            remaining -= len(chunk)
+                            out.write(chunk)
+                    uploaded = 0
+                    with open(pack_path, "rb") as pack_in:
+                        while True:
+                            header = pack_in.readline(256)
+                            if not header:
+                                break
+                            line = header.decode().strip()
+                            if not line:
+                                continue
+                            parts = line.split()
+                            if len(parts) != 3 or parts[0] != "sha256" or not HEX64_RE.match(parts[1]):
+                                raise ValueError("invalid pack object header")
+                            digest = parts[1]
+                            try:
+                                size = int(parts[2])
+                            except ValueError:
+                                raise ValueError("invalid pack object size")
+                            if size < 0 or size > store.max_object_bytes:
+                                raise ValueError("pack object too large")
+                            destination = store.object_path(ns, digest)
+                            destination.parent.mkdir(parents=True, exist_ok=True)
+                            obj_path = destination.parent / (
+                                f".pack-{os.getpid()}-{threading.get_ident()}-{time.time_ns()}")
+                            try:
+                                hasher = hashlib.sha256()
+                                remaining_obj = size
+                                with open(obj_path, "wb") as obj_out:
+                                    while remaining_obj > 0:
+                                        chunk = pack_in.read(min(1024 * 1024, remaining_obj))
+                                        if not chunk:
+                                            raise ValueError("truncated pack object")
+                                        remaining_obj -= len(chunk)
+                                        hasher.update(chunk)
+                                        obj_out.write(chunk)
+                                if hasher.hexdigest() != digest:
+                                    raise ValueError("pack object digest mismatch")
+                                os.replace(obj_path, destination)
+                                uploaded += 1
+                            finally:
+                                try:
+                                    obj_path.unlink()
+                                except FileNotFoundError:
+                                    pass
+                    self.send_json(200, {"uploaded": uploaded})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                finally:
+                    try:
+                        pack_path.unlink()
+                    except FileNotFoundError:
+                        pass
                 return
             tmp_dir = store.root / "tmp"
             tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -502,6 +571,7 @@ def main() -> int:
     parser.add_argument("--require-signature", action="store_true")
     parser.add_argument("--read-only", action="store_true")
     parser.add_argument("--max-artifact-bytes", type=int, default=256 * 1024 * 1024)
+    parser.add_argument("--max-pack-bytes", type=int, default=512 * 1024 * 1024)
     parser.add_argument("--cert", default="")
     parser.add_argument("--key", default="")
     parser.add_argument("--verbose", action="store_true")
@@ -539,7 +609,8 @@ def main() -> int:
             return 2
         signing_key = value.encode()
     store = Store(Path(args.root), args.max_artifact_bytes, args.read_only, tokens,
-                  signing_key=signing_key, require_signature=args.require_signature)
+                  signing_key=signing_key, require_signature=args.require_signature,
+                  max_pack_bytes=args.max_pack_bytes)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(store, args.verbose))
     if args.cert:
         if not args.key:

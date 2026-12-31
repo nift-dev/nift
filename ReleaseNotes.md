@@ -21,7 +21,9 @@ Nift v4.26.0 extends the v4.25 task runner into shared engineering infrastructur
 - Website generation isolation and performance gates: ordinary `nift build` is unaffected by task/workspace/remote configuration and makes no network connections; paired v4.25/v4.26 regression evidence is preserved in the campaign evidence directory.
 - Test coverage: `tests/v426_task_runner.py` (347 checks across all new areas, adversarial remote/signing/TLS/conflict/corruption controls, 16-worktree concurrency, resources, profiling, restore optimization, legacy cache compatibility and website isolation) registered as `make test-v426-task-runner`; existing v4.25 suite (718 POSIX + 95 portable checks) remains passing.
 
-Remote administrative deletion, watch mode, persistent services, distributed execution/cross-machine leases, fingerprint manifests/Merkle acceleration and further ecosystem adapters are intentionally deferred to v4.27. See [docs/TASKS.md](docs/TASKS.md).
+Round 2–6 additions (same v4.26 development candidate): namespace-scoped remote cache and coordinator credentials with server-side signature verification, packed/batched remote object upload and download with existence queries, dependency-aware foreground watch mode, persistent managed services with readiness/timeout/process-tree cleanup, strict/passthrough/secret environment policies, `nift projects`/`graph`/`explain` querying, project tags/visibility/boundary rules, polyglot adapters (JS/Rust/Python/Go/CMake/.NET/Maven/Gradle/sbt/Sphinx/MkDocs/Doxygen), dynamic task expansion/test splitting, dependency-closed workspace pruning, Linux filesystem dependency auditing/inference, self-hosted lease-based distributed execution with a reference coordinator and native worker, and an optional read-only-by-default MCP stdio server.
+
+Remote administrative deletion, watch-persistent services/event-driven watchers, richer distributed workspace isolation/capability scheduling, fingerprint manifests/Merkle acceleration and further ecosystem adapters remain deferred to v4.27. See [docs/TASKS.md](docs/TASKS.md).
 
 
 ## v4.25.0 — dependency-aware task runner, content-addressed caching and agentic workflows

@@ -738,6 +738,75 @@ bool RemoteCacheClient::put_objects_batch(
         }
     }
     if (to_upload.empty()) return true;
+    if (to_upload.size() > 1) {
+        const fs::path pack_path = temp_dir_ / ("objects-pack-" +
+            std::to_string(request_counter_.load()) + "-" +
+            std::to_string(current_process_id()) + ".bin");
+        std::uint64_t pack_bytes = 0;
+        bool pack_built = true;
+        {
+            std::ofstream pack_out(pack_path, std::ios::binary | std::ios::trunc);
+            if (!pack_out) {
+                pack_built = false;
+            } else {
+                std::vector<char> buffer(64 * 1024);
+                for (const auto& item : to_upload) {
+                    std::error_code size_ec;
+                    const auto size = fs::file_size(item.second, size_ec);
+                    if (size_ec) { pack_built = false; break; }
+                    const std::string header = "sha256 " + item.first + " " +
+                                               std::to_string(size) + "\n";
+                    pack_out.write(header.data(), static_cast<std::streamsize>(header.size()));
+                    std::ifstream source(item.second, std::ios::binary);
+                    if (!source) { pack_built = false; break; }
+                    while (source) {
+                        source.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+                        const auto got = source.gcount();
+                        if (got > 0)
+                            pack_out.write(buffer.data(), got);
+                    }
+                    if (!source.eof()) { pack_built = false; break; }
+                    pack_bytes += size;
+                }
+                if (pack_built && !pack_out) pack_built = false;
+            }
+        }
+        if (pack_built) {
+            const std::string url = [&]() {
+                std::string base = settings_.base_url;
+                while (!base.empty() && base.back() == '/') base.pop_back();
+                return base + "/v1/" + settings_.namespace_id + "/objects/pack";
+            }();
+            std::string pack_error;
+            RequestResult result = request("PUT", url, temp_dir_ / "put-status.tmp",
+                                           pack_path, "application/octet-stream", pack_error);
+            std::error_code ignored;
+            fs::remove(pack_path, ignored);
+            if (result.ok && (result.status == 200 || result.status == 201 || result.status == 204)) {
+                {
+                    std::lock_guard<std::mutex> guard(known_mutex_);
+                    for (const auto& item : to_upload) {
+                        known_objects_.insert(item.first);
+                        damaged_objects_.erase(item.first);
+                    }
+                }
+                std::lock_guard<std::mutex> guard(stats_mutex_);
+                stats_.objects_uploaded += to_upload.size();
+                stats_.bytes_uploaded += pack_bytes;
+                if (uploaded_bytes) *uploaded_bytes = pack_bytes;
+                return true;
+            }
+            if (result.status == 401 || result.status == 403) {
+                error = "remote cache authentication failed (HTTP " +
+                        std::to_string(result.status) + ")";
+                return false;
+            }
+            // Fall back to individual uploads for older servers or pack rejection.
+        } else {
+            std::error_code ignored;
+            fs::remove(pack_path, ignored);
+        }
+    }
     const int worker_count = std::max(1, std::min<int>(
         workers > 0 ? workers : 4, static_cast<int>(to_upload.size())));
     std::atomic<std::size_t> next{0};

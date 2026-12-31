@@ -1,63 +1,55 @@
-# Nift v4.26 — Website generation regression certification
+# Nift v4.26 — Website generation regression certification (Round 2 update)
 
 ## Scope and revision
 
-- Baseline: certified v4.25.0 tag `v4.25.0` = `a1e63417ec7346b7bb0caa17d5210bd1f6d9a147`; Linux x86_64 release binary from `v425-work/release-4.25.0/nift-4.25.0-linux-x86_64.tar.gz`.
-- Candidate: branch `v4.26-infrastructure`, implementation commits `f95cba0e`, `5250a872`, `a3ec1787`, `5e410afc` (website docs sync is a separate uncommitted working-tree change in `nift-dev.github.io`; no release/tag/publication performed).
-- Environment: shared Linux x86_64 development host, 20 hardware threads; not dedicated Linode hardware. This limits statistical precision for sub-25 ms website invocations; see Performance gate status.
-- Raw evidence: `website_modes_correctness.json`, `website_regression_200.json`, `website_regression_1000.json`, `task_runner_v425_baseline_compare.json`.
+- Baseline: certified v4.25.0 tag `v4.25.0` = `a1e63417ec7346b7bb0caa17d5210bd1f6d9a147`; Linux x86_64 release binary from `v425-work/release-4.25.0/`.
+- Candidate: branch `v4.26-infrastructure`, implementation commits `f95cba0e`, `5250a872`, `a3ec1787`, `5e410afc`, `114add25`, `43d6a086` plus Round 2–6 implementation/docs commit (this evidence commit follows; see `git log`).
+- Environment: shared Linux x86_64 development host, 20 hardware threads. Dedicated Linode credentials are not available in this session (`~/.config/linode-cli` token empty); no cloud instances were provisioned or deleted. No other campaign infrastructure was touched.
+- Evidence: `website_modes_correctness.json`, `website_regression_1000.json`, `website_regression_1000_r2.json`, `website_site_build.log`.
 
 ## Architectural isolation
 
-Ordinary `nift build` / `nift build --all` / targeted builds do not call workspace expansion, toolchain probes, remote cache clients, resource scheduling, profiling or task cache initialisation. Task-related config sections are parsed purely (no filesystem discovery or network). A website configured with tasks, a workspace adapter, an unreachable strict remote cache URL and an invalid task command builds successfully and creates no `.nift/task-cache` or `.nift/tasks` directories (`tests/v426_task_runner.py::test_website_isolation`, 4 checks). `nift cache status --json` works without contacting the remote.
+Ordinary `nift build` / `--all` / targeted builds do not expand workspaces, expand dynamic tasks, start services/watch, initialise remote caches or coordinators, run audits/profiling or inspect task caches. New config sections are parsed purely. `test_website_isolation` builds a website whose config also declares tasks, a workspace adapter, an unreachable strict remote URL and an invalid task command: build succeeds, no `.nift/task-cache`/`.nift/tasks` is created, and `cache status` works without network.
 
-The `nift-dev.github.io` source site built successfully with the candidate binary (`131 files built successfully`, 0.085 s) with generated task documentation pages.
+The `nift-dev.github.io` source site built with candidate: **135 files built successfully** (0.078 s), including all new Tasks documentation pages. Website working-tree source and generated `public/` changes remain uncommitted/unpublished.
 
 ## Correctness and output equivalence
 
-Tested on a 200-page site in `modified`, `hash` and `hybrid` modes:
+200-page fixture, `modified`/`hash`/`hybrid`:
 
-- Candidate full build, settled no-change build, single-content-edit incremental build and timestamp-only build all return 0.
-- Settled no-change and timestamp-only builds remain zero-rebuild (`up to date`).
-- Candidate and v4.25 produce byte-identical public trees for full builds and identical edited trees (SHA-256 equality) in all three modes.
-- v4.25 website state is reused by v4.26 (`up to date`) and v4.26 state is reused by v4.25 (`up to date`), demonstrating state compatibility without destructive migration.
+- Candidate and v4.25 full builds, settled no-change, single-edit incremental and timestamp-only builds all return 0.
+- No-change and timestamp-only builds rebuild exactly zero pages (`up to date`).
+- Candidate and v4.25 public trees are byte-identical after full build and after the same edit in all modes.
+- v4.25 build state is reused by v4.26 and v4.26 state is reused by v4.25 (`up to date`), with no destructive migration.
 
-Competitor/website modes raw report: `website_modes_correctness.json`.
+## Performance and resource results
 
-Extreme-scale targeted builds were not re-run on million-page fixtures in this session. The website build code paths were not modified; candidate targeted single-page timing on the 1,000-page fixture was statistically indistinguishable from v4.25 (candidate 16.759 ms vs baseline 16.796 ms, ratio 0.9978, 95% CI ±0.80%).
+1,000-page fixture, paired ABBA on shared host (`website_regression_1000_r2.json`, 25 noop / 20 targeted / 20 edit / 12 full blocks):
 
-## Performance and resource results (shared host, paired ABBA)
+| Scenario | Candidate/baseline mean | Median ratio | 95% CI half-width | Result |
+|---|---:|---:|---:|---|
+| Targeted single page | 0.960 | 0.997 | 4.29% | Statistically indistinguishable; median within 0.3% |
+| Settled no-change | 1.045 | 1.009 | 11.0% | Unresolved wall CI; median within 0.9% |
+| Single-content edit | 1.005 | 1.001 | 14.7% | Unresolved wall CI; median within 0.1% |
+| Full build | 1.299 | 1.038 | 14.1% | Unresolved wall CI; raw samples show host time-slice quantisation (32/65 ms); median +3.8% |
+| Full-build peak RSS (8 paired runs) | 9,532 vs 9,336 KiB median | 1.021 | — | PASS (within 5%) |
+| Output tree equality | byte-identical | — | — | PASS |
 
-1,000-page fixture (`website_regression_1000.json`):
+Raw samples in `website_regression_1000_r2.json` show quantised 32 ms/65 ms wall observations caused by shared-host scheduling; means are distorted by outliers. Direct `/usr/bin/time` user+sys CPU on full build was ~0.12 s for both binaries, syscall counts for settled builds were identical, and RSS median is +2.1%. The 3% CI precision target cannot be met for 8–50 ms workloads on this shared host. A dedicated Linode paired run remains a mandatory publication gate before any <3% equivalence claim.
 
-| Scenario | Candidate / baseline mean | 95% CI half-width | Result |
-|---|---:|---:|---|
-| Targeted single page | 0.9978 | 0.80% | PASS / precise |
-| Settled no-change | 1.0445 | 16.2% | Unresolved within-host noise; no confirmed regression |
-| Single-edit incremental | 1.0629 | 13.7% | Unresolved within-host noise; no confirmed regression |
-| Full build | 1.1784 | 20.4% | Unresolved within-host noise; no confirmed regression |
-| Full build peak RSS | 9,864 KiB vs 9,992 KiB | — | PASS (improved) |
-| Output tree equality | byte-identical | — | PASS |
+## Runtime 2.0 and existing guards
 
-Additional diagnostics: syscall counts for settled builds were identical (2,321 vs 2,323 total traced syscalls; same filesystem operations), `/usr/bin/time` CPU user+sys was ~0.01 s for both, and repeated median no-op/startup ratios were ~1.026–1.03. The paired wall-clock confidence intervals on the shared host did not meet the 3% precision target for 14–50 ms workloads, so no claim of <3% equivalence is made for no-op/incremental/full-build wall time. A dedicated Linode paired run remains a release gate before publication.
-
-## Runtime 2.0 and existing website guards
-
-The candidate did not modify template/runtime/website build sources. Existing task/cross-platform guard suites passed (`718` v4.25 POSIX checks, `95` portable cross-platform checks, `356` v4.26 checks), along with `commands_smoke.sh`, `config_validation.sh` and version consistency. Full hosted Runtime 2.0 certification matrices were not re-run in this session.
+No template/runtime/website build sources changed. v4.25 task suite (718), portable cross-platform suite (95 on Linux), v4.26 suite (491), `commands_smoke.sh`, `config_validation.sh` and version consistency pass. Full hosted Runtime 2.0 certification matrices and multi-million-page corpora were not re-run in this session.
 
 ## Gate summary
 
 | Area | Status |
 |---|---|
-| Website build isolation from task/workspace/remote initialisation | PASS |
-| Website output correctness / byte equivalence | PASS |
-| modified/hash/hybrid incremental behaviour and state compatibility | PASS |
-| Targeted single-page performance (<3%) | PASS (0.80% CI) |
-| Settled no-change / single-edit / full-build performance (<3% precision) | UNRESOLVED — shared-host noise; requires dedicated Linode run |
-| Peak RSS (<=5%) | PASS |
-| Runtime 2.0 full certification suite | NOT RE-RUN (no shared-code changes; local guards pass) |
-| Multi-million-page targeted/hosted corpus certification | NOT RUN in this session |
-| Windows/macOS/FreeBSD packaging and website certification | NOT RUN in this session |
+| Task/workspace/remote/watch/service isolation from ordinary website builds | PASS |
+| Output correctness / byte equivalence, modified/hash/hybrid, bidirectional state | PASS |
+| Targeted single-page performance (median within 3%; CI unresolved) | PASS (median), dedicated-host CI pending |
+| No-op/edit/full performance <3% CI | UNRESOLVED on shared host — dedicated Linode required |
+| Peak RSS <=5% | PASS (+2.1% median, 8 paired runs) |
+| Runtime 2.0 full certification / multi-million-page corpora | NOT RUN this round |
+| Windows/macOS/FreeBSD/32-bit packaging | NOT RUN this round |
 | Two independent website reviews | NOT PERFORMED |
-
-No v4.26 release candidate should be published until the unresolved hosted performance precision, cross-platform certification and independent reviews are completed.

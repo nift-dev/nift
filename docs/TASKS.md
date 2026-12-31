@@ -926,8 +926,11 @@ Base URL plus namespace paths; all identifiers are validated:
 - `PUT /v1/{namespace}/entries/{key}` → validate schema/key/platform/outputs and that referenced objects exist; atomic publish; idempotent identical re-publish; `409` for a conflicting valid-looking manifest.
 - `HEAD/GET /v1/{namespace}/objects/{sha256}` → existence/content.
 - `PUT /v1/{namespace}/objects/{sha256}` → verify uploaded SHA-256, atomically publish; replace corrupted existing content to support repair.
+- `POST /v1/{namespace}/objects/query` → batch existence check for many digests (bounded, read permission).
+- `POST /v1/{namespace}/objects/pack` → stream a packed batch of missing objects for restore (read permission; explicit missing records).
+- `PUT /v1/{namespace}/objects/pack` → upload a verified stream of missing objects in one request (write permission; each object digest verified; bounded pack size).
 
-The cache uses the same v1 manifests and content-addressed objects as local caches. Local hits never contact the remote. Lookup order: valid local task state → local cache manifest/objects → remote manifest/objects → execute → publish to enabled backends. Remote objects already verified locally are never downloaded; identical local objects are never re-uploaded; remote existence checks are memoized per invocation. Transfers stream through bounded files; temporary objects are integrity-verified before entering the object store. Linux `FICLONE` reflinks are used where available for local restoration, with portable copy fallback; cache objects are never hardlinked to writable outputs.
+The cache uses the same v1 manifests and content-addressed objects as local caches. Local hits never contact the remote. Lookup order: valid local task state → local cache manifest/objects → remote manifest/objects → execute → publish to enabled backends. Remote objects already verified locally are never downloaded; identical local objects are never re-uploaded; remote existence checks are batched and memoized per invocation; packed batch restore/upload avoids one HTTP request per small artifact. Transfers stream through bounded files; temporary objects are integrity-verified before entering the object store. Linux `FICLONE` reflinks are used where available for local restoration, with portable copy fallback; cache objects are never hardlinked to writable outputs. The client uses one curl invocation per logical request (no persistent HTTP connection pool yet); batch endpoints are the primary small-object optimisation.
 
 ### Cache policies
 
@@ -961,7 +964,7 @@ NIFT_REMOTE_CACHE_TOKEN=change-me python3 tools/remote_cache_server.py \
   [--max-artifact-bytes 268435456] [--cert cert.pem --key key.pem]
 ```
 
-It supports read-only/write-only tokens, namespace isolation, upload digest verification, size limits, atomic publication, manifest conflict detection, TLS and explicit read-only mode. `nift cache status --json` reports local/remote configuration, remote namespace and cumulative remote hit/byte/error/conflict statistics from `.nift/tasks/remote-stats.json`; per-run JSON includes per-task transfer/phase fields and top-level `remote_cache` statistics. Remote administrative deletion is intentionally not exposed; local `cache clean` is local-only.
+It supports read-only/write-only tokens and namespace-scoped grants (`--grant TOKEN:ROLE:PROJECT[,PROJECT...]` with `ro`/`wo`/`rw` and glob patterns; `--token`/`--read-token`/`--write-token` remain all-namespace conveniences), upload digest verification, pack uploads, bounded artifact/pack sizes, atomic publication, manifest conflict detection, optional server-side HMAC signature verification (`--signing-key-env`, `--require-signature`), TLS and explicit read-only mode. Use namespace-scoped grants and separate read/write credentials for untrusted CI. `nift cache status --json` reports local/remote configuration, remote namespace and cumulative remote hit/byte/error/conflict statistics from `.nift/tasks/remote-stats.json`; per-run JSON includes per-task transfer/phase fields and top-level `remote_cache` statistics. Remote administrative deletion is intentionally not exposed; local `cache clean` is local-only.
 
 ## Named and exclusive resources
 
@@ -1001,5 +1004,102 @@ The v4.25 schema (v1 manifests and task state) and key domain remain unchanged f
 
 - Distributed task execution across worker machines and cross-machine cache-miss leases (duplicate cold executions are permitted and reported honestly).
 - Automatic test splitting, permanent background daemon/watch mode and managed persistent services. A bounded v4.27 design is documented in the v4.26 handover: foreground watch mode reusing the graph with debounced dynamic file sets; task-scoped services with readiness checks, named resources, timeout and process-tree cleanup; both would need dedicated cancellation/race certification before shipping.
-- Externally supplied immutable fingerprint manifests/Merkle tree acceleration, rich archive/object packing (protocol currently uses one object per artifact with HEAD memoization and curl connection reuse), and comprehensive ecosystem adapters beyond the initial JavaScript metadata/package-script adapter.
+- Externally supplied immutable fingerprint manifests/Merkle tree acceleration, persistent HTTP connection pooling (requests currently use curl per logical request, mitigated by packed/query batch endpoints), and comprehensive ecosystem adapters beyond the initial metadata/package-script/ecosystem-manifest set.
 - OS-enforced CPU/memory limits (scheduling declarations remain estimates/budgets).
+
+---
+
+# v4.26 Round 2–6 extensions
+
+The expanded campaign adds workflow infrastructure while keeping ordinary website builds and local task execution independent of optional services.
+
+## Native dependency-aware watch mode
+
+```bash
+nift watch build test
+nift watch --roots build test --watch-interval-ms 200 --watch-debounce-ms 100
+nift watch test --project frontend --affected
+```
+
+`nift watch` runs the requested graph once, snapshots relevant declared inputs, external inputs and configuration/project metadata, then polls (bounded interval) and reruns the requested graph after debounced changes. Added, deleted, renamed and modified matching files are detected by rescanning declared patterns; generated outputs owned by tasks are excluded from the watch set to prevent feedback loops. Configuration changes reload the graph on the next cycle; invalid mid-edit configuration is reported and retried. Outputs/state remain protected by the normal task graph, cache and single-execution locks; cycles never overlap because a rerun begins only after the previous pass finishes. `--watch-max-runs N` bounds runs for tests/automation. Persistent services are restarted per watch cycle in this bounded foreground implementation; keeping services alive across watch cycles and event-driven OS watchers are v4.27 work.
+
+## Persistent tasks and managed services
+
+```json
+{
+  "tasks": {
+    "database": {
+      "command": "./start-database.sh",
+      "persistent": true,
+      "cache": false,
+      "readiness": {"command": "./check-database.sh", "timeoutSeconds": 30, "intervalMs": 100}
+    },
+    "integration-test": {
+      "command": "pytest integration",
+      "services": ["database"],
+      "inputs": ["tests/**"],
+      "outputs": ["reports/integration.xml"],
+      "cache": true
+    }
+  }
+}
+```
+
+- Persistent tasks cannot enable result caching and are never treated as finite cached artifacts. They are started asynchronously (POSIX process group; Windows returns an explicit unsupported diagnostic in this candidate), logs are written to `.nift/tasks/services/<task>.log`, and readiness probes run until success or timeout.
+- Tasks declaring `services` wait for those persistent tasks and fail if a service crashes or readiness times out. Services are shared within an invocation, stopped with graceful process-tree termination after the invocation (or cancellation), and crash detection fails affected/new tasks. Named/exclusive resource declarations apply normally.
+- The report distinguishes services with `status: "service-ready"`, `persistent: true`, `service_pid`, `service_log` and `readiness_ms`.
+
+## Strict environment modes and secrets
+
+Config keys: `task-environment-mode` (`inherit` default, `strict`, `passthrough`), `task-environment-allow`, `task-environment-passthrough`, `task-environment-secrets`. Task keys: `envMode`, `envAllow`, `envPassThrough`, `secretEnv`.
+
+- `inherit` preserves v4.25 inherited-environment behaviour.
+- `strict` passes only declared `env` values, declared `envInputs`, allowlisted names and platform essentials (PATH/HOME/temp/locale on POSIX; SystemRoot/ComSpec/PATHEXT/etc on Windows). The child environment is replaced rather than merged.
+- `passthrough` is strict plus explicitly listed non-fingerprinted variables (they are inherited but do not join the cache key unless also `envInputs`).
+- Secret names (global or task) are never sent to distributed workers, are excluded from cached manifests/log retention and have their values redacted from JSON reports, diagnostics and profile output. Environment values remain hashed rather than stored; commands that themselves write secrets to streams cannot be fully controlled beyond redaction/non-retention.
+
+## Workspace querying and architectural boundaries
+
+```bash
+nift projects --json
+nift projects --affected --base origin/main --json
+nift graph --json [tasks...]
+nift explain build --project frontend --json
+```
+
+`projects --json` reports ids, paths, visibility, tags, dependencies, dependants, task lists and metadata provenance; `graph --json` reports commands/scripts, dependencies, dependants, services, inputs/outputs, cache/persistent flags and affected markers; `explain` reuses the dry-run/explain pipeline with resolved configuration and invalidation reasons.
+
+Project files may declare `tags`, `visibility` (`public`/`internal`), `allowedDependencies` and `forbiddenDependencies` (tag patterns). Workspace `boundaries` rules (`from`, `allow`, `disallow`, `message`) enforce tag-based dependency restrictions; internal projects cannot be depended on by other projects; `projectCyclePolicy` defaults to `error` (or `allowProjectCycles: true`). Boundary/visibility/cycle violations fail before execution with actionable diagnostics. `nift tasks --json` includes resolved fields and `provenance`.
+
+## Ecosystem adapters, dynamic expansion, pruning and auditing
+
+- **Adapters**: `workspace.adapter`/`adapters`/`auto` support initial discovery for JavaScript/TypeScript (npm/pnpm/Yarn/Bun metadata + package scripts), Rust/Cargo, Python/uv, Go, CMake, .NET, Maven, Gradle, sbt and Sphinx/MkDocs/Doxygen. Adapters read manifests/workspace declarations, infer internal dependencies and add standard build/test/check tasks when no workspace task templates are supplied. Conservative explicit project configuration remains the language-independent source of truth.
+- **Dynamic expansion / test splitting**: task `expand: {"items": [...]}` or `{"fromFiles": ["tests/**/*.py"]}` expands into `task#0`, `task#1`, ... parts with `{item}`, `{slug}`, `{index}` substitution and an aggregate task named `task` depending on all parts. Parts are independently scheduled/cacheable; overlapping static outputs are rejected; workspace fromFiles are project-prefixed and placeholders project-relative. `nift run task` runs the aggregate and all parts; changing one item reruns only its part. This is the explicit splitting mechanism for test suites (use `pytest {item}`, `node --test {item}`, etc.).
+- **Pruning**: `nift prune <project>... --out PATH [--json] [--force]` copies the dependency-closed workspace subset, project metadata, `${WORKSPACE_ROOT}/` files, common root manifests/lockfiles/licences and rewrites `workspace.projects` to the selected closure. Caches/VCS/node_modules are omitted. Lockfiles are copied whole (not trimmed) to preserve correctness; each reduced workspace should be built and verified against the original.
+- **Filesystem auditing**: `--audit-inputs`, `--audit-outputs`, `--infer-inputs` run task commands under Linux `strace -f` file syscall tracing (when available; other platforms report a diagnostic). Observed project paths are compared with declared input/output patterns; undeclared inputs/outputs are reported in JSON (`undeclared_inputs`, `undeclared_outputs`, `suggested_inputs`) and diagnostics. Inferred inputs are suggestions only and never silently alter cache keys. Auditing is observation, not sandboxing; cache hits skip command execution and therefore cannot be audited.
+- **Toolchain validation**: named toolchains support `required` (failure is a task error) and `expect` (ECMAScript-style regular expression matched against captured probe output), with persistent probe caching still keyed by declared dependencies.
+
+## Self-hosted distributed execution and cache-miss coordination
+
+Reference coordinator: `tools/distributed_coordinator.py` (dependency-free Python; HTTP/HTTPS, per-project scoped client/worker tokens, lease-based job assignment with fencing, heartbeats/lease expiry, artifact store with SHA-256 verification and size limits).
+
+```bash
+python3 tools/distributed_coordinator.py --host 0.0.0.0 --port 8788 \
+  --root /srv/nift-coordinator --grant CLIENT_TOKEN:client:project \
+  --grant WORKER_TOKEN:worker:project [--lease-seconds 60]
+nift worker --coordinator https://coordinator:8788 --token-env NIFT_COORDINATOR_TOKEN \
+  --workdir /path/to/project-checkout [--id worker-1] [--max-jobs N]
+NIFT_COORDINATOR_TOKEN=CLIENT_TOKEN nift run build --distributed \
+  --coordinator https://coordinator:8788 --coordinator-project project \
+  --distributed-timeout-seconds 60
+```
+
+Client task graph/fingerprinting/scheduling stay local; cache misses are submitted as jobs keyed by task cache key so identical requests deduplicate on the coordinator. Workers execute commands in their configured checkout/cwd, collect declared outputs and upload content-addressed artifacts; the client downloads/verifies artifacts, restores outputs through the normal validated restore path, then revalidates inputs, publishes local/remote cache and state normally. Jobs carry only declared non-secret environment values and env mode; workers should be trusted hosts (use containers/VMs for untrusted code). Coordinator tokens are scoped by project and capability; stale lease completion returns 409; expired leases are reissued; bounded waiting falls back to local execution with a `distributed-fallback` reason when no worker is available (unless the command itself failed). Coordination is job-lease deduplication, not strict exactly-once execution during partitions.
+
+## Optional MCP interface
+
+`tools/nift_mcp_server.py` implements a stdio JSON-RPC MCP server (`initialize`, `tools/list`, `tools/call`) with read-only tools: `nift_projects`, `nift_project_details`, `nift_tasks`, `nift_task_graph`, `nift_affected`, `nift_explain`, `nift_validate`, `nift_profile`, `nift_cache_status`, `nift_docs`, `nift_workers`. `nift_run` is disabled unless explicitly enabled with `--allow-run` or `NIFT_MCP_ALLOW_RUN=1`. The server is optional and not used by ordinary Nift commands.
+
+## v4.27 continuation
+
+Remaining work: hosted Linode certification for website/remote/distributed benchmarks, Windows/macOS/FreeBSD/ARM/32-bit certification of the new optional features, event-driven watch backends and watch-persistent services, distributed workspace isolation/source transfer and richer worker capability/resource scheduling, dynamic filesystem dependency tracing beyond Linux strace, precise lockfile slice fingerprints, fingerprint manifests/Merkle acceleration, additional ecosystem adapters, and independent reviews.
