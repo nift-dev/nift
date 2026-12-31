@@ -19,11 +19,12 @@ struct PreparedProcessPOSIX {
         for(auto& a:arguments) argv.push_back(a.data());
         argv.push_back(nullptr);
         std::map<std::string,std::string> vars;
-        {std::lock_guard<std::mutex> lock(nift_environment_mutex());
-        for(char** p=environ; p && *p; ++p) {
-            std::string entry=*p; auto eq=entry.find('=');
-            if(eq!=std::string::npos)vars[entry.substr(0,eq)]=entry.substr(eq+1);
-        }
+        if(!spec.replace_env){
+            std::lock_guard<std::mutex> lock(nift_environment_mutex());
+            for(char** p=environ; p && *p; ++p) {
+                std::string entry=*p; auto eq=entry.find('=');
+                if(eq!=std::string::npos)vars[entry.substr(0,eq)]=entry.substr(eq+1);
+            }
         }
         for(const auto& kv:spec.env)vars[kv.first]=kv.second;
         for(const auto& kv:vars)environment.push_back(kv.first+"="+kv.second);

@@ -518,15 +518,18 @@ struct EnvLess {
         return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_LESS_THAN;
     }
 };
-std::vector<wchar_t> child_environment(const std::map<std::string,std::string>& overrides) {
+std::vector<wchar_t> child_environment(const std::map<std::string,std::string>& overrides,
+                                       bool replace_env=false) {
     std::map<std::wstring,std::wstring,EnvLess> values;
-    wchar_t* block=GetEnvironmentStringsW();
-    if(!block)return {};
-    for(const wchar_t* p=block;*p;p+=wcslen(p)+1){
-        std::wstring entry=p; auto eq=entry.find(L'=',entry[0]==L'='?1:0);
-        if(eq!=std::wstring::npos)values[entry.substr(0,eq)]=entry.substr(eq+1);
+    if(!replace_env){
+        wchar_t* block=GetEnvironmentStringsW();
+        if(!block)return {};
+        for(const wchar_t* p=block;*p;p+=wcslen(p)+1){
+            std::wstring entry=p; auto eq=entry.find(L'=',entry[0]==L'='?1:0);
+            if(eq!=std::wstring::npos)values[entry.substr(0,eq)]=entry.substr(eq+1);
+        }
+        FreeEnvironmentStringsW(block);
     }
-    FreeEnvironmentStringsW(block);
     for(const auto& kv:overrides)values[widen(kv.first)]=widen(kv.second);
     std::vector<wchar_t> out;
     for(const auto& kv:values){std::wstring entry=kv.first+L"="+kv.second;out.insert(out.end(),entry.begin(),entry.end());out.push_back(0);}
@@ -655,7 +658,7 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs, bool capt
         if (!spec.raw_command_line.empty()) cmdline = widen(spec.raw_command_line);
 
         DWORD setup_error=routing_ok?ERROR_SUCCESS:GetLastError();
-        auto environment=child_environment(spec.env);
+        auto environment=child_environment(spec.env, spec.replace_env);
         PROCESS_INFORMATION pi{};
         std::wstring cwd = spec.cwd.empty() ? L"" : spec.cwd.wstring();
         (void)nift_process_test_fail("launch",i);

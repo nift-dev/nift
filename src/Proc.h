@@ -10,6 +10,9 @@ struct ProcessSpec {
     std::vector<std::string> args;
     std::filesystem::path cwd;
     std::map<std::string,std::string> env;
+    // When true, spec.env is the complete child environment rather than
+    // overrides merged on top of Nift's inherited environment.
+    bool replace_env=false;
     std::string stdin_path, stdout_path, stderr_path;
     bool append_stdout=false, append_stderr=false, merge_stderr=false;
     // Interactive foreground execution: the child inherits the shell's

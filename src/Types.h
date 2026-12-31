@@ -66,6 +66,17 @@ struct Config {
     bool task_remote_cache_strict = false;
     int task_remote_timeout_seconds = 15;
     int task_remote_retries = 2;
+    // v4.26 round 2 strict environment policy defaults.
+    std::string task_env_mode = "inherit";
+    std::vector<std::string> task_env_allow;
+    std::vector<std::string> task_env_passthrough;
+    std::vector<std::string> task_env_secrets;
+    // v4.26 round 4 distributed execution policy.
+    std::string task_coordinator_url;
+    std::string task_coordinator_token_env = "NIFT_COORDINATOR_TOKEN";
+    std::string task_coordinator_project = "default";
+    int task_coordinator_timeout_seconds = 60;
+    int task_coordinator_poll_ms = 100;
 };
 
 // feature-site-dx: build warning kinds (stable names; used by --no-warn= and

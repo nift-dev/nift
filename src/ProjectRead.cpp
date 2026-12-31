@@ -615,6 +615,83 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         }
         config.task_remote_timeout_seconds = static_cast<int>(item.num);
     }
+    if (value.has("task-environment-mode")) {
+        if (!value["task-environment-mode"].is_string()) {
+            error = "task-environment-mode must be a string";
+            return false;
+        }
+        config.task_env_mode = value["task-environment-mode"].string;
+        if (config.task_env_mode != "inherit" && config.task_env_mode != "strict" &&
+            config.task_env_mode != "passthrough") {
+            error = "task-environment-mode must be inherit, strict or passthrough";
+            return false;
+        }
+    }
+    auto read_env_name_array = [&](const char* key, std::vector<std::string>& out) -> bool {
+        if (!value.has(key)) return true;
+        const auto& item = value[key];
+        if (!item.is_array()) {
+            error = std::string(key) + " must be an array of environment variable names";
+            return false;
+        }
+        out.clear();
+        for (const auto& entry : item.array) {
+            if (!entry.is_string() || entry.string.empty() ||
+                entry.string.find('=') != std::string::npos ||
+                entry.string.find('\0') != std::string::npos) {
+                error = std::string(key) + " entries must be valid environment variable names";
+                return false;
+            }
+            out.push_back(entry.string);
+        }
+        return true;
+    };
+    if (!read_env_name_array("task-environment-allow", config.task_env_allow) ||
+        !read_env_name_array("task-environment-passthrough", config.task_env_passthrough) ||
+        !read_env_name_array("task-environment-secrets", config.task_env_secrets))
+        return false;
+    if (value.has("task-coordinator-url")) {
+        if (!value["task-coordinator-url"].is_string() ||
+            value["task-coordinator-url"].string.find('\0') != std::string::npos) {
+            error = "task-coordinator-url must be a string";
+            return false;
+        }
+        config.task_coordinator_url = value["task-coordinator-url"].string;
+    }
+    if (value.has("task-coordinator-token-env")) {
+        if (!value["task-coordinator-token-env"].is_string() ||
+            value["task-coordinator-token-env"].string.empty()) {
+            error = "task-coordinator-token-env must be a non-empty string";
+            return false;
+        }
+        config.task_coordinator_token_env = value["task-coordinator-token-env"].string;
+    }
+    if (value.has("task-coordinator-project")) {
+        if (!value["task-coordinator-project"].is_string() ||
+            value["task-coordinator-project"].string.empty()) {
+            error = "task-coordinator-project must be a non-empty string";
+            return false;
+        }
+        config.task_coordinator_project = value["task-coordinator-project"].string;
+    }
+    if (value.has("task-coordinator-timeout-seconds")) {
+        const auto& item = value["task-coordinator-timeout-seconds"];
+        if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
+            item.num < 1 || item.num > 86400) {
+            error = "task-coordinator-timeout-seconds must be an integer between 1 and 86400";
+            return false;
+        }
+        config.task_coordinator_timeout_seconds = static_cast<int>(item.num);
+    }
+    if (value.has("task-coordinator-poll-ms")) {
+        const auto& item = value["task-coordinator-poll-ms"];
+        if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
+            item.num < 10 || item.num > 60000) {
+            error = "task-coordinator-poll-ms must be an integer between 10 and 60000";
+            return false;
+        }
+        config.task_coordinator_poll_ms = static_cast<int>(item.num);
+    }
     if (value.has("task-remote-retries")) {
         const auto& item = value["task-remote-retries"];
         if (!item.is_number() || !std::isfinite(item.num) || std::floor(item.num) != item.num ||
@@ -636,6 +713,10 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "task-remote-cache-url", "task-remote-cache-namespace", "task-remote-cache-token-env", "task-remote-cache-ca",
         "task-remote-cache-signing-key-env", "task-remote-cache-sign-required", "task-remote-cache-strict",
         "task-remote-timeout-seconds", "task-remote-retries",
+        "task-environment-mode", "task-environment-allow", "task-environment-passthrough",
+        "task-environment-secrets",
+        "task-coordinator-url", "task-coordinator-token-env", "task-coordinator-project",
+        "task-coordinator-timeout-seconds", "task-coordinator-poll-ms",
         "inputSets", "outputSets", "toolchains", "externalInputs", "workspace", "resources",
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };

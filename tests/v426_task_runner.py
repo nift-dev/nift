@@ -3,7 +3,7 @@
 toolchains, workspaces, affected tasks, worktree sharing, remote cache,
 cache policies, named/exclusive resources, profiling and restore optimisation."""
 from __future__ import annotations
-import concurrent.futures, hashlib, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, time
+import concurrent.futures, hashlib, json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time
 
 NIFT = os.environ.get("NIFT_BIN") or str(pathlib.Path(__file__).resolve().parents[1] / "nift")
 SERVER = str(pathlib.Path(__file__).resolve().parents[1] / "tools" / "remote_cache_server.py")
@@ -90,7 +90,7 @@ class Project:
 
 
 class CacheServer:
-    def __init__(self, root, token="secret", extra=None):
+    def __init__(self, root, token="secret", extra=None, env=None):
         self.root = pathlib.Path(root)
         self.token = token
         sock = socket.socket()
@@ -103,8 +103,11 @@ class CacheServer:
             args += ["--token", token]
         if extra:
             args += extra
+        server_env = os.environ.copy()
+        if env:
+            server_env.update(env)
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True)
+                                     text=True, env=server_env)
         deadline = time.time() + 5
         while time.time() < deadline:
             try:
@@ -1218,6 +1221,121 @@ def test_remote_cache_and_security():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_remote_namespace_security_and_batching():
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="nift-remote-sec-"))
+    scoped = CacheServer(tmp / "scoped", None, [
+        "--grant", "token-a:rw:team-a",
+        "--grant", "token-read:ro:team-a",
+        "--grant", "token-b:rw:team-b",
+    ])
+    try:
+        env_a = {"NIFT_TASK_CACHE_TOKEN": "token-a"}
+        a = remote_project(tmp / "a", scoped.url, namespace="team-a")
+        _, da = a.json_run(["run", "build", "--json"], env=env_a)
+        check(da.get("status") == "executed" and da.get("bytes_uploaded", 0) > 0,
+              f"scoped write failed: {da}")
+        # token-a cannot read/write team-b
+        b = remote_project(tmp / "b", scoped.url, namespace="team-b")
+        r = b.run(["run", "build", "--json"], env=env_a)
+        parsed = json.loads(r.stdout)
+        check(r.returncode == 0 and parsed.get("status") == "executed" and
+              any("authentication failed" in x for x in parsed.get("diagnostics", [])),
+              f"cross-namespace auth not enforced for non-strict run: {parsed}")
+        bstrict = remote_project(tmp / "bstrict", scoped.url, namespace="team-b",
+                                 extra_config={"task-remote-cache-strict": True})
+        r = bstrict.run(["run", "build", "--json"], env=env_a)
+        check(r.returncode != 0, "cross-namespace strict request succeeded")
+        # read token can read team-a but cannot write team-b/team-a
+        reader = remote_project(tmp / "reader", scoped.url, namespace="team-a")
+        _, dr = reader.json_run(["run", "build", "--cache=local:off,remote:r", "--json"],
+                                env={"NIFT_TASK_CACHE_TOKEN": "token-read"})
+        check(dr.get("status") == "cache-hit" and dr.get("source") == "remote",
+              f"scoped read token could not restore: {dr}")
+        writer_bad = remote_project(tmp / "writerbad", scoped.url, namespace="team-b")
+        _, dwb = writer_bad.json_run(["run", "build", "--cache=local:rw,remote:wo", "--json"],
+                                     env={"NIFT_TASK_CACHE_TOKEN": "token-read"})
+        check(dwb.get("status") == "executed" and
+              any("authentication failed" in x or "publication failed" in x
+                  for x in dwb.get("diagnostics", [])),
+              f"scoped read token wrote remote cache: {dwb}")
+        # batch pack restore of many small artifacts
+        many = Project(tmp / "many")
+        many.config({
+            "build": {"command": "rm -rf out && mkdir -p out && python3 -c \"import pathlib; d=pathlib.Path('out'); [ (d/f'f{i}').write_text(str(i)) for i in range(300) ]\"",
+                      "inputs": ["src/**"], "outputs": ["out/**"], "cache": True}
+        }, **{"task-remote-cache-url": scoped.url, "task-remote-cache-namespace": "team-a"})
+        many.write("src/a", "a")
+        _, dm = many.json_run(["run", "build", "--json"], env=env_a)
+        check(dm.get("status") == "executed", f"many-artifact publish failed: {dm}")
+        fresh = Project(tmp / "many-fresh")
+        fresh.config({
+            "build": {"command": "rm -rf out && mkdir -p out && python3 -c \"import pathlib; d=pathlib.Path('out'); [ (d/f'f{i}').write_text(str(i)) for i in range(300) ]\"",
+                      "inputs": ["src/**"], "outputs": ["out/**"], "cache": True}
+        }, **{"task-remote-cache-url": scoped.url, "task-remote-cache-namespace": "team-a"})
+        fresh.write("src/a", "a")
+        _, df = fresh.json_run(["run", "build", "--json"], env=env_a)
+        check(df.get("status") == "cache-hit" and df.get("source") == "remote" and
+              fresh.read("out/f299") == "299" and not fresh.exists("out/f000"),
+              f"packed remote restore failed: {df}")
+        check(df.get("remote_cache", {}).get("objects_downloaded", 0) == 300,
+              f"packed download count wrong: {df.get('remote_cache')}")
+        # unsigned local/remote cache cannot bypass required signature policy
+        server2 = CacheServer(tmp / "unsigned-srv", "secret123")
+        try:
+            u = remote_project(tmp / "unsigned", server2.url, namespace="sigpolicy")
+            env_u = {"NIFT_TASK_CACHE_TOKEN": "secret123"}
+            _, du = u.json_run(["run", "build", "--json"], env=env_u)
+            check(du.get("status") == "executed", f"unsigned seed failed: {du}")
+            # remove state/output so local cache lookup is used; add required signature config
+            shutil.rmtree(u.root / "out")
+            shutil.rmtree(u.root / ".nift/tasks", ignore_errors=True)
+            u.config({
+                "build": {"command": "echo building-ran >> runs.log; mkdir -p out; cat src/in.txt > out/result.txt",
+                          "inputs": ["src/**"], "outputs": ["out/**"], "cache": True}
+            }, **{"task-remote-cache-url": server2.url,
+                  "task-remote-cache-namespace": "sigpolicy",
+                  "task-remote-cache-signing-key-env": "SIGN_KEY",
+                  "task-remote-cache-sign-required": True})
+            _, du2 = u.json_run(["run", "build", "--json"],
+                                env={**env_u, "SIGN_KEY": "k1"})
+            check(du2.get("status") == "executed" and
+                  any("provenance" in x or "signature" in x or "unsigned" in x
+                      for x in du2.get("diagnostics", [])),
+                  f"unsigned local cache bypassed signature requirement: {du2}")
+            # strict run rejects unsigned remote manifest
+            ustrict = remote_project(tmp / "unsigned-strict", server2.url, namespace="sigpolicy",
+                                     extra_config={"task-remote-cache-signing-key-env": "SIGN_KEY",
+                                                   "task-remote-cache-sign-required": True,
+                                                   "task-remote-cache-strict": True})
+            r = ustrict.run(["run", "build", "--json"], env={**env_u, "SIGN_KEY": "k1"})
+            check(r.returncode != 0, "strict signature policy accepted unsigned remote manifest")
+        finally:
+            server2.stop()
+        # server-side signature verification with required signature
+        signed_srv = CacheServer(tmp / "signed-srv", "secret123",
+                                 ["--signing-key-env", "SERVER_KEY", "--require-signature"],
+                                 env={"SERVER_KEY": "shared-key"})
+        try:
+            sa = remote_project(tmp / "sa2", signed_srv.url, namespace="signed2",
+                                extra_config={"task-remote-cache-signing-key-env": "SIGN_KEY",
+                                              "task-remote-cache-sign-required": True})
+            _, dsa = sa.json_run(["run", "build", "--json"],
+                                 env={"NIFT_TASK_CACHE_TOKEN": "secret123", "SIGN_KEY": "shared-key"})
+            check(dsa.get("status") == "executed", f"server-verified signed publish failed: {dsa}")
+            bad = remote_project(tmp / "bad-sign", signed_srv.url, namespace="signed2",
+                                 extra_config={"task-remote-cache-signing-key-env": "SIGN_KEY",
+                                               "task-remote-cache-sign-required": True,
+                                               "task-remote-cache-strict": True})
+            r = bad.run(["run", "build", "--json"],
+                        env={"NIFT_TASK_CACHE_TOKEN": "secret123", "SIGN_KEY": "wrong"})
+            check(r.returncode != 0, "server accepted manifest with wrong signature")
+        finally:
+            signed_srv.stop()
+    finally:
+        scoped.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_website_isolation():
     p = Project()
     try:
@@ -1255,6 +1373,640 @@ def test_website_isolation():
               st.get("entries") == 0, f"website cache status wrong: {st}")
     finally:
         p.close()
+
+
+class CoordinatorServer:
+    def __init__(self, root, token="secret", extra=None):
+        self.root = pathlib.Path(root)
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.port = sock.getsockname()[1]
+        sock.close()
+        script = str(pathlib.Path(pathlib.Path(__file__).resolve().parents[1]) / "tools" / "distributed_coordinator.py")
+        args = [sys.executable, script, "--host", "127.0.0.1", "--port", str(self.port),
+                "--root", str(self.root)]
+        if token is not None:
+            args += ["--token", token]
+        if extra:
+            args += extra
+        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            try:
+                sock = socket.create_connection(("127.0.0.1", self.port), timeout=0.2)
+                sock.close()
+                return
+            except OSError:
+                if self.proc.poll() is not None:
+                    raise RuntimeError("coordinator exited")
+                time.sleep(0.05)
+        raise RuntimeError("coordinator did not start")
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}"
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        for stream in (self.proc.stdout, self.proc.stderr):
+            try:
+                if stream:
+                    stream.close()
+            except Exception:
+                pass
+
+
+def test_round2_workflows():
+    # Watch mode: input change triggers rerun, dynamic new file, output changes do not loop.
+    p = Project()
+    try:
+        p.write("src/a.txt", "one")
+        p.config({
+            "build": {"command": "sh -c 'echo build >> runs.log; cat src/a.txt > out.txt'",
+                      "inputs": ["src/**"], "outputs": ["out.txt"], "cache": True},
+            "verify": {"command": "sh -c 'echo verify >> runs.log; cat out.txt > verified.txt'",
+                       "dependsOn": ["build"], "inputs": ["out.txt"],
+                       "outputs": ["verified.txt"], "cache": True},
+        })
+        env = os.environ.copy()
+        env["NIFT_BIN"] = NIFT
+        proc = subprocess.Popen([NIFT, "watch", "--roots", "build", "verify",
+                                 "--watch-interval-ms", "80", "--watch-debounce-ms", "40",
+                                 "--watch-max-runs", "3"],
+                                cwd=p.root, env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.5)
+        p.write("src/a.txt", "two")
+        time.sleep(0.6)
+        p.write("src/b.txt", "new")
+        try:
+            out, err = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+        check(proc.returncode == 0, f"watch max-runs did not exit cleanly: rc={proc.returncode} {err}")
+        check(p.read("runs.log").count("build") == 3 and p.read("verified.txt") == "two",
+              f"watch did not rerun expected times: {p.read('runs.log')} verified={p.read('verified.txt')}")
+        # Output-only change must not trigger a watch cycle and SIGINT exits 130.
+        p.write("runs.log", "")
+        shutil.rmtree(p.root / ".nift" / "tasks", ignore_errors=True)
+        shutil.rmtree(p.root / ".nift" / "task-cache", ignore_errors=True)
+        (p.root / "out.txt").unlink(missing_ok=True)
+        (p.root / "verified.txt").unlink(missing_ok=True)
+        proc = subprocess.Popen([NIFT, "watch", "--roots", "build",
+                                 "--watch-interval-ms", "80", "--watch-debounce-ms", "20"],
+                                cwd=p.root, env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.4)
+        p.write("out.txt", "externally-edited-output")
+        time.sleep(0.5)
+        proc.send_signal(signal.SIGINT)
+        try:
+            out, err = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+        check(proc.returncode in (130, 143), f"watch SIGINT exit code wrong: {proc.returncode}")
+        check(p.read("runs.log").count("build") == 1,
+              f"watch generated-output change caused loop: {p.read('runs.log')}")
+    finally:
+        p.close()
+
+    # Persistent services, readiness, cleanup and failure propagation.
+    s = Project()
+    try:
+        s.config({
+            "database": {"command": "sh -c 'echo ready > ready.txt; sleep 30'",
+                         "persistent": True, "cache": False,
+                         "readiness": {"command": "test -f ready.txt", "timeoutSeconds": 5,
+                                       "intervalMs": 20}},
+            "integration": {"command": "sh -c 'test -f ready.txt && echo ok > out.txt'",
+                            "services": ["database"], "inputs": [], "outputs": ["out.txt"],
+                            "cache": True},
+            "timeout": {"command": "sleep 30", "persistent": True, "cache": False,
+                        "readiness": {"command": "false", "timeoutSeconds": 1, "intervalMs": 50}},
+            "needs_timeout": {"command": "true", "services": ["timeout"], "cache": False},
+            "needs_missing": {"command": "true", "services": ["nope"], "cache": False},
+            "crash": {"command": "exit 3", "persistent": True, "cache": False},
+            "needs_crash": {"command": "true", "services": ["crash"], "cache": False},
+        })
+        _, d = s.json_run(["run", "integration", "--json"])
+        tasks = {t["task"]: t for t in d.get("tasks", [d])}
+        check(tasks["database"]["status"] == "service-ready" and
+              tasks["database"].get("persistent") is True and
+              tasks["database"].get("service_pid", 0) > 0 and
+              tasks["database"].get("service_log") == ".nift/tasks/services/database.log",
+              f"persistent service report wrong: {tasks.get('database')}")
+        check(tasks["integration"]["status"] == "executed" and s.read("out.txt").strip() == "ok",
+              f"service dependency did not run: {tasks}")
+        pid = int(tasks["database"]["service_pid"])
+        time.sleep(0.2)
+        alive = True
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            alive = False
+        check(not alive, f"persistent service was not stopped after invocation (pid {pid})")
+        b = Project()
+        b.config({"badcache": {"command": "sleep 30", "persistent": True, "cache": True}})
+        r = b.run(["run", "badcache"])
+        check(r.returncode != 0 and "cannot enable result caching" in r.stderr,
+              f"persistent cache task accepted: {r.stderr}")
+        b.close()
+        r = s.run(["run", "needs_missing"])
+        check(r.returncode != 0 and "unknown service" in r.stderr,
+              f"unknown service accepted: {r.stderr}")
+        r = s.run(["run", "needs_timeout"])
+        check(r.returncode != 0 and "timed out" in (r.stdout + r.stderr),
+              f"service readiness timeout not enforced: {r.stdout} {r.stderr}")
+        r = s.run(["run", "needs_crash"])
+        check(r.returncode != 0 and ("service" in (r.stdout + r.stderr).lower()),
+              f"service crash not propagated: {r.stdout} {r.stderr}")
+    finally:
+        s.close()
+
+    # Strict environment modes and secret redaction.
+    e = Project()
+    try:
+        e.config({
+            "inspect": {"command": "sh -c 'echo \"A=${A_VAR:-unset} B=${B_VAR:-unset} C=${C_VAR:-unset} S=${MY_SECRET:-unset}\"; echo secret=$MY_SECRET'",
+                        "env": {"A_VAR": "declared"}, "envInputs": ["B_VAR"],
+                        "envAllow": ["C_VAR", "MY_SECRET"], "cache": True,
+                        "secretEnv": ["MY_SECRET"]},
+            "pass": {"command": "sh -c 'echo \"P=${PASS_VAR:-unset} H=${INHERITED_ONLY:-unset}\"'",
+                     "envMode": "passthrough", "envPassThrough": ["PASS_VAR"], "cache": True},
+            "inherit": {"command": "sh -c 'echo \"I=${INHERITED_ONLY:-unset}\"'",
+                        "envMode": "inherit", "cache": True},
+        }, **{"task-environment-mode": "strict", "task-environment-secrets": ["MY_SECRET"]})
+        env = {"A_VAR": "inherited", "B_VAR": "bin", "C_VAR": "seed", "MY_SECRET": "supersecret",
+               "PASS_VAR": "passed", "INHERITED_ONLY": "inherited"}
+        _, d = e.json_run(["run", "inspect", "--json"], env=env)
+        check(d.get("status") == "executed" and "A=declared" in d.get("stdout", "") and
+              "B=bin" in d.get("stdout", "") and "C=seed" in d.get("stdout", ""),
+              f"strict env did not provide declared/allowlisted variables: {d}")
+        check("supersecret" not in json.dumps(d), "secret leaked into JSON report")
+        _, dp = e.json_run(["run", "pass", "--json"], env=env)
+        check("P=passed" in dp.get("stdout", "") and "H=unset" in dp.get("stdout", ""),
+              f"passthrough env wrong: {dp}")
+        _, di = e.json_run(["run", "inherit", "--json"], env=env)
+        check("I=inherited" in di.get("stdout", ""), f"task envMode inherit wrong: {di}")
+        # cached manifest must not retain logs containing secrets
+        manifests = [m for m in (e.root / ".nift/task-cache").rglob("*.json") if "entries" in m.parts]
+        check(manifests, "env cache manifest missing")
+        if manifests:
+            raw = "\n".join(m.read_text() for m in manifests)
+            check("supersecret" not in raw, "secret leaked into cached manifest/log")
+    finally:
+        e.close()
+
+    # Workspace query commands and boundary contracts.
+    q = Project()
+    try:
+        for rel, text in [("apps/web/src/a", "a"), ("libs/core/src/c", "c"),
+                          ("libs/internal/src/i", "i")]:
+            q.write(rel, text)
+        q.write("apps/web/.nift/project.json", json.dumps({
+            "id": "web", "dependsOn": ["core"], "tags": ["type:app", "scope:frontend"]}))
+        q.write("libs/core/.nift/project.json", json.dumps({
+            "id": "core", "tags": ["type:lib", "scope:shared"]}))
+        q.write("libs/internal/.nift/project.json", json.dumps({
+            "id": "internal", "tags": ["type:lib"], "visibility": "internal"}))
+        q.config(top=True, workspace={
+            "projects": ["apps/*", "libs/*"],
+            "tasks": {"build": {"command": "true", "dependsOn": ["^build"], "inputs": ["src/**"],
+                                 "cache": True}},
+            "boundaries": [{"from": "scope:frontend", "allow": ["scope:shared"]}],
+        })
+        _, dpj = q.json_run(["projects", "--json"])
+        projects = {x["id"]: x for x in dpj["projects"]}
+        check(projects["web"]["dependencies"] == ["core"] and
+              projects["core"]["dependants"] == ["web"] and
+              "type:app" in projects["web"]["tags"] and "web:build" in projects["web"]["tasks"],
+              f"projects --json wrong: {dpj}")
+        _, dgr = q.json_run(["graph", "--json"])
+        graph_tasks = {x["name"]: x for x in dgr["tasks"]}
+        check(graph_tasks["web:build"]["dependants"] == [] and
+              graph_tasks["core:build"]["dependants"] == ["web:build"] and
+              graph_tasks["web:build"]["dependOn" if False else "dependsOn"] == ["core:build"],
+              f"graph --json wrong: {dgr}")
+        _, dex = q.json_run(["explain", "web:build", "--json"])
+        explain_tasks = {x["task"]: x for x in dex.get("tasks", [dex])}
+        check("web:build" in explain_tasks and "cache_key" in explain_tasks["web:build"] and
+              "reasons" in explain_tasks["web:build"], f"explain --json wrong: {dex}")
+        q.write("changed.list", "libs/core/src/c\n")
+        _, dpa = q.json_run(["projects", "--affected", "--changed-files", "changed.list", "--json"])
+        check(any(x["id"] == "core" for x in dpa["projects"]),
+              f"projects --affected wrong: {dpa}")
+        # Boundary violation: frontend depending on project with internal tag
+        q.write("libs/internal/.nift/project.json", json.dumps({
+            "id": "internal", "tags": ["type:lib", "scope:internal"]}))
+        q.config(top=True, workspace={
+            "projects": ["apps/*", "libs/*"],
+            "tasks": {"build": {"command": "true", "dependsOn": ["^build"], "inputs": ["src/**"],
+                                 "cache": True}},
+            "boundaries": [{"from": "scope:frontend", "allow": ["scope:shared"]}],
+        })
+        q.write("apps/web/.nift/project.json", json.dumps({
+            "id": "web", "dependsOn": ["internal"], "tags": ["type:app", "scope:frontend"]}))
+        r = q.run(["projects", "--json"])
+        check(r.returncode != 0 and "boundary violation" in r.stderr,
+              f"boundary rule did not reject violation: {r.stderr}")
+        # Internal visibility rejection
+        q.write("libs/internal/.nift/project.json", json.dumps({
+            "id": "internal", "tags": ["type:lib"], "visibility": "internal"}))
+        q.write("apps/web/.nift/project.json", json.dumps({
+            "id": "web", "dependsOn": ["internal"], "tags": ["type:app"]}))
+        q.config(top=True, workspace={
+            "projects": ["apps/*", "libs/*"],
+            "tasks": {"build": {"command": "true", "dependsOn": ["^build"], "inputs": ["src/**"],
+                                 "cache": True}},
+        })
+        r = q.run(["projects", "--json"])
+        check(r.returncode != 0 and "internal" in r.stderr,
+              f"internal visibility did not reject dependency: {r.stderr}")
+        # Project cycle policy
+        q.write("libs/core/.nift/project.json", json.dumps({"id": "core", "dependsOn": ["web"]}))
+        q.write("apps/web/.nift/project.json", json.dumps({"id": "web", "dependsOn": ["core"]}))
+        r = q.run(["projects", "--json"])
+        check(r.returncode != 0 and "cycle" in r.stderr, f"project cycle not rejected: {r.stderr}")
+        q.config(top=True, workspace={
+            "projects": ["apps/*", "libs/*"], "allowProjectCycles": True,
+            "tasks": {"build": {"command": "true", "inputs": [], "cache": False}},
+        })
+        r = q.run(["projects", "--json"])
+        check(r.returncode == 0, f"allowed project cycle rejected: {r.stderr}")
+    finally:
+        q.close()
+
+
+def test_round3_orchestration():
+    # Polyglot adapter discovery (Rust + Python + Go).
+    w = Project()
+    try:
+        w.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n")
+        w.write("crates/a/Cargo.toml",
+                "[package]\nname = \"crate-a\"\n[dependencies]\ncrate-b = { path = \"../b\" }\n")
+        w.write("crates/b/Cargo.toml", "[package]\nname = \"crate-b\"\n")
+        w.write("crates/a/src/lib.rs", "pub fn a() {}\n")
+        w.write("crates/b/src/lib.rs", "pub fn b() {}\n")
+        w.write("pyproject.toml", "[tool.uv.workspace]\nmembers = [\"py/*\"]\n")
+        w.write("py/pkg-a/pyproject.toml",
+                "[project]\nname = \"pkg-a\"\ndependencies = [\"pkg-b>=1\"]\n")
+        w.write("py/pkg-b/pyproject.toml", "[project]\nname = \"pkg-b\"\n")
+        w.write("go.work", "go 1.22\nuse (\n ./gomod-a\n ./gomod-b\n)\n")
+        w.write("gomod-a/go.mod", "module example.com/a\nrequire example.com/b v0.0.0\n")
+        w.write("gomod-a/main.go", "package main\nimport _ \"example.com/b\"\nfunc main(){}\n")
+        w.write("gomod-b/go.mod", "module example.com/b\n")
+        w.config(top=True, workspace={"adapter": "auto"})
+        _, d = w.json_run(["projects", "--json"])
+        projects = {p["id"]: p for p in d["projects"]}
+        check({"a", "b", "pkg-a", "pkg-b", "gomod-a", "gomod-b"} <= set(projects),
+              f"polyglot adapter project discovery wrong: {sorted(projects)}")
+        check("b" in projects["a"]["dependencies"], f"Rust dependency not inferred: {projects['a']}")
+        check("pkg-b" in projects["pkg-a"]["dependencies"],
+              f"Python dependency not inferred: {projects['pkg-a']}")
+        check("gomod-b" in projects["gomod-a"]["dependencies"],
+              f"Go dependency not inferred: {projects['gomod-a']}")
+        check("a:build" in projects["a"]["tasks"] and "a:test" in projects["a"]["tasks"],
+              f"Rust default tasks missing: {projects['a']['tasks']}")
+    finally:
+        w.close()
+
+    # Toolchain required/expect validation.
+    t = Project()
+    try:
+        t.write("src/a", "a")
+        t.config(top=True, tasks={
+            "ok": {"command": "true", "inputs": ["src/**"], "cache": True, "toolchains": ["req"]},
+            "bad": {"command": "true", "inputs": ["src/**"], "cache": True, "toolchains": ["wrong"]},
+        }, toolchains={
+            "req": {"command": "sh -c 'echo tool 2.1'", "inputs": ["src/**"],
+                    "required": True, "expect": "tool [0-9]+\\.[0-9]+"},
+            "wrong": {"command": "sh -c 'echo tool beta'", "inputs": ["src/**"],
+                      "required": True, "expect": "tool [0-9]+"},
+        })
+        _, d = t.json_run(["run", "ok", "--json"])
+        check(d.get("status") == "executed", f"required toolchain expectation failed: {d}")
+        r = t.run(["run", "bad", "--json"])
+        check(r.returncode != 0 and "did not match" in r.stdout + r.stderr,
+              f"toolchain expectation mismatch accepted: {r.stdout} {r.stderr}")
+    finally:
+        t.close()
+
+    # Dynamic task expansion / test splitting.
+    x = Project()
+    try:
+        x.write("tests/a.py", "print(1)\n")
+        x.write("tests/b.py", "print(2)\n")
+        x.config({
+            "test": {"command": "sh -c 'echo {item} >> runs.log; mkdir -p reports; echo {slug} > reports/{slug}.txt'",
+                     "inputs": ["{item}"], "outputs": ["reports/{slug}.txt"],
+                     "expand": {"fromFiles": ["tests/*.py"]}, "cache": True},
+        })
+        _, d = x.json_run(["run", "test", "--json"])
+        names = {t["task"]: t for t in d.get("tasks", [d])}
+        check("test" in names and "test#0" in names and "test#1" in names,
+              f"expanded tasks/aggregator missing: {sorted(names)}")
+        check(names["test"]["action"] == "aggregate" and
+              names["test#0"]["status"] == "executed" and names["test#1"]["status"] == "executed",
+              f"expanded run wrong: {names}")
+        check(x.read("runs.log").count("tests/a.py") == 1, "split task command substitution wrong")
+        x.write("tests/a.py", "print(11)\n")
+        _, d2 = x.json_run(["run", "test", "--json"])
+        names2 = {t["task"]: t for t in d2.get("tasks", [d2])}
+        check(names2["test#0"]["status"] == "executed" and
+              names2["test#1"]["status"] == "up-to-date",
+              f"split selective retest wrong: {names2}")
+        # overlapping static outputs rejected
+        x.config({
+            "bad": {"command": "true", "outputs": ["same.txt"],
+                    "expand": {"items": ["a", "b"]}, "cache": False},
+        })
+        r = x.run(["tasks", "--json"])
+        check(r.returncode != 0 and "share output" in r.stderr,
+              f"overlapping expanded outputs accepted: {r.stderr}")
+        x.config({
+            "explicit": {"command": "echo {item} > out-{slug}.txt",
+                         "outputs": ["out-{slug}.txt"],
+                         "expand": {"items": ["one", "two"]}, "cache": True},
+        })
+        _, dx = x.json_run(["run", "explicit", "--json"])
+        check({"explicit#0", "explicit#1"} <= {t["task"] for t in dx.get("tasks", [])} and
+              x.read("out-one.txt").strip() == "one", f"explicit expand failed: {dx}")
+    finally:
+        x.close()
+
+    # Workspace pruning.
+    pr = Project()
+    try:
+        pr.write("shared.txt", "shared")
+        pr.write("apps/web/src/a", "a")
+        pr.write("libs/parser/src/p", "p")
+        pr.write("libs/unused/src/u", "u")
+        pr.write("LICENSE", "license")
+        pr.write("apps/web/.nift/project.json", json.dumps({"id": "web", "dependsOn": ["parser"]}))
+        pr.write("libs/parser/.nift/project.json", json.dumps({"id": "parser"}))
+        pr.write("libs/unused/.nift/project.json", json.dumps({"id": "unused"}))
+        pr.config(top=True, workspace={
+            "projects": ["apps/*", "libs/*"],
+            "tasks": {"build": {"command": "sh -c 'cat ../../shared.txt src/* > out.txt'",
+                                 "dependsOn": ["^build"],
+                                 "inputs": ["src/**", "${WORKSPACE_ROOT}/shared.txt"],
+                                 "outputs": ["out.txt"], "cache": True}},
+        })
+        out = pr.root / "pruned"
+        _, dpr = pr.json_run(["prune", "web", "--out", "pruned", "--json"])
+        check(set(dpr["projects"]) == {"web", "parser"} and dpr["files"] >= 6,
+              f"prune output wrong: {dpr}")
+        check((out / "shared.txt").exists() and (out / "LICENSE").exists() and
+              (out / "apps/web/src/a").exists() and (out / "libs/parser/src/p").exists() and
+              not (out / "libs/unused").exists(), "pruned workspace contents wrong")
+        q = Project(out)
+        _, dq = q.json_run(["run", "build", "--all-projects", "--json"])
+        check(dq.get("status") == "ok" and q.read("apps/web/out.txt").strip().startswith("shared"),
+              f"pruned workspace did not build: {dq} {q.read('apps/web/out.txt') if q.exists('apps/web/out.txt') else ''}")
+    finally:
+        pr.close()
+
+    # Filesystem dependency audit and inference.
+    a = Project()
+    try:
+        a.write("src/a.txt", "a")
+        a.write("config/secret.cfg", "cfg")
+        a.config({"build": {"command": "cat src/a.txt config/secret.cfg > out.txt; echo extra > extra.log",
+                            "inputs": ["src/**"], "outputs": ["out.txt"], "cache": True}})
+        _, d = a.json_run(["run", "build", "--audit-inputs", "--audit-outputs", "--infer-inputs", "--json"])
+        check("config/secret.cfg" in d.get("undeclared_inputs", []) and
+              "src/a.txt" not in d.get("undeclared_inputs", []),
+              f"audit inputs wrong: {d.get('undeclared_inputs')}")
+        check("extra.log" in d.get("undeclared_outputs", []) and
+              "out.txt" not in d.get("undeclared_outputs", []),
+              f"audit outputs wrong: {d.get('undeclared_outputs')}")
+        check("config/secret.cfg" in d.get("suggested_inputs", []),
+              f"infer inputs wrong: {d.get('suggested_inputs')}")
+    finally:
+        a.close()
+
+
+def test_round4_distributed():
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="nift-dist-"))
+    coord = CoordinatorServer(tmp / "coord", "secret")
+    try:
+        def make_project(path, name):
+            project = Project(path)
+            project.write("src/in.txt", "hello\n")
+            project.config({
+                "build": {"command": "sh -c 'echo ran >> runs.log; mkdir -p out; cat src/in.txt > out/result.txt'",
+                          "inputs": ["src/**"], "outputs": ["out/**"], "cache": True},
+                "a": {"command": "sh -c 'echo a >> a.log; echo a > out-a.txt'",
+                      "inputs": [], "outputs": ["out-a.txt"], "cache": True},
+                "b": {"command": "sh -c 'echo b >> b.log; echo b > out-b.txt'",
+                      "inputs": [], "outputs": ["out-b.txt"], "cache": True},
+            }, **{"task-coordinator-url": coord.url, "task-coordinator-project": "demo"})
+            return project
+
+        client = make_project(tmp / "client", "client")
+        worker_dir = tmp / "worker"
+        make_project(worker_dir, "worker")
+        env_base = os.environ.copy()
+        env_base["NIFT_COORDINATOR_TOKEN"] = "secret"
+        env_base["NIFT_BIN"] = NIFT
+        worker_script = str(pathlib.Path(pathlib.Path(__file__).resolve().parents[1]) / "tools" / "distributed_worker.py")
+        # worker process is implemented natively in nift
+        worker = subprocess.Popen([NIFT, "worker", "--coordinator", coord.url,
+                                   "--token-env", "NIFT_COORDINATOR_TOKEN",
+                                   "--workdir", str(worker_dir), "--poll-ms", "50"],
+                                  env=env_base, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.4)
+        try:
+            _, d = client.json_run(["run", "build", "--distributed", "--coordinator", coord.url,
+                                    "--distributed-timeout-seconds", "15", "--json"],
+                                   env={"NIFT_COORDINATOR_TOKEN": "secret"})
+            check(d.get("status") == "executed" and d.get("source") == "distributed-worker" and
+                  d.get("distributed_worker"), f"distributed execution failed: {d}")
+            check(not client.exists("runs.log") and (worker_dir / "runs.log").exists(),
+                  "command executed on client instead of worker")
+            check(client.read("out/result.txt") == "hello\n",
+                  "distributed output not restored to client")
+            # two independent tasks across two workers
+            worker2_dir = tmp / "worker2"
+            make_project(worker2_dir, "worker2")
+            worker2 = subprocess.Popen([NIFT, "worker", "--coordinator", coord.url,
+                                        "--token-env", "NIFT_COORDINATOR_TOKEN",
+                                        "--workdir", str(worker2_dir), "--poll-ms", "50"],
+                                       env=env_base, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            time.sleep(0.3)
+            try:
+                _, d2 = client.json_run(["run", "--roots", "a", "b", "--distributed",
+                                         "--coordinator", coord.url,
+                                         "--distributed-timeout-seconds", "15", "--json"],
+                                        env={"NIFT_COORDINATOR_TOKEN": "secret"})
+                tasks2 = {t["task"]: t for t in d2.get("tasks", [d2])}
+                check(all(tasks2[x]["status"] == "executed" for x in ("a", "b")) and
+                      client.read("out-a.txt").strip() == "a" and
+                      client.read("out-b.txt").strip() == "b",
+                      f"multi-worker distributed tasks failed: {d2}")
+                check((worker_dir / "a.log").exists() or (worker2_dir / "a.log").exists(),
+                      "distributed task log missing on workers")
+            finally:
+                worker2.terminate()
+                try:
+                    worker2.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    worker2.kill()
+            # fallback local when no workers/timeout (use separate coordinator)
+            c2 = CoordinatorServer(tmp / "coord2", "secret")
+            try:
+                fallback = Project(tmp / "fallback")
+                fallback.write("src/in.txt", "local")
+                fallback.config({
+                    "build": {"command": "sh -c 'echo ran >> runs.log; mkdir -p out; cat src/in.txt > out/result.txt'",
+                              "inputs": ["src/**"], "outputs": ["out/**"], "cache": True}
+                }, **{"task-coordinator-url": c2.url, "task-coordinator-project": "demo"})
+                _, df = fallback.json_run(["run", "build", "--distributed",
+                                           "--distributed-timeout-seconds", "1", "--json"],
+                                          env={"NIFT_COORDINATOR_TOKEN": "secret"})
+                check(df.get("status") == "executed" and
+                      any(r.get("type") == "distributed-fallback" for r in df.get("reasons", [])),
+                      f"distributed fallback not reported: {df}")
+                check(fallback.exists("runs.log") and fallback.read("out/result.txt") == "local",
+                      "distributed fallback did not execute locally")
+            finally:
+                c2.stop()
+        finally:
+            worker.terminate()
+            try:
+                worker.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+    finally:
+        coord.stop()
+    # Coordinator lease fencing and auth scoping via HTTP
+    import urllib.request, urllib.error
+    tmp2 = pathlib.Path(tempfile.mkdtemp(prefix="nift-coord-"))
+    c = CoordinatorServer(tmp2 / "c", None, [
+        "--grant", "client:client:proj-a",
+        "--grant", "worker:worker:proj-a",
+        "--lease-seconds", "1",
+    ])
+    def api(method, path, body=None, token=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(c.url + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                return response.status, json.loads(response.read().decode() or "{}")
+        except urllib.error.HTTPError as exc:
+            try:
+                payload = json.loads(exc.read().decode() or "{}")
+            except Exception:
+                payload = {}
+            return exc.code, payload
+    try:
+        st, _ = api("POST", "/v1/projects/proj-a/jobs",
+                    {"key": "k" * 64, "task": "t", "command": "true"}, "worker")
+        check(st == 403, f"worker token could submit job: {st}")
+        st, _ = api("POST", "/v1/projects/proj-b/jobs",
+                    {"key": "k" * 64, "task": "t", "command": "true"}, "client")
+        check(st == 403, f"project-scoped client token accessed proj-b: {st}")
+        st, job = api("POST", "/v1/projects/proj-a/jobs",
+                      {"key": "k" * 64, "task": "t", "command": "true", "platform": "p"}, "client")
+        check(st in (200, 201), f"job submission failed: {st} {job}")
+        st, _ = api("POST", "/v1/workers/register",
+                    {"id": "w1", "platform": "p"}, "client")
+        check(st == 403, f"client token registered worker: {st}")
+        st, _ = api("POST", "/v1/workers/register", {"id": "w1", "platform": "p"}, "worker")
+        check(st == 200, f"worker registration failed: {st}")
+        st, polled = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, "worker")
+        job_assigned = polled.get("job")
+        check(st == 200 and job_assigned and job_assigned.get("lease"), f"worker did not get lease: {polled}")
+        lease1 = job_assigned["lease"]
+        job_id = job_assigned["id"]
+        time.sleep(1.2)
+        st, polled2 = api("POST", "/v1/workers/w1/poll", {"platform": "p"}, "worker")
+        job_assigned2 = polled2.get("job")
+        check(job_assigned2 and job_assigned2["lease"] != lease1,
+              f"expired lease was not reissued: {polled2}")
+        lease2 = job_assigned2["lease"]
+        st, _ = api("POST", f"/v1/projects/proj-a/jobs/{job_id}/complete",
+                    {"worker": "w1", "lease": lease1, "exitCode": 0}, "worker")
+        check(st == 409, f"stale lease completion accepted: {st}")
+        st, _ = api("POST", f"/v1/projects/proj-a/jobs/{job_id}/complete",
+                    {"worker": "w1", "lease": lease2, "exitCode": 0}, "worker")
+        check(st == 200, f"valid lease completion rejected: {st}")
+        st, final_job = api("GET", f"/v1/projects/proj-a/jobs/{job_id}", token="client")
+        check(st == 200 and final_job.get("status") == "done", f"final job state wrong: {final_job}")
+    finally:
+        c.stop()
+        shutil.rmtree(tmp2, ignore_errors=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_round5_mcp():
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="nift-mcp-"))
+    try:
+        p = Project(tmp / "project")
+        p.write("src/a.txt", "a")
+        p.config({
+            "build": {"command": "echo ok > out.txt", "inputs": ["src/**"],
+                      "outputs": ["out.txt"], "cache": True}
+        })
+        mcp = str(pathlib.Path(pathlib.Path(__file__).resolve().parents[1]) / "tools" / "nift_mcp_server.py")
+        def call(messages, allow_run=False):
+            args = [sys.executable, mcp, "--root", str(p.root), "--nift", NIFT]
+            if allow_run:
+                args.append("--allow-run")
+            env = os.environ.copy()
+            env.pop("NIFT_MCP_ALLOW_RUN", None)
+            proc = subprocess.run(args, input="\n".join(json.dumps(m) for m in messages) + "\n",
+                                  text=True, capture_output=True, timeout=30, env=env)
+            return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        responses = call([
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "nift_tasks", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "nift_cache_status", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+             "params": {"name": "nift_run", "arguments": {"tasks": ["build"]}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+             "params": {"name": "nift_validate", "arguments": {}}},
+        ])
+        by_id = {r.get("id"): r for r in responses}
+        check(by_id.get(1, {}).get("result", {}).get("serverInfo", {}).get("name") == "nift-mcp",
+              f"MCP initialize wrong: {by_id.get(1)}")
+        tool_names = {t["name"] for t in by_id.get(2, {}).get("result", {}).get("tools", [])}
+        check({"nift_projects", "nift_tasks", "nift_affected", "nift_explain",
+               "nift_cache_status", "nift_docs", "nift_workers", "nift_run"} <= tool_names,
+              f"MCP tools missing: {tool_names}")
+        tasks_text = by_id.get(3, {}).get("result", {}).get("content", [{}])[0].get("text", "")
+        check('"build"' in tasks_text and not by_id.get(3, {}).get("result", {}).get("isError"),
+              f"MCP nift_tasks failed: {tasks_text[:300]}")
+        check(not by_id.get(4, {}).get("result", {}).get("isError"),
+              f"MCP cache status failed: {by_id.get(4)}")
+        check(by_id.get(5, {}).get("result", {}).get("isError") is True,
+              f"MCP nift_run was allowed without explicit authorisation: {by_id.get(5)}")
+        check(not by_id.get(6, {}).get("result", {}).get("isError"),
+              f"MCP validate failed: {by_id.get(6)}")
+        # Read-only run with explicit authorisation
+        responses2 = call([
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+             "params": {"name": "nift_run", "arguments": {"tasks": ["build"]}}},
+        ], allow_run=True)
+        run_result = next(r for r in responses2 if r.get("id") == 2)
+        check(not run_result.get("result", {}).get("isError") and p.exists("out.txt"),
+              f"MCP authorised run failed: {run_result}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_legacy_cache_compat():
@@ -1308,7 +2060,12 @@ def main():
         ("resources and profiling", test_resources_and_profiling),
         ("restore selective and parallel", test_restore_selective_and_parallel),
         ("remote cache and security", test_remote_cache_and_security),
+        ("remote namespace security and batching", test_remote_namespace_security_and_batching),
         ("website isolation", test_website_isolation),
+        ("round2 workflows", test_round2_workflows),
+        ("round3 orchestration", test_round3_orchestration),
+        ("round4 distributed", test_round4_distributed),
+        ("round5 mcp", test_round5_mcp),
         ("legacy cache compatibility", test_legacy_cache_compat),
     ]
     selected = sys.argv[1:]

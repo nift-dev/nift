@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <set>
+#include <regex>
 #include <string>
 
 namespace nift::tasks {
@@ -158,7 +159,8 @@ inline bool parse_task_definition(const std::string& name, const json::Document&
         "command", "script", "dependsOn", "dependsOnContent", "inputs", "outputs",
         "cwd", "args", "env", "envInputs", "cache", "portable", "description",
         "resources", "toolchain", "toolchains", "externalInputs", "exclusiveResources",
-        "exclusive"
+        "exclusive", "persistent", "readiness", "services", "envMode", "envAllow",
+        "envPassThrough", "secretEnv", "expand"
     };
     for (const auto& entry : value.object) {
         if (!allowed.count(entry.first)) {
@@ -313,6 +315,130 @@ inline bool parse_task_definition(const std::string& name, const json::Document&
         task.resources.cpu = static_cast<int>(cpu);
         task.resources.memory_mb = memory;
     }
+    if (!read_bool(value, context, "persistent", task.persistent, error)) return false;
+    if (value.has("readiness")) {
+        const auto& readiness = value["readiness"];
+        if (!readiness.is_object()) {
+            error = context + " 'readiness' must be an object";
+            return false;
+        }
+        static const std::set<std::string> readiness_keys = {
+            "command", "timeoutSeconds", "intervalMs"
+        };
+        for (const auto& item : readiness.object) {
+            if (!readiness_keys.count(item.first)) {
+                error = context + " readiness has unknown key '" + item.first + "'";
+                return false;
+            }
+        }
+        if (!readiness.has("command")) {
+            error = context + " readiness must declare a command";
+            return false;
+        }
+        if (!read_string(readiness, context + " readiness", "command",
+                         task.readiness_command, error))
+            return false;
+        if (!has_command_word(task.readiness_command)) {
+            error = context + " readiness command must contain a command";
+            return false;
+        }
+        if (readiness.has("timeoutSeconds")) {
+            long long timeout = 0;
+            if (!read_integer(readiness["timeoutSeconds"], 1, 86400, timeout)) {
+                error = context + " readiness timeoutSeconds must be an integer between 1 and 86400";
+                return false;
+            }
+            task.readiness_timeout_seconds = static_cast<int>(timeout);
+        }
+        if (readiness.has("intervalMs")) {
+            long long interval = 0;
+            if (!read_integer(readiness["intervalMs"], 10, 60000, interval)) {
+                error = context + " readiness intervalMs must be an integer between 10 and 60000";
+                return false;
+            }
+            task.readiness_interval_ms = static_cast<int>(interval);
+        }
+        if (!task.persistent) {
+            error = context + " 'readiness' is only valid for persistent tasks";
+            return false;
+        }
+    }
+    if (!read_string_array(value, context, "services", task.services, error)) return false;
+    for (const auto& service : task.services) {
+        if (!valid_task_name(service)) {
+            error = context + " has an invalid service name";
+            return false;
+        }
+    }
+    if (!read_string(value, context, "envMode", task.env_mode, error)) return false;
+    if (!task.env_mode.empty() && task.env_mode != "inherit" && task.env_mode != "strict" &&
+        task.env_mode != "passthrough") {
+        error = context + " envMode must be inherit, strict or passthrough";
+        return false;
+    }
+    if (!read_string_array(value, context, "envAllow", task.env_allow, error)) return false;
+    for (const auto& name : task.env_allow) {
+        if (name.find('=') != std::string::npos) {
+            error = context + " has an invalid envAllow name";
+            return false;
+        }
+    }
+    if (!read_string_array(value, context, "envPassThrough", task.env_pass_through, error))
+        return false;
+    for (const auto& name : task.env_pass_through) {
+        if (name.find('=') != std::string::npos) {
+            error = context + " has an invalid envPassThrough name";
+            return false;
+        }
+    }
+    if (!read_string_array(value, context, "secretEnv", task.env_secret, error)) return false;
+    for (const auto& name : task.env_secret) {
+        if (name.find('=') != std::string::npos) {
+            error = context + " has an invalid secretEnv name";
+            return false;
+        }
+    }
+    if (value.has("expand")) {
+        const auto& expand = value["expand"];
+        if (!expand.is_object()) {
+            error = context + " 'expand' must be an object";
+            return false;
+        }
+        static const std::set<std::string> expand_keys = {"items", "fromFiles"};
+        for (const auto& item : expand.object) {
+            if (!expand_keys.count(item.first)) {
+                error = context + " expand has unknown key '" + item.first + "'";
+                return false;
+            }
+        }
+        if (!read_string_array(expand, context, "items", task.expand_items, error))
+            return false;
+        if (!read_string_array(expand, context, "fromFiles", task.expand_from_files, error))
+            return false;
+        if (task.expand_items.empty() && task.expand_from_files.empty()) {
+            error = context + " expand must declare items or fromFiles";
+            return false;
+        }
+        for (const auto& pattern : task.expand_from_files) {
+            std::string normalized;
+            if (!normalize_relative_pattern(pattern, normalized)) {
+                error = context + " expand fromFiles entry '" + pattern +
+                        "' must be a relative path within the project";
+                return false;
+            }
+        }
+        for (const auto& item : task.expand_items) {
+            if (contains_nul(item)) {
+                error = context + " expand items cannot contain NUL bytes";
+                return false;
+            }
+        }
+        task.expand_enabled = true;
+    }
+    if (task.persistent && task.cache) {
+        error = context + " persistent services cannot enable result caching";
+        return false;
+    }
     return true;
 }
 
@@ -464,7 +590,8 @@ inline bool parse_toolchains(const json::Document* table,
         return false;
     }
     static const std::set<std::string> allowed = {
-        "command", "cwd", "inputs", "envInputs", "externalInputs", "persistent"
+        "command", "cwd", "inputs", "envInputs", "externalInputs", "persistent",
+        "required", "expect"
     };
     for (const auto& entry : table->object) {
         if (!valid_task_name(entry.first) || entry.first.find('/') != std::string::npos) {
@@ -525,6 +652,15 @@ inline bool parse_toolchains(const json::Document* table,
             }
         }
         if (!read_bool(value, context, "persistent", def.persistent, error)) return false;
+        if (!read_bool(value, context, "required", def.required, error)) return false;
+        if (!read_string(value, context, "expect", def.expect_pattern, error)) return false;
+        if (!def.expect_pattern.empty()) {
+            try { std::regex compiled(def.expect_pattern); (void)compiled; }
+            catch (const std::regex_error&) {
+                error = context + " expect is not a valid regular expression";
+                return false;
+            }
+        }
         out[def.name] = std::move(def);
     }
     return true;
@@ -627,7 +763,8 @@ inline bool parse_workspace_config(const json::Document* value, WorkspaceConfig&
         return false;
     }
     static const std::set<std::string> allowed = {
-        "projects", "tasks", "adapter", "packageScripts", "projectFile", "resources"
+        "projects", "tasks", "adapter", "adapters", "packageScripts", "projectFile",
+        "resources", "boundaries", "projectCyclePolicy", "allowProjectCycles"
     };
     for (const auto& item : value->object) {
         if (!allowed.count(item.first)) {
@@ -656,13 +793,103 @@ inline bool parse_workspace_config(const json::Document* value, WorkspaceConfig&
         }
     }
     if (!read_string(*value, "workspace", "adapter", workspace.adapter, error)) return false;
-    if (!workspace.adapter.empty() && workspace.adapter != "js") {
-        error = "workspace adapter '" + workspace.adapter + "' is not supported (expected 'js')";
+    static const std::set<std::string> adapters = {
+        "js", "rust", "cargo", "python", "uv", "go", "cmake", "dotnet", "maven",
+        "gradle", "sbt", "sphinx", "mkdocs", "doxygen", "auto"
+    };
+    if (!workspace.adapter.empty() && !adapters.count(workspace.adapter)) {
+        error = "workspace adapter '" + workspace.adapter + "' is not supported";
         return false;
     }
+    if (value->has("adapters")) {
+        std::vector<std::string> listed;
+        if (!read_string_array(*value, "workspace", "adapters", listed, error)) return false;
+        for (const auto& name : listed) {
+            if (!adapters.count(name)) {
+                error = "workspace adapter '" + name + "' is not supported";
+                return false;
+            }
+            if (workspace.adapter.empty()) workspace.adapter = name;
+            else if (workspace.adapter != name) workspace.auto_adapters = true;
+        }
+    }
+    if (workspace.adapter == "auto") workspace.auto_adapters = true;
     if (workspace.project_patterns.empty() && workspace.adapter.empty()) {
         error = "workspace must declare at least one project path or pattern";
         return false;
+    }
+    if (value->has("projectCyclePolicy")) {
+        if (!read_string(*value, "workspace", "projectCyclePolicy",
+                         workspace.project_cycle_policy, error))
+            return false;
+        if (workspace.project_cycle_policy != "error" &&
+            workspace.project_cycle_policy != "allow") {
+            error = "workspace projectCyclePolicy must be 'error' or 'allow'";
+            return false;
+        }
+    }
+    if (value->has("allowProjectCycles")) {
+        bool allow = false;
+        if (!read_bool(*value, "workspace", "allowProjectCycles", allow, error)) return false;
+        workspace.project_cycle_policy = allow ? "allow" : "error";
+    }
+    if (value->has("boundaries")) {
+        const auto& boundaries = (*value)["boundaries"];
+        const json::Document* rules_doc = nullptr;
+        if (boundaries.is_array()) rules_doc = &boundaries;
+        else if (boundaries.is_object() && boundaries.has("rules") &&
+                 boundaries["rules"].is_array()) rules_doc = &boundaries["rules"];
+        else {
+            error = "workspace boundaries must be an array or an object with a rules array";
+            return false;
+        }
+        for (const auto& rule_doc : rules_doc->array) {
+            if (!rule_doc.is_object() || !rule_doc.has("from") ||
+                !rule_doc["from"].is_string() || rule_doc["from"].string.empty()) {
+                error = "workspace boundary rule must declare a non-empty 'from' tag pattern";
+                return false;
+            }
+            BoundaryRule rule;
+            rule.from_tag = rule_doc["from"].string;
+            for (const auto& item : rule_doc.object) {
+                if (item.first == "from") continue;
+                if (item.first == "allow") {
+                    if (!item.second.is_array()) {
+                        error = "boundary rule 'allow' must be an array of tag patterns";
+                        return false;
+                    }
+                    for (const auto& entry : item.second.array) {
+                        if (!entry.is_string() || entry.string.empty()) {
+                            error = "boundary rule allow entries must be non-empty strings";
+                            return false;
+                        }
+                        rule.allow_tags.push_back(entry.string);
+                    }
+                } else if (item.first == "disallow") {
+                    if (!item.second.is_array()) {
+                        error = "boundary rule 'disallow' must be an array of tag patterns";
+                        return false;
+                    }
+                    for (const auto& entry : item.second.array) {
+                        if (!entry.is_string() || entry.string.empty()) {
+                            error = "boundary rule disallow entries must be non-empty strings";
+                            return false;
+                        }
+                        rule.disallow_tags.push_back(entry.string);
+                    }
+                } else if (item.first == "message") {
+                    if (!item.second.is_string()) {
+                        error = "boundary rule message must be a string";
+                        return false;
+                    }
+                    rule.message = item.second.string;
+                } else {
+                    error = "boundary rule has unknown key '" + item.first + "'";
+                    return false;
+                }
+            }
+            workspace.boundaries.push_back(std::move(rule));
+        }
     }
     if (!read_bool(*value, "workspace", "packageScripts", workspace.package_scripts, error))
         return false;

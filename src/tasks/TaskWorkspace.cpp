@@ -10,6 +10,7 @@
 #include <cctype>
 #include <map>
 #include <iostream>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -123,6 +124,29 @@ json::Document task_to_json(const TaskDefinition& task) {
     add_strings("toolchains", task.toolchain_refs);
     add_strings("externalInputs", task.external_inputs);
     add_strings("exclusiveResources", task.exclusive_resources);
+    if (task.persistent) d["persistent"] = true;
+    if (!task.readiness_command.empty()) {
+        json::Document readiness = json::Document::make_object();
+        readiness["command"] = task.readiness_command;
+        readiness["timeoutSeconds"] = task.readiness_timeout_seconds;
+        readiness["intervalMs"] = task.readiness_interval_ms;
+        d["readiness"] = readiness;
+    }
+    add_strings("services", task.services);
+    if (!task.env_mode.empty()) d["envMode"] = task.env_mode;
+    add_strings("envAllow", task.env_allow);
+    add_strings("envPassThrough", task.env_pass_through);
+    add_strings("secretEnv", task.env_secret);
+    if (task.expand_enabled) {
+        json::Document expand = json::Document::make_object();
+        json::Document items = json::Document::make_array();
+        for (const auto& item : task.expand_items) items.push_back(item);
+        expand["items"] = items;
+        json::Document files = json::Document::make_array();
+        for (const auto& item : task.expand_from_files) files.push_back(item);
+        expand["fromFiles"] = files;
+        d["expand"] = expand;
+    }
     json::Document resources = json::Document::make_object();
     resources["cpu"] = task.resources.cpu;
     resources["memoryMb"] = static_cast<double>(task.resources.memory_mb);
@@ -144,7 +168,8 @@ bool apply_task_override(const TaskDefinition& base, const json::Document& overr
         "command", "script", "dependsOn", "dependsOnContent", "inputs", "outputs",
         "cwd", "args", "env", "envInputs", "cache", "portable", "description",
         "resources", "toolchain", "toolchains", "externalInputs", "exclusiveResources",
-        "exclusive"
+        "exclusive", "persistent", "readiness", "services", "envMode", "envAllow",
+        "envPassThrough", "secretEnv", "expand"
     };
     for (const auto& entry : override_doc.object) {
         if (!allowed.count(entry.first)) {
@@ -175,6 +200,15 @@ struct DiscoveredProject {
     std::string metadata_file;
     std::string package_name;
     std::string package_manager;
+    std::vector<std::string> tags;
+    std::string visibility = "public";
+    std::vector<std::string> allowed_dependency_tags;
+    std::vector<std::string> forbidden_dependency_tags;
+    std::string adapter;
+    std::string manifest_name;
+    std::string module_path;
+    std::vector<std::string> raw_dep_names;
+    std::vector<std::string> raw_dep_paths;
 };
 
 std::string trim_copy(std::string value) {
@@ -333,7 +367,8 @@ bool parse_project_file(const fs::path& path, const std::string& path_id,
                 (parse_error.empty() ? "" : " (" + parse_error + ")");
         return false;
     }
-    static const std::set<std::string> allowed = {"id", "dependsOn", "tasks", "packageManager"};
+    static const std::set<std::string> allowed = {"id", "dependsOn", "tasks", "packageManager",
+        "tags", "visibility", "allowedDependencies", "forbiddenDependencies"};
     for (const auto& entry : d.object) {
         if (!allowed.count(entry.first)) {
             error = "project configuration has unknown key '" + entry.first + "'";
@@ -360,6 +395,46 @@ bool parse_project_file(const fs::path& path, const std::string& path_id,
             project.dependency_ids.push_back(item.string);
         }
     }
+    if (d.has("tags")) {
+        if (!d["tags"].is_array()) {
+            error = "project tags must be an array of strings";
+            return false;
+        }
+        for (const auto& item : d["tags"].array) {
+            if (!item.is_string() || item.string.empty() ||
+                item.string.find('\0') != std::string::npos) {
+                error = "project tags must be non-empty strings";
+                return false;
+            }
+            project.tags.push_back(item.string);
+        }
+    }
+    if (d.has("visibility")) {
+        if (!d["visibility"].is_string() ||
+            (d["visibility"].string != "public" && d["visibility"].string != "internal")) {
+            error = "project visibility must be 'public' or 'internal'";
+            return false;
+        }
+        project.visibility = d["visibility"].string;
+    }
+    auto read_tag_array = [&](const char* key, std::vector<std::string>& out) -> bool {
+        if (!d.has(key)) return true;
+        if (!d[key].is_array()) {
+            error = std::string("project ") + key + " must be an array of tag patterns";
+            return false;
+        }
+        for (const auto& item : d[key].array) {
+            if (!item.is_string() || item.string.empty()) {
+                error = std::string("project ") + key + " entries must be non-empty strings";
+                return false;
+            }
+            out.push_back(item.string);
+        }
+        return true;
+    };
+    if (!read_tag_array("allowedDependencies", project.allowed_dependency_tags) ||
+        !read_tag_array("forbiddenDependencies", project.forbidden_dependency_tags))
+        return false;
     if (d.has("packageManager")) {
         if (!d["packageManager"].is_string() || d["packageManager"].string.empty()) {
             error = "project packageManager must be a non-empty string";
@@ -377,6 +452,471 @@ bool parse_project_file(const fs::path& path, const std::string& path_id,
     return true;
 }
 
+std::string read_text_optional(const fs::path& path) {
+    const auto text = filesystem::read_file_checked(path);
+    return text ? *text : std::string();
+}
+
+std::vector<std::string> parse_quoted_strings(const std::string& text) {
+    std::vector<std::string> out;
+    char quote = 0;
+    std::string current;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quote) {
+            if (c == quote) {
+                out.push_back(current);
+                current.clear();
+                quote = 0;
+            } else if (c == '\\' && i + 1 < text.size()) {
+                current.push_back(text[++i]);
+            } else {
+                current.push_back(c);
+            }
+        } else if (c == '"' || c == '\'') {
+            quote = c;
+        }
+    }
+    return out;
+}
+
+std::string toml_section_text(const std::string& text, const std::string& section) {
+    std::istringstream in(text);
+    std::string line;
+    std::string out;
+    bool active = false;
+    while (std::getline(in, line)) {
+        const std::string trimmed = trim_copy(line);
+        if (!trimmed.empty() && trimmed.front() == '[' && trimmed.back() == ']') {
+            const std::string name = trim_copy(trimmed.substr(1, trimmed.size() - 2));
+            active = (name == section);
+            continue;
+        }
+        if (active) out += line + "\n";
+    }
+    return out;
+}
+
+std::vector<std::string> toml_array_value(const std::string& text, const std::string& section,
+                                          const std::string& key) {
+    const std::string body = section.empty() ? text : toml_section_text(text, section);
+    std::istringstream in(body);
+    std::string line;
+    std::string collected;
+    bool collecting = false;
+    while (std::getline(in, line)) {
+        if (!collecting) {
+            std::string trimmed = trim_copy(line);
+            if (trimmed.rfind(key, 0) != 0) continue;
+            std::string rest = trim_copy(trimmed.substr(key.size()));
+            if (rest.empty() || rest.front() != '=') continue;
+            collected = rest.substr(1);
+            collecting = true;
+        } else {
+            collected += " " + line;
+        }
+        if (collected.find(']') != std::string::npos) break;
+    }
+    return parse_quoted_strings(collected);
+}
+
+std::string toml_string_value(const std::string& text, const std::string& section,
+                              const std::string& key) {
+    const auto values = toml_array_value(text, section, key + "\x1f");
+    (void)values;
+    const std::string body = section.empty() ? text : toml_section_text(text, section);
+    std::istringstream in(body);
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string trimmed = trim_copy(line);
+        if (trimmed.rfind(key, 0) != 0) continue;
+        std::string rest = trim_copy(trimmed.substr(key.size()));
+        if (rest.empty() || rest.front() != '=') continue;
+        rest = trim_copy(rest.substr(1));
+        if (rest.size() >= 2 && rest.front() == '"') {
+            const std::size_t end = rest.find('"', 1);
+            if (end != std::string::npos) return rest.substr(1, end - 1);
+        }
+    }
+    return {};
+}
+
+bool read_adapter_root_patterns(const fs::path& root, const std::string& adapter,
+                                std::vector<std::string>& patterns, std::string& error) {
+    if (adapter == "js") return read_js_workspace_patterns(root, patterns, error);
+    if (adapter == "rust" || adapter == "cargo") {
+        const std::string text = read_text_optional(root / "Cargo.toml");
+        for (const auto& item : toml_array_value(text, "workspace", "members"))
+            patterns.push_back(item);
+        return true;
+    }
+    if (adapter == "python" || adapter == "uv") {
+        const std::string text = read_text_optional(root / "pyproject.toml");
+        for (const auto& item : toml_array_value(text, "tool.uv.workspace", "members"))
+            patterns.push_back(item);
+        return true;
+    }
+    if (adapter == "go") {
+        const std::string text = read_text_optional(root / "go.work");
+        std::istringstream in(text);
+        std::string line;
+        bool in_use = false;
+        while (std::getline(in, line)) {
+            const std::string trimmed = trim_copy(line);
+            if (trimmed.rfind("use (", 0) == 0) { in_use = true; continue; }
+            if (in_use && trimmed == ")") { in_use = false; continue; }
+            if (in_use && !trimmed.empty() && trimmed[0] != '/') {
+                std::string item = trimmed;
+                if (!item.empty() && item.back() == '/') item.pop_back();
+                patterns.push_back(item);
+            } else if (trimmed.rfind("use ", 0) == 0 && trimmed.find('(') == std::string::npos) {
+                patterns.push_back(trim_copy(trimmed.substr(4)));
+            }
+        }
+        return true;
+    }
+    if (adapter == "cmake") {
+        const std::string text = read_text_optional(root / "CMakeLists.txt");
+        std::regex re(R"(add_subdirectory\s*\(\s*\"?([^\s\)\"]+))");
+        for (std::sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it) {
+            const std::string item = (*it)[1].str();
+            if (item.find('$') == std::string::npos) patterns.push_back(item);
+        }
+        return true;
+    }
+    if (adapter == "dotnet") {
+        std::error_code ec;
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".sln") continue;
+            const std::string text = read_text_optional(it->path());
+            std::regex re(R"(Project\([^)]*\)\s*=\s*\"[^\"]*\"\s*,\s*\"([^\"]+))");
+            for (std::sregex_iterator ri(text.begin(), text.end(), re), end2; ri != end2; ++ri) {
+                fs::path project_path((*ri)[1].str());
+                project_path = project_path.parent_path();
+                const std::string relative = project_path.lexically_normal().generic_string();
+                if (!relative.empty() && relative != ".") patterns.push_back(relative);
+            }
+        }
+        if (patterns.empty()) {
+            for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+                 !ec && it != end; it.increment(ec)) {
+                const std::string name = it->path().filename().string();
+                if (name == ".git" || name == "bin" || name == "obj" || name == "node_modules") {
+                    it.disable_recursion_pending();
+                    continue;
+                }
+                if (it->path().extension() == ".csproj") {
+                    const std::string relative = it->path().parent_path().lexically_relative(root).generic_string();
+                    if (!relative.empty() && relative != ".") patterns.push_back(relative);
+                }
+            }
+        }
+        std::sort(patterns.begin(), patterns.end());
+        patterns.erase(std::unique(patterns.begin(), patterns.end()), patterns.end());
+        return true;
+    }
+    if (adapter == "maven") {
+        const std::string text = read_text_optional(root / "pom.xml");
+        std::regex re(R"(<module>\s*([^<]+?)\s*</module>)");
+        for (std::sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it)
+            patterns.push_back(trim_copy((*it)[1].str()));
+        return true;
+    }
+    if (adapter == "gradle") {
+        std::string text = read_text_optional(root / "settings.gradle");
+        if (text.empty()) text = read_text_optional(root / "settings.gradle.kts");
+        std::regex re(R"(include\s*\(([^)]*)\))");
+        for (std::sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it) {
+            for (const auto& raw : parse_quoted_strings((*it)[1].str())) {
+                std::string item = raw;
+                while (!item.empty() && item.front() == ':') item.erase(item.begin());
+                std::replace(item.begin(), item.end(), ':', '/');
+                if (!item.empty()) patterns.push_back(item);
+            }
+        }
+        return true;
+    }
+    if (adapter == "sbt") {
+        const std::string text = read_text_optional(root / "build.sbt");
+        std::regex re(R"(in\s*\(\s*file\s*\(\s*\"([^\"]+)\"\s*\)\s*\))");
+        for (std::sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it)
+            patterns.push_back((*it)[1].str());
+        return true;
+    }
+    if (adapter == "sphinx" || adapter == "mkdocs" || adapter == "doxygen") {
+        const char* marker = adapter == "sphinx" ? "conf.py" :
+                             (adapter == "mkdocs" ? "mkdocs.yml" : "Doxyfile");
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().string();
+            if (name == ".git" || name == "node_modules" || name == "public") {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (name != marker) continue;
+            const fs::path dir = it->path().parent_path();
+            if (fs::exists(dir / marker, ec)) {
+                const std::string relative = dir.lexically_relative(root).generic_string();
+                if (!relative.empty() && relative != ".") patterns.push_back(relative);
+            }
+        }
+        std::sort(patterns.begin(), patterns.end());
+        patterns.erase(std::unique(patterns.begin(), patterns.end()), patterns.end());
+        return true;
+    }
+    return true;
+}
+
+bool detect_project_adapter(const fs::path& project_root, const std::string& configured,
+                            bool auto_all, std::string& adapter) {
+    if (!configured.empty() && configured != "auto" && !auto_all) {
+        adapter = configured;
+        return true;
+    }
+    std::error_code ec;
+    auto has = [&](const char* name) { return fs::exists(project_root / name, ec); };
+    if (has("package.json")) { adapter = "js"; return true; }
+    if (has("Cargo.toml")) { adapter = "rust"; return true; }
+    if (has("pyproject.toml")) { adapter = "python"; return true; }
+    if (has("go.mod")) { adapter = "go"; return true; }
+    if (has("CMakeLists.txt")) { adapter = "cmake"; return true; }
+    if (has("pom.xml")) { adapter = "maven"; return true; }
+    if (has("build.gradle") || has("build.gradle.kts")) { adapter = "gradle"; return true; }
+    if (has("build.sbt")) { adapter = "sbt"; return true; }
+    if (has("conf.py")) { adapter = "sphinx"; return true; }
+    if (has("mkdocs.yml") || has("mkdocs.yaml")) { adapter = "mkdocs"; return true; }
+    if (has("Doxyfile")) { adapter = "doxygen"; return true; }
+    for (fs::directory_iterator it(project_root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() == ".csproj") { adapter = "dotnet"; return true; }
+    }
+    return false;
+}
+
+std::string normalize_python_name(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    for (char& c : value)
+        if (c == '_' || c == '.') c = '-';
+    const std::size_t bracket = value.find_first_of("[<>=!~ ;");
+    if (bracket != std::string::npos) value.resize(bracket);
+    return value;
+}
+
+void enrich_project_metadata(const fs::path& root, DiscoveredProject& project) {
+    const fs::path dir = root / project.path;
+    const std::string& adapter = project.adapter;
+    if (adapter == "rust") {
+        const std::string text = read_text_optional(dir / "Cargo.toml");
+        project.package_name = toml_string_value(text, "package", "name");
+        project.manifest_name = project.package_name;
+        for (const char* section : {"dependencies", "dev-dependencies", "build-dependencies"}) {
+            const std::string body = toml_section_text(text, section);
+            std::istringstream in(body);
+            std::string line;
+            while (std::getline(in, line)) {
+                const std::string trimmed = trim_copy(line);
+                if (trimmed.empty() || trimmed.front() == '#') continue;
+                const std::size_t eq = trimmed.find('=');
+                if (eq == std::string::npos) continue;
+                const std::string name = trim_copy(trimmed.substr(0, eq));
+                if (name.empty() || name.find(' ') != std::string::npos) continue;
+                const std::string value = trimmed.substr(eq + 1);
+                const std::size_t path_key = value.find("path");
+                if (path_key != std::string::npos) {
+                    std::string rest = value.substr(path_key + 4);
+                    const std::size_t quote = rest.find('"');
+                    if (quote != std::string::npos) {
+                        const std::size_t end = rest.find('"', quote + 1);
+                        if (end != std::string::npos) {
+                            std::string dep_path = rest.substr(quote + 1, end - quote - 1);
+                            if (dep_path.rfind("/", 0) != 0)
+                                dep_path = (fs::path(project.path) / dep_path).lexically_normal().generic_string();
+                            project.raw_dep_paths.push_back(dep_path);
+                            continue;
+                        }
+                    }
+                }
+                project.raw_dep_names.push_back(name);
+            }
+        }
+    } else if (adapter == "python") {
+        const std::string text = read_text_optional(dir / "pyproject.toml");
+        project.package_name = toml_string_value(text, "project", "name");
+        project.manifest_name = project.package_name;
+        for (const auto& dep : toml_array_value(text, "project", "dependencies"))
+            project.raw_dep_names.push_back(normalize_python_name(dep));
+    } else if (adapter == "go") {
+        const std::string text = read_text_optional(dir / "go.mod");
+        std::istringstream in(text);
+        std::string line;
+        bool in_require = false;
+        while (std::getline(in, line)) {
+            const std::string trimmed = trim_copy(line);
+            if (trimmed.rfind("module ", 0) == 0) {
+                project.module_path = trim_copy(trimmed.substr(7));
+                project.manifest_name = project.module_path;
+            } else if (trimmed.rfind("require (", 0) == 0) { in_require = true; }
+            else if (in_require && trimmed == ")") { in_require = false; }
+            else if (in_require && !trimmed.empty()) {
+                std::istringstream parts(trimmed);
+                std::string name; parts >> name; if (!name.empty()) project.raw_dep_names.push_back(name);
+            } else if (trimmed.rfind("require ", 0) == 0) {
+                std::istringstream parts(trimmed.substr(8));
+                std::string name; parts >> name; if (!name.empty()) project.raw_dep_names.push_back(name);
+            } else if (trimmed.rfind("replace ", 0) == 0) {
+                // old => new; record both names for internal module resolution
+                const std::size_t arrow = trimmed.find("=>");
+                if (arrow != std::string::npos) {
+                    std::istringstream parts(trimmed.substr(8, arrow - 8));
+                    std::string name; parts >> name; if (!name.empty()) project.raw_dep_names.push_back(name);
+                }
+            }
+        }
+        std::error_code ec;
+        std::regex import_re(R"(\"([A-Za-z0-9_./-]+)\"|`([A-Za-z0-9_./-]+)`)");
+        for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".go") continue;
+            const std::string source = read_text_optional(it->path());
+            for (std::sregex_iterator ri(source.begin(), source.end(), import_re), end2; ri != end2; ++ri) {
+                const std::string name = (*ri)[1].matched ? (*ri)[1].str() : (*ri)[2].str();
+                if (name.find('/') != std::string::npos || name.find('.') != std::string::npos)
+                    project.raw_dep_names.push_back(name);
+            }
+        }
+    } else if (adapter == "cmake") {
+        const std::string text = read_text_optional(dir / "CMakeLists.txt");
+        std::regex project_re(R"(project\s*\(\s*([A-Za-z0-9_.-]+))");
+        std::smatch match;
+        if (std::regex_search(text, match, project_re)) {
+            project.manifest_name = match[1].str();
+            project.package_name = project.manifest_name;
+        }
+        std::regex link_re(R"(target_link_libraries\s*\(([^)]*)\))");
+        for (std::sregex_iterator it(text.begin(), text.end(), link_re), end; it != end; ++it) {
+            std::istringstream tokens((*it)[1].str());
+            std::string token;
+            while (tokens >> token) {
+                if (token == "PRIVATE" || token == "PUBLIC" || token == "INTERFACE" ||
+                    token.find('$') != std::string::npos || token.find(':') != std::string::npos)
+                    continue;
+                project.raw_dep_names.push_back(token);
+            }
+        }
+    } else if (adapter == "dotnet") {
+        std::error_code ec;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".csproj") continue;
+            const std::string text = read_text_optional(it->path());
+            project.manifest_name = it->path().stem().string();
+            project.package_name = project.manifest_name;
+            std::regex ref_re(R"(<ProjectReference[^>]*Include\s*=\s*\"([^\"]+)\"[^>]*>)");
+            for (std::sregex_iterator ri(text.begin(), text.end(), ref_re), end2; ri != end2; ++ri) {
+                fs::path ref((*ri)[1].str());
+                ref = (it->path().parent_path() / ref).lexically_normal();
+                const std::string relative = ref.lexically_relative(root).generic_string();
+                project.raw_dep_paths.push_back(fs::path(relative).parent_path().generic_string());
+            }
+            std::regex pkg_re(R"(<PackageReference[^>]*Include\s*=\s*\"([^\"]+)\")");
+            for (std::sregex_iterator ri(text.begin(), text.end(), pkg_re), end2; ri != end2; ++ri)
+                project.raw_dep_names.push_back((*ri)[1].str());
+            break;
+        }
+    } else if (adapter == "maven") {
+        const std::string text = read_text_optional(dir / "pom.xml");
+        std::regex id_re(R"(<artifactId>\s*([^<]+?)\s*</artifactId>)");
+        bool first = true;
+        for (std::sregex_iterator it(text.begin(), text.end(), id_re), end; it != end; ++it) {
+            const std::string value = trim_copy((*it)[1].str());
+            if (first) { project.manifest_name = value; project.package_name = value; first = false; }
+            else project.raw_dep_names.push_back(value);
+        }
+    } else if (adapter == "gradle") {
+        std::string text = read_text_optional(dir / "build.gradle");
+        if (text.empty()) text = read_text_optional(dir / "build.gradle.kts");
+        project.manifest_name = fs::path(project.path).filename().string();
+        std::regex project_re(R"(project\s*\(\s*['\"]:([^'\"]+))");
+        for (std::sregex_iterator it(text.begin(), text.end(), project_re), end; it != end; ++it) {
+            std::string name = (*it)[1].str();
+            std::replace(name.begin(), name.end(), ':', '/');
+            project.raw_dep_names.push_back(name);
+        }
+    } else if (adapter == "sbt") {
+        const std::string text = read_text_optional(dir / "build.sbt");
+        project.manifest_name = fs::path(project.path).filename().string();
+        std::regex dep_re(R"(\.dependsOn\s*\(([^)]*)\))");
+        for (std::sregex_iterator it(text.begin(), text.end(), dep_re), end; it != end; ++it) {
+            for (const auto& name : parse_quoted_strings((*it)[1].str()))
+                project.raw_dep_names.push_back(name);
+        }
+    }
+}
+
+void add_default_adapter_tasks(const std::string& adapter, const fs::path& root,
+                               const DiscoveredProject& project,
+                               std::map<std::string, TaskDefinition>& tasks) {
+    if (!tasks.empty()) return;
+    auto add = [&](const std::string& name, const std::string& command,
+                   std::vector<std::string> inputs, std::vector<std::string> outputs,
+                   std::vector<std::string> deps = {}) {
+        if (tasks.count(name)) return;
+        TaskDefinition task;
+        task.name = name;
+        task.command = command;
+        task.inputs = std::move(inputs);
+        task.outputs = std::move(outputs);
+        task.depends_on = std::move(deps);
+        task.cache = true;
+        task.description = adapter + " default task";
+        tasks[name] = std::move(task);
+    };
+    if (adapter == "rust") {
+        add("check", "cargo check", {"src/**", "Cargo.toml", "Cargo.lock"}, {});
+        add("build", "cargo build", {"src/**", "Cargo.toml", "Cargo.lock"}, {"target/debug/**"});
+        add("test", "cargo test", {"src/**", "tests/**", "Cargo.toml", "Cargo.lock"}, {}, {"build"});
+    } else if (adapter == "python") {
+        const bool uv = fs::exists(root / project.path / "uv.lock");
+        add("build", "python3 -m build", {"src/**", "pyproject.toml", "uv.lock"}, {"dist/**"});
+        add("test", uv ? "uv run pytest" : "pytest",
+            {"src/**", "tests/**", "pyproject.toml", "uv.lock"}, {}, {"build"});
+    } else if (adapter == "go") {
+        add("build", "go build ./...", {"**/*.go", "go.mod", "go.sum"}, {});
+        add("test", "go test ./...", {"**/*.go", "go.mod", "go.sum"}, {}, {"build"});
+    } else if (adapter == "cmake") {
+        add("build", "cmake -S . -B build && cmake --build build",
+            {"src/**", "include/**", "CMakeLists.txt"}, {"build/**"});
+        add("test", "ctest --test-dir build --output-on-failure",
+            {"CMakeLists.txt", "tests/**"}, {}, {"build"});
+    } else if (adapter == "dotnet") {
+        add("build", "dotnet build", {"**/*.cs", "**/*.csproj", "*.sln"}, {"bin/**", "obj/**"});
+        add("test", "dotnet test", {"**/*.cs", "**/*.csproj"}, {}, {"build"});
+    } else if (adapter == "maven") {
+        add("build", "mvn -q package", {"src/**", "pom.xml"}, {"target/**"});
+        add("test", "mvn -q test", {"src/**", "pom.xml"}, {}, {"build"});
+    } else if (adapter == "gradle") {
+        const std::string wrapper = fs::exists(root / project.path / "gradlew") ? "./gradlew" : "gradle";
+        add("build", wrapper + " build", {"src/**", "build.gradle", "build.gradle.kts", "settings.gradle"},
+            {"build/**"});
+        add("test", wrapper + " test", {"src/**", "build.gradle", "build.gradle.kts"}, {}, {"build"});
+    } else if (adapter == "sbt") {
+        add("build", "sbt compile", {"src/**", "build.sbt", "project/**"}, {"target/**"});
+        add("test", "sbt test", {"src/**", "build.sbt", "project/**"}, {}, {"build"});
+    } else if (adapter == "sphinx") {
+        add("build", "sphinx-build -b html . _build/html", {"**/*.rst", "**/*.md", "conf.py"},
+            {"_build/**"});
+    } else if (adapter == "mkdocs") {
+        add("build", "mkdocs build", {"docs/**", "mkdocs.yml"}, {"site/**"});
+    } else if (adapter == "doxygen") {
+        add("build", "doxygen Doxyfile", {"**", "!html/**", "!xml/**"}, {"html/**", "xml/**"});
+    }
+}
+
+bool tag_pattern_matches(const std::string& pattern, const std::string& tag) {
+    return match_relative_pattern(pattern, tag);
+}
+
 } // namespace
 
 bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string& error) {
@@ -385,8 +925,20 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
     if (!error.empty()) error.clear();
 
     std::vector<std::string> patterns = config.workspace.project_patterns;
-    if (!config.workspace.adapter.empty() && patterns.empty()) {
-        if (!read_js_workspace_patterns(root, patterns, error)) return false;
+    if (patterns.empty() && !config.workspace.adapter.empty()) {
+        if (config.workspace.adapter == "auto" || config.workspace.auto_adapters) {
+            for (const char* candidate : {"js", "rust", "python", "go", "cmake", "dotnet",
+                                          "maven", "gradle", "sbt", "sphinx", "mkdocs",
+                                          "doxygen"}) {
+                std::vector<std::string> found;
+                if (!read_adapter_root_patterns(root, candidate, found, error)) return false;
+                for (const auto& item : found)
+                    if (std::find(patterns.begin(), patterns.end(), item) == patterns.end())
+                        patterns.push_back(item);
+            }
+        } else if (!read_adapter_root_patterns(root, config.workspace.adapter, patterns, error)) {
+            return false;
+        }
     }
     if (patterns.empty()) {
         error = "workspace has no project patterns";
@@ -411,13 +963,17 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             error = "cannot derive a valid project id from path '" + relative + "'";
             return false;
         }
+        bool has_adapter = detect_project_adapter(root / relative, config.workspace.adapter,
+                                                  config.workspace.auto_adapters, project.adapter);
+        (void)has_adapter;
         const fs::path package_file = root / relative / "package.json";
-        if (config.workspace.adapter == "js" && filesystem::path_exists(package_file)) {
+        if (project.adapter == "js" && filesystem::path_exists(package_file)) {
             json::Document package;
             std::string package_error;
             if (load_json_file(package_file, package, package_error) && package.is_object()) {
                 if (package.has("name") && package["name"].is_string() && !package["name"].string.empty()) {
                     project.package_name = package["name"].string;
+                    project.manifest_name = project.package_name;
                     const std::string candidate = sanitize_project_id(project.package_name);
                     if (valid_project_id(candidate)) path_id = candidate;
                 }
@@ -430,6 +986,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 }
             }
         }
+        enrich_project_metadata(root, project);
         json::Document overrides;
         const fs::path metadata = root / relative /
             (config.workspace.project_file.empty() ? ".nift/project.json" : config.workspace.project_file);
@@ -451,8 +1008,40 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                                                    const DiscoveredProject& b) {
         return a.path < b.path;
     });
+    auto project_for_dep_name = [&](const DiscoveredProject& source, const std::string& raw)
+        -> const DiscoveredProject* {
+        const DiscoveredProject* match = nullptr;
+        for (const auto& other : projects) {
+            if (other.id == source.id) continue;
+            bool matched = false;
+            if (source.adapter == "js") {
+                matched = raw == other.package_name;
+            } else if (source.adapter == "python") {
+                matched = !other.package_name.empty() &&
+                          normalize_python_name(raw) == normalize_python_name(other.package_name);
+            } else if (source.adapter == "go") {
+                matched = !other.module_path.empty() &&
+                          (raw == other.module_path ||
+                           raw.rfind(other.module_path + "/", 0) == 0);
+            } else if (source.adapter == "rust") {
+                matched = raw == other.package_name || raw == other.manifest_name ||
+                          raw == other.id;
+            } else if (source.adapter == "cmake" || source.adapter == "maven" ||
+                       source.adapter == "dotnet") {
+                matched = raw == other.manifest_name || raw == other.id ||
+                          raw == other.package_name;
+            } else {
+                matched = raw == other.id || raw == other.manifest_name ||
+                          raw == fs::path(other.path).filename().string();
+            }
+            if (!matched) continue;
+            if (match != nullptr && match->id != other.id) return nullptr; // ambiguous
+            match = &other;
+        }
+        return match;
+    };
     for (auto& project : projects) {
-        if (!project.package_name.empty() && config.workspace.adapter == "js") {
+        if (project.adapter == "js") {
             json::Document package;
             std::string parse_error;
             const fs::path package_path = root / project.path / "package.json";
@@ -470,6 +1059,25 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 }
             }
         }
+        for (const auto& raw : project.raw_dep_names) {
+            const DiscoveredProject* match = project_for_dep_name(project, raw);
+            if (match != nullptr && match->id != project.id &&
+                std::find(project.dependency_ids.begin(), project.dependency_ids.end(), match->id)
+                    == project.dependency_ids.end())
+                project.dependency_ids.push_back(match->id);
+        }
+        for (const auto& raw_path : project.raw_dep_paths) {
+            std::string normalized = raw_path;
+            while (!normalized.empty() && normalized.back() == '/') normalized.pop_back();
+            for (const auto& other : projects) {
+                if (other.id == project.id) continue;
+                if (normalized == other.path) {
+                    if (std::find(project.dependency_ids.begin(), project.dependency_ids.end(),
+                                  other.id) == project.dependency_ids.end())
+                        project.dependency_ids.push_back(other.id);
+                }
+            }
+        }
         std::sort(project.dependency_ids.begin(), project.dependency_ids.end());
         project.dependency_ids.erase(
             std::unique(project.dependency_ids.begin(), project.dependency_ids.end()),
@@ -483,6 +1091,96 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 error = "project '" + project.id + "' depends on unknown project '" + dep + "'";
                 return false;
             }
+        }
+    }
+    auto project_has_tag = [](const DiscoveredProject& project, const std::string& pattern) {
+        for (const auto& tag : project.tags)
+            if (tag_pattern_matches(pattern, tag)) return true;
+        return false;
+    };
+    for (const auto& project : projects) {
+        for (const auto& dep_id : project.dependency_ids) {
+            const auto& target = *project_by_id.at(dep_id);
+            if (target.visibility == "internal") {
+                error = "project '" + project.id + "' depends on internal project '" + dep_id + "'";
+                return false;
+            }
+            if (!project.forbidden_dependency_tags.empty()) {
+                for (const auto& pattern : project.forbidden_dependency_tags) {
+                    if (project_has_tag(target, pattern)) {
+                        error = "project '" + project.id + "' has a forbidden dependency on '" +
+                                dep_id + "' matching tag '" + pattern + "'";
+                        return false;
+                    }
+                }
+            }
+            if (!project.allowed_dependency_tags.empty()) {
+                bool allowed = false;
+                for (const auto& pattern : project.allowed_dependency_tags)
+                    if (project_has_tag(target, pattern)) { allowed = true; break; }
+                if (!allowed) {
+                    error = "project '" + project.id + "' depends on '" + dep_id +
+                            "' which matches no allowedDependencies tag";
+                    return false;
+                }
+            }
+            for (const auto& rule : config.workspace.boundaries) {
+                if (!project_has_tag(project, rule.from_tag)) continue;
+                for (const auto& pattern : rule.disallow_tags) {
+                    if (project_has_tag(target, pattern)) {
+                        error = rule.message.empty()
+                            ? ("boundary violation: project '" + project.id +
+                               "' may not depend on '" + dep_id + "' (tag '" + pattern + "')")
+                            : ("boundary violation: " + rule.message);
+                        return false;
+                    }
+                }
+                if (!rule.allow_tags.empty()) {
+                    bool allowed = false;
+                    for (const auto& pattern : rule.allow_tags)
+                        if (project_has_tag(target, pattern)) { allowed = true; break; }
+                    if (!allowed) {
+                        error = rule.message.empty()
+                            ? ("boundary violation: project '" + project.id +
+                               "' dependency on '" + dep_id + "' is not in the allowed tag set")
+                            : ("boundary violation: " + rule.message);
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    if (config.workspace.project_cycle_policy != "allow") {
+        std::map<std::string, int> color;
+        std::vector<std::string> stack;
+        std::function<bool(const std::string&)> visit = [&](const std::string& id) -> bool {
+            color[id] = 1;
+            stack.push_back(id);
+            const auto& project = *project_by_id.at(id);
+            for (const auto& dep : project.dependency_ids) {
+                if (color[dep] == 0) {
+                    if (!visit(dep)) return false;
+                } else if (color[dep] == 1) {
+                    std::string chain;
+                    bool started = false;
+                    for (const auto& name : stack) {
+                        if (name == dep) started = true;
+                        if (!started) continue;
+                        if (!chain.empty()) chain += " -> ";
+                        chain += name;
+                    }
+                    if (!chain.empty()) chain += " -> ";
+                    chain += dep;
+                    error = "project dependency cycle detected: " + chain;
+                    return false;
+                }
+            }
+            stack.pop_back();
+            color[id] = 2;
+            return true;
+        };
+        for (const auto& project : projects) {
+            if (color[project.id] == 0 && !visit(project.id)) return false;
         }
     }
 
@@ -543,6 +1241,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 }
             }
         }
+        if (!project.adapter.empty() && project.adapter != "js" && tasks.empty())
+            add_default_adapter_tasks(project.adapter, root, project, tasks);
         // Resolve input/output sets inside project overrides.
         if (!detail::resolve_task_pattern_sets(tasks, config.input_sets, config.output_sets, error))
             return false;
@@ -632,6 +1332,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         record.path = project.path;
         record.dependency_ids = project.dependency_ids;
         record.metadata_file = project.metadata_file;
+        record.tags = project.tags;
+        record.visibility = project.visibility;
         config.workspace_projects.push_back(record);
         for (const auto& entry : effective[project.id].tasks) {
             const TaskDefinition& base = entry.second;
@@ -642,6 +1344,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             task.project_path = project.path;
             task.depends_on.clear();
             task.depends_on_content.clear();
+            task.services.clear();
             for (const auto& spec : base.depends_on) {
                 std::vector<std::string> resolved;
                 if (!resolve_dependency(project, spec, entry.first, false, resolved, error))
@@ -654,6 +1357,17 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                     return false;
                 task.depends_on_content.insert(task.depends_on_content.end(), resolved.begin(),
                                                resolved.end());
+            }
+            for (const auto& spec : base.services) {
+                std::vector<std::string> resolved;
+                if (!resolve_dependency(project, spec, entry.first, false, resolved, error))
+                    return false;
+                task.services.insert(task.services.end(), resolved.begin(), resolved.end());
+            }
+            if (!base.expand_from_files.empty()) {
+                task.expand_from_files = base.expand_from_files;
+                transform_patterns(task.expand_from_files, project.path, "expand.fromFiles", error);
+                if (!error.empty()) return false;
             }
             transform_patterns(task.inputs, project.path, "inputs", error);
             if (!error.empty()) return false;
@@ -687,6 +1401,25 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         for (const auto& dep : entry.second.depends_on_content) {
             if (!expanded.count(dep) && !config.tasks.count(dep)) {
                 error = "task '" + entry.first + "' depends on unknown task '" + dep + "'";
+                return false;
+            }
+        }
+    }
+    for (const auto& entry : expanded) {
+        for (const auto& service : entry.second.services) {
+            auto target = expanded.find(service);
+            const TaskDefinition* def = target != expanded.end() ? &target->second : nullptr;
+            if (def == nullptr) {
+                const auto root_task = config.tasks.find(service);
+                if (root_task != config.tasks.end()) def = &root_task->second;
+            }
+            if (def == nullptr) {
+                error = "task '" + entry.first + "' references unknown service '" + service + "'";
+                return false;
+            }
+            if (!def->persistent) {
+                error = "task '" + entry.first + "' service '" + service +
+                        "' is not a persistent task";
                 return false;
             }
         }
@@ -739,6 +1472,223 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
     std::map<std::string, TaskDefinition> final_tasks;
     for (const auto& entry : expanded) final_tasks[entry.first] = entry.second;
     config.tasks = std::move(final_tasks);
+    return true;
+}
+
+namespace {
+std::string slugify_item(const std::string& item) {
+    std::string slug;
+    for (unsigned char c : item) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.') slug.push_back(static_cast<char>(c));
+        else slug.push_back('_');
+    }
+    while (!slug.empty() && slug.front() == '.') slug.erase(slug.begin());
+    if (slug.empty()) slug = "item";
+    return slug;
+}
+
+std::string substitute_expand_placeholders(const std::string& value, const std::string& item,
+                                           const std::string& slug, std::size_t index) {
+    std::string out = value;
+    auto replace_all = [&](const std::string& needle, const std::string& replacement) {
+        std::size_t position = 0;
+        while ((position = out.find(needle, position)) != std::string::npos) {
+            out.replace(position, needle.size(), replacement);
+            position += replacement.size();
+        }
+    };
+    replace_all("{item}", item);
+    replace_all("{slug}", slug);
+    replace_all("{index}", std::to_string(index));
+    return out;
+}
+
+bool collect_expand_files(const fs::path& root, const std::vector<std::string>& patterns,
+                          std::vector<std::string>& items, std::string& error) {
+    std::set<std::string> found;
+    std::error_code ec;
+    for (const auto& raw_pattern : patterns) {
+        if (raw_pattern.size() > 1 && raw_pattern.front() == '!') continue;
+        const auto segments = [&]() {
+            std::vector<std::string> parts;
+            std::size_t start = 0;
+            while (start <= raw_pattern.size()) {
+                const std::size_t slash = raw_pattern.find('/', start);
+                const std::size_t end = slash == std::string::npos ? raw_pattern.size() : slash;
+                if (end > start) parts.push_back(raw_pattern.substr(start, end - start));
+                if (slash == std::string::npos) break;
+                start = slash + 1;
+            }
+            return parts;
+        }();
+        fs::path prefix;
+        for (const auto& segment : segments) {
+            if (pattern_has_wildcard(segment)) break;
+            prefix /= segment;
+        }
+        const fs::path base = prefix.empty() ? root : (root / prefix);
+        if (!fs::exists(base, ec)) continue;
+        if (!fs::is_directory(base, ec)) {
+            const std::string relative = base.lexically_relative(root).generic_string();
+            if (match_relative_pattern(raw_pattern, relative)) found.insert(relative);
+            continue;
+        }
+        fs::recursive_directory_iterator it(base, fs::directory_options::skip_permission_denied, ec), end;
+        if (ec) {
+            error = "cannot scan expand pattern '" + raw_pattern + "': " + ec.message();
+            return false;
+        }
+        for (; !ec && it != end; it.increment(ec)) {
+            const auto status = it->symlink_status(ec);
+            const std::string filename = it->path().filename().string();
+            if (fs::is_directory(status) && !fs::is_symlink(status) &&
+                (filename == ".git" || filename == ".nift" || filename == "node_modules")) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (fs::is_directory(status) && !fs::is_symlink(status)) continue;
+            const std::string relative = it->path().lexically_relative(root).generic_string();
+            if (!match_relative_pattern(raw_pattern, relative)) continue;
+            if (path_is_excluded(patterns, relative)) continue;
+            found.insert(relative);
+        }
+    }
+    for (const auto& item : found) items.push_back(item);
+    return true;
+}
+
+bool validate_expanded_pattern(const std::string& pattern, bool outputs, const std::string& task,
+                               std::string& error) {
+    if (pattern.empty()) {
+        error = "expanded task '" + task + "' produced an empty path pattern";
+        return false;
+    }
+    const bool excluded = pattern.size() > 1 && pattern.front() == '!';
+    const std::string body = excluded ? pattern.substr(1) : pattern;
+    std::string normalized;
+    if (!normalize_relative_pattern(body, normalized)) {
+        error = "expanded task '" + task + "' produced an invalid path '" + pattern + "'";
+        return false;
+    }
+    if (outputs && is_private_task_path(normalized)) {
+        error = "expanded task '" + task + "' output '" + pattern +
+                "' cannot refer to Nift or Git metadata";
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool expand_dynamic_tasks(const fs::path& root, ::Config& config, std::string& error) {
+    std::vector<std::string> names;
+    for (const auto& entry : config.tasks)
+        if (entry.second.expand_enabled) names.push_back(entry.first);
+    for (const auto& original_name : names) {
+        const TaskDefinition original = config.tasks.at(original_name);
+        std::vector<std::string> items = original.expand_items;
+        if (!original.expand_from_files.empty()) {
+            std::vector<std::string> file_items;
+            if (!collect_expand_files(root, original.expand_from_files, file_items, error))
+                return false;
+            for (const auto& item : file_items)
+                if (std::find(items.begin(), items.end(), item) == items.end())
+                    items.push_back(item);
+        }
+        if (items.empty()) {
+            error = "task '" + original_name + "' expand matched no items";
+            return false;
+        }
+        std::vector<TaskDefinition> parts;
+        std::vector<std::string> part_names;
+        std::map<std::string, std::string> output_owner;
+        for (std::size_t index = 0; index < items.size(); ++index) {
+            const std::string& raw_item = items[index];
+            std::string item = raw_item;
+            if (!original.project_path.empty() && item.rfind(original.project_path + "/", 0) == 0)
+                item = item.substr(original.project_path.size() + 1);
+            const std::string slug = slugify_item(item);
+            TaskDefinition part = original;
+            part.expand_enabled = false;
+            part.expand_items.clear();
+            part.expand_from_files.clear();
+            part.aggregate_only = false;
+            part.name = original_name + "#" + std::to_string(index);
+            if (part.has_command())
+                part.command = substitute_expand_placeholders(part.command, item, slug, index);
+            if (part.is_script())
+                part.script = substitute_expand_placeholders(part.script, item, slug, index);
+            if (!part.cwd.empty())
+                part.cwd = substitute_expand_placeholders(part.cwd, item, slug, index);
+            for (auto& arg : part.args)
+                arg = substitute_expand_placeholders(arg, item, slug, index);
+            for (auto& item_env : part.env)
+                item_env.second = substitute_expand_placeholders(item_env.second, item, slug, index);
+            for (auto& probe : part.toolchain)
+                probe = substitute_expand_placeholders(probe, item, slug, index);
+            if (!part.readiness_command.empty())
+                part.readiness_command = substitute_expand_placeholders(
+                    part.readiness_command, item, slug, index);
+            for (auto& pattern : part.inputs) {
+                pattern = substitute_expand_placeholders(pattern, item, slug, index);
+                if (!validate_expanded_pattern(pattern, false, part.name, error)) return false;
+            }
+            for (auto& pattern : part.outputs) {
+                pattern = substitute_expand_placeholders(pattern, item, slug, index);
+                if (!validate_expanded_pattern(pattern, true, part.name, error)) return false;
+                if (!pattern_is_exclusion(pattern)) {
+                    const auto existing = output_owner.find(pattern);
+                    if (existing != output_owner.end()) {
+                        error = "expanded tasks '" + existing->second + "' and '" + part.name +
+                                "' share output pattern '" + pattern + "'";
+                        return false;
+                    }
+                    output_owner[pattern] = part.name;
+                }
+            }
+            if (part.is_script()) {
+                std::string normalized;
+                if (!normalize_relative_pattern(part.script, normalized)) {
+                    error = "expanded task '" + part.name + "' produced invalid script path";
+                    return false;
+                }
+            }
+            if (!part.cwd.empty()) {
+                std::string normalized;
+                if (!normalize_relative_pattern(part.cwd, normalized)) {
+                    error = "expanded task '" + part.name + "' produced invalid cwd";
+                    return false;
+                }
+            }
+            part_names.push_back(part.name);
+            parts.push_back(std::move(part));
+        }
+        TaskDefinition aggregator = original;
+        aggregator.expand_enabled = false;
+        aggregator.expand_items.clear();
+        aggregator.expand_from_files.clear();
+        aggregator.aggregate_only = true;
+        aggregator.command.clear();
+        aggregator.script.clear();
+        aggregator.inputs.clear();
+        aggregator.outputs.clear();
+        aggregator.env.clear();
+        aggregator.env_inputs.clear();
+        aggregator.toolchain.clear();
+        aggregator.toolchain_refs.clear();
+        aggregator.external_inputs.clear();
+        aggregator.services.clear();
+        aggregator.cache = false;
+        aggregator.persistent = false;
+        aggregator.readiness_command.clear();
+        for (const auto& part_name : part_names)
+            aggregator.depends_on.push_back(part_name);
+        aggregator.depends_on.erase(
+            std::unique(aggregator.depends_on.begin(), aggregator.depends_on.end()),
+            aggregator.depends_on.end());
+        config.tasks.erase(original_name);
+        config.tasks[original_name] = aggregator;
+        for (auto& part : parts) config.tasks[part.name] = std::move(part);
+    }
     return true;
 }
 

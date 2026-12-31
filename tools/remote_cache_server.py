@@ -19,8 +19,11 @@ untrusted networks and supply credentials outside committed configuration.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
+import hmac
 import json
+import struct
 import os
 import re
 import ssl
@@ -34,16 +37,20 @@ from pathlib import Path
 NAMESPACE_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 PATH_RE = re.compile(r"^/v1/([^/]+)/(entries|objects)/([0-9a-f]{64})$")
+COLLECTION_RE = re.compile(r"^/v1/([^/]+)/(objects)/(query|pack)$")
 MAX_JSON_BYTES = 64 * 1024 * 1024
 
 
 class Store:
     def __init__(self, root: Path, max_object_bytes: int, read_only: bool,
-                 tokens: dict[str, str]):
+                 tokens: dict[str, list[tuple[str, tuple[str, ...]]]],
+                 signing_key: bytes | None = None, require_signature: bool = False):
         self.root = root
         self.max_object_bytes = max_object_bytes
         self.read_only = read_only
         self.tokens = tokens
+        self.signing_key = signing_key
+        self.require_signature = require_signature
         self.lock = threading.Lock()
         self.root.mkdir(parents=True, exist_ok=True)
 
@@ -56,17 +63,25 @@ class Store:
     def entry_path(self, ns: str, key: str) -> Path:
         return self.namespace_dir(ns) / "entries" / key[:2] / (key + ".json")
 
-    def authorized(self, token: str | None, need_write: bool) -> bool:
+    def authorized(self, token: str | None, need_write: bool, namespace: str) -> bool:
         if not self.tokens:
             return True
         if not token:
             return False
-        role = self.tokens.get(token)
-        if role is None:
+        grants = self.tokens.get(token)
+        if not grants:
             return False
-        if role == "rw":
-            return True
-        return role == "ro" and not need_write
+        for role, namespaces in grants:
+            if role not in ("rw", "ro", "wo"):
+                continue
+            if need_write and role == "ro":
+                continue
+            if not need_write and role == "wo":
+                continue
+            for pattern in namespaces:
+                if pattern == "*" or fnmatch.fnmatchcase(namespace, pattern):
+                    return True
+        return False
 
     def publish_atomic(self, destination: Path, source: Path) -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -86,6 +101,53 @@ class Store:
                 temp.unlink()
             except FileNotFoundError:
                 pass
+
+
+def signing_payload(manifest: dict) -> bytes:
+    out = bytearray()
+    def field(value: str):
+        raw = value.encode()
+        out.extend(struct.pack("<Q", len(raw)))
+        out.extend(raw)
+    field("nift-remote-manifest-signature-v1")
+    field(str(manifest.get("schema", 0)))
+    field(str(manifest.get("key", "")))
+    field(str(manifest.get("task", "")))
+    field(str(manifest.get("platform", "")))
+    field(str(manifest.get("commandSha", "")))
+    field(str(manifest.get("configSha", "")))
+    field(str(manifest.get("exitCode", 0)))
+    field("1" if manifest.get("outputless") else "0")
+    outputs = list(manifest.get("outputs", []))
+    outputs.sort(key=lambda x: str(x.get("path", "")))
+    field(str(len(outputs)))
+    for item in outputs:
+        field(str(item.get("path", "")))
+        field(str(item.get("type", "")))
+        field(str(item.get("size", 0)))
+        field(str(item.get("sha256", "")))
+        field(str(item.get("mode", 0)))
+        field(str(item.get("link", "")))
+        field("1" if item.get("linkDirectory", False) else "0")
+    return bytes(out)
+
+
+def verify_manifest_signature(manifest: dict, key: bytes | None, required: bool) -> None:
+    signature = manifest.get("signature", "")
+    algorithm = manifest.get("signatureAlg", "")
+    if not signature:
+        if required:
+            raise ValueError("manifest signature is required")
+        return
+    if key is None:
+        if required:
+            raise ValueError("server signing key is not configured")
+        return
+    if algorithm != "hmac-sha256":
+        raise ValueError("unsupported manifest signature algorithm")
+    expected = hmac.new(key, signing_payload(manifest), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, str(signature)):
+        raise ValueError("manifest signature verification failed")
 
 
 def canonical_manifest_semantics(manifest: dict) -> dict:
@@ -197,12 +259,18 @@ def make_handler(store: Store, verbose: bool = False):
         def parse_path(self):
             path = self.path.split("?", 1)[0]
             match = PATH_RE.match(path)
-            if not match:
-                return None
-            ns, kind, ident = match.groups()
-            if not NAMESPACE_RE.match(ns):
-                return None
-            return ns, kind, ident
+            if match:
+                ns, kind, ident = match.groups()
+                if not NAMESPACE_RE.match(ns):
+                    return None
+                return ns, kind, ident
+            collection = COLLECTION_RE.match(path)
+            if collection:
+                ns, kind, action = collection.groups()
+                if not NAMESPACE_RE.match(ns):
+                    return None
+                return ns, kind, action
+            return None
 
         def do_HEAD(self):
             self.handle_request(head=True)
@@ -217,6 +285,72 @@ def make_handler(store: Store, verbose: bool = False):
                 if not chunk:
                     break
                 remaining -= len(chunk)
+
+        def do_POST(self):
+            parsed = self.parse_path()
+            if not parsed:
+                self.send_json(400, {"error": "invalid path"})
+                return
+            ns, kind, action = parsed
+            if kind != "objects" or action not in ("query", "pack"):
+                self.send_json(404, {"error": "not found"})
+                return
+            if not store.authorized(self.bearer_token(), need_write=False, namespace=ns):
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if 0 <= length <= MAX_JSON_BYTES:
+                        self.drain(length)
+                except Exception:
+                    pass
+                self.send_json(403, {"error": "forbidden"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_json(400, {"error": "invalid content length"})
+                return
+            if length < 0 or length > MAX_JSON_BYTES:
+                self.send_json(413, {"error": "payload too large"})
+                return
+            raw = self.rfile.read(length)
+            try:
+                request = json.loads(raw.decode() or "{}")
+                digests = request.get("digests")
+                if not isinstance(digests, list) or len(digests) > 10000:
+                    raise ValueError("digests must be an array of at most 10000 entries")
+                for digest in digests:
+                    if not isinstance(digest, str) or not HEX64_RE.match(digest):
+                        raise ValueError("invalid digest in collection request")
+            except Exception as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            if action == "query":
+                exists = [d for d in digests if store.object_path(ns, d).is_file()]
+                present = set(exists)
+                missing = [d for d in digests if d not in present]
+                self.send_json(200, {"exists": exists, "missing": missing})
+                return
+            # pack: stream length-delimited records in request order. Missing
+            # objects are reported explicitly so clients can recover/fallback.
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-nift-object-pack")
+            self.end_headers()
+            try:
+                for digest in digests:
+                    path = store.object_path(ns, digest)
+                    if not path.is_file():
+                        self.wfile.write(f"missing {digest}\n".encode())
+                        continue
+                    size = path.stat().st_size
+                    self.wfile.write(f"sha256 {digest} {size}\n".encode())
+                    with open(path, "rb") as handle:
+                        while True:
+                            chunk = handle.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def do_PUT(self):
             parsed = self.parse_path()
@@ -233,7 +367,7 @@ def make_handler(store: Store, verbose: bool = False):
             if length < 0 or length > limit:
                 self.send_json(413, {"error": "payload too large"})
                 return
-            if not store.authorized(self.bearer_token(), need_write=True):
+            if not store.authorized(self.bearer_token(), need_write=True, namespace=ns):
                 self.drain(length)
                 self.send_json(403, {"error": "forbidden"})
                 return
@@ -278,6 +412,8 @@ def make_handler(store: Store, verbose: bool = False):
                     return
                 try:
                     validate_manifest(manifest, ns, ident, store)
+                    verify_manifest_signature(manifest, store.signing_key,
+                                              store.require_signature)
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)})
                     return
@@ -311,10 +447,13 @@ def make_handler(store: Store, verbose: bool = False):
             if not parsed:
                 self.send_json(400, {"error": "invalid path"})
                 return
-            if not store.authorized(self.bearer_token(), need_write=False):
+            ns, kind, ident = parsed
+            if not store.authorized(self.bearer_token(), need_write=False, namespace=ns):
                 self.send_json(403, {"error": "forbidden"})
                 return
-            ns, kind, ident = parsed
+            if kind == "objects" and ident in ("query", "pack"):
+                self.send_json(405, {"error": "use POST for collection endpoints"})
+                return
             if kind == "objects":
                 path = store.object_path(ns, ident)
                 if not path.is_file():
@@ -356,25 +495,51 @@ def main() -> int:
     parser.add_argument("--token", default=os.environ.get("NIFT_REMOTE_CACHE_TOKEN", ""))
     parser.add_argument("--read-token", default="")
     parser.add_argument("--write-token", default="")
+    parser.add_argument("--grant", action="append", default=[],
+                        help="TOKEN:ROLE:NAMESPACE[,NAMESPACE...] (repeatable; ROLE ro/wo/rw; fnmatch namespace patterns)")
     parser.add_argument("--no-auth", action="store_true")
+    parser.add_argument("--signing-key-env", default="")
+    parser.add_argument("--require-signature", action="store_true")
     parser.add_argument("--read-only", action="store_true")
     parser.add_argument("--max-artifact-bytes", type=int, default=256 * 1024 * 1024)
     parser.add_argument("--cert", default="")
     parser.add_argument("--key", default="")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
-    tokens: dict[str, str] = {}
+    tokens: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+    def add_grant(token: str, role: str, namespaces: tuple[str, ...]):
+        tokens.setdefault(token, []).append((role, namespaces))
     if not args.no_auth:
         if args.token:
-            tokens[args.token] = "rw"
+            add_grant(args.token, "rw", ("*",))
         if args.read_token:
-            tokens[args.read_token] = "ro"
+            add_grant(args.read_token, "ro", ("*",))
         if args.write_token:
-            tokens[args.write_token] = "rw"
+            add_grant(args.write_token, "wo", ("*",))
+        for spec in args.grant:
+            try:
+                token, role, ns_spec = spec.split(":", 2)
+                if not token or role not in ("ro", "wo", "rw"):
+                    raise ValueError
+                namespaces = tuple(x.strip() for x in ns_spec.split(",") if x.strip())
+                if not namespaces:
+                    raise ValueError
+            except ValueError:
+                sys.stderr.write(f"error: invalid --grant {spec!r}; expected TOKEN:ROLE:NS[,NS...]\n")
+                return 2
+            add_grant(token, role, namespaces)
         if not tokens:
-            sys.stderr.write("error: configure --token/--read-token/--write-token or --no-auth\n")
+            sys.stderr.write("error: configure --token/--read-token/--write-token/--grant or --no-auth\n")
             return 2
-    store = Store(Path(args.root), args.max_artifact_bytes, args.read_only, tokens)
+    signing_key = None
+    if args.signing_key_env:
+        value = os.environ.get(args.signing_key_env)
+        if value is None:
+            sys.stderr.write(f"error: signing key environment variable {args.signing_key_env!r} is not set\n")
+            return 2
+        signing_key = value.encode()
+    store = Store(Path(args.root), args.max_artifact_bytes, args.read_only, tokens,
+                  signing_key=signing_key, require_signature=args.require_signature)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(store, args.verbose))
     if args.cert:
         if not args.key:

@@ -16,6 +16,8 @@ struct ToolchainDefinition {
     std::vector<std::string> env_inputs;
     std::vector<std::string> external_inputs;
     bool persistent = false;
+    bool required = false;
+    std::string expect_pattern;
 };
 
 struct ExternalInputDefinition {
@@ -53,6 +55,20 @@ struct TaskDefinition {
     std::vector<std::string> external_inputs;
     std::vector<std::string> exclusive_resources;
     TaskResources resources;
+    // v4.26 round 2: persistent services, strict environments and expansion.
+    bool persistent = false;
+    std::string readiness_command;
+    int readiness_timeout_seconds = 30;
+    int readiness_interval_ms = 100;
+    std::vector<std::string> services;
+    std::string env_mode;                 // "", inherit, strict, passthrough
+    std::vector<std::string> env_allow;
+    std::vector<std::string> env_pass_through;
+    std::vector<std::string> env_secret;
+    bool expand_enabled = false;
+    std::vector<std::string> expand_items;
+    std::vector<std::string> expand_from_files;
+    bool aggregate_only = false;
     // Workspace expansion metadata (never part of the task fingerprint).
     std::string project_id;
     std::string project_path;
@@ -66,6 +82,15 @@ struct WorkspaceProject {
     std::string path;
     std::vector<std::string> dependency_ids;
     std::string metadata_file;
+    std::vector<std::string> tags;
+    std::string visibility = "public";
+};
+
+struct BoundaryRule {
+    std::string from_tag;
+    std::vector<std::string> allow_tags;
+    std::vector<std::string> disallow_tags;
+    std::string message;
 };
 
 struct WorkspaceConfig {
@@ -75,6 +100,9 @@ struct WorkspaceConfig {
     std::string adapter;
     bool package_scripts = false;
     std::string project_file = ".nift/project.json";
+    std::vector<BoundaryRule> boundaries;
+    std::string project_cycle_policy = "error";
+    bool auto_adapters = false;
 };
 
 

@@ -18,6 +18,8 @@ struct AffectedFilesOptions {
 
 bool expand_workspace_tasks(const std::filesystem::path& root, ::Config& config,
                             std::string& error);
+bool expand_dynamic_tasks(const std::filesystem::path& root, ::Config& config,
+                          std::string& error);
 
 bool collect_affected_changed_files(const std::filesystem::path& root,
                                     const AffectedFilesOptions& options,

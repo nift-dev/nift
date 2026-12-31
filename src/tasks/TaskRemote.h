@@ -49,6 +49,15 @@ public:
     bool get_object_to_cache(const std::string& sha256, std::uint64_t expected_size,
                              TaskCache& cache, std::string& error,
                              std::uint64_t* downloaded_bytes = nullptr);
+    bool query_objects(const std::vector<std::string>& digests,
+                       std::vector<std::string>& missing, std::string& error);
+    bool put_objects_batch(const std::vector<std::pair<std::string, std::filesystem::path>>& objects,
+                           int workers, std::string& error,
+                           std::uint64_t* uploaded_bytes = nullptr);
+    bool get_objects_pack_to_cache(
+        const std::vector<std::pair<std::string, std::uint64_t>>& objects,
+        TaskCache& cache, std::string& error,
+        std::uint64_t* downloaded_bytes = nullptr);
 
     bool sign_manifest(CacheManifest& manifest, std::string& error) const;
     bool verify_manifest_signature(const CacheManifest& manifest, std::string& error) const;
@@ -75,6 +84,8 @@ private:
                           const std::filesystem::path& output_path,
                           const std::filesystem::path& upload_path,
                           const std::string& content_type, std::string& error);
+    bool upload_object_put(const std::string& sha256, const std::filesystem::path& source,
+                           std::string& error, bool* uploaded, std::uint64_t* uploaded_bytes);
 
     RemoteCacheSettings settings_;
     std::filesystem::path temp_dir_;
