@@ -27,12 +27,12 @@
     "python": "3.14.4"
   },
   "git": {
-    "commit": "fe9e8351cbd159c086f857fc43b5dda6c27344e3",
-    "describe": "v4.25.0-14-gfe9e8351",
-    "status_porcelain": "?? scripts/release_provenance.py",
-    "tree": "ae516ff57c86cfcae6fdfa0cd9c65a06ab5caf5e"
+    "commit": "2d7ee8770ab767263bb6d22e1509f66c80513f94",
+    "describe": "v4.25.0-15-g2d7ee877",
+    "status_porcelain": "",
+    "tree": "04f9bfeac807ec2d1bae6f4dcaefc625defc3f77"
   },
-  "recorded_at": "2026-12-31T22:13:02Z",
+  "recorded_at": "2026-12-31T22:15:33Z",
   "schema": "nift-release-provenance-v1",
   "version": "4.26.0"
 }
