@@ -14,6 +14,7 @@ struct ToolchainDefinition {
     std::string cwd;
     std::vector<std::string> inputs;
     std::vector<std::string> env_inputs;
+    std::vector<std::string> external_inputs;
     bool persistent = false;
 };
 

@@ -396,16 +396,19 @@ bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
         }
     }
     // A non-directory entry cannot be an ancestor of another restored entry.
+    // Index paths and check each entry's ancestor prefixes in O(paths * depth)
+    // instead of the previous O(n^2) scan (important for tens of thousands of
+    // cached artifacts).
+    std::map<std::string, const OutputEntry*> by_path;
+    for (const auto& entry : outputs) by_path[entry.path] = &entry;
     for (const auto& entry : outputs) {
-        std::string prefix = entry.path;
-        for (const auto& other : outputs) {
-            if (&entry == &other) continue;
-            if (other.path.size() > prefix.size() && other.path.compare(0, prefix.size(), prefix) == 0 &&
-                other.path[prefix.size()] == '/') {
-                if (entry.type != "directory") {
-                    error = "cache manifest output path overlaps a non-directory entry: " + entry.path;
-                    return false;
-                }
+        for (std::size_t slash = entry.path.find('/'); slash != std::string::npos;
+             slash = entry.path.find('/', slash + 1)) {
+            const auto ancestor = by_path.find(entry.path.substr(0, slash));
+            if (ancestor != by_path.end() && ancestor->second->type != "directory") {
+                error = "cache manifest output path overlaps a non-directory entry: " +
+                        ancestor->first;
+                return false;
             }
         }
     }
@@ -988,6 +991,8 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
             }
         }
     }
+    std::map<std::string, const OutputEntry*> previous_by_path;
+    for (const auto& old : previous_outputs) previous_by_path[old.path] = &old;
     struct StagedSlot {
         const OutputEntry* entry = nullptr;
         fs::path temp;
@@ -998,25 +1003,45 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
     };
     std::vector<StagedSlot> slots;
     slots.reserve(outputs.size());
+    const bool may_have_existing_outputs = !previous_outputs.empty();
     for (const auto& entry : outputs) {
         if (entry.type != "file") continue;
         const fs::path destination = root / entry.path;
         std::error_code ec;
         bool already_correct = false;
-        const auto status = fs::symlink_status(destination, ec);
-        if (!ec && fs::is_regular_file(status)) {
-            const auto size = fs::file_size(destination, ec);
-            if (!ec && size == entry.size) {
+        if (may_have_existing_outputs) {
+            const auto status = fs::symlink_status(destination, ec);
+            if (!ec && fs::is_regular_file(status)) {
+                const auto size = fs::file_size(destination, ec);
+                if (!ec && size == entry.size) {
+                    bool metadata_matches = false;
 #ifndef _WIN32
-                const auto perms = static_cast<unsigned>(fs::status(destination, ec).permissions() & fs::perms::all);
-                if (!ec && (perms & 0777) == (entry.mode & 0777)) {
+                    const auto perms = static_cast<unsigned>(fs::status(destination, ec).permissions() & fs::perms::all);
+                    if (!ec && (perms & 0777) == (entry.mode & 0777)) {
 #else
-                if (true) {
+                    if (true) {
 #endif
-                    const auto hashed = nift::crypto::sha256_file(destination);
-                    if (hashed.ok() && hashed.size == entry.size &&
-                        nift::crypto::sha256_hex(hashed.digest) == entry.sha256) {
-                        already_correct = true;
+                        metadata_matches = true;
+                    }
+                    if (metadata_matches) {
+                        const auto previous = previous_by_path.find(entry.path);
+                        if (previous != previous_by_path.end() &&
+                            previous->second->type == entry.type &&
+                            previous->second->size == entry.size &&
+                            previous->second->sha256 == entry.sha256 &&
+                            previous->second->mode == entry.mode &&
+                            !previous->second->local_mtime.empty() &&
+                            file_mtime_signature(destination) == previous->second->local_mtime) {
+                            // Local task state already verified this unchanged file
+                            // after the previous successful restore/execution.
+                            already_correct = true;
+                        } else {
+                            const auto hashed = nift::crypto::sha256_file(destination);
+                            if (hashed.ok() && hashed.size == entry.size &&
+                                nift::crypto::sha256_hex(hashed.digest) == entry.sha256) {
+                                already_correct = true;
+                            }
+                        }
                     }
                 }
             }
@@ -1178,6 +1203,18 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
         if (is_cancelled()) { cleanup_staged(); error = "cancelled"; return false; }
         const fs::path destination = root / entry.path;
         std::error_code ec;
+        {
+            const auto existing = fs::symlink_status(destination, ec);
+            if (!ec && fs::is_symlink(existing)) {
+                const auto target = fs::read_symlink(destination, ec);
+                if (!ec && target.generic_string() == entry.link_target) {
+                    std::error_code target_ec;
+                    const bool is_dir = fs::is_directory(fs::status(destination, target_ec)) && !target_ec;
+                    if (is_dir == entry.link_directory) continue;
+                }
+            }
+            ec.clear();
+        }
         fs::create_directories(destination.parent_path(), ec);
         if (ec) {
             cleanup_staged();

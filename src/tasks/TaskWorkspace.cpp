@@ -135,6 +135,7 @@ json::Document task_to_json(const TaskDefinition& task) {
 bool apply_task_override(const TaskDefinition& base, const json::Document& override_doc,
                          const std::string& task_name, const ::Config& config,
                          TaskDefinition& out, std::string& error) {
+    (void)config;
     if (!override_doc.is_object()) {
         error = "project task override '" + task_name + "' must be an object";
         return false;
@@ -690,9 +691,9 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             }
         }
     }
-    // Overlapping output ownership across expanded workspace tasks: reject
-    // identical literal outputs and obvious wildcard/literal containment.
-    std::vector<std::pair<std::string, std::string>> ownership;
+    // Overlapping output ownership across expanded workspace tasks.
+    struct OutputOwner { std::string task; std::string body; std::string prefix; };
+    std::vector<OutputOwner> ownership;
     auto static_prefix = [](const std::string& pattern) {
         std::size_t start = 0;
         std::string prefix;
@@ -714,16 +715,23 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             const std::string body = pattern_body(pattern);
             const std::string prefix = static_prefix(body);
             for (const auto& other : ownership) {
-                if (other.first == entry.first) continue;
-                if (other.second == body || other.second == prefix || prefix == other.second ||
-                    (!prefix.empty() && other.second.rfind(prefix + "/", 0) == 0) ||
-                    (!other.second.empty() && prefix.rfind(other.second + "/", 0) == 0)) {
-                    error = "overlapping output ownership between tasks '" + other.first +
-                            "' and '" + entry.first + "' (" + other.second + ", " + body + ")";
+                if (other.task == entry.first) continue;
+                const bool overlaps = [&]() {
+                    if (other.prefix.empty() || prefix.empty()) return true;
+                    if (other.prefix == prefix) return true;
+                    if (other.prefix.rfind(prefix + "/", 0) == 0) return true;
+                    if (prefix.rfind(other.prefix + "/", 0) == 0) return true;
+                    if (other.body == body) return true;
+                    if (other.body == prefix || body == other.prefix) return true;
+                    return false;
+                }();
+                if (overlaps) {
+                    error = "overlapping output ownership between tasks '" + other.task +
+                            "' and '" + entry.first + "' (" + other.body + ", " + body + ")";
                     return false;
                 }
             }
-            ownership.emplace_back(entry.first, body);
+            ownership.push_back(OutputOwner{entry.first, body, prefix});
         }
     }
     for (auto& entry : config.tasks) expanded[entry.first] = std::move(entry.second);
@@ -785,7 +793,7 @@ bool collect_affected_changed_files(const fs::path& root,
         }
         if (result.exit_code != 0) {
             if (allow_failure) { output.clear(); return true; }
-            error = "git " + args.front() + " failed for --affected: " +
+            error = "Git " + args.front() + " failed for --affected: " +
                     trim_copy(result.err);
             return false;
         }

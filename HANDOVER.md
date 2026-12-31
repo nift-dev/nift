@@ -1,5 +1,26 @@
 # Nift development handover
 
+
+## Current development candidate: v4.26.0 (branch `v4.26-infrastructure`)
+
+The v4.26 infrastructure candidate builds on certified v4.25.0 commit
+`a1e63417ec7346b7bb0caa17d5210bd1f6d9a147` in a dedicated worktree
+`/home/nick/Repositories/nift/v426-work/dev`. It adds exclusions/reusable sets,
+external inputs, named/persistent toolchain probes, content-based dependency
+fingerprints, language-independent workspaces (including an initial JS adapter),
+affected-task selection, automatic Git worktree cache sharing, native remote
+caching with a reference self-hosted service, cache policies, named/exclusive
+resources, structured profiling/trace export and restoration/fingerprint
+performance improvements. The v4.25 task model, cache schema and key domain
+remain compatible for legacy configurations; existing v4.25 regression suites
+(718 POSIX + 95 portable checks) and the new v4.26 suite (347 checks) pass.
+Website builds are isolated from task/workspace/remote initialisation and
+paired website regression checks pass. Windows/macOS/FreeBSD packaging,
+hosted Linode competitive benchmarks, independent reviews and release
+publication are not yet completed; see the campaign handover in
+`/home/nick/Repositories/nift/v426-work/HANDOVER.md` and the release notes above.
+
+
 This is the entry point for humans and coding agents developing Nift. Read the
 project `README.md` for user-facing usage; read this file before changing the
 implementation. Deeper institutional context lives in `docs/handover/`.

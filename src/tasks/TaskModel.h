@@ -464,7 +464,7 @@ inline bool parse_toolchains(const json::Document* table,
         return false;
     }
     static const std::set<std::string> allowed = {
-        "command", "cwd", "inputs", "envInputs", "persistent"
+        "command", "cwd", "inputs", "envInputs", "externalInputs", "persistent"
     };
     for (const auto& entry : table->object) {
         if (!valid_task_name(entry.first) || entry.first.find('/') != std::string::npos) {
@@ -513,6 +513,14 @@ inline bool parse_toolchains(const json::Document* table,
         for (const auto& name : def.env_inputs) {
             if (name.find('=') != std::string::npos) {
                 error = context + " has an invalid envInputs name";
+                return false;
+            }
+        }
+        if (!read_string_array(value, context, "externalInputs", def.external_inputs, error))
+            return false;
+        for (const auto& ref : def.external_inputs) {
+            if (!valid_task_name(ref) || ref.find('/') != std::string::npos) {
+                error = context + " has an invalid external input reference '" + ref + "'";
                 return false;
             }
         }
@@ -630,10 +638,7 @@ inline bool parse_workspace_config(const json::Document* value, WorkspaceConfig&
     workspace.enabled = true;
     if (!read_string_array(*value, "workspace", "projects", workspace.project_patterns, error))
         return false;
-    if (workspace.project_patterns.empty()) {
-        error = "workspace must declare at least one project path or pattern";
-        return false;
-    }
+
     for (const auto& pattern : workspace.project_patterns) {
         std::string normalized;
         if (!normalize_relative_pattern(pattern, normalized)) {
@@ -653,6 +658,10 @@ inline bool parse_workspace_config(const json::Document* value, WorkspaceConfig&
     if (!read_string(*value, "workspace", "adapter", workspace.adapter, error)) return false;
     if (!workspace.adapter.empty() && workspace.adapter != "js") {
         error = "workspace adapter '" + workspace.adapter + "' is not supported (expected 'js')";
+        return false;
+    }
+    if (workspace.project_patterns.empty() && workspace.adapter.empty()) {
+        error = "workspace must declare at least one project path or pattern";
         return false;
     }
     if (!read_bool(*value, "workspace", "packageScripts", workspace.package_scripts, error))

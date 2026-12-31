@@ -28,11 +28,6 @@ namespace nift::tasks {
 
 namespace {
 
-std::string sha256_bytes_hex(const std::string& data) {
-    return nift::crypto::sha256_hex(
-        nift::crypto::sha256_bytes(data.data(), data.size()));
-}
-
 std::string hmac_sha256_hex(const std::string& key_in, const std::string& data) {
     std::string key = key_in;
     if (key.size() > 64) {
@@ -357,8 +352,14 @@ RemoteCacheClient::RequestResult RemoteCacheClient::request(
         } else {
             std::string detail = trim(process.err);
             if (!process.launched) detail = process.error.empty() ? "failed to launch curl" : process.error;
-            if (detail.find("curl") != std::string::npos && detail.size() > 240)
-                detail.resize(240);
+            if (!token_.empty()) {
+                std::size_t position = 0;
+                while ((position = detail.find(token_, position)) != std::string::npos) {
+                    detail.replace(position, token_.size(), "[redacted]");
+                    position += 10;
+                }
+            }
+            if (detail.size() > 240) detail.resize(240);
             result.error = "remote cache transport error" + (detail.empty() ? "" : ": " + detail);
         }
         result.status = status;
@@ -587,6 +588,7 @@ bool RemoteCacheClient::put_object(const std::string& sha256,
     {
         std::lock_guard<std::mutex> guard(known_mutex_);
         known_objects_.insert(sha256);
+        damaged_objects_.erase(sha256);
     }
     return true;
 }

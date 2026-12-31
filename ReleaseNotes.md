@@ -1,5 +1,29 @@
 # Nift release notes
 
+## v4.26.0 — shared engineering infrastructure, workspaces and remote caching (development candidate)
+
+Nift v4.26.0 extends the v4.25 task runner into shared engineering infrastructure for teams, polyglot monorepos, CI and concurrent coding agents while preserving website generation performance, Runtime 2.0 and backwards compatibility. The candidate is implemented and locally certified on Linux x86_64; Windows/macOS/FreeBSD packaging certification and hosted Linode competitive benchmarks remain release-process work.
+
+- Input and output exclusions (`!pattern`) with precedence, pruning, legacy-compatible keys and safe ownership boundaries.
+- Reusable `inputSets`/`outputSets` with composition, cycle/unknown detection and validation.
+- Explicit `externalInputs` with `${ENV}` resolution, logical portable identity, env inputs, allowMissing, shared directory/file fingerprints and invalidation on additions/deletions/renames/content/mode changes.
+- Named reusable `toolchains`, persistent probe caching with explicitly declared project/external/env dependencies, failed-probe safety and single-flight deduplication of equivalent probes.
+- `dependsOnContent` output-content dependency fingerprints (v2: paths, contents, types, permissions, symlink identities) distinct from legacy `dependsOn` identity-plus-output semantics.
+- Language-independent workspace discovery (`workspace.projects` globs), project-local `.nift/project.json` overrides/dependencies, reusable task templates, `^task` corresponding-task dependencies, project filters (`--project`, `--projects`, `--all-projects`), overlap checks and an initial JavaScript metadata/package-script adapter.
+- Native affected-task selection (`--affected`, `--base`, `--head`, `--staged`, `--unstaged`, `--changed-files`) with git rename/deletion/untracked handling, task-level input matching, dependant expansion, conservative fallbacks and machine-readable `nift tasks --affected --json`.
+- Automatic opt-in Git worktree cache sharing (`task-cache-worktrees`) using Git common-dir discovery with explicit-override precedence and concurrent single-execution coordination.
+- Native remote caching (HTTP protocol v1, namespace isolation, credential redaction, TLS via curl certificate verification, read/write policies, retries/timeouts, strict mode, conflict detection, HMAC-SHA256 manifest signing, corruption detection/repair, object dedupe/existence memoization, remote stats) plus the dependency-free self-hosted reference service `tools/remote_cache_server.py`.
+- Independent cache policies via `--cache=BACKEND:MODE` (`local`, `project`, `shared`, `remote`; `off`/`ro`/`wo`/`rw`) preserving `--no-cache`/`--force` behaviour.
+- Named capacity-constrained resources and exclusive resource scheduling with upfront capacity validation.
+- Structured phase profiling (`--profile`), Chrome Trace-compatible export (`--trace`), JSON `schema_version: 2`, per-task timings/transfer counters, per-run remote stats and cumulative `cache status` diagnostics.
+- Performance work: O(n) manifest overlap validation, parallel bounded artifact restoration (4 workers default), selective verification/repair of outputs, Linux copy-on-write clone restoration, shared input/external fingerprints within invocations, single-flight toolchain probes and persistent declared probes.
+- Cache schema/key compatibility: v4.25 entries remain reusable in v4.26 and vice versa for legacy configurations; no destructive migration.
+- Website generation isolation and performance gates: ordinary `nift build` is unaffected by task/workspace/remote configuration and makes no network connections; paired v4.25/v4.26 regression evidence is preserved in the campaign evidence directory.
+- Test coverage: `tests/v426_task_runner.py` (347 checks across all new areas, adversarial remote/signing/TLS/conflict/corruption controls, 16-worktree concurrency, resources, profiling, restore optimization, legacy cache compatibility and website isolation) registered as `make test-v426-task-runner`; existing v4.25 suite (718 POSIX + 95 portable checks) remains passing.
+
+Remote administrative deletion, watch mode, persistent services, distributed execution/cross-machine leases, fingerprint manifests/Merkle acceleration and further ecosystem adapters are intentionally deferred to v4.27. See [docs/TASKS.md](docs/TASKS.md).
+
+
 ## v4.25.0 — dependency-aware task runner, content-addressed caching and agentic workflows
 
 Nift v4.25.0 expands Nift beyond website generation while preserving the

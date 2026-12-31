@@ -34,7 +34,7 @@ from pathlib import Path
 NAMESPACE_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 PATH_RE = re.compile(r"^/v1/([^/]+)/(entries|objects)/([0-9a-f]{64})$")
-MAX_JSON_BYTES = 8 * 1024 * 1024
+MAX_JSON_BYTES = 64 * 1024 * 1024
 
 
 class Store:

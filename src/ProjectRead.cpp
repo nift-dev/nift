@@ -379,13 +379,49 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
     if (!nift::tasks::detail::parse_string_table(input_sets_doc, "inputSets", config.input_sets, error) ||
         !nift::tasks::detail::parse_string_table(output_sets_doc, "outputSets", config.output_sets, error) ||
         !nift::tasks::detail::expand_pattern_sets(config.input_sets, "inputSets", error) ||
-        !nift::tasks::detail::expand_pattern_sets(config.output_sets, "outputSets", error) ||
+        !nift::tasks::detail::expand_pattern_sets(config.output_sets, "outputSets", error)) {
+        return false;
+    }
+    auto validate_set_patterns = [&](const std::map<std::string, std::vector<std::string>>& sets,
+                                     const char* label, bool outputs) -> bool {
+        for (const auto& set_entry : sets) {
+            for (const auto& item : set_entry.second) {
+                if (item.empty() || item.front() == '@') {
+                    error = std::string(label) + " '" + set_entry.first + "' has an unresolved reference";
+                    return false;
+                }
+                const bool excluded = item.front() == '!';
+                const std::string body = excluded ? item.substr(1) : item;
+                std::string normalized;
+                if (body.empty() || !nift::tasks::normalize_relative_pattern(body, normalized)) {
+                    error = std::string(label) + " '" + set_entry.first + "' entry '" + item +
+                            "' must be a relative path within the project";
+                    return false;
+                }
+                if (outputs && nift::tasks::is_private_task_path(normalized)) {
+                    error = std::string(label) + " '" + set_entry.first + "' output '" + item +
+                            "' cannot refer to Nift or Git metadata";
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (!validate_set_patterns(config.input_sets, "inputSets", false) ||
+        !validate_set_patterns(config.output_sets, "outputSets", true) ||
         !nift::tasks::detail::resolve_task_pattern_sets(config.tasks, config.input_sets, config.output_sets, error) ||
         !nift::tasks::detail::parse_toolchains(toolchains_doc, config.toolchains, error) ||
         !nift::tasks::detail::parse_external_inputs(external_doc, config.external_inputs, error) ||
         !nift::tasks::detail::parse_workspace_config(workspace_doc, config.workspace, error) ||
         !nift::tasks::detail::parse_resource_capacities(resources_doc, config.resource_capacities, error)) {
         return false;
+    }
+    for (const auto& entry : config.toolchains) {
+        for (const auto& ref : entry.second.external_inputs)
+            if (!config.external_inputs.count(ref)) {
+                error = "toolchain '" + entry.first + "' references unknown external input '" + ref + "'";
+                return false;
+            }
     }
     for (const auto& entry : config.tasks) {
         for (const auto& ref : entry.second.toolchain_refs)

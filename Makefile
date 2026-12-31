@@ -3245,6 +3245,10 @@ test-v425-task-runner: test-v425-task-runner-crossplatform
 test-v425-task-runner-crossplatform: $(TARGET)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v425_task_runner_crossplatform.py
 
+.PHONY: test-v426-task-runner
+test-v426-task-runner: $(TARGET)
+	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v426_task_runner.py
+
 test-v419-upgrade-compat: $(TARGET)
 	@test -n "$(NIFT_V418_BIN)" || { echo "NIFT_V418_BIN is required"; exit 2; }
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v419_upgrade_compat.py --nift "$(CURDIR)/$(TARGET)" --baseline "$(NIFT_V418_BIN)"

@@ -721,3 +721,285 @@ cross-platform certification.
   filesystem and must be validated in that platform's CI matrix. The formal
   binary/benchmark certification record in this release is Linux x86_64 and
   Linux i386.
+
+---
+
+# v4.26 infrastructure extensions
+
+v4.26 keeps the v4.25 task model and cache schema fully compatible while adding shared engineering infrastructure: precise input exclusions, reusable input sets, external input fingerprints, named persistent toolchain probes, content-based dependency fingerprints, language-independent workspaces, affected-task planning, automatic Git worktree cache sharing, remote caching with a documented self-hosted protocol, named/exclusive resources, structured profiling and faster restoration.
+
+All new configuration keys are optional and parsed purely. Ordinary website builds (`nift build`, `nift build --all`, targeted builds) do not expand workspaces, inspect task files, open network connections or initialise task caches.
+
+## Input and output exclusions
+
+Prefix any input or output pattern with `!` to exclude it. Exclusion wins over inclusion regardless of ordering.
+
+```json
+{
+  "tasks": {
+    "test": {
+      "command": "pytest",
+      "inputs": ["src/**", "tests/**", "pyproject.toml", "uv.lock",
+                 "!**/__pycache__/**", "!**/.pytest_cache/**"],
+      "outputs": ["reports/**", "!reports/debug/**"],
+      "cache": true
+    }
+  }
+}
+```
+
+Semantics:
+
+- Patterns support literal files/directories, `*`, `?` and recursive `**`.
+- Excluding a directory excludes its whole subtree and allows traversal to prune it efficiently.
+- Excluded paths are omitted from fingerprints, manifests and restoration. They are never restored, removed or claimed by cache maintenance.
+- Exclusion patterns are part of the task configuration hash; existing v4.25 configurations without exclusions keep identical keys.
+- Excluded paths are explicit ownership boundaries for affected-task planning.
+
+## Reusable input and output sets
+
+Top-level (or inside `config`) `inputSets` and `outputSets` map names to pattern arrays. Tasks reference a set with `@name`; sets can reference other sets and cycles/unknown sets are rejected.
+
+```json
+{
+  "inputSets": {
+    "python": ["src/**", "pyproject.toml", "uv.lock", "!**/__pycache__/**"],
+    "pythonTests": ["@python", "tests/**", "pytest.ini"]
+  },
+  "outputSets": {"reports": ["reports/**", "!reports/debug/**"]},
+  "tasks": {
+    "test": {"command": "pytest", "inputs": ["@pythonTests"], "outputs": ["@reports"], "cache": true}
+  }
+}
+```
+
+## Content dependencies (`dependsOnContent`)
+
+`dependsOn` preserves v4.25 semantics: a dependency's key and result participate in the dependent's key. `dependsOnContent` is ordering plus a deterministic output-content fingerprint (paths, contents, types, permissions and symlink identities):
+
+```json
+{
+  "gen": {"command": "generate", "inputs": ["schema/**"], "outputs": ["generated/**"], "cache": true},
+  "compile": {"command": "cc generated/*.c", "dependsOnContent": ["gen"],
+              "inputs": ["generated/**"], "outputs": ["build/app"], "cache": true}
+}
+```
+
+If the generator reruns but produces byte-identical outputs with identical modes/types, the compiler remains a cache hit. Explicit dependencies conceal nothing: tasks with undeclared side effects remain the author's responsibility.
+
+## External inputs
+
+`externalInputs` declare named dependency trees outside the project without copying them in:
+
+```json
+{
+  "externalInputs": {
+    "upstream-docs": {"path": "${UPSTREAM_DOCS_ROOT}", "inputs": ["**", "!**/.git/**"]},
+    "api-xml": {"path": "${OPENUSD_XML_ROOT}", "inputs": ["**"], "envInputs": ["OPENUSD_TAG"]},
+    "pdfs": {"path": "/srv/datasets/pdfs", "inputs": ["**"], "portable": false},
+    "optional": {"path": "${OPTIONAL_ROOT}", "allowMissing": true}
+  },
+  "tasks": {
+    "docs": {"command": "build-docs", "inputs": ["docs/**"], "outputs": ["out/**"],
+             "externalInputs": ["upstream-docs", "api-xml"], "cache": true}
+  }
+}
+```
+
+`${VAR}` references are expanded from the environment; unset variables are an explicit error. Fingerprints include logical identity, relative paths, types, sizes, SHA-256 content, permissions, symlinks, envInputs and excluded files. Portable external inputs (default) omit the machine-specific absolute path so two machines with identical relocated trees share keys; set `portable: false` when absolute paths affect results. Directory scans and file hashes are shared across tasks within an invocation and invalidated after task execution or restoration. Directory fingerprints are exhaustive by default; explicitly supplied immutable manifests are not implemented in v4.26.
+
+## Named toolchains and persistent probes
+
+Keep raw `toolchain` commands (deduplicated per compatible context within one invocation, with single-flight probe execution across concurrent tasks). Top-level `toolchains` add reusable named probes:
+
+```json
+{
+  "toolchains": {
+    "python": {
+      "command": "python3 -c 'import sys, platform; print(sys.version)'",
+      "inputs": ["pyproject.toml", "uv.lock"],
+      "envInputs": ["VIRTUAL_ENV", "PYTHONPATH"],
+      "externalInputs": ["venv-interpreter"],
+      "persistent": true
+    }
+  },
+  "externalInputs": {"venv-interpreter": {"path": "${VIRTUAL_ENV}/bin/python3"}},
+  "tasks": {
+    "test": {"command": "pytest", "inputs": ["src/**", "tests/**"],
+             "toolchains": ["python"], "cache": true}
+  }
+}
+```
+
+- `persistent: true` caches the probe result in `.nift/tasks/probes/` only when the toolchain declares at least one `inputs`, `envInputs` or `externalInputs` dependency. All declared dependencies (content-hashed, not mtime-only) are revalidated each invocation; a failed probe fails the task and never produces a reusable fingerprint.
+- Probe deduplication keys include command, resolved context cwd and dependency identity; probes in different contexts are not merged.
+- Named probes affect the cache key and produce `toolchain-changed` reasons.
+
+## Language-independent workspaces
+
+Workspace configuration discovers projects from explicit paths/globs and expands reusable task templates to `project:task` names. Projects can be any language; no `package.json` is required.
+
+```json
+{
+  "workspace": {
+    "projects": ["apps/*", "libraries/*", "services/*"],
+    "tasks": {
+      "build": {"command": "make", "dependsOn": ["^build"],
+                "inputs": ["src/**", "Makefile", "${WORKSPACE_ROOT}/shared.lock"],
+                "outputs": ["dist/**"], "cache": true},
+      "test": {"command": "make test", "dependsOn": ["build"], "inputs": ["tests/**"], "cache": true}
+    }
+  }
+}
+```
+
+Each project can contain `.nift/project.json` (configurable with `workspace.projectFile`):
+
+```json
+{
+  "id": "parser",
+  "dependsOn": ["runtime"],
+  "tasks": {
+    "build": {"inputs": ["src/**", "include/**"], "outputs": ["build/**"]}
+  }
+}
+```
+
+- `id` must be a valid identifier; duplicate ids and unknown project dependencies are errors.
+- Project paths and ids are matched by `--project NAME`, `--projects "glob1,glob2"` and `--all-projects`. Without filters, a base task name expands to every project that defines it; exact root task names still win without filters.
+- `^task` in `dependsOn`/`dependsOnContent` depends on the corresponding task in each declared dependency project. Missing tasks are explicit errors; graph cycles are detected before execution.
+- Project overrides merge onto workspace templates (arrays/objects replace the field; use the template for shared defaults). Additional project-local tasks must declare a full command or script.
+- Patterns are project-relative; `${WORKSPACE_ROOT}/...` refers to workspace-root paths. Task commands run in the project directory. Scripts are project-relative unless prefixed with `${WORKSPACE_ROOT}/`.
+- Workspace task output ownership is checked for obvious overlap: identical patterns, static-prefix nesting or root wildcards across different tasks are rejected.
+- The initial JavaScript adapter (`"adapter": "js"`) reads `package.json` workspaces, `pnpm-workspace.yaml`, workspace package names/dependencies and (with `"packageScripts": true`) package scripts. Package names are sanitized into project ids (`@scope/name` → `scope-name`). Other ecosystems use explicit project trees and project files; automatic dynamic graph discovery for every ecosystem is out of scope.
+
+## Native affected-task selection
+
+`--affected` selects tasks from changed files using declared inputs, then expands dependants transitively. Required prerequisites still run through the normal graph and remain subject to cache checks.
+
+```bash
+nift run test --affected --base origin/main
+nift run build --affected --base HEAD~1 --head HEAD
+nift run test --affected                 # working tree vs HEAD + untracked files
+nift tasks --affected --json
+nift run test --affected --changed-files changed.list
+printf 'src/a.c\n' | nift run test --affected --changed-files -
+```
+
+- Revision mode: `--base REV --head REV` compares two commits. `--head` requires `--base`.
+- Working-tree mode (default): `--base` defaults to `HEAD`; includes staged, unstaged and untracked files. `--staged` compares the index to `--base`; `--unstaged` compares the working tree to `--base` without untracked.
+- Renames, deletions, additions and untracked files are handled; both old/new paths of a rename participate.
+- Task-level precision uses actual input patterns and exclusions. A changed file matching no task input conservatively affects its owning project; shared/outside-project or configuration changes affect all tasks. `.nift`/`.git` state and declared outputs are ignored unless declared as inputs. Missing Git history/executable is an error, never “nothing affected”.
+- `--changed-files` bypasses Git for CI systems and non-Git repositories.
+- Affected selection chooses tasks; fingerprints/cache still determine actual execution.
+
+## Automatic Git worktree cache sharing
+
+Set `"task-cache-worktrees": true` in the config object. In a Git repository the local cache root becomes `<git-common-dir>/nift-task-cache`, shared automatically by the main checkout and every linked worktree. Each worktree keeps its own working tree, outputs and `.nift/tasks/` state. Explicit `task-cache-dir`, `NIFT_TASK_CACHE_DIR` or `--cache-dir` still win. Repositories without Git fall back to the project-local cache. Namespace derivation and explicit `task-cache-namespace` precedence are unchanged. Linked worktrees, detached HEAD, branch switches, submodules and nested repositories work through Git's `gitdir`/`commondir` indirection. Concurrent overlap retains single-execution coordination via per-key locks.
+
+## Remote task caching
+
+Configure a self-hosted HTTP cache (disabled unless a URL is configured):
+
+```json
+{
+  "config": {
+    "task-remote-cache-url": "https://cache.example.internal",
+    "task-remote-cache-namespace": "team-python",
+    "task-remote-cache-token-env": "NIFT_TASK_CACHE_TOKEN",
+    "task-remote-cache-ca": "certs/internal-ca.pem",
+    "task-remote-cache-strict": false,
+    "task-remote-timeout-seconds": 15,
+    "task-remote-retries": 2,
+    "tasks": {"build": {"command": "make", "inputs": ["src/**"], "outputs": ["dist/**"], "cache": true}}
+  }
+}
+```
+
+Environment overrides: `NIFT_TASK_CACHE_REMOTE_URL`, `NIFT_TASK_CACHE_REMOTE_NAMESPACE`. Credentials are read from the configured environment variable (default `NIFT_TASK_CACHE_TOKEN`) and supplied to curl through a mode-0600 temporary config file; they are never written to manifests, reports or diagnostics (transport errors redact the token). URL userinfo is rejected. Use HTTPS with certificate verification; `https://` is verified by curl's system trust store or `--cacert`.
+
+### Protocol (v1)
+
+Base URL plus namespace paths; all identifiers are validated:
+
+- `GET /v1/{namespace}/entries/{key}` → manifest JSON or 404.
+- `PUT /v1/{namespace}/entries/{key}` → validate schema/key/platform/outputs and that referenced objects exist; atomic publish; idempotent identical re-publish; `409` for a conflicting valid-looking manifest.
+- `HEAD/GET /v1/{namespace}/objects/{sha256}` → existence/content.
+- `PUT /v1/{namespace}/objects/{sha256}` → verify uploaded SHA-256, atomically publish; replace corrupted existing content to support repair.
+
+The cache uses the same v1 manifests and content-addressed objects as local caches. Local hits never contact the remote. Lookup order: valid local task state → local cache manifest/objects → remote manifest/objects → execute → publish to enabled backends. Remote objects already verified locally are never downloaded; identical local objects are never re-uploaded; remote existence checks are memoized per invocation. Transfers stream through bounded files; temporary objects are integrity-verified before entering the object store. Linux `FICLONE` reflinks are used where available for local restoration, with portable copy fallback; cache objects are never hardlinked to writable outputs.
+
+### Cache policies
+
+`--cache=BACKEND:MODE` (or `task-cache-policy`) configures independent backends and modes `off`, `ro`/`r`, `wo`/`w`, `rw`:
+
+```bash
+nift run build --cache=local:rw,remote:r
+nift run test  --cache=local:rw,remote:wo
+nift run lint  --cache=local:ro,remote:r
+nift run check --cache=local:off,remote:r
+```
+
+Backends: `local` (project-local fallback / configured local cache), `project`, `shared`, `remote`. Unspecified modes default to `rw` (remote remains disabled unless configured). `--no-cache` disables both local and remote cache reads/writes while preserving v4.25 incremental-state behavior. A local `ro` backend does not write manifests/touch entries; `local:off,remote:r` restores remote results through an ephemeral staging cache and writes no local cache entries. Local hits with remote configured perform no network access.
+
+### Failure behaviour and strict mode
+
+- Default (non-strict): remote unavailability, auth/TLS failures, missing/corrupt objects, timeouts, read-only caches and publication failures are reported as structured reasons/diagnostics and the task safely executes locally (or keeps a valid local result). Local cache clean/prune never touches remote storage.
+- `"task-remote-cache-strict": true`: remote lookup, object download, manifest validation or publication failures fail the task with a clear error.
+- Conflicting manifests under one immutable key are always reported as `remote-cache-conflict` and fail publication rather than silently overwriting.
+- Platform/task/config/command mismatches, unsafe paths, schema mismatches and declared-output mismatches are rejected before restoration.
+- Signing (optional): `task-remote-cache-signing-key-env` and `task-remote-cache-sign-required` enable HMAC-SHA256 (`hmac-sha256`) signatures over a deterministic semantic manifest payload using Nift's vetted SHA-256. Required mode rejects unsigned or wrongly signed manifests. This is shared-secret integrity/authentication at the manifest/repository trust boundary; content hashes prove integrity relative to a trusted manifest, not publisher trust. For untrusted pull requests use a read-only or separately scoped writable cache namespace; never expose a trusted release cache's write token to untrusted CI.
+
+### Self-hosted reference service
+
+`tools/remote_cache_server.py` is a dependency-free Python reference server (also usable for initial self-hosting):
+
+```bash
+NIFT_REMOTE_CACHE_TOKEN=change-me python3 tools/remote_cache_server.py \
+  --host 127.0.0.1 --port 8787 --root /srv/nift-cache \
+  [--read-token TOKEN --write-token TOKEN] [--read-only] \
+  [--max-artifact-bytes 268435456] [--cert cert.pem --key key.pem]
+```
+
+It supports read-only/write-only tokens, namespace isolation, upload digest verification, size limits, atomic publication, manifest conflict detection, TLS and explicit read-only mode. `nift cache status --json` reports local/remote configuration, remote namespace and cumulative remote hit/byte/error/conflict statistics from `.nift/tasks/remote-stats.json`; per-run JSON includes per-task transfer/phase fields and top-level `remote_cache` statistics. Remote administrative deletion is intentionally not exposed; local `cache clean` is local-only.
+
+## Named and exclusive resources
+
+Declare capacities at config/top level `resources` (or `workspace.resources` for workspace budgets); tasks request numeric named resources and may require exclusive access:
+
+```json
+{
+  "resources": {"gpu": 2, "compiler-license": 1, "db": 1},
+  "tasks": {
+    "train": {"command": "train", "resources": {"gpu": 1, "memoryMb": 8192}},
+    "license-build": {"command": "cc ...", "exclusive": ["compiler-license"]},
+    "integration": {"command": "pytest integration", "exclusive": ["db"]}
+  }
+}
+```
+
+Requests above capacity, undeclared resource names and exclusive resources with capacity 0 are configuration errors before execution. Named capacity limits concurrent usage; exclusive access prevents overlap with other exclusive or named users of that resource. Requests are scheduler declarations, not OS-enforced cgroups/rlimits. Existing `cpu`/`memoryMb` scheduling semantics are unchanged.
+
+## Profiling, diagnostics and JSON
+
+Add `--profile=FILE` or `--trace FILE` to emit a structured profile and/or Chrome Trace-compatible event file. `--profile` alone writes `.nift/tasks/profile.json`. Profiling is disabled by default; ordinary JSON reports always include per-task phase timings (`hashing_ms`, `toolchain_ms`, `input_ms`, `collect_ms`, `execute_ms`, `cache_lookup_ms`, `remote_lookup_ms`, `restore_ms`, `publish_ms`, `remote_publish_ms`, `queue_ms`, start/finish offsets), byte counters, cache source, reasons and `schema_version: 2`. Profile JSON also reports configuration/workspace/graph/scheduling phases and aggregate task phases; trace events cover runner phases and per-task queue/hashing/lookup/restore/execute/publish intervals. Dry runs never execute toolchain probes and report cache results as predictions rather than invented hits. Remote token values never appear in diagnostics.
+
+## Restoration and fingerprint performance
+
+- Manifest validation is O(paths × depth) instead of pairwise O(n²) heap/path comparison; this reduces 20,000-artifact restoration overhead substantially.
+- Independent artifacts materialize through a bounded worker pool (`task-restore-workers`, default `min(4, hardware_concurrency)`) with unique atomic temporaries; stale removal, directory creation and final validation keep existing contracts.
+- Existing outputs matching verified local state/mtime/size/mode (or content hash when state is unavailable/changed) are not rewritten; selective repair only stages missing/corrupted artifacts.
+- Linux copy-on-write reflinks (`FICLONE`) clone objects into independent writable files where supported; fallback copies stream with SHA-256 verification. Cache objects are never hardlinked.
+- Input directory scans, glob expansion, file hashes, environment-independent document hashes and external-input digests are shared between compatible tasks within one invocation; caches are invalidated before/after any task execution or output restoration. Preserved-mtime edits across invocations are detected by content hashing. Shared hashes are never trusted across invocations for correctness decisions.
+- Toolchain probes are single-flight deduplicated per context within an invocation; declared persistent probes avoid repeated interpreter/compiler startup when dependencies are unchanged.
+
+## v4.25 cache compatibility
+
+The v4.25 schema (v1 manifests and task state) and key domain remain unchanged for configurations that do not use new fields. v4.26 reads v4.25 local/shared cache entries and v4.25 reads v4.26 entries produced by equivalent legacy configurations; alternating binaries remain compatible. New task fields (exclusions, content dependencies, named toolchains, external inputs) only extend configuration/key digests when present. `dependsOnContent` uses a versioned output-content digest (`v2`) including modes and symlinks; legacy `dependsOn` result fingerprints remain v1. No destructive migration is required.
+
+## Deferred beyond v4.26
+
+- Distributed task execution across worker machines and cross-machine cache-miss leases (duplicate cold executions are permitted and reported honestly).
+- Automatic test splitting, permanent background daemon/watch mode and managed persistent services. A bounded v4.27 design is documented in the v4.26 handover: foreground watch mode reusing the graph with debounced dynamic file sets; task-scoped services with readiness checks, named resources, timeout and process-tree cleanup; both would need dedicated cancellation/race certification before shipping.
+- Externally supplied immutable fingerprint manifests/Merkle tree acceleration, rich archive/object packing (protocol currently uses one object per artifact with HEAD memoization and curl connection reuse), and comprehensive ecosystem adapters beyond the initial JavaScript metadata/package-script adapter.
+- OS-enforced CPU/memory limits (scheduling declarations remain estimates/budgets).

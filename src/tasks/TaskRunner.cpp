@@ -914,6 +914,8 @@ private:
     std::unique_ptr<RemoteCacheClient> remote_;
     std::mutex probe_mutex_;
     std::map<std::string, std::string> probe_cache_;
+    std::set<std::string> probe_inflight_;
+    std::condition_variable probe_cv_;
     std::map<std::string, bool> persistent_probe_success_;
     std::mutex result_mutex_;
     std::map<std::string, std::string> result_fingerprints_;
@@ -934,15 +936,22 @@ private:
 
     ProbeOutcome run_probe_impl(const std::string& command, const fs::path& context_cwd,
                                 const std::string& identity_extra) {
+        const std::string cache_key = command + "\x1f" + context_cwd.generic_string() +
+                                      "\x1f" + identity_extra;
         {
-            std::lock_guard<std::mutex> guard(probe_mutex_);
-            const std::string cache_key = command + "\x1f" + context_cwd.generic_string() +
-                                          "\x1f" + identity_extra;
-            const auto found = probe_cache_.find(cache_key);
-            if (found != probe_cache_.end()) {
-                auto cached = persistent_probe_success_.find(found->second);
-                return ProbeOutcome{found->second,
-                    cached == persistent_probe_success_.end() ? true : cached->second};
+            std::unique_lock<std::mutex> guard(probe_mutex_);
+            for (;;) {
+                const auto found = probe_cache_.find(cache_key);
+                if (found != probe_cache_.end()) {
+                    const auto cached = persistent_probe_success_.find(found->second);
+                    return ProbeOutcome{found->second,
+                        cached == persistent_probe_success_.end() ? true : cached->second};
+                }
+                if (!probe_inflight_.count(cache_key)) {
+                    probe_inflight_.insert(cache_key);
+                    break;
+                }
+                probe_cv_.wait(guard);
             }
         }
         ProcessSpec spec;
@@ -1004,11 +1013,11 @@ private:
         const bool success = result.launched && result.exit_code == 0;
         {
             std::lock_guard<std::mutex> guard(probe_mutex_);
-            const std::string cache_key = command + "\x1f" + context_cwd.generic_string() +
-                                          "\x1f" + identity_extra;
             probe_cache_[cache_key] = value;
             persistent_probe_success_[value] = success;
+            probe_inflight_.erase(cache_key);
         }
+        probe_cv_.notify_all();
         return ProbeOutcome{value, success};
     }
 
@@ -1176,8 +1185,9 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             return false;
         }
         const ToolchainDefinition& def = found->second;
-        if (def.persistent && def.inputs.empty() && def.env_inputs.empty()) {
-            error = "persistent toolchain '" + ref + "' must declare inputs or envInputs";
+        if (def.persistent && def.inputs.empty() && def.env_inputs.empty() &&
+            def.external_inputs.empty()) {
+            error = "persistent toolchain '" + ref + "' must declare inputs, envInputs or externalInputs";
             return false;
         }
         DigestWriter deps("nift-toolchain-ref-deps-v1");
@@ -1225,6 +1235,85 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             } else if (item.second.type == "symlink") {
                 deps.field("inputLink", item.second.link_target);
                 deps.field("inputSha", item.second.sha256);
+            }
+        }
+        for (const auto& ext_ref : def.external_inputs) {
+            const auto ext_found = config_.external_inputs.find(ext_ref);
+            if (ext_found == config_.external_inputs.end()) {
+                error = "toolchain '" + ref + "' references unknown external input '" + ext_ref + "'";
+                return false;
+            }
+            const ExternalInputDefinition& ext_def = ext_found->second;
+            std::string resolved = ext_def.path;
+            for (;;) {
+                const std::size_t begin = resolved.find("${");
+                if (begin == std::string::npos) break;
+                const std::size_t close = resolved.find('}', begin + 2);
+                if (close == std::string::npos) {
+                    error = "external input '" + ext_ref + "' has an unterminated environment reference";
+                    return false;
+                }
+                const std::string name = resolved.substr(begin + 2, close - begin - 2);
+                const char* value = std::getenv(name.c_str());
+                if (value == nullptr) {
+                    error = "external input '" + ext_ref + "' references unset environment variable '" + name + "'";
+                    return false;
+                }
+                resolved.replace(begin, close - begin + 1, value);
+            }
+            fs::path ext_root(resolved);
+            if (ext_root.is_relative()) ext_root = root_ / ext_root;
+            ext_root = ext_root.lexically_normal();
+            std::error_code ext_ec;
+            deps.field("externalName", ext_ref);
+            if (!ext_def.portable) deps.field("externalPath", ext_root.generic_string());
+            for (const auto& name : ext_def.env_inputs) {
+                std::string value;
+                bool set = false;
+                const auto declared = task.env.find(name);
+                if (declared != task.env.end()) { value = declared->second; set = true; }
+                else if (const char* env = std::getenv(name.c_str())) { value = env; set = true; }
+                deps.field("externalEnvName", name);
+                if (set) { deps.field("externalEnvValue", value); }
+                else deps.field("externalEnvState", "unset");
+            }
+            if (!fs::exists(ext_root, ext_ec)) {
+                if (!ext_def.allow_missing) {
+                    error = "external input '" + ext_ref + "' path does not exist";
+                    return false;
+                }
+                deps.field("externalMissing", "1");
+            } else {
+                TaskDefinition ext_task;
+                if (ext_def.inputs.empty()) ext_task.inputs.push_back("**");
+                else ext_task.inputs = ext_def.inputs;
+                std::map<std::string, InputEntry> ext_entries;
+                std::string ext_error;
+                const fs::path base = fs::is_directory(ext_root, ext_ec) ? ext_root : ext_root.parent_path();
+                if (base != ext_root) {
+                    TaskDefinition single;
+                    single.inputs = {ext_root.filename().generic_string()};
+                    if (!collect_inputs(base, single, ext_entries, ext_error, {}, &file_hash_cache_)) {
+                        error = "cannot fingerprint toolchain external input '" + ext_ref + "': " + ext_error;
+                        return false;
+                    }
+                } else if (!collect_inputs(ext_root, ext_task, ext_entries, ext_error, {},
+                                           &file_hash_cache_)) {
+                    error = "cannot fingerprint toolchain external input '" + ext_ref + "': " + ext_error;
+                    return false;
+                }
+                for (const auto& item : ext_entries) {
+                    deps.field("externalPath", item.first);
+                    deps.field("externalType", item.second.type);
+                    deps.field_u64("externalMode", item.second.mode);
+                    if (item.second.type == "file") {
+                        deps.field_u64("externalSize", item.second.size);
+                        deps.field("externalSha", item.second.sha256);
+                    } else if (item.second.type == "symlink") {
+                        deps.field("externalLink", item.second.link_target);
+                        deps.field("externalSha", item.second.sha256);
+                    }
+                }
             }
         }
         const std::string dep_digest = deps.hex();
@@ -1387,6 +1476,20 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         DigestWriter ext("nift-external-input-v1");
         ext.field("name", ref);
         if (!def.portable) ext.field("path", external_root.generic_string());
+        {
+            std::vector<std::string> env_names = def.env_inputs;
+            std::sort(env_names.begin(), env_names.end());
+            for (const auto& name : env_names) {
+                std::string value;
+                bool set = false;
+                const auto declared = task.env.find(name);
+                if (declared != task.env.end()) { value = declared->second; set = true; }
+                else if (const char* env = std::getenv(name.c_str())) { value = env; set = true; }
+                ext.field("envName", name);
+                if (set) { ext.field("envState", "set"); ext.field("envValue", value); }
+                else ext.field("envState", "unset");
+            }
+        }
         if (entries.empty()) ext.field("empty", "1");
         for (const auto& item : entries) {
             ext.field("path", item.first);
