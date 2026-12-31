@@ -1,0 +1,15 @@
+{
+  "schema": "nift-campaign-cleanup-v1",
+  "owners": "nift-v426-r8",
+  "linodes": [
+    {"id": 115396770, "label": "nift-v426-r8-a", "type": "g6-dedicated-4", "created": "2026-12-31T15:50:41Z", "deleted": true},
+    {"id": 115396774, "label": "nift-v426-r8-b", "type": "g6-dedicated-4", "created": "2026-12-31T15:50:50Z", "deleted": true},
+    {"id": 115396777, "label": "nift-v426-r8-c", "type": "g6-dedicated-4", "created": "2026-12-31T15:50:53Z", "deleted": true},
+    {"id": 115396781, "label": "nift-v426-r8-d", "type": "g6-dedicated-4", "created": "2026-12-31T15:50:55Z", "deleted": true}
+  ],
+  "deletion_verification": "linode-cli list tag nift-v426-r8 returned [] after deletions",
+  "approx_cost_usd": 2.77,
+  "cost_basis": "4 x g6-dedicated-4 at $0.108/hour for ~6.42 hours (2026-12-31T15:50Z to 2026-12-31T22:16Z); no overage/transfer reported; rounded estimate.",
+  "other_campaigns_touched": false,
+  "local_cleanup": ["removed cern-full-a/cern-full-b copies", "removed v425 build-v3 verification tree", "removed /tmp campaign tarballs and measurement binaries", "removed temporary Linode bundles"]
+}

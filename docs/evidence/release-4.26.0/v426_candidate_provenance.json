@@ -1,0 +1,38 @@
+{
+  "archives": [],
+  "binaries": [
+    {
+      "bytes": 10969728,
+      "compiler_comment": "GCC: (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "max_glibc": "GLIBC_2.38",
+      "name": "nift",
+      "sha256": "01acbdced66cc2471247c17f895ec0d4a50d7a70582f16d1ac08c0337de94011",
+      "x86_isa_needed": "x86-64-baseline"
+    }
+  ],
+  "build_environment": {
+    "cc": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "cxx": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "env": {
+      "CC": null,
+      "CFLAGS": null,
+      "CPPFLAGS": null,
+      "CXX": null,
+      "CXXFLAGS": null,
+      "LDFLAGS": null,
+      "LDLIBS": null
+    },
+    "machine": "x86_64",
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+    "python": "3.14.4"
+  },
+  "git": {
+    "commit": "fe9e8351cbd159c086f857fc43b5dda6c27344e3",
+    "describe": "v4.25.0-14-gfe9e8351",
+    "status_porcelain": "?? scripts/release_provenance.py",
+    "tree": "ae516ff57c86cfcae6fdfa0cd9c65a06ab5caf5e"
+  },
+  "recorded_at": "2026-12-31T22:13:02Z",
+  "schema": "nift-release-provenance-v1",
+  "version": "4.26.0"
+}
