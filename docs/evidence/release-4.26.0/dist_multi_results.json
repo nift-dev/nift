@@ -1,0 +1,76 @@
+{
+  "capability_named_resource": {
+    "distributed": true,
+    "output_ok": true,
+    "rc": 0,
+    "status": "executed",
+    "wall_seconds": 0.875,
+    "worker": "w-cap-gpu"
+  },
+  "coordinator_restart_recovery": {
+    "distributed": true,
+    "output_ok": true,
+    "source": "distributed-worker",
+    "state_file": true,
+    "status": "executed",
+    "worker": "worker-r-b"
+  },
+  "meta": {
+    "candidate": "/root/final/nift",
+    "hosts": {
+      "a": "172.232.172.8",
+      "b": "172.238.33.10",
+      "c": "172.239.171.235",
+      "d": "172.238.35.233"
+    },
+    "timestamp": "2026-12-31T22:01:25Z"
+  },
+  "scaling": {
+    "1": {
+      "all_distributed": true,
+      "outputs_restored": true,
+      "rc": 0,
+      "status": "ok",
+      "tasks": 3,
+      "wall_seconds": 7.173,
+      "workers_started": "1",
+      "workers_used": [
+        "w-b"
+      ]
+    },
+    "2": {
+      "all_distributed": true,
+      "outputs_restored": true,
+      "rc": 0,
+      "status": "ok",
+      "tasks": 3,
+      "wall_seconds": 5.095,
+      "workers_started": "2",
+      "workers_used": [
+        "w-b",
+        "w-c"
+      ]
+    },
+    "3": {
+      "all_distributed": true,
+      "outputs_restored": true,
+      "rc": 0,
+      "status": "ok",
+      "tasks": 3,
+      "wall_seconds": 4.199,
+      "workers_started": "3",
+      "workers_used": [
+        "w-b",
+        "w-c",
+        "w-d"
+      ]
+    }
+  },
+  "worker_failure_recovery": {
+    "distributed": true,
+    "output_ok": true,
+    "source": "distributed-worker",
+    "status": "executed",
+    "worker": "worker-fail-c"
+  }
+}

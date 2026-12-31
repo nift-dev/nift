@@ -1,0 +1,243 @@
+{
+  "dispatch": {
+    "sh": {
+      "a": {
+        "ci95_half_ms": 0.0712,
+        "ci95_half_pct": 4.557,
+        "max_ms": 1.9589,
+        "mean_ms": 1.562,
+        "median_ms": 1.5664,
+        "min_ms": 1.3593,
+        "n": 20,
+        "sd_ms": 0.1624
+      }
+    }
+  },
+  "meta": {
+    "dispatch_blocks": 8,
+    "methodology": "Paired ABBA blocks for dispatch; cold/unchanged scaling runs use single cold RSS-measured execution and median of 3 unchanged runs; workflow scenarios are sequential demonstrations distinct from repeated statistical benchmarks. Nift/tool ratios use per-block paired ratios.",
+    "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+    "platform": "Linux x86_64",
+    "timestamp": "2026-12-31T22:08:19Z",
+    "tool_versions": {
+      "bazel": "unavailable",
+      "bun": "unavailable",
+      "just": "just 1.40.0",
+      "make": "GNU Make 4.4.1",
+      "nift": "Nift v4.26.0",
+      "ninja": "1.12.1",
+      "nx": "- Local: Not found - Global: v20.8.2",
+      "task": "unavailable",
+      "turbo": "2.5.6"
+    }
+  },
+  "scaling": {
+    "nift": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 8228,
+          "seconds": 0.1542,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0322
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.2134,
+            "ci95_half_pct": 1.321,
+            "max_ms": 16.3662,
+            "mean_ms": 16.1571,
+            "median_ms": 16.1051,
+            "min_ms": 16.0,
+            "n": 3,
+            "sd_ms": 0.1886
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-final-nift/scale_nift_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 13104,
+          "seconds": 1.3634,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0652
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.6824,
+            "ci95_half_pct": 1.05,
+            "max_ms": 65.3646,
+            "mean_ms": 64.9608,
+            "median_ms": 65.2502,
+            "min_ms": 64.2676,
+            "n": 3,
+            "sd_ms": 0.603
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-final-nift/scale_nift_1000"
+      },
+      "10000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 68528,
+          "seconds": 17.6838,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.5163
+        },
+        "unchanged": {
+          "rcs": [
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.0,
+            "ci95_half_pct": 0.0,
+            "max_ms": 516.055,
+            "mean_ms": 516.055,
+            "median_ms": 516.055,
+            "min_ms": 516.055,
+            "n": 1,
+            "sd_ms": 0.0
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-final-nift/scale_nift_10000"
+      }
+    }
+  },
+  "workflows": {
+    "nift": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0164
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0036
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.016
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0042
+        }
+      },
+      "branch_worktree": {
+        "base_first": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.0328
+        },
+        "branch_switch_back": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.0085
+        },
+        "feature_first": {
+          "output": "B",
+          "rc": 0,
+          "seconds": 0.0329
+        },
+        "fresh_worktree": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.0084
+        }
+      },
+      "concurrent_4": {
+        "executions": 1,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.4716
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "rc": 1,
+          "seconds": 0.0273
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 2,
+          "prereq_reused": true,
+          "rc": 0,
+          "seconds": 0.0166
+        }
+      },
+      "large_artifact_8mib": {
+        "change_b": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0324
+        },
+        "cold_a": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0326
+        },
+        "restore_a": {
+          "bytes": 8388608,
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0326
+        }
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0078
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0079
+        }
+      }
+    }
+  }
+}

@@ -26,6 +26,7 @@ import sys
 import time
 
 TOOL_VERSIONS = {}
+SELECTED_TOOLS = None
 BUN = shutil.which("bun")
 BUN_VERSION = ""
 
@@ -281,6 +282,7 @@ def bench_dispatch(workdir, nift, node_modules, blocks):
     results["sh"] = {"a": summarize([
         run_once(sh_cmd, sh_root)[1] for _ in range(max(20, blocks * 2))])}
     for tool in ("make", "ninja", "just", "task", "turbo", "nx", "bazel"):
+        if SELECTED_TOOLS and tool not in SELECTED_TOOLS: continue
         root, cmd, env = dispatch_fixture(workdir, tool, nift, node_modules)
         if not (shutil.which(cmd[0]) or pathlib.Path(cmd[0]).exists()):
             results[tool] = {"skipped": "tool unavailable"}
@@ -455,6 +457,7 @@ def bench_scaling(workdir, nift, node_modules, scales, jobs=4):
         "turbo": {100, 1000}, "nx": {100, 1000}, "bazel": {100},
     }
     for tool in ("nift", "make", "ninja", "just", "task", "turbo", "nx", "bazel"):
+        if SELECTED_TOOLS and tool not in SELECTED_TOOLS: continue
         results[tool] = {}
         if not available.get(tool):
             results[tool]["skipped"] = "tool unavailable"
@@ -1135,6 +1138,7 @@ def scenario_branch_worktree(workdir, tool, nift, node_modules):
 
 def bench_workflows(workdir, nift, node_modules):
     tools = ["nift", "turbo", "nx", "bazel", "task", "make", "ninja", "just"]
+    if SELECTED_TOOLS: tools = [t for t in tools if t in SELECTED_TOOLS]
     results = {}
     for tool in tools:
         if tool not in ("nift",):
@@ -1180,7 +1184,10 @@ def main():
     parser.add_argument("--dispatch-blocks", type=int, default=60)
     parser.add_argument("--scales", default="100,1000,10000")
     parser.add_argument("--sections", default="dispatch,scaling,workflows")
+    parser.add_argument("--tools", default="")
     args = parser.parse_args()
+    global SELECTED_TOOLS
+    SELECTED_TOOLS = {t.strip() for t in args.tools.split(",") if t.strip()} or None
     nift = os.path.abspath(args.nift)
     workdir = pathlib.Path(args.workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)

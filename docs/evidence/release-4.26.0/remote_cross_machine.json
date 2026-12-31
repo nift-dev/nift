@@ -1,0 +1,37 @@
+{
+  "publish_B": {
+    "bytes_uploaded": 88890,
+    "rc": 0,
+    "remote_cache": {
+      "bytes_downloaded": 0,
+      "bytes_uploaded": 88890,
+      "conflicts": 0,
+      "errors": 0,
+      "manifest_hits": 0,
+      "namespace": "bench",
+      "objects_downloaded": 0,
+      "objects_uploaded": 20000
+    },
+    "status": "executed",
+    "wall_seconds": 9.96
+  },
+  "restore_C": {
+    "bytes_downloaded": 88890,
+    "rc": 0,
+    "remote_cache": {
+      "bytes_downloaded": 88890,
+      "bytes_uploaded": 0,
+      "conflicts": 0,
+      "errors": 0,
+      "manifest_hits": 1,
+      "namespace": "bench",
+      "objects_downloaded": 20000,
+      "objects_uploaded": 0
+    },
+    "source": "remote",
+    "status": "cache-hit",
+    "wall_seconds": 7.293
+  },
+  "restored_files": 20000,
+  "restored_tree_sha256": "ef2df855e74b820bad997221082a5f5c017fb7813a9c31a4db9d48229882cb44"
+}

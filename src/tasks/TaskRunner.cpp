@@ -6651,6 +6651,25 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         }
     };
 
+    std::vector<long long> node_score(static_cast<std::size_t>(node_count), 0);
+    for (int i = 0; i < node_count; ++i) {
+        const auto& def = *graph.nodes[static_cast<std::size_t>(i)].definition;
+        const long long hint = duration_hints.count(def.name) ? duration_hints.at(def.name) : 0;
+        node_score[static_cast<std::size_t>(i)] = hint * 1000000 +
+            def.resources.memory_mb * 10000 +
+            static_cast<long long>(def.resources.cpu) * 1000 +
+            static_cast<long long>(critical_depth[static_cast<std::size_t>(i)]);
+    }
+    auto ready_less = [&](int a, int b) {
+        const long long sa = node_score[static_cast<std::size_t>(a)];
+        const long long sb = node_score[static_cast<std::size_t>(b)];
+        if (sa != sb) return sa < sb;
+        return a < b;
+    };
+    auto push_ready = [&](int idx) {
+        ready_queue.push_back(idx);
+        std::push_heap(ready_queue.begin(), ready_queue.end(), ready_less);
+    };
     {
         std::lock_guard<std::mutex> lock(mutex);
         for (int i = 0; i < node_count; ++i) {
@@ -6660,6 +6679,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 ready_queue.push_back(i);
             }
         }
+        std::make_heap(ready_queue.begin(), ready_queue.end(), ready_less);
     }
 
     const Clock::time_point run_start = Clock::now();
@@ -6714,7 +6734,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                     if (dep.remaining == 0 && !dep.dep_failed && dep.state == 0) {
                         dep.state = 1;
                         dep.ready_time = Clock::now();
-                        ready_queue.push_back(dep_idx);
+                        push_ready(dep_idx);
                     }
                 }
             } else if (rt.report.status == "cancelled") {
@@ -6730,58 +6750,50 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         if (build_cancel::requested()) cancelled_state = true;
 
         if (!cancelled_state && !fail_fast_stop) {
-            for (auto it = ready_queue.begin(); it != ready_queue.end();) {
-                if (runtime[static_cast<std::size_t>(*it)].state != 1)
-                    it = ready_queue.erase(it);
-                else
-                    ++it;
-            }
             while (running < workers && !ready_queue.empty()) {
-                std::size_t best_position = ready_queue.size();
-                long long best_score = std::numeric_limits<long long>::min();
-                for (std::size_t position = 0; position < ready_queue.size(); ++position) {
-                    const int idx = ready_queue[position];
+                int chosen = -1;
+                std::vector<int> deferred;
+                while (!ready_queue.empty()) {
+                    std::pop_heap(ready_queue.begin(), ready_queue.end(), ready_less);
+                    const int idx = ready_queue.back();
+                    ready_queue.pop_back();
+                    if (runtime[static_cast<std::size_t>(idx)].state != 1) continue;
                     const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
                     const int cpu = def.resources.cpu;
                     const long long memory = def.resources.memory_mb;
                     const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
                     const bool memory_ok = memory_budget <= 0 ||
                                            used_memory + memory <= memory_budget || running == 0;
-                    if (!cpu_ok || !memory_ok) continue;
                     bool named_ok = true;
-                    for (const auto& name : def.exclusive_resources) {
-                        const auto cap = named_capacity.find(name);
-                        const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
-                        if (capacity < 1 || active_exclusive.count(name) || (used_named[name] > 0)) {
-                            named_ok = false;
-                            break;
-                        }
-                    }
-                    if (named_ok) {
-                        for (const auto& item : def.resources.named) {
-                            if (active_exclusive.count(item.first)) { named_ok = false; break; }
-                            const auto cap = named_capacity.find(item.first);
-                            const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
-                            if (used_named[item.first] + item.second > capacity) {
+                    if (cpu_ok && memory_ok) {
+                        for (const auto& name : def.exclusive_resources) {
+                            const auto cap = named_capacity.find(name);
+                            const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
+                            if (capacity < 1 || active_exclusive.count(name) || (used_named[name] > 0)) {
                                 named_ok = false;
                                 break;
                             }
                         }
+                        if (named_ok) {
+                            for (const auto& item : def.resources.named) {
+                                if (active_exclusive.count(item.first)) { named_ok = false; break; }
+                                const auto cap = named_capacity.find(item.first);
+                                const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
+                                if (used_named[item.first] + item.second > capacity) {
+                                    named_ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        named_ok = false;
                     }
-                    if (!named_ok) continue;
-                    const long long hint = duration_hints.count(def.name) ? duration_hints.at(def.name) : 0;
-                    const long long score = hint * 1000000 +
-                        def.resources.memory_mb * 10000 +
-                        static_cast<long long>(def.resources.cpu) * 1000 +
-                        static_cast<long long>(critical_depth[static_cast<std::size_t>(idx)]);
-                    if (best_position == ready_queue.size() || score > best_score) {
-                        best_position = position;
-                        best_score = score;
-                    }
+                    if (named_ok) { chosen = idx; break; }
+                    deferred.push_back(idx);
                 }
-                if (best_position == ready_queue.size()) break;
-                const int idx = ready_queue[best_position];
-                ready_queue.erase(ready_queue.begin() + static_cast<std::ptrdiff_t>(best_position));
+                for (int idx : deferred) push_ready(idx);
+                if (chosen < 0) break;
+                const int idx = chosen;
                 auto& rt = runtime[static_cast<std::size_t>(idx)];
                 const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
                 rt.state = 2;
@@ -6812,7 +6824,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                     if (rt.state == 0 && rt.remaining == 0 && !rt.dep_failed) {
                         rt.state = 1;
                         rt.ready_time = Clock::now();
-                        ready_queue.push_back(i);
+                        push_ready(i);
                         any_ready = true;
                     }
                 }

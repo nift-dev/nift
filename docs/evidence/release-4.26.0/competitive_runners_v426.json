@@ -1,0 +1,1508 @@
+{
+  "dispatch": {
+    "bazel": {
+      "skipped": "tool unavailable"
+    },
+    "just": {
+      "a": {
+        "ci95_half_ms": 0.1115,
+        "ci95_half_pct": 1.319,
+        "max_ms": 8.8696,
+        "mean_ms": 8.4526,
+        "median_ms": 8.4706,
+        "min_ms": 8.0553,
+        "n": 16,
+        "sd_ms": 0.2274
+      },
+      "a_over_b_ratio_of_means": 0.9961,
+      "b": {
+        "ci95_half_ms": 0.149,
+        "ci95_half_pct": 1.756,
+        "max_ms": 9.2478,
+        "mean_ms": 8.4855,
+        "median_ms": 8.4893,
+        "min_ms": 8.0696,
+        "n": 16,
+        "sd_ms": 0.3041
+      },
+      "nift_mean_ms": 8.4526,
+      "nift_over_tool_ratio_of_means": 0.9961,
+      "paired_block_ratio": {
+        "ci95_half_ms": 18.0716,
+        "ci95_half_pct": 1.813,
+        "max_ms": 1039.5992,
+        "mean_ms": 996.6439,
+        "median_ms": 997.7036,
+        "min_ms": 958.6113,
+        "n": 8,
+        "sd_ms": 26.0787
+      },
+      "paired_ratio_ci95_pct": 1.813,
+      "precision_within_3pct": true,
+      "raw_a_ms": [
+        8.3436,
+        8.4844,
+        8.3535,
+        8.8628,
+        8.5612,
+        8.5395,
+        8.0553,
+        8.4703,
+        8.4709,
+        8.2968,
+        8.1234,
+        8.4966,
+        8.8696,
+        8.4216,
+        8.2249,
+        8.6669
+      ],
+      "raw_b_ms": [
+        8.0813,
+        8.1057,
+        8.7788,
+        8.2844,
+        8.5912,
+        9.2478,
+        8.3294,
+        8.6429,
+        8.0696,
+        8.5048,
+        8.4521,
+        8.4738,
+        8.548,
+        8.5338,
+        8.3178,
+        8.8062
+      ],
+      "raw_block_ratios": [
+        1.039599,
+        1.008971,
+        0.958611,
+        0.973683,
+        1.01166,
+        0.981932,
+        1.012258,
+        0.986437
+      ],
+      "tool_mean_ms": 8.4855
+    },
+    "make": {
+      "a": {
+        "ci95_half_ms": 1.6942,
+        "ci95_half_pct": 17.336,
+        "max_ms": 16.9908,
+        "mean_ms": 9.7732,
+        "median_ms": 8.3278,
+        "min_ms": 7.6452,
+        "n": 16,
+        "sd_ms": 3.4576
+      },
+      "a_over_b_ratio_of_means": 0.7837,
+      "b": {
+        "ci95_half_ms": 2.1948,
+        "ci95_half_pct": 17.6,
+        "max_ms": 17.5162,
+        "mean_ms": 12.4709,
+        "median_ms": 12.402,
+        "min_ms": 7.7971,
+        "n": 16,
+        "sd_ms": 4.4793
+      },
+      "nift_mean_ms": 9.7732,
+      "nift_over_tool_ratio_of_means": 0.7837,
+      "paired_block_ratio": {
+        "ci95_half_ms": 137.777,
+        "ci95_half_pct": 16.641,
+        "max_ms": 1007.3737,
+        "mean_ms": 827.9416,
+        "median_ms": 862.9704,
+        "min_ms": 486.0525,
+        "n": 8,
+        "sd_ms": 198.8225
+      },
+      "paired_ratio_ci95_pct": 16.641,
+      "precision_within_3pct": false,
+      "raw_a_ms": [
+        8.0448,
+        8.3305,
+        8.2733,
+        8.3251,
+        8.4617,
+        7.7676,
+        7.6452,
+        8.1039,
+        8.3355,
+        7.8002,
+        7.8839,
+        16.6448,
+        16.9908,
+        8.8763,
+        8.3852,
+        16.5024
+      ],
+      "raw_b_ms": [
+        8.1083,
+        8.2573,
+        8.2355,
+        16.4431,
+        8.6672,
+        7.7971,
+        16.2652,
+        16.1367,
+        8.105,
+        7.9126,
+        8.1603,
+        16.275,
+        17.4292,
+        17.5162,
+        16.7375,
+        17.4879
+      ],
+      "raw_block_ratios": [
+        1.000593,
+        0.672582,
+        0.985728,
+        0.486053,
+        1.007374,
+        1.003825,
+        0.740213,
+        0.727167
+      ],
+      "tool_mean_ms": 12.4709
+    },
+    "ninja": {
+      "a": {
+        "ci95_half_ms": 0.1347,
+        "ci95_half_pct": 1.612,
+        "max_ms": 8.7759,
+        "mean_ms": 8.3526,
+        "median_ms": 8.324,
+        "min_ms": 7.8863,
+        "n": 16,
+        "sd_ms": 0.2748
+      },
+      "a_over_b_ratio_of_means": 1.0942,
+      "b": {
+        "ci95_half_ms": 0.8782,
+        "ci95_half_pct": 11.504,
+        "max_ms": 8.8855,
+        "mean_ms": 7.6338,
+        "median_ms": 8.3509,
+        "min_ms": 3.8706,
+        "n": 16,
+        "sd_ms": 1.7922
+      },
+      "nift_mean_ms": 8.3526,
+      "nift_over_tool_ratio_of_means": 1.0942,
+      "paired_block_ratio": {
+        "ci95_half_ms": 242.4021,
+        "ci95_half_pct": 20.888,
+        "max_ms": 1962.4883,
+        "mean_ms": 1160.5016,
+        "median_ms": 1004.8382,
+        "min_ms": 953.4794,
+        "n": 8,
+        "sd_ms": 349.8044
+      },
+      "paired_ratio_ci95_pct": 20.888,
+      "precision_within_3pct": false,
+      "raw_a_ms": [
+        8.1381,
+        7.8863,
+        8.4996,
+        7.9747,
+        8.3068,
+        8.7291,
+        8.3508,
+        8.3804,
+        8.2589,
+        8.2363,
+        8.7254,
+        8.1593,
+        8.7759,
+        8.1503,
+        8.7288,
+        8.3412
+      ],
+      "raw_b_ms": [
+        4.2948,
+        3.8706,
+        3.976,
+        8.0908,
+        8.4422,
+        8.341,
+        8.3433,
+        8.4048,
+        8.746,
+        8.5539,
+        8.2411,
+        8.721,
+        8.3403,
+        8.8855,
+        8.3585,
+        8.531
+      ],
+      "raw_block_ratios": [
+        1.962488,
+        1.36526,
+        1.015055,
+        0.998996,
+        0.953479,
+        0.995441,
+        0.982612,
+        1.01068
+      ],
+      "tool_mean_ms": 7.6338
+    },
+    "nx": {
+      "a": {
+        "ci95_half_ms": 1.2992,
+        "ci95_half_pct": 13.881,
+        "max_ms": 18.1377,
+        "mean_ms": 9.3597,
+        "median_ms": 9.0385,
+        "min_ms": 4.5335,
+        "n": 16,
+        "sd_ms": 2.6515
+      },
+      "a_over_b_ratio_of_means": 0.0302,
+      "b": {
+        "ci95_half_ms": 8.5345,
+        "ci95_half_pct": 2.754,
+        "max_ms": 317.4432,
+        "mean_ms": 309.8756,
+        "median_ms": 315.9481,
+        "min_ms": 265.0512,
+        "n": 16,
+        "sd_ms": 17.4174
+      },
+      "nift_mean_ms": 9.3597,
+      "nift_over_tool_ratio_of_means": 0.0302,
+      "paired_block_ratio": {
+        "ci95_half_ms": 3.9407,
+        "ci95_half_pct": 13.039,
+        "max_ms": 42.0457,
+        "mean_ms": 30.2234,
+        "median_ms": 29.6826,
+        "min_ms": 21.2471,
+        "n": 8,
+        "sd_ms": 5.6868
+      },
+      "paired_ratio_ci95_pct": 13.039,
+      "precision_within_3pct": false,
+      "raw_a_ms": [
+        9.5143,
+        9.6268,
+        8.3475,
+        8.2736,
+        8.4749,
+        18.1377,
+        9.2084,
+        9.6403,
+        8.5461,
+        9.5504,
+        8.8387,
+        9.8887,
+        8.7345,
+        9.5718,
+        8.8685,
+        4.5335
+      ],
+      "raw_b_ms": [
+        316.2517,
+        317.0768,
+        265.0512,
+        265.5244,
+        315.7793,
+        317.164,
+        316.1193,
+        315.796,
+        316.0303,
+        316.9713,
+        316.5844,
+        317.4432,
+        315.5832,
+        315.8659,
+        315.542,
+        315.227
+      ],
+      "raw_block_ratios": [
+        0.030223,
+        0.031327,
+        0.042046,
+        0.029828,
+        0.028588,
+        0.029537,
+        0.028991,
+        0.021247
+      ],
+      "tool_mean_ms": 309.8756
+    },
+    "sh": {
+      "a": {
+        "ci95_half_ms": 0.1014,
+        "ci95_half_pct": 6.009,
+        "max_ms": 2.3134,
+        "mean_ms": 1.6869,
+        "median_ms": 1.5822,
+        "min_ms": 1.3804,
+        "n": 20,
+        "sd_ms": 0.2313
+      }
+    },
+    "task": {
+      "skipped": "tool unavailable"
+    },
+    "turbo": {
+      "a": {
+        "ci95_half_ms": 1.0172,
+        "ci95_half_pct": 11.294,
+        "max_ms": 16.7406,
+        "mean_ms": 9.0068,
+        "median_ms": 8.4851,
+        "min_ms": 8.02,
+        "n": 16,
+        "sd_ms": 2.0759
+      },
+      "a_over_b_ratio_of_means": 0.0215,
+      "b": {
+        "ci95_half_ms": 6.1406,
+        "ci95_half_pct": 1.464,
+        "max_ms": 466.3531,
+        "mean_ms": 419.3793,
+        "median_ms": 416.4196,
+        "min_ms": 415.4697,
+        "n": 16,
+        "sd_ms": 12.5318
+      },
+      "nift_mean_ms": 9.0068,
+      "nift_over_tool_ratio_of_means": 0.0215,
+      "paired_block_ratio": {
+        "ci95_half_ms": 2.5402,
+        "ci95_half_pct": 11.82,
+        "max_ms": 30.4834,
+        "mean_ms": 21.4911,
+        "median_ms": 20.3334,
+        "min_ms": 19.3113,
+        "n": 8,
+        "sd_ms": 3.6657
+      },
+      "paired_ratio_ci95_pct": 11.82,
+      "precision_within_3pct": false,
+      "raw_a_ms": [
+        16.7406,
+        8.6677,
+        8.3142,
+        8.4142,
+        8.2314,
+        8.7978,
+        8.6077,
+        8.5781,
+        8.3788,
+        8.5917,
+        8.4139,
+        8.4706,
+        8.4996,
+        8.02,
+        8.3299,
+        9.0521
+      ],
+      "raw_b_ms": [
+        416.7156,
+        416.7989,
+        416.4419,
+        416.5328,
+        466.3531,
+        415.4697,
+        416.0493,
+        416.4053,
+        415.9285,
+        416.6089,
+        416.4339,
+        416.0199,
+        416.4555,
+        415.9853,
+        416.172,
+        415.6977
+      ],
+      "raw_block_ratios": [
+        0.030483,
+        0.020083,
+        0.019311,
+        0.020645,
+        0.020384,
+        0.020283,
+        0.019845,
+        0.020895
+      ],
+      "tool_mean_ms": 419.3793
+    }
+  },
+  "meta": {
+    "dispatch_blocks": 8,
+    "methodology": "Paired ABBA blocks for dispatch; cold/unchanged scaling runs use single cold RSS-measured execution and median of 3 unchanged runs; workflow scenarios are sequential demonstrations distinct from repeated statistical benchmarks. Nift/tool ratios use per-block paired ratios.",
+    "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+    "platform": "Linux x86_64",
+    "timestamp": "2026-12-31T20:42:34Z",
+    "tool_versions": {
+      "bazel": "unavailable",
+      "bun": "unavailable",
+      "just": "just 1.40.0",
+      "make": "GNU Make 4.4.1",
+      "nift": "Nift v4.26.0",
+      "ninja": "1.12.1",
+      "nx": "- Local: Not found - Global: v20.8.2",
+      "task": "unavailable",
+      "turbo": "2.5.6"
+    }
+  },
+  "scaling": {
+    "bazel": {
+      "skipped": "tool unavailable"
+    },
+    "just": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 3192,
+          "seconds": 0.15,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.1649
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.3855,
+            "ci95_half_pct": 0.234,
+            "max_ms": 165.0212,
+            "mean_ms": 164.7383,
+            "median_ms": 164.8333,
+            "min_ms": 164.3602,
+            "n": 3,
+            "sd_ms": 0.3406
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_just_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 5048,
+          "seconds": 1.419,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 1.5714
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 113.5722,
+            "ci95_half_pct": 7.238,
+            "max_ms": 1669.0231,
+            "mean_ms": 1569.0413,
+            "median_ms": 1569.8009,
+            "min_ms": 1468.3,
+            "n": 3,
+            "sd_ms": 100.3637
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_just_1000"
+      },
+      "10000": {
+        "not_applicable": "model/scale not benchmarked"
+      }
+    },
+    "make": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 2700,
+          "seconds": 0.0389,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0163
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.3533,
+            "ci95_half_pct": 2.173,
+            "max_ms": 16.5111,
+            "mean_ms": 16.2603,
+            "median_ms": 16.3594,
+            "min_ms": 15.9106,
+            "n": 3,
+            "sd_ms": 0.3122
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_make_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 8956,
+          "seconds": 0.6993,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.165
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 33.4316,
+            "ci95_half_pct": 22.518,
+            "max_ms": 165.5373,
+            "mean_ms": 148.4665,
+            "median_ms": 165.5096,
+            "min_ms": 114.3526,
+            "n": 3,
+            "sd_ms": 29.5435
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_make_1000"
+      },
+      "10000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 63964,
+          "seconds": 43.2258,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 1.9208
+        },
+        "unchanged": {
+          "rcs": [
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.0,
+            "ci95_half_pct": 0.0,
+            "max_ms": 2071.1049,
+            "mean_ms": 2071.1049,
+            "median_ms": 2071.1049,
+            "min_ms": 2071.1049,
+            "n": 1,
+            "sd_ms": 0.0
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_make_10000"
+      }
+    },
+    "nift": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 8196,
+          "seconds": 0.1551,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0324
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.1916,
+            "ci95_half_pct": 1.198,
+            "max_ms": 16.1307,
+            "mean_ms": 15.9961,
+            "median_ms": 16.0515,
+            "min_ms": 15.806,
+            "n": 3,
+            "sd_ms": 0.1693
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_nift_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 13136,
+          "seconds": 1.3574,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.1646
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.1746,
+            "ci95_half_pct": 0.106,
+            "max_ms": 164.7738,
+            "mean_ms": 164.6373,
+            "median_ms": 164.6682,
+            "min_ms": 164.4699,
+            "n": 3,
+            "sd_ms": 0.1543
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_nift_1000"
+      },
+      "10000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 67884,
+          "seconds": 19.2614,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 17.9288
+        },
+        "unchanged": {
+          "rcs": [
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.0,
+            "ci95_half_pct": 0.0,
+            "max_ms": 18026.8983,
+            "mean_ms": 18026.8983,
+            "median_ms": 18026.8983,
+            "min_ms": 18026.8983,
+            "n": 1,
+            "sd_ms": 0.0
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_nift_10000"
+      }
+    },
+    "ninja": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 4272,
+          "seconds": 0.041,
+          "stderr_tail": "",
+          "stdout_tail": " src/in_90 out/t_90\n[92/100] cp src/in_91 out/t_91\n[93/100] cp src/in_92 out/t_92\n[94/100] cp src/in_93 out/t_93\n[95/100] cp src/in_94 out/t_94\n[96/100] cp src/in_95 out/t_95\n[97/100] cp src/in_96 out/t_96\n[98/100] cp src/in_97 out/t_97\n[99/100] cp src/in_98 out/t_98\n[100/100] cp src/in_99 out/t_99\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0077
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.0843,
+            "ci95_half_pct": 2.354,
+            "max_ms": 3.6603,
+            "mean_ms": 3.5813,
+            "median_ms": 3.5714,
+            "min_ms": 3.5123,
+            "n": 3,
+            "sd_ms": 0.0745
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_ninja_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 5196,
+          "seconds": 0.3683,
+          "stderr_tail": "",
+          "stdout_tail": "c/in_991 out/t_991\n[993/1000] cp src/in_992 out/t_992\n[994/1000] cp src/in_993 out/t_993\n[995/1000] cp src/in_994 out/t_994\n[996/1000] cp src/in_995 out/t_995\n[997/1000] cp src/in_996 out/t_996\n[998/1000] cp src/in_997 out/t_997\n[999/1000] cp src/in_998 out/t_998\n[1000/1000] cp src/in_999 out/t_999\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0162
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.1353,
+            "ci95_half_pct": 1.735,
+            "max_ms": 7.8732,
+            "mean_ms": 7.7997,
+            "median_ms": 7.8642,
+            "min_ms": 7.6617,
+            "n": 3,
+            "sd_ms": 0.1196
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_ninja_1000"
+      },
+      "10000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 13036,
+          "seconds": 3.7047,
+          "stderr_tail": "",
+          "stdout_tail": "cp src/in_9992 out/t_9992\n[9994/10000] cp src/in_9993 out/t_9993\n[9995/10000] cp src/in_9994 out/t_9994\n[9996/10000] cp src/in_9995 out/t_9995\n[9997/10000] cp src/in_9996 out/t_9996\n[9998/10000] cp src/in_9997 out/t_9997\n[9999/10000] cp src/in_9998 out/t_9998\n[10000/10000] cp src/in_9999 out/t_9999\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.0654
+        },
+        "unchanged": {
+          "rcs": [
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.0,
+            "ci95_half_pct": 0.0,
+            "max_ms": 64.3181,
+            "mean_ms": 64.3181,
+            "median_ms": 64.3181,
+            "min_ms": 64.3181,
+            "n": 1,
+            "sd_ms": 0.0
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_ninja_10000"
+      }
+    },
+    "nx": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 110640,
+          "seconds": 0.9897,
+          "stderr_tail": "",
+          "stdout_tail": "c/in out/out\n\n\n> nx run p2:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p4:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p6:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p8:build\n\n> mkdir -p out && cp src/in out/out\n\n\n\n\n NX   Successfully ran target build for 100 projects\n\n\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.7185
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 32.6486,
+            "ci95_half_pct": 5.023,
+            "max_ms": 666.7201,
+            "mean_ms": 650.019,
+            "median_ms": 666.6328,
+            "min_ms": 616.7042,
+            "n": 3,
+            "sd_ms": 28.8515
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_nx_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 158296,
+          "seconds": 7.313,
+          "stderr_tail": "",
+          "stdout_tail": "/in out/out\n\n\n> nx run p2:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p4:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p6:build\n\n> mkdir -p out && cp src/in out/out\n\n\n> nx run p8:build\n\n> mkdir -p out && cp src/in out/out\n\n\n\n\n NX   Successfully ran target build for 1000 projects\n\n\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 3.0746
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 204.9907,
+            "ci95_half_pct": 6.355,
+            "max_ms": 3426.9975,
+            "mean_ms": 3225.7755,
+            "median_ms": 3174.6381,
+            "min_ms": 3075.6908,
+            "n": 3,
+            "sd_ms": 181.1501
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_nx_1000"
+      },
+      "10000": {
+        "not_applicable": "model/scale not benchmarked"
+      }
+    },
+    "task": {
+      "skipped": "tool unavailable"
+    },
+    "turbo": {
+      "100": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 96568,
+          "seconds": 9.3944,
+          "stderr_tail": "v426-work/bench-tmp/comp-v426/scale_turbo_100/package-lock.json. Turborepo will still function, but some features may not be available:\n   x Could not resolve workspaces.\n  `-> Lockfile not found at /home/nick/Repositories/nift/v426-work/bench-tmp/\n      comp-v426/scale_turbo_100/package-lock.json\n\n",
+          "stdout_tail": " p71, p72, p73, p74, p75, p76, p77, p78, p79, p8, p80, p81, p82, p83, p84, p85, p86, p87, p88, p89, p9, p90, p91, p92, p93, p94, p95, p96, p97, p98, p99\n\u2022 Running build in 100 packages\n\u2022 Remote caching disabled\n\n Tasks:    100 successful, 100 total\nCached:    0 cached, 100 total\n  Time:    9.282s \n\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 0.5665
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 0.6052,
+            "ci95_half_pct": 0.192,
+            "max_ms": 316.2456,
+            "mean_ms": 315.7584,
+            "median_ms": 315.8436,
+            "min_ms": 315.1862,
+            "n": 3,
+            "sd_ms": 0.5348
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_turbo_100"
+      },
+      "1000": {
+        "cold": {
+          "rc": 0,
+          "rss_kib": 124420,
+          "seconds": 152.2813,
+          "stderr_tail": "26-work/bench-tmp/comp-v426/scale_turbo_1000/package-lock.json. Turborepo will still function, but some features may not be available:\n   x Could not resolve workspaces.\n  `-> Lockfile not found at /home/nick/Repositories/nift/v426-work/bench-tmp/\n      comp-v426/scale_turbo_1000/package-lock.json\n\n",
+          "stdout_tail": "977, p978, p979, p98, p980, p981, p982, p983, p984, p985, p986, p987, p988, p989, p99, p990, p991, p992, p993, p994, p995, p996, p997, p998, p999\n\u2022 Running build in 1000 packages\n\u2022 Remote caching disabled\n\n Tasks:    1000 successful, 1000 total\nCached:    0 cached, 1000 total\n  Time:    2m32.154s \n\n"
+        },
+        "job_limit": 4,
+        "single_change": {
+          "output_updated": true,
+          "rc": 0,
+          "seconds": 1.8705
+        },
+        "unchanged": {
+          "rcs": [
+            0,
+            0,
+            0
+          ],
+          "summary": {
+            "ci95_half_ms": 33.1842,
+            "ci95_half_pct": 1.857,
+            "max_ms": 1820.8497,
+            "mean_ms": 1786.9903,
+            "median_ms": 1770.3862,
+            "min_ms": 1769.735,
+            "n": 3,
+            "sd_ms": 29.3249
+          }
+        },
+        "workdir": "/home/nick/Repositories/nift/v426-work/bench-tmp/comp-v426/scale_turbo_1000"
+      },
+      "10000": {
+        "not_applicable": "model/scale not benchmarked"
+      }
+    }
+  },
+  "workflows": {
+    "bazel": {
+      "skipped": "tool unavailable"
+    },
+    "just": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0168
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 4,
+          "seconds": 0.0165
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 3,
+          "seconds": 0.0166
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0163
+        }
+      },
+      "branch_worktree": {
+        "not_applicable": "no shared content-addressed cache across worktrees"
+      },
+      "concurrent_4": {
+        "executions": 4,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.4694
+      },
+      "failure_recovery": {
+        "not_applicable": "no failure-recovery fixture for just"
+      },
+      "large_artifact_8mib": {
+        "not_applicable": "no content-addressed artifact restore cache"
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0045
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0039
+        }
+      }
+    },
+    "make": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0167
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 3,
+          "seconds": 0.0172
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0176
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0046
+        }
+      },
+      "branch_worktree": {
+        "not_applicable": "no shared content-addressed cache across worktrees"
+      },
+      "concurrent_4": {
+        "executions": 4,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.4705
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 1,
+          "check_runs": 0,
+          "rc": 2,
+          "seconds": 0.0172
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "prereq_reused": true,
+          "rc": 0,
+          "seconds": 0.0073
+        }
+      },
+      "large_artifact_8mib": {
+        "not_applicable": "no content-addressed artifact restore cache"
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0088
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0083
+        }
+      }
+    },
+    "nift": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0165
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0085
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0159
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0037
+        }
+      },
+      "branch_worktree": {
+        "base_first": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.0162
+        },
+        "branch_switch_back": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.008
+        },
+        "feature_first": {
+          "output": "B",
+          "rc": 0,
+          "seconds": 0.0163
+        },
+        "fresh_worktree": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.0085
+        }
+      },
+      "concurrent_4": {
+        "executions": 1,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.4705
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "rc": 1,
+          "seconds": 0.0288
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 2,
+          "prereq_reused": true,
+          "rc": 0,
+          "seconds": 0.0165
+        }
+      },
+      "large_artifact_8mib": {
+        "change_b": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0327
+        },
+        "cold_a": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0647
+        },
+        "restore_a": {
+          "bytes": 8388608,
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0324
+        }
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.016
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0084
+        }
+      }
+    },
+    "ninja": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0167
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 3,
+          "seconds": 0.0078
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.008
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0042
+        }
+      },
+      "branch_worktree": {
+        "not_applicable": "no shared content-addressed cache across worktrees"
+      },
+      "concurrent_4": {
+        "executions": 4,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.4706
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 0,
+          "check_runs": 0,
+          "rc": 1,
+          "seconds": 0.0055
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "prereq_reused": false,
+          "rc": 0,
+          "seconds": 0.0168
+        }
+      },
+      "large_artifact_8mib": {
+        "not_applicable": "no content-addressed artifact restore cache"
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.0037
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.0078
+        }
+      }
+    },
+    "nx": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.5671
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.5159
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.5165
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.5163
+        }
+      },
+      "branch_worktree": {
+        "base_first": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.5156
+        },
+        "branch_switch_back": {
+          "output": "B",
+          "rc": 0,
+          "seconds": 0.516
+        },
+        "feature_first": {
+          "output": "B",
+          "rc": 0,
+          "seconds": 0.516
+        },
+        "fresh_worktree": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.5661
+        }
+      },
+      "concurrent_4": {
+        "executions": 4,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 1.2705
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "rc": 1,
+          "seconds": 0.5341
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 2,
+          "prereq_reused": true,
+          "rc": 0,
+          "seconds": 0.5008
+        }
+      },
+      "large_artifact_8mib": {
+        "change_b": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.5662
+        },
+        "cold_a": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.5662
+        },
+        "restore_a": {
+          "bytes": 8388608,
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.5162
+        }
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.5663
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.5664
+        }
+      }
+    },
+    "task": {
+      "skipped": "tool unavailable"
+    },
+    "turbo": {
+      "basic": {
+        "cold": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.4662
+        },
+        "revert_a_deleted_output": {
+          "output": "A",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.1659
+        },
+        "single_change": {
+          "output": "B",
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.4673
+        },
+        "unchanged": {
+          "output": "A",
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.1663
+        }
+      },
+      "branch_worktree": {
+        "base_first": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.4659
+        },
+        "branch_switch_back": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.1651
+        },
+        "feature_first": {
+          "output": "B",
+          "rc": 0,
+          "seconds": 0.466
+        },
+        "fresh_worktree": {
+          "output": "A",
+          "rc": 0,
+          "seconds": 0.1655
+        }
+      },
+      "concurrent_4": {
+        "executions": 4,
+        "output_ok": true,
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "wall_seconds": 0.9198
+      },
+      "failure_recovery": {
+        "failed_run": {
+          "build_runs": 1,
+          "check_runs": 1,
+          "rc": 1,
+          "seconds": 0.7075
+        },
+        "fixed_run": {
+          "build_runs": 1,
+          "check_runs": 2,
+          "prereq_reused": true,
+          "rc": 0,
+          "seconds": 0.419
+        }
+      },
+      "large_artifact_8mib": {
+        "change_b": {
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.4663
+        },
+        "cold_a": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.4668
+        },
+        "restore_a": {
+          "bytes": 8388608,
+          "rc": 0,
+          "runs": 2,
+          "seconds": 0.1651
+        }
+      },
+      "outputless": {
+        "cold": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.4668
+        },
+        "repeat": {
+          "rc": 0,
+          "runs": 1,
+          "seconds": 0.1657
+        }
+      }
+    }
+  }
+}

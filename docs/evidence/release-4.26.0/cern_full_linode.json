@@ -1,0 +1,29 @@
+{
+  "workload": "CERN Open Data complete prepared-input publication",
+  "host": "nift-v426-r8-a (g6-dedicated-4, us-sea, Debian 12, AMD EPYC 7713, 4 vCPU)",
+  "prepare_seconds": 42.26,
+  "routes_prepared": 31671,
+  "records": 31494,
+  "docs": 81,
+  "filters": 93,
+  "publication_files": 31671,
+  "output_tree_sha256": "59b3543c2e0649969099f5c32ad53f37d1112b3709248b2e1bb693ea7db431cf",
+  "output_tree_equal_to_v425_reference": true,
+  "runs": [
+    {"run": 1, "baseline_wall_s": 15.98, "candidate_wall_s": 14.16},
+    {"run": 2, "baseline_wall_s": 11.76, "candidate_wall_s": 10.16},
+    {"run": 3, "baseline_wall_s": 19.61, "candidate_wall_s": 18.82},
+    {"run": 4, "baseline_wall_s": 13.18, "candidate_wall_s": 9.71}
+  ],
+  "baseline_median_s": 14.57,
+  "candidate_median_s": 12.16,
+  "verification": {
+    "records_checked": 31494,
+    "docs_checked": 81,
+    "expected_routes": 31671,
+    "output_routes": 31671,
+    "issue_count": 0,
+    "passed": true,
+    "wall_seconds": 34.16
+  }
+}

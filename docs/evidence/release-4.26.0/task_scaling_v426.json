@@ -1,0 +1,82 @@
+{
+  "1000": {
+    "listing": {
+      "max_ms": 7.07,
+      "median_ms": 6.98,
+      "min_ms": 6.22,
+      "n": 3,
+      "stdev_ms": 0.47
+    },
+    "planning": {
+      "max_ms": 7.25,
+      "median_ms": 7.16,
+      "min_ms": 6.74,
+      "n": 3,
+      "stdev_ms": 0.28
+    }
+  },
+  "10000": {
+    "listing": {
+      "max_ms": 54.48,
+      "median_ms": 54.23,
+      "min_ms": 53.23,
+      "n": 3,
+      "stdev_ms": 0.66
+    },
+    "planning": {
+      "max_ms": 45.39,
+      "median_ms": 44.57,
+      "min_ms": 44.44,
+      "n": 3,
+      "stdev_ms": 0.51
+    }
+  },
+  "100000": {
+    "listing": {
+      "max_ms": 513.8,
+      "median_ms": 510.61,
+      "min_ms": 505.28,
+      "n": 3,
+      "stdev_ms": 4.3
+    },
+    "planning": {
+      "max_ms": 425.23,
+      "median_ms": 404.31,
+      "min_ms": 403.53,
+      "n": 3,
+      "stdev_ms": 12.31
+    }
+  },
+  "50000": {
+    "listing": {
+      "max_ms": 256.09,
+      "median_ms": 251.76,
+      "min_ms": 246.67,
+      "n": 3,
+      "stdev_ms": 4.72
+    },
+    "planning": {
+      "max_ms": 203.57,
+      "median_ms": 202.93,
+      "min_ms": 201.46,
+      "n": 3,
+      "stdev_ms": 1.08
+    }
+  },
+  "500000": {
+    "listing": {
+      "max_ms": 2680.78,
+      "median_ms": 2641.92,
+      "min_ms": 2621.42,
+      "n": 3,
+      "stdev_ms": 30.15
+    },
+    "planning": {
+      "max_ms": 2143.54,
+      "median_ms": 2097.18,
+      "min_ms": 2078.9,
+      "n": 3,
+      "stdev_ms": 33.32
+    }
+  }
+}
