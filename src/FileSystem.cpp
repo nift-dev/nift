@@ -193,11 +193,11 @@ public:
             entries_.erase(it);
         }
     }
-    DirFdLookup lookup(const char* path) {
+    DirFdLookup lookup(const char* path, bool validate = true) {
         if (!path) return {};
-        return lookup(path, std::strlen(path));
+        return lookup(path, std::strlen(path), validate);
     }
-    DirFdLookup lookup(const char* path, std::size_t length) {
+    DirFdLookup lookup(const char* path, std::size_t length, bool validate = true) {
         const std::uint64_t generation = dir_fd_generation.load(std::memory_order_relaxed);
         if (generation != generation_) {
             clear();
@@ -210,7 +210,7 @@ public:
             std::memcmp(path, last_parent_.data(), last_parent_.size()) == 0 &&
             std::memchr(path + last_parent_.size() + 1, '/',
                         length - last_parent_.size() - 1) == nullptr) {
-            if (dir_identity_matches(last_parent_, last_dev_, last_ino_))
+            if (!validate || dir_identity_matches(last_parent_, last_dev_, last_ino_))
                 return {last_fd_, path + last_parent_.size() + 1};
             const std::uint64_t stale_hash = dir_hash(last_parent_);
             auto stale = entries_.find(stale_hash);
@@ -239,7 +239,7 @@ public:
         if (found != entries_.end()) {
             if (found->second.parent.size() == parent.size() &&
                 std::memcmp(found->second.parent.data(), parent.data(), parent.size()) == 0) {
-                if (!dir_identity_matches(found->second.parent, found->second.dev, found->second.ino)) {
+                if (validate && !dir_identity_matches(found->second.parent, found->second.dev, found->second.ino)) {
                     if (found->second.fd >= 0) {
                         ::close(found->second.fd);
                         found->second.fd = -1;
@@ -349,7 +349,7 @@ std::optional<std::string> read_file_checked_native(const fs::path::value_type* 
 #ifdef _WIN32
     return read_file_checked(fs::path(path));
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
     const int fd = open_cached_or_path(path, dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
@@ -392,7 +392,7 @@ std::optional<std::string> read_file_checked(const fs::path& path) {
     // a path stat plus ifstream setup per metadata/content read, this prevents
     // a file replacement between type check and open from producing an empty
     // or unrelated read under parallel renders.
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str(), false);
     const int fd = open_cached_or_path(path.c_str(), dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile {

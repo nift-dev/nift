@@ -3416,6 +3416,42 @@ def test_round12_watch_persistent_services():
         except ProcessLookupError:
             alive = False
         check(not alive, f"watch did not stop persistent service on exit (pid {final_pid})")
+        # Linux inotify dynamic directory, atomic replacement and polling /
+        # watch-limit fallback.
+        for label, extra_env in (("inotify", {}), ("polling", {"NIFT_WATCH_POLL": "1"}),
+                                 ("watch-limit", {"NIFT_WATCH_MAX_WATCHES": "0"})):
+            w = Project()
+            wproc = None
+            try:
+                w.write("src/a.txt", "one\n")
+                w.config({"build": {"command": "sh -c 'n=0; if [ -f runs ]; then n=$(cat runs); fi; n=$((n+1)); echo $n > runs; find src -type f | sort | xargs cat > out.txt'",
+                                      "inputs": ["src/**"], "outputs": ["out.txt"], "cache": False}})
+                wenv = env.copy()
+                wenv.update(extra_env)
+                wproc = subprocess.Popen([NIFT, "watch", "--roots", "build",
+                                          "--watch-interval-ms", "60", "--watch-debounce-ms", "20",
+                                          "--watch-max-runs", "2"],
+                                         cwd=w.root, env=wenv, text=True,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                deadline = time.time() + 10
+                while time.time() < deadline and not (w.exists("runs") and w.read("runs").strip() == "1"):
+                    time.sleep(0.05)
+                (w.root / "src/new").mkdir(parents=True, exist_ok=True)
+                (w.root / "src/new/b.txt").write_text("two\n")
+                tmp_file = w.root / "src/.tmp-replace"
+                tmp_file.write_text("three\n")
+                os.replace(tmp_file, w.root / "src/a.txt")
+                deadline = time.time() + 10
+                while time.time() < deadline and not (w.exists("runs") and int(w.read("runs").strip()) >= 2):
+                    time.sleep(0.05)
+                out, err = wproc.communicate(timeout=15)
+                check(wproc.returncode == 0 and int(w.read("runs").strip()) >= 2 and
+                      "two" in w.read("out.txt") and "three" in w.read("out.txt"),
+                      f"watch {label} missed dynamic dir/atomic replace: rc={wproc.returncode} runs={w.read('runs') if w.exists('runs') else None} out={w.read('out.txt') if w.exists('out.txt') else None} err={err[-300:]}")
+            finally:
+                if wproc is not None and wproc.poll() is None:
+                    wproc.kill(); wproc.wait(timeout=3)
+                w.close()
         # Invalid restart policy is rejected at config validation.
         bad = Project()
         try:

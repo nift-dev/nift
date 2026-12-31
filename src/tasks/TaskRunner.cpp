@@ -7405,13 +7405,17 @@ std::vector<std::string> rewrite_watch_child_args(int argc, char** argv) {
 }
 
 #ifdef __linux__
-int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
-    const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (fd < 0) return -1;
+int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_root) {
+    if (fd < 0) return 0;
     int added = 0;
+    int limit = 4096;
+    if (const char* configured = std::getenv("NIFT_WATCH_MAX_WATCHES")) {
+        try { limit = std::max(0, std::stoi(configured)); } catch (...) {}
+    }
+    bool limit_reached = false;
     std::error_code ec;
     for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end && added < 4096; it.increment(ec)) {
+         !ec && it != end; it.increment(ec)) {
         if (!it->is_directory(ec)) continue;
         const fs::path& dir = it->path();
         if (!cache_root.empty() && watch_path_within(dir, cache_root)) {
@@ -7423,12 +7427,25 @@ int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
             it.disable_recursion_pending();
             continue;
         }
+        if (added >= limit) { limit_reached = true; break; }
         if (inotify_add_watch(fd, dir.c_str(),
                               IN_MODIFY | IN_ATTRIB | IN_CREATE | IN_DELETE |
-                              IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE) >= 0)
+                              IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE) >= 0) {
             ++added;
+        } else if (errno == ENOSPC || errno == ENOMEM) {
+            limit_reached = true;
+            break;
+        }
     }
-    if (added == 0) {
+    return limit_reached ? -1 : added;
+}
+
+int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
+    const char* polling = std::getenv("NIFT_WATCH_POLL");
+    if (polling != nullptr && *polling && std::string(polling) != "0") return -1;
+    const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (fd < 0) return -1;
+    if (refresh_watch_inotify(fd, root, cache_root) <= 0) {
         close(fd);
         return -1;
     }
@@ -7450,7 +7467,18 @@ void wait_watch_event(int fd, long long interval_ms) {
         struct pollfd pfd{fd, POLLIN, 0};
         const int ready = ::poll(&pfd, 1, remaining);
         if (ready > 0 && (pfd.revents & POLLIN)) {
-            while (::read(fd, buffer, sizeof(buffer)) > 0) {}
+            bool overflow = false;
+            for (;;) {
+                const ssize_t length = ::read(fd, buffer, sizeof(buffer));
+                if (length <= 0) break;
+                std::size_t offset = 0;
+                while (offset + sizeof(struct inotify_event) <= static_cast<std::size_t>(length)) {
+                    const auto* event = reinterpret_cast<const struct inotify_event*>(buffer + offset);
+                    if (event->mask & IN_Q_OVERFLOW) overflow = true;
+                    offset += sizeof(struct inotify_event) + event->len;
+                }
+            }
+            (void)overflow;
             return;
         }
     }
@@ -7559,6 +7587,13 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         std::size_t refreshed_count = 0;
         if (build_watch_snapshot(root, options, refreshed, refreshed_count, snapshot_error))
             baseline = std::move(refreshed);
+#ifdef __linux__
+        if (watch_fd >= 0) {
+            const fs::path watch_cache_root = root / ".nift" / "task-cache";
+            if (refresh_watch_inotify(watch_fd, root, watch_cache_root) < 0 && !options.json)
+                std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
+        }
+#endif
         if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) {
 #ifdef __linux__
             if (watch_fd >= 0) close(watch_fd);
