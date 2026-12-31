@@ -129,6 +129,9 @@ public:
 
     bool ensure_layout(std::string& error) const;
     bool load_manifest(const std::string& key, CacheManifest& manifest, std::string& error) const;
+    static bool parse_manifest_text(const std::string& text, const std::string& key,
+                                    CacheManifest& manifest, std::string& error);
+    static std::string serialize_manifest(const CacheManifest& manifest);
     bool write_manifest(const CacheManifest& manifest, std::string& error) const;
     bool remove_entry(const std::string& key, std::string& error) const;
     bool touch_entry(const std::string& key, long long unix_seconds,
@@ -140,6 +143,9 @@ public:
     bool store_object_from_file(const std::filesystem::path& source,
                                 std::string& sha256, std::uint64_t& size,
                                 std::string& error) const;
+    bool install_verified_object(const std::filesystem::path& source,
+                                 const std::string& sha256, std::uint64_t size,
+                                 std::string& error) const;
     // Hash and copy an object to a temporary destination path, verifying the
     // expected content digest and size. The destination is created atomically
     // as a temp sibling when `destination` is given; callers rename it.
@@ -203,5 +209,6 @@ std::string task_namespace_for(const std::filesystem::path& root,
                                const std::string& configured);
 std::string task_cache_source_directory(const std::filesystem::path& root,
                                         const std::string& configured);
+std::string task_cache_worktree_shared_directory(const std::filesystem::path& root);
 
 } // namespace nift::tasks

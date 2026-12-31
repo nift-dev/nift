@@ -1,6 +1,7 @@
 #include "TaskCache.h"
 #include "FileSystem.h"
 #include "JsonFile.h"
+#include "Json.h"
 #include "Sha256.h"
 
 #include <algorithm>
@@ -314,6 +315,12 @@ std::string task_namespace_for(const fs::path& root, const std::string& configur
     return "ns-" + sha256_text(configured).substr(0, 16);
 }
 
+std::string task_cache_worktree_shared_directory(const fs::path& root) {
+    const fs::path git_common = find_git_common_dir(root);
+    if (git_common.empty()) return {};
+    return (git_common / "nift-task-cache").lexically_normal().generic_string();
+}
+
 std::string task_cache_source_directory(const fs::path& root, const std::string& configured) {
     if (configured.empty()) return (root / ".nift" / "task-cache").lexically_normal().generic_string();
     const fs::path configured_path(configured);
@@ -365,11 +372,9 @@ bool TaskCache::ensure_layout(std::string& error) const {
 }
 
 namespace {
-bool load_manifest_at(const fs::path& path, const std::string& key,
-                      CacheManifest& manifest, std::string& error) {
+bool parse_manifest_document(const json::Document& d, const std::string& key,
+                             CacheManifest& manifest, std::string& error) {
     if (!valid_sha256_hex(key)) { error = "invalid cache key"; return false; }
-    json::Document d;
-    if (!load_json_file(path, d, error)) return false;
     if (!d.is_object()) { error = "cache manifest is not an object"; return false; }
     if (!d.has("schema") || !integer_in_range(d["schema"], kTaskCacheSchemaVersion,
                                               kTaskCacheSchemaVersion)) {
@@ -469,22 +474,30 @@ bool load_manifest_at(const fs::path& path, const std::string& key,
         }
         manifest.outputs.push_back(std::move(entry));
     }
+    if (d.has("signatureAlg")) {
+        if (!d["signatureAlg"].is_string()) { error = "cache manifest signatureAlg invalid"; return false; }
+        manifest.signature_alg = d["signatureAlg"].string;
+    }
+    if (d.has("signature")) {
+        if (!d["signature"].is_string()) { error = "cache manifest signature invalid"; return false; }
+        manifest.signature = d["signature"].string;
+    }
     if (manifest.outputless != manifest.outputs.empty()) {
         error = "cache manifest outputless flag is inconsistent";
         return false;
     }
     return true;
 }
-} // namespace
 
-bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
-                              std::string& error) const {
-    return load_manifest_at(entry_path(key), key, manifest, error);
+bool load_manifest_at(const fs::path& path, const std::string& key,
+                      CacheManifest& manifest, std::string& error) {
+    if (!valid_sha256_hex(key)) { error = "invalid cache key"; return false; }
+    json::Document d;
+    if (!load_json_file(path, d, error)) return false;
+    return parse_manifest_document(d, key, manifest, error);
 }
 
-bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error) const {
-    if (!valid_sha256_hex(manifest.key)) { error = "invalid cache key"; return false; }
-    if (!ensure_layout(error)) return false;
+json::Document manifest_to_document(const CacheManifest& manifest) {
     json::Document d = json::Document::make_object();
     d["schema"] = kTaskCacheSchemaVersion;
     d["key"] = manifest.key;
@@ -500,15 +513,43 @@ bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error
     d["stdoutTruncated"] = manifest.stdout_truncated;
     d["stderrTruncated"] = manifest.stderr_truncated;
     d["created"] = manifest.created_unix;
+    if (!manifest.signature_alg.empty()) d["signatureAlg"] = manifest.signature_alg;
+    if (!manifest.signature.empty()) d["signature"] = manifest.signature;
     json::Document outputs = json::Document::make_array();
     for (const auto& entry : manifest.outputs)
         outputs.push_back(output_to_json(entry, false));
     d["outputs"] = outputs;
-    if (!save_json_file(entry_path(manifest.key), d)) {
+    return d;
+}
+} // namespace
+
+bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
+                              std::string& error) const {
+    return load_manifest_at(entry_path(key), key, manifest, error);
+}
+
+bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error) const {
+    if (!valid_sha256_hex(manifest.key)) { error = "invalid cache key"; return false; }
+    if (!ensure_layout(error)) return false;
+    if (!save_json_file(entry_path(manifest.key), manifest_to_document(manifest))) {
         error = "cannot write task cache manifest";
         return false;
     }
     return true;
+}
+
+bool TaskCache::parse_manifest_text(const std::string& text, const std::string& key,
+                                    CacheManifest& manifest, std::string& error) {
+    json::Document d;
+    if (!nift_json::parse(text, d, error)) {
+        if (error.empty()) error = "invalid cache manifest JSON";
+        return false;
+    }
+    return parse_manifest_document(d, key, manifest, error);
+}
+
+std::string TaskCache::serialize_manifest(const CacheManifest& manifest) {
+    return manifest_to_document(manifest).dump(2) + "\n";
 }
 
 bool TaskCache::remove_entry(const std::string& key, std::string& error) const {
@@ -618,6 +659,67 @@ bool TaskCache::store_object_from_file(const fs::path& source,
     if (ec) {
         // A concurrent publisher may have created the same content-addressed
         // object first. That result is equivalent, so keep the existing file.
+        std::string verify_error;
+        if (fs::exists(destination) && verify_object(sha256, size, nullptr, verify_error)) {
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            return true;
+        }
+        std::error_code ignored;
+        fs::remove(temp, ignored);
+        error = "cannot publish cache object: " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+bool TaskCache::install_verified_object(const fs::path& source,
+                                        const std::string& sha256, std::uint64_t size,
+                                        std::string& error) const {
+    if (!valid_sha256_hex(sha256)) { error = "invalid artifact digest"; return false; }
+    if (!ensure_layout(error)) return false;
+    const fs::path destination = object_path(sha256);
+    std::error_code ec;
+    fs::create_directories(destination.parent_path(), ec);
+    if (ec) { error = "cannot create cache object directory: " + ec.message(); return false; }
+    if (fs::exists(destination, ec)) {
+        std::string verify_error;
+        if (verify_object(sha256, size, nullptr, verify_error)) {
+            std::error_code ignored;
+            fs::remove(source, ignored);
+            return true;
+        }
+        std::error_code remove_ec;
+        fs::remove(destination, remove_ec);
+    }
+    const fs::path temp = temp_path_in(tmp_dir(), "obj");
+    std::error_code rename_ec;
+    fs::rename(source, temp, rename_ec);
+    if (rename_ec) {
+        // Cross-device download directory: copy into the cache temporary area.
+        std::ifstream in(source, std::ios::binary);
+        if (!in) { error = "cannot read downloaded artifact"; return false; }
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) { error = "cannot write cache temporary object"; return false; }
+        std::vector<char> buffer(kIoBufferSize);
+        while (in) {
+            in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            const auto got = in.gcount();
+            if (got > 0) out.write(buffer.data(), got);
+        }
+        out.close();
+        if (!in.eof() || !out) {
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            error = "cannot copy downloaded artifact into cache";
+            return false;
+        }
+        std::error_code ignored;
+        fs::remove(source, ignored);
+    }
+    ec.clear();
+    fs::rename(temp, destination, ec);
+    if (ec) {
         std::string verify_error;
         if (fs::exists(destination) && verify_object(sha256, size, nullptr, verify_error)) {
             std::error_code ignored;

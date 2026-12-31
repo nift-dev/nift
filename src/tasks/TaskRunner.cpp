@@ -3,6 +3,7 @@
 #include "TaskFiles.h"
 #include "TaskModel.h"
 #include "TaskWorkspace.h"
+#include "TaskRemote.h"
 
 #include "BuildCancel.h"
 #include "Console.h"
@@ -134,10 +135,22 @@ struct TaskReport {
     long long bytes_read = 0;
     long long bytes_written = 0;
     long long queue_ms = 0;
+    long long started_ms = 0;
+    long long finished_ms = 0;
     long long hashing_ms = 0;
+    long long toolchain_ms = 0;
+    long long input_ms = 0;
+    long long collect_ms = 0;
+    long long execute_ms = 0;
     long long cache_lookup_ms = 0;
+    long long remote_lookup_ms = 0;
     long long restore_ms = 0;
     long long publish_ms = 0;
+    long long remote_publish_ms = 0;
+    long long bytes_downloaded = 0;
+    long long bytes_uploaded = 0;
+    bool remote_hit = false;
+    bool remote_publish_conflict = false;
     std::vector<std::string> dependencies;
     std::vector<Reason> reasons;
 };
@@ -181,6 +194,7 @@ struct RunOptions {
     bool profile = false;
     std::string profile_path;
     std::string trace_path;
+    std::string cache_policy;
     bool dry_run = false;
     bool explain = false;
     bool json = false;
@@ -813,20 +827,44 @@ static GraphResult build_graph(const Config& config, const std::vector<std::stri
     return result;
 }
 
+struct CacheRuntime {
+    bool local_read = true;
+    bool local_write = true;
+    RemoteCacheSettings remote;
+};
+
 class Runner {
 public:
     Runner(fs::path root, Config config, RunOptions options, std::string self_executable,
            std::string cache_root, bool shared_cache, std::string namespace_id,
-           long long max_bytes)
+           long long max_bytes, CacheRuntime runtime)
         : root_(std::move(root)), config_(std::move(config)), options_(std::move(options)),
           self_executable_(std::move(self_executable)),
           cache_(cache_root, shared_cache, namespace_id, max_bytes),
-          cache_enabled_(!options_.no_cache) {}
+          cache_enabled_(!options_.no_cache), runtime_(std::move(runtime)) {
+        if (runtime_.remote.configured &&
+            (runtime_.remote.read_enabled || runtime_.remote.write_enabled)) {
+            remote_.reset(new RemoteCacheClient(runtime_.remote,
+                                                root_ / ".nift" / "tasks" / "remote-tmp"));
+            remote_->set_cancel_check(
+                [] { return build_cancel::active() && build_cancel::requested(); });
+        }
+    }
 
     const fs::path& root() const { return root_; }
     const Config& config() const { return config_; }
     const RunOptions& options() const { return options_; }
     TaskCache& cache() { return cache_; }
+    bool local_read_enabled() const { return runtime_.local_read; }
+    bool local_write_enabled() const { return runtime_.local_write; }
+    const CacheRuntime& runtime_settings() const { return runtime_; }
+    RemoteCacheClient::Stats remote_stats() const {
+        return remote_ ? remote_->stats() : RemoteCacheClient::Stats{};
+    }
+    bool remote_active() const { return remote_ && remote_->enabled(); }
+    std::string remote_namespace() const {
+        return remote_ ? remote_->namespace_id() : std::string();
+    }
 
     void diagnostic(const std::string& message) {
         if (options_.json) {
@@ -872,6 +910,8 @@ private:
     std::string self_executable_;
     TaskCache cache_;
     bool cache_enabled_;
+    CacheRuntime runtime_;
+    std::unique_ptr<RemoteCacheClient> remote_;
     std::mutex probe_mutex_;
     std::map<std::string, std::string> probe_cache_;
     std::map<std::string, bool> persistent_probe_success_;
@@ -1122,6 +1162,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         fp.env_input_hashes[name] = sha256_text(framed);
     }
 
+    const Clock::time_point toolchain_start = Clock::now();
     for (const auto& probe : task.toolchain) {
         if (options_.dry_run)
             fp.toolchain_hashes[probe] = sha256_text("probe-not-executed:" + probe);
@@ -1235,6 +1276,8 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         }
     }
 
+    report.toolchain_ms += elapsed_ms(toolchain_start);
+    const Clock::time_point input_start = Clock::now();
     {
         const std::string cache_key = "task:" + [&]() {
             std::string key;
@@ -1360,6 +1403,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         fp.external_hashes[ref] = ext.hex();
     }
 
+    report.input_ms += elapsed_ms(input_start);
     {
         DigestWriter config("nift-task-config-v1");
         config.field("task", task.name);
@@ -1552,23 +1596,28 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         return out;
     }
 
+    auto validate_loaded_manifest = [&](const CacheManifest& manifest, std::string& error) -> bool {
+        error.clear();
+        const std::string expected_command = fp.command_sha.empty() ? fp.script_sha : fp.command_sha;
+        if (manifest.platform != fp.platform) {
+            error = "cache manifest platform mismatch";
+        } else if (manifest.task != node.name) {
+            error = "cache manifest task mismatch";
+        } else if (manifest.config_sha != fp.config_sha) {
+            error = "cache manifest configuration mismatch";
+        } else if (expected_command.empty() || manifest.command_sha != expected_command) {
+            error = "cache manifest command mismatch";
+        } else if (!validate_manifest_outputs(task, manifest, error)) {
+            // validation_error set
+        }
+        return error.empty();
+    };
+
     auto load_manifest_checked = [&](CacheManifest& manifest, std::string& error) -> bool {
         bool valid = cache_.load_manifest(fp.key, manifest, error);
         if (valid) {
             std::string validation_error;
-            const std::string expected_command = fp.command_sha.empty() ? fp.script_sha : fp.command_sha;
-            if (manifest.platform != fp.platform) {
-                validation_error = "cache manifest platform mismatch";
-            } else if (manifest.task != node.name) {
-                validation_error = "cache manifest task mismatch";
-            } else if (manifest.config_sha != fp.config_sha) {
-                validation_error = "cache manifest configuration mismatch";
-            } else if (expected_command.empty() || manifest.command_sha != expected_command) {
-                validation_error = "cache manifest command mismatch";
-            } else if (!validate_manifest_outputs(task, manifest, validation_error)) {
-                // validation_error set
-            }
-            if (!validation_error.empty()) {
+            if (!validate_loaded_manifest(manifest, validation_error)) {
                 error = validation_error;
                 valid = false;
             }
@@ -1576,7 +1625,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         return valid;
     };
 
-    const bool cache_lookup = task.cache && cache_enabled_ && !options_.force;
+    const bool cache_lookup = task.cache && cache_enabled_ && !options_.force && runtime_.local_read;
     if (options_.dry_run) {
         std::string action = "execute";
         std::string status = "cache-miss";
@@ -1617,7 +1666,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     bool use_cache = task.cache && cache_enabled_;
     auto cancelled_cb = [] { return build_cancel::active() && build_cancel::requested(); };
     auto mark_failed = [&](const std::string& message, int code, const std::string& status) {
-        if (use_cache && key_held) {
+        if (use_cache && key_held && runtime_.local_write) {
             TaskCache::FailureRecord failure;
             failure.status = status;
             failure.exit_code = code > 0 ? code : 1;
@@ -1631,14 +1680,18 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     };
 
     auto restore_manifest = [&](const CacheManifest& manifest, bool release_key,
-                                bool& restored) -> bool {
+                                bool& restored, TaskCache& restore_cache,
+                                const std::string& restore_source,
+                                bool allow_local_touch) -> bool {
         restored = false;
         const Clock::time_point restore_start = Clock::now();
         std::string restore_error;
         std::uint64_t artifacts = 0, bytes_read = 0, bytes_written = 0;
         FileLock maintenance;
         std::string maintenance_error;
-        if (!maintenance.try_lock(cache_.maintenance_lock_path(), LockMode::Shared,
+        const bool needs_maintenance = &restore_cache == &cache_;
+        if (needs_maintenance &&
+            !maintenance.try_lock(cache_.maintenance_lock_path(), LockMode::Shared,
                                   maintenance_error) &&
             !maintenance.lock(cache_.maintenance_lock_path(), LockMode::Shared,
                               cancelled_cb, maintenance_error)) {
@@ -1650,7 +1703,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         if (is_cancelled()) { maintenance.unlock(); return false; }
         if (release_key && key_lock.held()) key_lock.unlock();
         clear_input_caches();
-        const bool ok = restore_outputs(root_, task, manifest, cache_,
+        const bool ok = restore_outputs(root_, task, manifest, restore_cache,
                                         has_previous ? previous_state.outputs
                                                      : std::vector<OutputEntry>{},
                                         artifacts, bytes_read, bytes_written, restore_error,
@@ -1690,11 +1743,13 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.last_duration_ms = manifest.original_duration_ms;
         std::string state_write_error;
         if (!write_task_state(root_, state, state_write_error)) diagnostic(state_write_error);
-        std::string touch_error;
-        cache_.touch_entry(fp.key, unix_seconds(), touch_error);
+        if (allow_local_touch && runtime_.local_write) {
+            std::string touch_error;
+            cache_.touch_entry(fp.key, unix_seconds(), touch_error);
+        }
         out.report.status = "cache-hit";
         out.report.action = "restore";
-        out.report.source = cache_.source_name();
+        out.report.source = restore_source;
         out.report.original_duration_ms = manifest.original_duration_ms;
         out.report.estimated_saved_ms = manifest.original_duration_ms;
         out.report.duration_ms = elapsed();
@@ -1708,7 +1763,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     };
 
     auto invalidate_entry = [&]() {
-        if (!use_cache) return;
+        if (!use_cache || !runtime_.local_write) return;
         std::string remove_error;
         cache_.remove_entry(fp.key, remove_error);
     };
@@ -1736,7 +1791,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
         key_held = acquired && key_lock.held();
         if (key_held) {
-            if (!contended) cache_.clear_failure(fp.key);
+            if (!contended && runtime_.local_write) cache_.clear_failure(fp.key);
             if (cache_lookup) {
                 CacheManifest manifest;
                 std::string load_error;
@@ -1746,7 +1801,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                     // A producer finished while we waited.
                     if (load_manifest_checked(manifest, load_error)) {
                         bool restored = false;
-                        restore_manifest(manifest, true, restored);
+                        restore_manifest(manifest, true, restored, cache_, cache_.source_name(), runtime_.local_write);
                         if (is_cancelled()) {
                             remove_task_state(root_, node.name);
                             return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -1787,7 +1842,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                             out.success = false;
                             return out;
                         }
-                        cache_.clear_failure(fp.key);
+                        if (runtime_.local_write) cache_.clear_failure(fp.key);
                     }
                 }
             }
@@ -1796,7 +1851,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                 std::string load_error;
                 if (load_manifest_checked(manifest, load_error)) {
                     bool restored = false;
-                    restore_manifest(manifest, true, restored);
+                    restore_manifest(manifest, true, restored, cache_, cache_.source_name(), runtime_.local_write);
                     if (is_cancelled()) {
                         remove_task_state(root_, node.name);
                         return finish_failure("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -1825,6 +1880,119 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             }
         }
         out.report.cache_lookup_ms = elapsed_ms(lookup_start);
+    }
+
+    if (task.cache && cache_enabled_ && !options_.force && remote_ &&
+        remote_->read_enabled() && key_held && !is_cancelled()) {
+        const Clock::time_point remote_lookup_start = Clock::now();
+        CacheManifest remote_manifest;
+        bool found = false;
+        std::string remote_error;
+        const bool lookup_ok = remote_->get_manifest(fp.key, remote_manifest, found, remote_error);
+        if (!lookup_ok) {
+            out.report.reasons.push_back(Reason{"remote-cache-unavailable", {}, {}, remote_error});
+            diagnostic("remote cache lookup failed for '" + node.name + "': " + remote_error);
+            if (remote_->strict() && !is_cancelled())
+                return mark_failed("remote cache required but unavailable: " + remote_error, 1, "failed");
+        } else if (found) {
+            std::string validation_error;
+            if (!validate_loaded_manifest(remote_manifest, validation_error)) {
+                out.report.reasons.push_back(
+                    Reason{"remote-cache-invalid", {}, {}, validation_error});
+                diagnostic("remote cache manifest rejected for '" + node.name + "': " +
+                           validation_error);
+                if (remote_->strict() && !is_cancelled())
+                    return mark_failed("remote cache manifest rejected: " + validation_error,
+                                       1, "failed");
+            } else {
+                std::unique_ptr<TaskCache> temp_cache;
+                fs::path temp_root;
+                TaskCache* restore_cache = &cache_;
+                bool allow_touch = runtime_.local_write;
+                if (!runtime_.local_write) {
+                    const unsigned long long pid_token =
+#ifdef _WIN32
+                        static_cast<unsigned long long>(GetCurrentProcessId());
+#else
+                        static_cast<unsigned long long>(getpid());
+#endif
+                    const auto id = runner_temp_counter.fetch_add(1, std::memory_order_relaxed);
+                    temp_root = root_ / ".nift" / "tasks" /
+                        ("remote-restore-" + std::to_string(pid_token) + "-" + std::to_string(id));
+                    temp_cache.reset(new TaskCache(temp_root, false, cache_.namespace_id(), 0));
+                    restore_cache = temp_cache.get();
+                    allow_touch = false;
+                }
+                bool download_ok = true;
+                std::string download_error;
+                std::uint64_t downloaded_total = 0;
+                for (const auto& entry : remote_manifest.outputs) {
+                    if (entry.type != "file") continue;
+                    if (runtime_.local_write) {
+                        std::string object_error;
+                        if (cache_.verify_object(entry.sha256, entry.size, nullptr, object_error))
+                            continue;
+                    }
+                    std::uint64_t downloaded = 0;
+                    if (!remote_->get_object_to_cache(entry.sha256, entry.size, *restore_cache,
+                                                      download_error, &downloaded)) {
+                        download_ok = false;
+                        break;
+                    }
+                    downloaded_total += downloaded;
+                }
+                out.report.bytes_downloaded += static_cast<long long>(downloaded_total);
+                auto cleanup_temp = [&]() {
+                    if (temp_cache) {
+                        std::error_code cleanup_ec;
+                        fs::remove_all(temp_root, cleanup_ec);
+                        temp_cache.reset();
+                    }
+                };
+                if (!download_ok) {
+                    cleanup_temp();
+                    out.report.reasons.push_back(
+                        Reason{"remote-cache-invalid", {}, {}, download_error});
+                    diagnostic("remote cache download failed for '" + node.name + "': " +
+                               download_error);
+                    if (remote_->strict() && !is_cancelled())
+                        return mark_failed("remote cache artifact retrieval failed: " +
+                                           download_error, 1, "failed");
+                } else {
+                    if (runtime_.local_write) {
+                        std::string local_publish_error;
+                        if (!cache_.write_manifest(remote_manifest, local_publish_error))
+                            diagnostic("cannot cache remote manifest locally for '" + node.name +
+                                       "': " + local_publish_error);
+                    }
+                    bool restored = false;
+                    restore_manifest(remote_manifest, false, restored, *restore_cache,
+                                     "remote", allow_touch);
+                    cleanup_temp();
+                    if (is_cancelled()) {
+                        remove_task_state(root_, node.name);
+                        return finish_failure("task cancelled", build_cancel::exit_code(),
+                                              "cancelled");
+                    }
+                    if (restored) {
+                        const long long remote_elapsed = elapsed_ms(remote_lookup_start);
+                        out.report.cache_lookup_ms += remote_elapsed;
+                        out.report.remote_lookup_ms += remote_elapsed;
+                        out.report.remote_hit = true;
+                        key_held = key_lock.held();
+                        return out;
+                    }
+                    invalidate_entry();
+                    out.report.reasons.push_back(
+                        Reason{"remote-cache-invalid", {}, {}, "restored remote result failed validation"});
+                    if (remote_->strict() && !is_cancelled())
+                        return mark_failed("remote cache result could not be restored", 1, "failed");
+                }
+            }
+        }
+        const long long remote_elapsed = elapsed_ms(remote_lookup_start);
+        out.report.cache_lookup_ms += remote_elapsed;
+        out.report.remote_lookup_ms += remote_elapsed;
     }
 
     if (is_cancelled())
@@ -1902,6 +2070,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     const ProcessResult result = nift_run_process(spec, false, false);
     clear_input_caches();
     const long long execute_ms = elapsed_ms(execute_start);
+    out.report.execute_ms = execute_ms;
 
     bool stdout_truncated = false, stderr_truncated = false;
     out.report.stdout_log = read_log_capture(stdout_path, kLogCaptureLimit, stdout_truncated);
@@ -1946,7 +2115,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     std::vector<OutputEntry> outputs;
     std::uint64_t published_bytes = 0;
     std::string collect_error, skip_reason;
-    bool publish_objects = task.cache && use_cache && key_held;
+    bool publish_objects = task.cache && use_cache && key_held && runtime_.local_write;
     FileLock publish_lock;
     bool publish_lock_held = false;
     if (publish_objects) {
@@ -1973,6 +2142,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                    collect_error, skip_reason, cache_.root());
     }
     out.report.hashing_ms += elapsed_ms(collect_start);
+    out.report.collect_ms += elapsed_ms(collect_start);
     out.report.bytes_written += static_cast<long long>(published_bytes);
     if (is_cancelled())
         return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -2011,7 +2181,11 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     }
 
     bool manifest_published = false;
-    if (task.cache && use_cache && key_held && publish_lock_held && !is_cancelled()) {
+    const bool want_local_publish = task.cache && use_cache && key_held &&
+                                    publish_lock_held && runtime_.local_write && !is_cancelled();
+    const bool want_remote_publish = task.cache && cache_enabled_ && key_held && remote_ &&
+                                     remote_->write_enabled() && !is_cancelled();
+    if (want_local_publish || want_remote_publish) {
         const Clock::time_point publish_start = Clock::now();
         CacheManifest manifest;
         manifest.key = fp.key;
@@ -2032,17 +2206,69 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             trim_log(manifest.stdout_log, kLogCaptureLimit, manifest.stdout_truncated);
             trim_log(manifest.stderr_log, kLogCaptureLimit, manifest.stderr_truncated);
         }
-        std::string publish_error;
-        if (!cache_.write_manifest(manifest, publish_error))
-            diagnostic("cannot publish task cache entry for '" + node.name + "': " + publish_error);
-        else {
-            manifest_published = true;
-            cache_.clear_failure(fp.key);
-            cache_.touch_entry(fp.key, unix_seconds(), publish_error);
+        const Clock::time_point remote_publish_start = Clock::now();
+        if (want_remote_publish) {
+            bool upload_ok = true;
+            bool conflict = false;
+            std::string upload_error;
+            std::set<std::string> attempted;
+            for (const auto& entry : manifest.outputs) {
+                if (entry.type != "file") continue;
+                if (!attempted.insert(entry.sha256).second) continue;
+                bool uploaded = false;
+                std::uint64_t uploaded_bytes = 0;
+                const fs::path source = root_ / entry.path;
+                if (!remote_->put_object(entry.sha256, source, upload_error,
+                                         &uploaded, &uploaded_bytes)) {
+                    upload_ok = false;
+                    break;
+                }
+                if (uploaded) out.report.bytes_uploaded += static_cast<long long>(uploaded_bytes);
+            }
+            if (upload_ok) {
+                if (!remote_->put_manifest(manifest, conflict, upload_error))
+                    upload_ok = false;
+            }
+            if (!upload_ok) {
+                if (conflict) {
+                    out.report.remote_publish_conflict = true;
+                    out.report.publish_ms += elapsed_ms(publish_start);
+                    out.report.reasons.push_back(
+                        Reason{"remote-cache-conflict", {}, {}, upload_error});
+                    if (publish_lock_held) publish_lock.unlock();
+                    return mark_failed(upload_error, 1, "failed");
+                }
+                out.report.reasons.push_back(
+                    Reason{"remote-cache-publish-failed", {}, {}, upload_error});
+                diagnostic("remote cache publication failed for '" + node.name + "': " +
+                           upload_error);
+                if (remote_->strict() && !is_cancelled()) {
+                    out.report.publish_ms += elapsed_ms(publish_start);
+                    out.report.reasons.back().type = "remote-cache-publish-failed";
+                    if (publish_lock_held) publish_lock.unlock();
+                    return mark_failed("remote cache publication failed: " + upload_error,
+                                       1, "failed");
+                }
+            }
         }
-        publish_lock.unlock();
-        publish_lock_held = false;
-        out.report.publish_ms = elapsed_ms(publish_start);
+        if (want_remote_publish)
+            out.report.remote_publish_ms += elapsed_ms(remote_publish_start);
+        if (want_local_publish) {
+            std::string publish_error;
+            if (!cache_.write_manifest(manifest, publish_error))
+                diagnostic("cannot publish task cache entry for '" + node.name + "': " +
+                           publish_error);
+            else {
+                manifest_published = true;
+                cache_.clear_failure(fp.key);
+                cache_.touch_entry(fp.key, unix_seconds(), publish_error);
+            }
+        }
+        if (publish_lock_held) {
+            publish_lock.unlock();
+            publish_lock_held = false;
+        }
+        out.report.publish_ms += elapsed_ms(publish_start);
         if (is_cancelled()) {
             if (manifest_published) invalidate_entry();
             return mark_failed("task cancelled", build_cancel::exit_code(), "cancelled");
@@ -2122,10 +2348,23 @@ json::Document report_to_json(const TaskReport& report) {
     d["bytes_read"] = static_cast<double>(report.bytes_read);
     d["bytes_written"] = static_cast<double>(report.bytes_written);
     d["queue_ms"] = static_cast<double>(report.queue_ms);
+    d["started_ms"] = static_cast<double>(report.started_ms);
+    d["finished_ms"] = static_cast<double>(report.finished_ms);
     d["hashing_ms"] = static_cast<double>(report.hashing_ms);
+    d["toolchain_ms"] = static_cast<double>(report.toolchain_ms);
+    d["input_ms"] = static_cast<double>(report.input_ms);
+    d["collect_ms"] = static_cast<double>(report.collect_ms);
+    d["execute_ms"] = static_cast<double>(report.execute_ms);
     d["cache_lookup_ms"] = static_cast<double>(report.cache_lookup_ms);
+    d["remote_lookup_ms"] = static_cast<double>(report.remote_lookup_ms);
     d["restore_ms"] = static_cast<double>(report.restore_ms);
     d["publish_ms"] = static_cast<double>(report.publish_ms);
+    d["remote_publish_ms"] = static_cast<double>(report.remote_publish_ms);
+    d["bytes_downloaded"] = static_cast<double>(report.bytes_downloaded);
+    d["bytes_uploaded"] = static_cast<double>(report.bytes_uploaded);
+    if (report.remote_hit) d["remote_hit"] = true;
+    if (report.remote_publish_conflict) d["remote_publish_conflict"] = true;
+    d["schema_version"] = 2;
     json::Document deps = json::Document::make_array();
     for (const auto& dep : report.dependencies) deps.push_back(dep);
     d["dependencies"] = deps;
@@ -2292,6 +2531,14 @@ bool parse_run_options(int argc, char** argv, int start_index, const Config& con
             if (arg.rfind("--workers=", 0) == 0) {
                 if (!parse_positive_int(arg.substr(10), 1, 4096, options.workers)) {
                     error = "--workers must be an integer between 1 and 4096";
+                    return false;
+                }
+                continue;
+            }
+            if (arg.rfind("--cache=", 0) == 0) {
+                options.cache_policy = arg.substr(8);
+                if (options.cache_policy.empty()) {
+                    error = "--cache requires a policy such as local:rw,remote:r";
                     return false;
                 }
                 continue;
@@ -2519,7 +2766,25 @@ int list_tasks_cli(const Config& config, const RunOptions& options, bool graph) 
                 json::Document resources = json::Document::make_object();
                 resources["cpu"] = task.resources.cpu;
                 resources["memoryMb"] = static_cast<double>(task.resources.memory_mb);
+                for (const auto& resource : task.resources.named)
+                    resources[resource.first] = static_cast<double>(resource.second);
                 item["resources"] = resources;
+                if (!task.exclusive_resources.empty()) {
+                    json::Document exclusive = json::Document::make_array();
+                    for (const auto& name : task.exclusive_resources) exclusive.push_back(name);
+                    item["exclusiveResources"] = exclusive;
+                }
+                if (!task.project_id.empty()) item["project"] = task.project_id;
+                if (!task.toolchain_refs.empty()) {
+                    json::Document refs = json::Document::make_array();
+                    for (const auto& ref : task.toolchain_refs) refs.push_back(ref);
+                    item["toolchains"] = refs;
+                }
+                if (!task.external_inputs.empty()) {
+                    json::Document refs = json::Document::make_array();
+                    for (const auto& ref : task.external_inputs) refs.push_back(ref);
+                    item["externalInputs"] = refs;
+                }
             }
             tasks.push_back(item);
         }
@@ -2598,6 +2863,143 @@ int run_legacy_fast_path(const fs::path& root, const TaskDefinition& task,
     return result.exit_code;
 }
 
+bool parse_cache_mode(const std::string& text, bool& read, bool& write) {
+    std::string mode = text;
+    std::transform(mode.begin(), mode.end(), mode.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (mode == "off" || mode == "none" || mode == "false") { read = false; write = false; return true; }
+    if (mode == "ro" || mode == "r" || mode == "read" || mode == "read-only" || mode == "readonly") {
+        read = true; write = false; return true;
+    }
+    if (mode == "wo" || mode == "w" || mode == "write" || mode == "write-only" || mode == "writeonly") {
+        read = false; write = true; return true;
+    }
+    if (mode == "rw" || mode == "r+w" || mode == "read-write" || mode == "readwrite" ||
+        mode == "true") {
+        read = true; write = true; return true;
+    }
+    return false;
+}
+
+bool parse_cache_policy_modes(const std::string& policy,
+                              std::map<std::string, std::string>& modes,
+                              std::string& error) {
+    if (policy.empty()) return true;
+    std::size_t start = 0;
+    while (start <= policy.size()) {
+        const std::size_t comma = policy.find(',', start);
+        const std::size_t end = comma == std::string::npos ? policy.size() : comma;
+        std::string item = policy.substr(start, end - start);
+        while (!item.empty() && (item.front() == ' ' || item.front() == '\t')) item.erase(item.begin());
+        while (!item.empty() && (item.back() == ' ' || item.back() == '\t')) item.pop_back();
+        if (item.empty()) { error = "cache policy contains an empty entry"; return false; }
+        const std::size_t separator = item.find_first_of(":=");
+        if (separator == std::string::npos) {
+            error = "cache policy entry '" + item + "' must be BACKEND:MODE";
+            return false;
+        }
+        std::string backend = item.substr(0, separator);
+        std::string mode = item.substr(separator + 1);
+        std::transform(backend.begin(), backend.end(), backend.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (backend != "local" && backend != "project" && backend != "shared" &&
+            backend != "remote") {
+            error = "unknown cache policy backend '" + backend + "'";
+            return false;
+        }
+        bool read = false, write = false;
+        if (!parse_cache_mode(mode, read, write)) {
+            error = "unknown cache policy mode '" + mode + "'";
+            return false;
+        }
+        modes[backend] = item.substr(separator + 1);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return true;
+}
+
+CacheRuntime build_cache_runtime(const fs::path& root, const Config& config,
+                                 const RunOptions& options, bool shared_cache,
+                                 const std::string& local_namespace,
+                                 std::string& error) {
+    CacheRuntime runtime;
+    std::map<std::string, std::string> modes;
+    if (!parse_cache_policy_modes(config.task_cache_policy, modes, error)) return runtime;
+    if (!parse_cache_policy_modes(options.cache_policy, modes, error)) return runtime;
+    auto mode_for = [&](const std::vector<std::string>& keys) -> std::string {
+        for (const auto& key : keys) {
+            const auto found = modes.find(key);
+            if (found != modes.end()) return found->second;
+        }
+        return "rw";
+    };
+    const std::string local_mode = mode_for(shared_cache
+        ? std::vector<std::string>{"shared", "local"}
+        : std::vector<std::string>{"project", "local"});
+    bool local_read = true, local_write = true;
+    parse_cache_mode(local_mode, local_read, local_write);
+    bool remote_read = true, remote_write = true;
+    parse_cache_mode(mode_for({"remote"}), remote_read, remote_write);
+    std::string url = config.task_remote_cache_url;
+    const char* env_url = std::getenv("NIFT_TASK_CACHE_REMOTE_URL");
+    if (env_url != nullptr && *env_url != '\0') url = env_url;
+    std::string namespace_id = config.task_remote_cache_namespace;
+    const char* env_namespace = std::getenv("NIFT_TASK_CACHE_REMOTE_NAMESPACE");
+    if (env_namespace != nullptr && *env_namespace != '\0') namespace_id = env_namespace;
+    if (namespace_id.empty()) namespace_id = local_namespace;
+    if (!url.empty()) {
+        if (url.find('\0') != std::string::npos ||
+            !((url.rfind("http://", 0) == 0) || (url.rfind("https://", 0) == 0))) {
+            error = "remote cache URL must use http:// or https://";
+            return runtime;
+        }
+        if (url.find('\n') != std::string::npos || url.find('\r') != std::string::npos ||
+            url.find(' ') != std::string::npos || url.find('\t') != std::string::npos) {
+            error = "remote cache URL contains invalid characters";
+            return runtime;
+        }
+        const std::size_t scheme_end = url.find("://") + 3;
+        const std::size_t path_end = url.find_first_of("/?", scheme_end);
+        const std::string authority = url.substr(scheme_end, path_end == std::string::npos
+            ? std::string::npos : path_end - scheme_end);
+        if (authority.find('@') != std::string::npos) {
+            error = "remote cache URL must not embed credentials; use an environment token";
+            return runtime;
+        }
+        if (namespace_id.empty() ||
+            !std::all_of(namespace_id.begin(), namespace_id.end(), [](unsigned char c) {
+                return std::isalnum(c) || c == '.' || c == '_' || c == '-';
+            }) || namespace_id.size() > 128) {
+            error = "invalid remote cache namespace";
+            return runtime;
+        }
+    }
+    runtime.local_read = local_read;
+    runtime.local_write = local_write;
+    runtime.remote.configured = !url.empty();
+    runtime.remote.base_url = url;
+    runtime.remote.namespace_id = namespace_id;
+    runtime.remote.token_env = config.task_remote_cache_token_env;
+    runtime.remote.ca_path = config.task_remote_cache_ca;
+    if (!runtime.remote.ca_path.empty() && !fs::path(runtime.remote.ca_path).is_absolute())
+        runtime.remote.ca_path = (root / runtime.remote.ca_path).lexically_normal().generic_string();
+    runtime.remote.signing_key_env = config.task_remote_cache_signing_key_env;
+    runtime.remote.sign_required = config.task_remote_cache_sign_required;
+    runtime.remote.strict = config.task_remote_cache_strict;
+    runtime.remote.timeout_seconds = config.task_remote_timeout_seconds;
+    runtime.remote.retries = config.task_remote_retries;
+    runtime.remote.read_enabled = runtime.remote.configured && remote_read;
+    runtime.remote.write_enabled = runtime.remote.configured && remote_write;
+    if (options.no_cache) {
+        runtime.local_read = false;
+        runtime.local_write = false;
+        runtime.remote.read_enabled = false;
+        runtime.remote.write_enabled = false;
+    }
+    return runtime;
+}
+
 bool resolve_cache_settings(const fs::path& root, const Config& config,
                             const RunOptions& options,
                             std::string& cache_root, bool& shared,
@@ -2617,6 +3019,13 @@ bool resolve_cache_settings(const fs::path& root, const Config& config,
     if (configured_dir.empty() && !config.task_cache_dir.empty()) {
         configured_dir = config.task_cache_dir;
         shared = true;
+    }
+    if (configured_dir.empty() && config.task_cache_worktrees) {
+        const std::string shared_dir = task_cache_worktree_shared_directory(root);
+        if (!shared_dir.empty()) {
+            configured_dir = shared_dir;
+            shared = true;
+        }
     }
     if (configured_dir.empty()) {
         cache_root = (root / ".nift" / "task-cache").lexically_normal().generic_string();
@@ -2643,6 +3052,8 @@ bool resolve_cache_settings(const fs::path& root, const Config& config,
 }
 
 int run_tasks_command(int argc, char** argv, const char* self_executable) {
+    const Clock::time_point command_start = Clock::now();
+    long long config_ms = 0, workspace_ms = 0, graph_ms = 0;
     const fs::path root = find_project_root(true);
     if (root.empty()) {
         console::error("not a Nift project (no .nift/config.json found from " +
@@ -2651,14 +3062,18 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     }
     Config config;
     std::string error;
+    const Clock::time_point config_start = Clock::now();
     if (!project_read::load_config(root, config, error)) {
         console::error(error);
         return 1;
     }
+    config_ms = elapsed_ms(config_start);
+    const Clock::time_point workspace_start = Clock::now();
     if (!expand_workspace_tasks(root, config, error)) {
         console::error(error);
         return 1;
     }
+    workspace_ms = elapsed_ms(workspace_start);
     RunOptions options;
     bool want_help = false;
     if (!parse_run_options(argc, argv, 2, config, options, error, want_help)) {
@@ -2827,7 +3242,9 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         }
     }
 
+    const Clock::time_point graph_start = Clock::now();
     GraphResult graph = build_graph(config, resolved_roots, options.forwarded);
+    graph_ms = elapsed_ms(graph_start);
     if (!graph.ok) {
         console::error(graph.error);
         if (graph.error.rfind("unknown task '", 0) == 0) {
@@ -2850,14 +3267,48 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         console::error(cache_error);
         return 1;
     }
+    CacheRuntime cache_runtime = build_cache_runtime(root, config, options, shared_cache,
+                                                    namespace_id, cache_error);
+    if (!cache_error.empty()) {
+        console::error(cache_error);
+        return 1;
+    }
     Runner runner(root, config, options, resolve_self_executable(self_executable),
-                  cache_root, shared_cache, namespace_id, max_bytes);
+                  cache_root, shared_cache, namespace_id, max_bytes, cache_runtime);
 
     const int workers = options.workers > 0 ? options.workers
         : (config.task_workers > 0 ? config.task_workers
                                    : std::max(1, static_cast<int>(std::thread::hardware_concurrency())));
     const int cpu_budget = config.task_cpu_budget > 0 ? config.task_cpu_budget : workers;
     const long long memory_budget = config.task_memory_budget_mb;
+    std::map<std::string, long long> named_capacity = config.resource_capacities;
+    for (const auto& item : config.workspace_resource_capacities)
+        named_capacity[item.first] = item.second;
+    for (int i = 0; i < static_cast<int>(graph.nodes.size()); ++i) {
+        const auto& def = *graph.nodes[static_cast<std::size_t>(i)].definition;
+        for (const auto& item : def.resources.named) {
+            const auto cap = named_capacity.find(item.first);
+            if (cap == named_capacity.end()) {
+                console::error("task '" + def.name + "' requests undeclared resource '" +
+                               item.first + "'");
+                return 1;
+            }
+            if (item.second > cap->second) {
+                console::error("task '" + def.name + "' requests " + std::to_string(item.second) +
+                               " of resource '" + item.first + "' but capacity is " +
+                               std::to_string(cap->second));
+                return 1;
+            }
+        }
+        for (const auto& name : def.exclusive_resources) {
+            const auto cap = named_capacity.find(name);
+            if (cap != named_capacity.end() && cap->second < 1) {
+                console::error("task '" + def.name + "' requires exclusive resource '" + name +
+                               "' but its capacity is 0");
+                return 1;
+            }
+        }
+    }
 
     const int node_count = static_cast<int>(graph.nodes.size());
     struct Runtime {
@@ -2887,6 +3338,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     int running = 0;
     int used_cpu = 0;
     long long used_memory = 0;
+    std::map<std::string, long long> used_named;
+    std::set<std::string> active_exclusive;
     int done_count = 0;
     bool stop_workers = false;
     bool cancelled_state = false;
@@ -3007,9 +3460,15 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             auto& rt = runtime[static_cast<std::size_t>(idx)];
             const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
             rt.state = 3;
+            rt.report.finished_ms = elapsed_ms(run_start);
             --running;
             used_cpu -= def.resources.cpu;
             used_memory -= def.resources.memory_mb;
+            for (const auto& item : def.resources.named) {
+                auto found = used_named.find(item.first);
+                if (found != used_named.end()) found->second -= item.second;
+            }
+            for (const auto& name : def.exclusive_resources) active_exclusive.erase(name);
             ++done_count;
             if (rt.success) {
                 runner.set_result_fingerprint(rt.report.task, rt.result_fp);
@@ -3049,11 +3508,38 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 const bool memory_ok = memory_budget <= 0 ||
                                        used_memory + memory <= memory_budget || running == 0;
                 if (!cpu_ok || !memory_ok) break;
+                bool named_ok = true;
+                for (const auto& name : def.exclusive_resources) {
+                    const auto cap = named_capacity.find(name);
+                    const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
+                    if (capacity < 1 || active_exclusive.count(name) ||
+                        (used_named[name] > 0)) {
+                        named_ok = false;
+                        break;
+                    }
+                }
+                if (named_ok) {
+                    for (const auto& item : def.resources.named) {
+                        if (active_exclusive.count(item.first)) { named_ok = false; break; }
+                        const auto cap = named_capacity.find(item.first);
+                        const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
+                        if (used_named[item.first] + item.second > capacity) {
+                            named_ok = false;
+                            break;
+                        }
+                    }
+                }
+                if (!named_ok) break;
                 rt.state = 2;
                 rt.report.queue_ms = elapsed_ms(rt.ready_time);
+                rt.report.started_ms = elapsed_ms(run_start);
                 ++running;
                 used_cpu += cpu;
                 used_memory += memory;
+                for (const auto& item : def.resources.named)
+                    used_named[item.first] += item.second;
+                for (const auto& name : def.exclusive_resources)
+                    active_exclusive.insert(name);
                 work_queue.push_back(idx);
                 it = ready_queue.erase(it);
                 if (running >= workers) break;
@@ -3121,9 +3607,24 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     if (cancelled_state) exit_code = build_cancel::exit_code();
     const long long total_ms = elapsed_ms(run_start);
 
+    auto append_remote_stats = [&](json::Document& doc) {
+        if (!runner.remote_active()) return;
+        const auto stats = runner.remote_stats();
+        json::Document remote = json::Document::make_object();
+        remote["namespace"] = runner.remote_namespace();
+        remote["manifest_hits"] = static_cast<double>(stats.manifest_hits);
+        remote["objects_downloaded"] = static_cast<double>(stats.objects_downloaded);
+        remote["objects_uploaded"] = static_cast<double>(stats.objects_uploaded);
+        remote["bytes_downloaded"] = static_cast<double>(stats.bytes_downloaded);
+        remote["bytes_uploaded"] = static_cast<double>(stats.bytes_uploaded);
+        remote["errors"] = static_cast<double>(stats.errors);
+        remote["conflicts"] = static_cast<double>(stats.conflicts);
+        doc["remote_cache"] = remote;
+    };
     if (options.json) {
         if (reports.size() == 1) {
             json::Document single = report_to_json(reports.front());
+            append_remote_stats(single);
             const auto diagnostics = runner.diagnostics();
             if (!diagnostics.empty()) {
                 json::Document diag = json::Document::make_array();
@@ -3133,11 +3634,13 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             std::cout << single.dump(2) << "\n";
         } else {
             json::Document d = json::Document::make_object();
+            d["schema_version"] = 2;
             json::Document tasks = json::Document::make_array();
             for (const auto& report : reports) tasks.push_back(report_to_json(report));
             d["status"] = cancelled_state ? "cancelled" : (all_success ? "ok" : "failed");
             d["exit_code"] = exit_code;
             d["duration_ms"] = static_cast<double>(total_ms);
+            append_remote_stats(d);
             std::map<std::string, long long> finish_ms;
             long long critical = 0;
             for (const auto& report : reports) {
@@ -3173,6 +3676,180 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             }
         }
     }
+    if (options.profile) {
+        auto build_profile = [&]() {
+            json::Document profile = json::Document::make_object();
+            profile["schema_version"] = 1;
+            profile["profile_kind"] = "nift-task-profile";
+            profile["total_ms"] = static_cast<double>(elapsed_ms(command_start));
+            profile["scheduling_ms"] = static_cast<double>(total_ms);
+            json::Document phases = json::Document::make_object();
+            phases["config_ms"] = static_cast<double>(config_ms);
+            phases["workspace_ms"] = static_cast<double>(workspace_ms);
+            phases["graph_ms"] = static_cast<double>(graph_ms);
+            phases["scheduling_ms"] = static_cast<double>(total_ms);
+            long long toolchain = 0, inputs = 0, hashing = 0, collect = 0, lookup = 0,
+                      restore = 0, execute = 0, publish = 0, remote_lookup = 0,
+                      remote_publish = 0, queue = 0;
+            json::Document tasks = json::Document::make_array();
+            for (const auto& report : reports) {
+                toolchain += report.toolchain_ms;
+                inputs += report.input_ms;
+                hashing += report.hashing_ms;
+                collect += report.collect_ms;
+                lookup += report.cache_lookup_ms;
+                restore += report.restore_ms;
+                execute += report.execute_ms;
+                publish += report.publish_ms;
+                remote_lookup += report.remote_lookup_ms;
+                remote_publish += report.remote_publish_ms;
+                queue += report.queue_ms;
+                tasks.push_back(report_to_json(report));
+            }
+            phases["queue_ms"] = static_cast<double>(queue);
+            phases["toolchain_ms"] = static_cast<double>(toolchain);
+            phases["input_ms"] = static_cast<double>(inputs);
+            phases["hashing_ms"] = static_cast<double>(hashing);
+            phases["collect_ms"] = static_cast<double>(collect);
+            phases["cache_lookup_ms"] = static_cast<double>(lookup);
+            phases["restore_ms"] = static_cast<double>(restore);
+            phases["execute_ms"] = static_cast<double>(execute);
+            phases["publish_ms"] = static_cast<double>(publish);
+            phases["remote_lookup_ms"] = static_cast<double>(remote_lookup);
+            phases["remote_publish_ms"] = static_cast<double>(remote_publish);
+            profile["phases"] = phases;
+            if (runner.remote_active()) {
+                const auto stats = runner.remote_stats();
+                json::Document remote = json::Document::make_object();
+                remote["namespace"] = runner.remote_namespace();
+                remote["manifest_hits"] = static_cast<double>(stats.manifest_hits);
+                remote["objects_downloaded"] = static_cast<double>(stats.objects_downloaded);
+                remote["objects_uploaded"] = static_cast<double>(stats.objects_uploaded);
+                remote["bytes_downloaded"] = static_cast<double>(stats.bytes_downloaded);
+                remote["bytes_uploaded"] = static_cast<double>(stats.bytes_uploaded);
+                remote["errors"] = static_cast<double>(stats.errors);
+                remote["conflicts"] = static_cast<double>(stats.conflicts);
+                profile["remote_cache"] = remote;
+            }
+            profile["tasks"] = tasks;
+            return profile;
+        };
+        const fs::path profile_path = options.profile_path.empty()
+            ? (root / ".nift" / "tasks" / "profile.json")
+            : (fs::path(options.profile_path).is_absolute()
+                   ? fs::path(options.profile_path)
+                   : root / options.profile_path);
+        const json::Document profile = build_profile();
+        std::error_code profile_ec;
+        if (!profile_path.parent_path().empty())
+            fs::create_directories(profile_path.parent_path(), profile_ec);
+        if (!filesystem::write_file(profile_path.string(), profile.dump(2) + "\n"))
+            console::error("cannot write profile to " + profile_path.generic_string());
+        if (!options.trace_path.empty()) {
+            const fs::path trace_path = fs::path(options.trace_path).is_absolute()
+                ? fs::path(options.trace_path) : root / options.trace_path;
+            json::Document trace = json::Document::make_object();
+            trace["displayTimeUnit"] = "ms";
+            json::Document events = json::Document::make_array();
+            auto add_event = [&](const std::string& name, const std::string& category,
+                                 long long ts_ms, long long dur_ms, int tid,
+                                 const std::string& task_name = {}) {
+                if (dur_ms < 0) dur_ms = 0;
+                json::Document event = json::Document::make_object();
+                event["name"] = name;
+                event["cat"] = category;
+                event["ph"] = "X";
+                event["pid"] = 1;
+                event["tid"] = tid;
+                event["ts"] = static_cast<double>(ts_ms) * 1000.0;
+                event["dur"] = static_cast<double>(dur_ms) * 1000.0;
+                if (!task_name.empty()) {
+                    json::Document args = json::Document::make_object();
+                    args["task"] = task_name;
+                    event["args"] = args;
+                }
+                events.push_back(event);
+            };
+            long long cursor = 0;
+            add_event("config", "runner", 0, config_ms, 0);
+            cursor += config_ms;
+            add_event("workspace", "runner", cursor, workspace_ms, 0);
+            cursor += workspace_ms;
+            add_event("graph", "runner", cursor, graph_ms, 0);
+            cursor += graph_ms;
+            for (const auto& report : reports) {
+                const long long base = report.started_ms;
+                long long offset = base;
+                add_event("queue", "task", std::max(0LL, base - report.queue_ms),
+                          report.queue_ms, 1, report.task);
+                add_event("hashing", "task", offset, report.hashing_ms, 1, report.task);
+                offset += report.hashing_ms;
+                add_event("cache_lookup", "task", offset, report.cache_lookup_ms, 1, report.task);
+                offset += report.cache_lookup_ms;
+                add_event("restore", "task", offset, report.restore_ms, 1, report.task);
+                offset += report.restore_ms;
+                add_event("execute", "task", offset, report.execute_ms, 1, report.task);
+                offset += report.execute_ms;
+                add_event("publish", "task", offset, report.publish_ms, 1, report.task);
+            }
+            trace["traceEvents"] = events;
+            std::error_code trace_ec;
+            if (!trace_path.parent_path().empty())
+                fs::create_directories(trace_path.parent_path(), trace_ec);
+            if (!filesystem::write_file(trace_path.string(), trace.dump(2) + "\n"))
+                console::error("cannot write trace to " + trace_path.generic_string());
+        }
+        if (options.json && options.profile_path.empty() && options.trace_path.empty()) {
+            // The profile document is available at the default path; per-task
+            // phase fields are already present in the run JSON itself.
+        }
+    }
+    if (runner.remote_active()) {
+        const auto stats = runner.remote_stats();
+        const bool any_activity = stats.manifest_hits || stats.objects_downloaded ||
+            stats.objects_uploaded || stats.bytes_downloaded || stats.bytes_uploaded ||
+            stats.errors || stats.conflicts;
+        if (any_activity) {
+            long long transfer_ms = 0;
+            for (const auto& report : reports)
+                transfer_ms += report.remote_lookup_ms + report.remote_publish_ms;
+            const fs::path stats_path = root / ".nift" / "tasks" / "remote-stats.json";
+            const fs::path lock_path = root / ".nift" / "tasks" / "remote-stats.lock";
+            FileLock lock;
+            std::string lock_error;
+            if (lock.try_lock(lock_path, LockMode::Exclusive, lock_error)) {
+                json::Document existing = json::Document::make_object();
+                std::string load_error;
+                if (load_json_file(stats_path, existing, load_error) && existing.is_object()) {
+                    // keep existing counters
+                } else {
+                    existing = json::Document::make_object();
+                }
+                auto add_counter = [&](const char* key, double increment) {
+                    double value = 0;
+                    if (existing.has(key) && existing[key].is_number()) value = existing[key].num;
+                    existing[key] = value + increment;
+                };
+                add_counter("schema", 1);
+                if (!existing.has("schema")) existing["schema"] = 1;
+                add_counter("manifest_hits", static_cast<double>(stats.manifest_hits));
+                add_counter("objects_downloaded", static_cast<double>(stats.objects_downloaded));
+                add_counter("objects_uploaded", static_cast<double>(stats.objects_uploaded));
+                add_counter("bytes_downloaded", static_cast<double>(stats.bytes_downloaded));
+                add_counter("bytes_uploaded", static_cast<double>(stats.bytes_uploaded));
+                add_counter("errors", static_cast<double>(stats.errors));
+                add_counter("conflicts", static_cast<double>(stats.conflicts));
+                add_counter("transfer_ms", static_cast<double>(transfer_ms));
+                existing["last_used_unix"] = static_cast<double>(unix_seconds());
+                // schema is a version marker, not a counter.
+                existing["schema"] = 1;
+                std::error_code dir_ec;
+                fs::create_directories(stats_path.parent_path(), dir_ec);
+                save_json_file(stats_path, existing);
+                lock.unlock();
+            }
+        }
+    }
     return exit_code;
 }
 
@@ -3187,6 +3864,14 @@ int run_cache_command(int argc, char** argv) {
     for (int i = 2; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--json") { options.json = true; continue; }
+        if (arg.rfind("--cache=", 0) == 0) {
+            options.cache_policy = arg.substr(8);
+            if (options.cache_policy.empty()) {
+                console::error("--cache requires a policy such as local:rw,remote:r");
+                return 1;
+            }
+            continue;
+        }
         if (arg == "--all-namespaces") { all_namespaces = true; continue; }
         if (arg.rfind("--cache-dir=", 0) == 0) {
             options.cache_dir_override = arg.substr(12);
@@ -3263,6 +3948,19 @@ int run_cache_command(int argc, char** argv) {
     if (subcommand == "status") {
         const auto stats = cache.stats(error);
         if (!error.empty()) { console::error(error); return 1; }
+        CacheRuntime runtime = build_cache_runtime(root, config, options, shared,
+                                                   namespace_id, error);
+        if (!error.empty()) { console::error(error); return 1; }
+        json::Document remote_stats;
+        bool has_remote_stats = false;
+        if (runtime.remote.configured) {
+            std::string stats_error;
+            if (load_json_file(root / ".nift" / "tasks" / "remote-stats.json",
+                               remote_stats, stats_error) &&
+                remote_stats.is_object()) {
+                has_remote_stats = true;
+            }
+        }
         if (options.json) {
             json::Document d = json::Document::make_object();
             d["cache_dir"] = cache_root;
@@ -3273,6 +3971,19 @@ int run_cache_command(int argc, char** argv) {
             d["object_bytes"] = static_cast<double>(stats.object_bytes);
             d["entry_bytes"] = static_cast<double>(stats.entry_bytes);
             d["max_bytes"] = static_cast<double>(max_bytes);
+            d["local_cache"] = json::Document::make_object();
+            d["local_cache"]["read"] = runtime.local_read;
+            d["local_cache"]["write"] = runtime.local_write;
+            d["local_cache"]["source"] = shared ? "shared-local" : "project-local";
+            d["remote_cache"] = json::Document::make_object();
+            d["remote_cache"]["configured"] = runtime.remote.configured;
+            d["remote_cache"]["url"] = runtime.remote.base_url;
+            d["remote_cache"]["namespace"] = runtime.remote.namespace_id;
+            d["remote_cache"]["read"] = runtime.remote.read_enabled;
+            d["remote_cache"]["write"] = runtime.remote.write_enabled;
+            d["remote_cache"]["strict"] = runtime.remote.strict;
+            d["remote_cache"]["sig_required"] = runtime.remote.sign_required;
+            if (has_remote_stats) d["remote_stats"] = remote_stats;
             std::cout << d.dump(2) << "\n";
         } else {
             std::cout << console::heading("Nift task cache") << "\n\n";
@@ -3284,6 +3995,27 @@ int run_cache_command(int argc, char** argv) {
             std::cout << "  size: " << (stats.object_bytes + stats.entry_bytes) << " bytes\n";
             if (max_bytes > 0) std::cout << "  limit: " << max_bytes << " bytes\n";
             else std::cout << "  limit: unlimited\n";
+            if (runtime.remote.configured) {
+                std::cout << "  remote: " << runtime.remote.base_url << "\n";
+                std::cout << "  remote namespace: " << runtime.remote.namespace_id << "\n";
+                std::cout << "  remote policy: "
+                          << (runtime.remote.read_enabled ? "read" : "")
+                          << (runtime.remote.read_enabled && runtime.remote.write_enabled ? "+" : "")
+                          << (runtime.remote.write_enabled ? "write" : "off") << "\n";
+                std::cout << "  remote strict: "
+                          << (runtime.remote.strict ? "yes" : "no") << "\n";
+                if (has_remote_stats) {
+                    auto number = [&](const char* key) -> double {
+                        return remote_stats.has(key) && remote_stats[key].is_number()
+                            ? remote_stats[key].num : 0;
+                    };
+                    std::cout << "  remote hits: " << number("manifest_hits") << "\n";
+                    std::cout << "  remote downloaded: " << number("bytes_downloaded") << " bytes\n";
+                    std::cout << "  remote uploaded: " << number("bytes_uploaded") << " bytes\n";
+                }
+            } else {
+                std::cout << "  remote: disabled\n";
+            }
         }
         return 0;
     }
