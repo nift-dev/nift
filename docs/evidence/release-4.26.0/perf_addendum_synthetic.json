@@ -1,0 +1,55 @@
+{
+  "shared_fingerprint_20_tasks_8mib": {
+    "baseline_v425": {
+      "seconds": 0.2907,
+      "rc": 0
+    },
+    "candidate_v426": {
+      "seconds": 0.1844,
+      "rc": 0
+    }
+  },
+  "shared_fingerprint_20_tasks_no_change": {
+    "baseline_v425": {
+      "seconds": 0.1047,
+      "rc": 0
+    },
+    "candidate_v426": {
+      "seconds": 0.0106,
+      "rc": 0
+    }
+  },
+  "persistent_toolchain_probe_seconds": {
+    "first": 0.1685,
+    "second": 0.0062,
+    "second_status": "up-to-date"
+  },
+  "baseline_repeated_probe_seconds": {
+    "first": 0.1738,
+    "second": 0.1688
+  },
+  "restore_20000_small_files": {
+    "baseline_v425": {
+      "cold_seconds": 0.9865,
+      "full_restore_seconds": 2.1206
+    },
+    "candidate_v426": {
+      "cold_seconds": 0.9542,
+      "full_restore_seconds": 0.5183,
+      "full_restore_workers_seconds": {
+        "1": 0.6858,
+        "2": 0.5987,
+        "4": 0.5392,
+        "8": 0.5315,
+        "16": 0.5524
+      }
+    },
+    "candidate_v426_selective_one_missing": {
+      "s": 0.3766,
+      "status": "cache-hit",
+      "artifacts_restored": 1,
+      "restore_ms": 157
+    },
+    "note": "Selective repair result measured after O(n) manifest validation and local-state reuse; full restore improved ~4.1x. Earlier unoptimised candidate warning not used."
+  }
+}

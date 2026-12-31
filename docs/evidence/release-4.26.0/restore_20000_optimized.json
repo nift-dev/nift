@@ -1,0 +1,23 @@
+{
+  "base": {
+    "cold_s": 0.9865,
+    "full_restore_s": 2.1206
+  },
+  "cand": {
+    "cold_s": 0.9542,
+    "full_restore_s": 0.5183
+  },
+  "candidate_selective_one_missing": {
+    "s": 0.3766,
+    "status": "cache-hit",
+    "artifacts_restored": 1,
+    "restore_ms": 157
+  },
+  "candidate_full_restore_workers": {
+    "1": 0.6858,
+    "2": 0.5987,
+    "4": 0.5392,
+    "8": 0.5315,
+    "16": 0.5524
+  }
+}
