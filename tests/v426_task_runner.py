@@ -822,7 +822,7 @@ def test_worktree_auto_cache():
         Project(worktrees[3]).config({"build": {"command": "true", "cache": True}},
                                      **{"task-cache-worktrees": True, "task-cache-dir": str(override)})
         data = json.loads(Project(worktrees[3]).run(["cache", "status", "--json"]).stdout)
-        check(pathlib.Path(data["cache_dir"]) == override.resolve(),
+        check(pathlib.Path(data["cache_dir"]).resolve() == override.resolve(),
               f"explicit cache dir did not override worktrees: {data}")
         # non-git project falls back to project-local cache
         nongit = Project()
@@ -1858,14 +1858,19 @@ def test_round3_orchestration():
         a.config({"build": {"command": "cat src/a.txt config/secret.cfg > out.txt; echo extra > extra.log",
                             "inputs": ["src/**"], "outputs": ["out.txt"], "cache": True}})
         _, d = a.json_run(["run", "build", "--audit-inputs", "--audit-outputs", "--infer-inputs", "--json"])
-        check("config/secret.cfg" in d.get("undeclared_inputs", []) and
-              "src/a.txt" not in d.get("undeclared_inputs", []),
-              f"audit inputs wrong: {d.get('undeclared_inputs')}")
-        check("extra.log" in d.get("undeclared_outputs", []) and
-              "out.txt" not in d.get("undeclared_outputs", []),
-              f"audit outputs wrong: {d.get('undeclared_outputs')}")
-        check("config/secret.cfg" in d.get("suggested_inputs", []),
-              f"infer inputs wrong: {d.get('suggested_inputs')}")
+        if HAVE_STRACE:
+            check("config/secret.cfg" in d.get("undeclared_inputs", []) and
+                  "src/a.txt" not in d.get("undeclared_inputs", []),
+                  f"audit inputs wrong: {d.get('undeclared_inputs')}")
+            check("extra.log" in d.get("undeclared_outputs", []) and
+                  "out.txt" not in d.get("undeclared_outputs", []),
+                  f"audit outputs wrong: {d.get('undeclared_outputs')}")
+            check("config/secret.cfg" in d.get("suggested_inputs", []),
+                  f"infer inputs wrong: {d.get('suggested_inputs')}")
+        else:
+            check(d.get("status") == "executed" and
+                  any("strace was not found" in x for x in d.get("diagnostics", [])),
+                  f"audit without strace should report the unsupported boundary: {d}")
     finally:
         a.close()
 
