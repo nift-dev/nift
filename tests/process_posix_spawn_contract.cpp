@@ -69,7 +69,12 @@ int main(int argc, char** argv) {
         spec.append_stdout = true;
         const ProcessResult a = nift_run_process(spec, false, false);
         check(a.launched && a.exit_code == 0, "append cwd contract " + prefix.string());
-        check(slurp(dir / (prefix.string() + ".out")) == (fast ? "fast-env\n" : "fork-env\n") + dir.string() + "\n",
+        const std::string appended = slurp(dir / (prefix.string() + ".out"));
+        const std::string prefix_expected = fast ? "fast-env\n" : "fork-env\n";
+        std::string cwd_line = appended.size() > prefix_expected.size() ? appended.substr(prefix_expected.size()) : "";
+        while (!cwd_line.empty() && (cwd_line.back() == '\n' || cwd_line.back() == '\r')) cwd_line.pop_back();
+        check(appended.rfind(prefix_expected, 0) == 0 && !cwd_line.empty() &&
+              fs::equivalent(fs::path(cwd_line), dir),
               "relative cwd/append contract " + prefix.string());
         // Own process group.
         ProcessSpec group = spec;
