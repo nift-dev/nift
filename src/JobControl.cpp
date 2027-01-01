@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "HostTrace.h"
 #include "Proc.h"
 #include "ProcessTestHooks.h"

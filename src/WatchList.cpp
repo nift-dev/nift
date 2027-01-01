@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 #include "WatchList.h"
 #include "Console.h"
 #include "FileSystem.h"

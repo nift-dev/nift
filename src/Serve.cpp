@@ -1,3 +1,6 @@
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("Os")
+#endif
 // `nift serve` — see Serve.h and docs/runtime-2/checkpoints/feature-serve.md.
 //
 // Lifecycle (owner decision):
