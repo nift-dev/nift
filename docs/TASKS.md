@@ -1182,3 +1182,46 @@ to retain proxy/CA semantics. The post-v4.26 authoritative roadmap
 task-engine daemon, hermetic execution and sandboxing, and continuous
 self-improvement orchestration. They are not v4.26 capabilities. Campaign status
 is tracked in `docs/evidence/v4.26-scalability-checklist.md`.
+
+
+## v4.26 final adversarial and scalability hardening
+
+- Automatic cache maintenance records namespace-specific dirty markers and
+  versioned state files with layout fingerprints; publication marks dirty
+  before visibility, state replacement is atomic, failures to record dirty or
+  complete maintenance fail closed, and clean runs only trust state when
+  metadata/layout/limit match. Legacy global state forces conservative scans.
+  The cache-layout fingerprint detects external/older-version writes (tested
+  with released v4.25) and mixed-version execution rebinds only identical
+  executable evidence when executable code is unchanged.
+- Input fingerprinting uses immutable shared input snapshots, pre-serialized
+  input key bytes, a collision-resistant input-set digest for large input sets
+  (legacy cache-key bytes preserved for small sets; v4.25/v4.26 legacy cache
+  compatibility remains covered), and a bounded invocation-wide input-pattern
+  cache keyed by positive pattern plus effective exclusion rules and
+  length-prefixed components. The cache is cleared after task execution/output
+  restoration; key paths/patterns cannot collide through separator characters.
+- Distributed coordinator persistence uses an append-only sequence-numbered
+  JSONL journal, durable append before state application, checkpoint snapshots
+  with a sequence watermark, atomic snapshot and journal replacement, explicit
+  fail-safe after failed rollback/synchronization, and conservative recovery of
+  incomplete tails. Corrupt state/journal records fail startup. Lease expiry,
+  running-job counters, pending priority heaps, platform eligibility using the
+  registered worker platform, cap/memory/named-resource checks and worker
+  heartbeats are indexed/incremental. HTTP 2xx/error/retryable classifications
+  are explicit in the native distributed/remote clients; 409 lease loss is
+  terminal. Workers apply strict/passthrough environment modes, enforce task
+  timeout via POSIX `timeout`, start heartbeats before source preparation and
+  discard results after lease loss. Watch mode registers watches before its
+  initial inventory and keeps the pre-execution baseline until the next cycle so
+  changes arriving during execution trigger another run; event-driven mode
+  avoids idle whole-tree rescans and falls back to polling only where needed.
+- Workspace source-boundary checking uses package/module/crate/project indexes
+  and memoized resolution; task dependency resolution uses a task-name index.
+  The remote cache pack server streams object chunks with bounded memory.
+- Face/compatibility limits documented in `docs/handover/ROADMAP.md` and the
+  campaign checklist: Windows lacks native per-task timeout enforcement in the
+  distributed worker; persistent HTTPS pooling/matched HTTP-HTTPS benchmarking,
+  shared parsed lockfile closure memoization, extreme million-file/million-job
+  fixtures, and broad real-world competitive runner benchmarks remain explicitly
+  deferred/limited rather than claimed complete.

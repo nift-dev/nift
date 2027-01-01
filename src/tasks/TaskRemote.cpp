@@ -838,19 +838,21 @@ RemoteCacheClient::RequestResult RemoteCacheClient::request(
         }
         const bool have_status = process.launched && status > 0;
         const bool clean_transport = process.launched && process.exit_code == 0 && status > 0;
-        // A 4xx/5xx response with a slightly truncated error body still carries a
-        // meaningful HTTP status (and often means the server rejected the upload
-        // before reading its body). Only 2xx responses require a clean transfer.
-        const bool usable_http_error = have_status && !clean_transport && status >= 400;
-        const bool transport_ok = clean_transport || usable_http_error;
-        const bool transient_http = status == 408 || status == 429 || status >= 500;
-        if (transport_ok && !transient_http) {
+        const bool success_status = status >= 200 && status < 300;
+        // Only 2xx responses require a clean transfer. Non-2xx responses with a
+        // meaningful status are returned to callers, which must inspect the
+        // status explicitly and never treat an error status as success.
+        const bool usable_http_response = clean_transport ||
+            (have_status && !success_status);
+        const bool transient_http = status == 408 || status == 425 || status == 429 ||
+                                    (status >= 500 && status < 600);
+        if (usable_http_response && !transient_http) {
             cleanup_auth();
-            result.ok = true;
             result.status = status;
+            result.ok = true;
             return result;
         }
-        if (transport_ok && transient_http) {
+        if (usable_http_response && transient_http) {
             result.error = "remote cache HTTP " + std::to_string(status);
         } else {
             std::string detail = trim(process.err);
@@ -989,14 +991,16 @@ bool RemoteCacheClient::put_manifest(const CacheManifest& manifest_input, bool& 
                                    "application/json", error);
     std::error_code ignored;
     fs::remove(body, ignored);
+    if (result.ok && result.status == 409) {
+        conflict = true;
+        error = "remote cache rejected a conflicting manifest";
+        std::lock_guard<std::mutex> guard(stats_mutex_);
+        ++stats_.conflicts;
+        return false;
+    }
     if (!result.ok) {
         if (error.empty()) {
-            if (result.status == 409) {
-                conflict = true;
-                error = "remote cache rejected a conflicting manifest";
-                std::lock_guard<std::mutex> guard(stats_mutex_);
-                ++stats_.conflicts;
-            } else if (result.status == 401 || result.status == 403) {
+            if (result.status == 401 || result.status == 403) {
                 error = "remote cache authentication failed (HTTP " + std::to_string(result.status) + ")";
             } else {
                 error = "remote cache manifest publication failed (HTTP " + std::to_string(result.status) + ")";
@@ -1604,7 +1608,9 @@ bool RemoteCacheClient::get_object_to_cache(const std::string& sha256,
                                        std::to_string(request_counter_.load()) + "-" +
                                        std::to_string(current_process_id()));
     RequestResult result = request("GET", url, temp, {}, "", error);
-    if (!result.ok) {
+    if (!result.ok || result.status != 200) {
+        std::error_code ignored;
+        fs::remove(temp, ignored);
         if (error.empty()) {
             if (result.status == 404) error = "remote cache artifact is missing: " + sha256;
             else if (result.status == 401 || result.status == 403)
@@ -1612,14 +1618,6 @@ bool RemoteCacheClient::get_object_to_cache(const std::string& sha256,
             else
                 error = "remote cache artifact download failed (HTTP " + std::to_string(result.status) + ")";
         }
-        std::error_code ignored;
-        fs::remove(temp, ignored);
-        return false;
-    }
-    if (result.status != 200) {
-        std::error_code ignored;
-        fs::remove(temp, ignored);
-        error = "remote cache artifact download failed (HTTP " + std::to_string(result.status) + ")";
         return false;
     }
     std::error_code ec;

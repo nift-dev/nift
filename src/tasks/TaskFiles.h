@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -45,10 +46,24 @@ private:
     std::uint64_t generation_ = 0;
 };
 
+class SharedInputPatternCache {
+public:
+    bool lookup(const std::string& key,
+                std::shared_ptr<const std::map<std::string, InputEntry>>& value);
+    void store(const std::string& key,
+               std::shared_ptr<const std::map<std::string, InputEntry>> value);
+    void clear();
+private:
+    std::mutex mutex_;
+    std::map<std::string, std::shared_ptr<const std::map<std::string, InputEntry>>> entries_;
+    std::size_t total_entries_ = 0;
+};
+
 bool collect_inputs(const std::filesystem::path& root, const TaskDefinition& task,
                     std::map<std::string, InputEntry>& entries, std::string& error,
                     const std::filesystem::path& excluded_cache_root = {},
-                    SharedInputHashCache* hash_cache = nullptr);
+                    SharedInputHashCache* hash_cache = nullptr,
+                    SharedInputPatternCache* pattern_cache = nullptr);
 
 enum class SnapshotStatus { Ok, MissingLiteralOutput, Unsafe, IoError };
 

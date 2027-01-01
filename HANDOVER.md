@@ -719,3 +719,26 @@ Persistent HTTPS pooling/matched HTTP-HTTPS benchmarking, shared parsed
 lockfiles/dependency-closure memoisation, overlapping fingerprint-set memoisation,
 million-file watch testing, larger distributed campaigns and broad real-world
 runner comparisons remain explicitly deferred in the roadmap.
+
+
+## Final adversarial durability/scalability hardening (corrected candidate)
+
+The final campaign confirmed and fixed additional release-blocking defects:
+coordinator persistence failures are fail-closed with a sequenced journal,
+checkpoint watermark, atomic replacement and explicit fail-safe; platform
+matching uses registered worker platforms; native distributed/remote HTTP
+clients distinguish 2xx, terminal errors and retryable failures; workers enforce
+envMode and timeout contracts and discard lease-lost results; watch mode no
+longer loses changes arriving during execution and avoids idle whole-tree
+rescans; workspace boundary/task dependency resolution use indexes; remote pack
+downloads stream chunks; coordinator pending scheduling and lease maintenance
+avoid whole-table scans. Shared input fingerprinting uses shared snapshots,
+large-set digests and a bounded exclusion-aware pattern cache.
+
+All changes are covered by `tests/v426_scalability.py`,
+`tests/v426_adversarial.py` and the existing suites. Benchmark evidence,
+negative controls, randomized coordinator differential results and remaining
+limitations are in `/home/nick/Repositories/nift/v426-work/release-r20/reconciliation/`
+and will be consolidated in final release evidence. Future campaign proposals
+(persistent daemon, hermetic execution, continuous self-improvement) remain in
+`docs/handover/ROADMAP.md` and are not part of v4.26.

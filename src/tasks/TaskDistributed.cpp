@@ -154,30 +154,48 @@ HttpOutcome http_call(const CoordinatorSettings& settings, const std::string& me
         const ProcessResult result = nift_run_process(spec, true, false, 1024 * 1024);
         long status = 0;
         try { status = std::stol(result.out); } catch (...) { status = 0; }
-        const bool clean = result.launched && result.exit_code == 0 && status > 0;
-        const bool http_error = result.launched && status >= 400 && status < 500;
-        if (clean || http_error) {
-            outcome.ok = clean;
+        const bool transport_ok = result.launched && result.exit_code == 0 && status > 0;
+        if (transport_ok) {
             outcome.status = status;
             read_text(response_file, outcome.body);
-            cleanup();
-            std::error_code ignored;
-            fs::remove(response_file, ignored);
-            if (http_error && status != 404) {
-                std::string detail = result.err;
-                if (!token.empty()) {
-                    std::size_t position = 0;
-                    while ((position = detail.find(token, position)) != std::string::npos) {
-                        detail.replace(position, token.size(), "[redacted]");
-                        position += 10;
-                    }
-                }
-                if (status == 401 || status == 403) error = "coordinator authentication failed (HTTP " + std::to_string(status) + ")";
-                else error = outcome.body;
+            const bool http_success = status >= 200 && status < 300;
+            const bool retryable = status == 408 || status == 425 || status == 429 ||
+                                   (status >= 500 && status < 600);
+            if (http_success) {
+                outcome.ok = true;
+                cleanup();
+                std::error_code ignored;
+                fs::remove(response_file, ignored);
+                return outcome;
             }
-            return outcome;
+            if (!retryable) {
+                outcome.ok = false;
+                cleanup();
+                std::error_code ignored;
+                fs::remove(response_file, ignored);
+                if (status == 401 || status == 403)
+                    error = "coordinator authentication failed (HTTP " + std::to_string(status) + ")";
+                else if (status == 409)
+                    error = "coordinator rejected request (HTTP 409): " + outcome.body;
+                else if (status == 404)
+                    error = "coordinator resource not found (HTTP 404)";
+                else
+                    error = "coordinator HTTP error " + std::to_string(status) +
+                            (outcome.body.empty() ? "" : ": " + outcome.body);
+                return outcome;
+            }
+            error = "coordinator HTTP error " + std::to_string(status);
+        } else {
+            std::string detail = result.err;
+            if (!token.empty()) {
+                std::size_t position = 0;
+                while ((position = detail.find(token, position)) != std::string::npos) {
+                    detail.replace(position, token.size(), "[redacted]");
+                    position += 10;
+                }
+            }
+            error = "coordinator transport failed" + (detail.empty() ? "" : ": " + detail);
         }
-        error = "coordinator transport failed";
         if (attempt + 1 < attempts)
             std::this_thread::sleep_for(std::chrono::milliseconds(50 * (attempt + 1)));
     }
@@ -607,8 +625,10 @@ int run_worker_command(int argc, char** argv) {
     for (;;) {
         const auto poll_start = std::chrono::steady_clock::now();
         std::string error;
+        json::Document poll_body = json::Document::make_object();
+        poll_body["platform"] = platform;
         HttpOutcome polled = http_call(settings, "POST",
-            base + "/v1/workers/" + worker_id + "/poll", "{}", {}, error);
+            base + "/v1/workers/" + worker_id + "/poll", poll_body.dump(), {}, error);
         if (!polled.ok) {
             if (error.find("authentication") != std::string::npos) {
                 std::cerr << "error: " << error << "\n";
@@ -639,6 +659,32 @@ int run_worker_command(int argc, char** argv) {
         const std::string job_id = job.has("id") && job["id"].is_string() ? job["id"].string : "";
         const std::string project = job.has("project") && job["project"].is_string() ? job["project"].string : "default";
         const std::string lease = job.has("lease") && job["lease"].is_string() ? job["lease"].string : "";
+        // Start lease heartbeats before source download/extraction so slow
+        // preparation cannot outlive the lease unnoticed.
+        std::atomic<bool> heartbeat_stop{false};
+        std::atomic<bool> lease_lost{false};
+        std::thread heartbeat_thread([&]() {
+            const long long interval_ms = std::max(100LL, static_cast<long long>(lease_seconds * 1000.0 / 3.0));
+            while (!heartbeat_stop.load()) {
+                for (long long waited = 0; waited < interval_ms && !heartbeat_stop.load(); waited += 50)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                if (heartbeat_stop.load()) break;
+                json::Document beat = json::Document::make_object();
+                beat["project"] = project;
+                beat["job"] = job_id;
+                beat["lease"] = lease;
+                std::string beat_error;
+                HttpOutcome response = http_call(settings, "POST",
+                    base + "/v1/workers/" + worker_id + "/heartbeat", beat.dump(), {}, beat_error);
+                if (!response.ok) {
+                    if (response.status == 401 || response.status == 403 ||
+                        response.status == 404 || response.status == 409) {
+                        lease_lost.store(true);
+                        break;
+                    }
+                }
+            }
+        });
         const std::string command = job.has("command") && job["command"].is_string() ? job["command"].string : "";
         const std::string job_cwd = job.has("cwd") && job["cwd"].is_string() ? job["cwd"].string : "";
         const fs::path log_dir = root / ".nift" / "tasks" / "tmp";
@@ -758,47 +804,60 @@ int run_worker_command(int argc, char** argv) {
                                            std::to_string(jobs_done));
         const fs::path err_log = log_dir / ("worker-err-" + std::to_string(process_id()) + "-" +
                                            std::to_string(jobs_done));
+        const std::string env_mode = job.has("envMode") && job["envMode"].is_string()
+            ? job["envMode"].string : "inherit";
+        long long task_timeout = 300;
+        if (job.has("timeoutSeconds") && job["timeoutSeconds"].is_number() &&
+            job["timeoutSeconds"].num > 0)
+            task_timeout = static_cast<long long>(job["timeoutSeconds"].num);
+        std::map<std::string, std::string> job_env;
+        if (job.has("env") && job["env"].is_object()) {
+            for (const auto& item : job["env"].object)
+                if (item.second.is_string()) job_env[item.first] = item.second.string;
+        }
         ProcessSpec spec;
+        const bool restricted_env = env_mode == "strict" || env_mode == "passthrough";
+        if (restricted_env) {
+            const std::vector<std::string> essentials = {
+#ifdef _WIN32
+                "SystemRoot", "SYSTEMROOT", "ComSpec", "COMSPEC", "PATHEXT", "WINDIR", "TEMP", "TMP",
+                "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "OS", "NUMBER_OF_PROCESSORS",
+                "PROCESSOR_ARCHITECTURE", "PROGRAMFILES", "PROGRAMDATA", "APPDATA", "LOCALAPPDATA"
+#else
+                "PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE", "USER", "LOGNAME"
+#endif
+            };
+            for (const auto& name : essentials)
+                if (const char* value = std::getenv(name.c_str())) spec.env[name] = value;
+            for (const auto& item : job_env) spec.env[item.first] = item.second;
+            spec.replace_env = true;
+        } else {
+            spec.replace_env = false;
+            for (const auto& item : job_env) spec.env[item.first] = item.second;
+        }
 #ifdef _WIN32
         spec.program = "cmd.exe";
         spec.raw_command_line = "cmd.exe /D /S /C \"" + command + "\"";
 #else
-        spec.program = "/bin/sh";
-        spec.args = {"-c", command};
+        std::string timeout_binary;
+        if (task_timeout > 0 && nift_find_executable("timeout", timeout_binary)) {
+            spec.program = timeout_binary;
+            spec.args = {"--signal=TERM", "--kill-after=5",
+                         std::to_string(task_timeout), "/bin/sh", "-c", command};
+        } else {
+            spec.program = "/bin/sh";
+            spec.args = {"-c", command};
+        }
 #endif
         spec.cwd = cwd;
-        if (job.has("env") && job["env"].is_object()) {
-            for (const auto& item : job["env"].object)
-                if (item.second.is_string()) spec.env[item.first] = item.second.string;
-        }
         spec.stdout_path = out_log.string();
         spec.stderr_path = err_log.string();
         spec.own_process_group = true;
-        std::atomic<bool> heartbeat_stop{false};
-        std::atomic<bool> lease_lost{false};
-        std::thread heartbeat_thread([&]() {
-            const long long interval_ms = std::max(100LL, static_cast<long long>(lease_seconds * 1000.0 / 3.0));
-            while (!heartbeat_stop.load()) {
-                for (long long waited = 0; waited < interval_ms && !heartbeat_stop.load(); waited += 50)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                if (heartbeat_stop.load()) break;
-                json::Document beat = json::Document::make_object();
-                beat["project"] = project;
-                beat["job"] = job_id;
-                beat["lease"] = lease;
-                std::string beat_error;
-                HttpOutcome response = http_call(settings, "POST",
-                    base + "/v1/workers/" + worker_id + "/heartbeat", beat.dump(), {}, beat_error);
-                if (!response.ok) {
-                    if (response.status == 403 || response.status == 404 || response.status == 409) {
-                        lease_lost.store(true);
-                        break;
-                    }
-                }
-            }
-        });
         int exit_code = 1;
         std::string stdout_text, stderr_text;
+        if (lease_lost.load()) {
+            prepare_error = "distributed lease lost before execution";
+        }
         if (prepare_error.empty()) {
             const ProcessResult executed = nift_run_process(spec, false, false);
             exit_code = executed.launched ? executed.exit_code : 1;
@@ -817,6 +876,10 @@ int run_worker_command(int argc, char** argv) {
         std::uint64_t bytes_written = 0;
         bool outputs_ok = prepare_error.empty();
         std::string complete_error = prepare_error;
+        if (lease_lost.load()) {
+            outputs_ok = false;
+            complete_error = "distributed lease lost";
+        }
         if (exit_code == 0 && job.has("outputs") && job["outputs"].is_array() &&
             !job["outputs"].array.empty()) {
             TaskDefinition task;

@@ -191,6 +191,7 @@ struct EvalResult {
 struct InputSnapshot {
     std::map<std::string, InputEntry> entries;
     std::string key_bytes;
+    std::string key_digest;
     std::uint64_t hashed_bytes = 0;
 };
 
@@ -259,6 +260,7 @@ InputSnapshotPtr make_input_snapshot(std::map<std::string, InputEntry> entries) 
             append_key_field(snapshot->key_bytes, entry.sha256);
         }
     }
+    snapshot->key_digest = sha256_text(snapshot->key_bytes);
     return snapshot;
 }
 
@@ -1254,6 +1256,7 @@ public:
         std::lock_guard<std::mutex> guard(input_cache_mutex_);
         input_scan_cache_.clear();
         external_scan_cache_.clear();
+        input_pattern_cache_.clear();
         // File content hashes remain valid because lookups compare a metadata
         // signature that includes ctime/change time (POSIX/Windows).
     }
@@ -1317,6 +1320,7 @@ private:
     std::map<std::string, std::string> content_fingerprints_;
     std::mutex input_cache_mutex_;
     std::map<std::string, InputSnapshotPtr> input_scan_cache_;
+    SharedInputPatternCache input_pattern_cache_;
     std::map<std::string, std::map<std::string, InputEntry>> external_scan_cache_;
     std::mutex lockfile_cache_mutex_;
     std::map<std::string, std::string> lockfile_digest_cache_;
@@ -2948,7 +2952,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         if (!cache_hit) {
             std::map<std::string, InputEntry> scanned;
             if (!collect_inputs(root_, task, scanned, error, cache_.root(),
-                                &file_hash_cache_))
+                                &file_hash_cache_, &input_pattern_cache_))
                 return false;
             auto snapshot = make_input_snapshot(std::move(scanned));
             {
@@ -3357,8 +3361,18 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.content_dependencies)
         key_digest.field("depContent:" + item.first, item.second);
     if (fp.input_snapshot && !fp.input_snapshot->key_bytes.empty()) {
-        key_digest.update(fp.input_snapshot->key_bytes.data(),
-                          fp.input_snapshot->key_bytes.size());
+        // Preserve the exact legacy cache key for small input sets. Large
+        // input sets use a collision-resistant digest of the exact serialized
+        // input fields so fingerprint aggregation scales with unique input
+        // sets instead of copying/hashing every file's metadata per task.
+        // Legacy executables cannot produce this field label, so their cache
+        // entries simply miss rather than false-hit.
+        if (fp.input_snapshot->key_bytes.size() > 2048) {
+            key_digest.field("inputSetDigest", fp.input_snapshot->key_digest);
+        } else {
+            key_digest.update(fp.input_snapshot->key_bytes.data(),
+                              fp.input_snapshot->key_bytes.size());
+        }
     }
     fp.key = key_digest.hex();
     report.cache_key = fp.key;
@@ -7769,11 +7783,18 @@ bool watch_path_within(const fs::path& path, const fs::path& base) {
 
 void scan_watch_patterns(const fs::path& root, const std::vector<std::string>& patterns,
                          const fs::path& cache_root, const Config& config,
-                         const std::string& key_prefix, std::map<std::string, std::string>& snapshot) {
-    auto owned_output = [&](const std::string& relative) {
+                         const std::string& key_prefix, std::map<std::string, std::string>& snapshot,
+                         const std::vector<std::string>* flattened_outputs = nullptr) {
+    std::vector<std::string> local_outputs;
+    const std::vector<std::string>* outputs = flattened_outputs;
+    if (outputs == nullptr) {
         for (const auto& entry : config.tasks)
-            if (output_path_allowed(entry.second.outputs, relative)) return true;
-        return false;
+            local_outputs.insert(local_outputs.end(), entry.second.outputs.begin(),
+                                 entry.second.outputs.end());
+        outputs = &local_outputs;
+    }
+    auto owned_output = [&](const std::string& relative) {
+        return output_path_allowed(*outputs, relative);
     };
     auto add_file = [&](const fs::path& path, const std::string& relative) {
         if (is_private_task_path(relative)) return;
@@ -7852,10 +7873,22 @@ bool build_watch_snapshot(const fs::path& root, const RunOptions& options,
         return false;
     }
     const fs::path cache_root = root / ".nift" / "task-cache";
-    for (const auto& node : graph.nodes) {
-        const TaskDefinition& task = *node.definition;
-        scan_watch_patterns(root, task.inputs, cache_root, config, "input:", snapshot);
-        for (const auto& ref : task.external_inputs) {
+    std::vector<std::string> flattened_outputs;
+    for (const auto& entry : config.tasks)
+        flattened_outputs.insert(flattened_outputs.end(), entry.second.outputs.begin(),
+                                 entry.second.outputs.end());
+    {
+        // Shared scan patterns are common across many tasks; scan each exact
+        // pattern set once per snapshot instead of once per task.
+        std::set<std::vector<std::string>> scanned_pattern_sets;
+        std::set<std::string> scanned_external_refs;
+        for (const auto& node : graph.nodes) {
+            const TaskDefinition& task = *node.definition;
+            if (scanned_pattern_sets.insert(task.inputs).second)
+                scan_watch_patterns(root, task.inputs, cache_root, config, "input:", snapshot,
+                                    &flattened_outputs);
+            for (const auto& ref : task.external_inputs) {
+                if (!scanned_external_refs.insert(ref).second) continue;
             const auto found = config.external_inputs.find(ref);
             if (found == config.external_inputs.end()) continue;
             const ExternalInputDefinition& def = found->second;
@@ -7891,7 +7924,8 @@ bool build_watch_snapshot(const fs::path& root, const RunOptions& options,
             std::vector<std::string> patterns = def.inputs;
             if (patterns.empty()) patterns.push_back("**");
             scan_watch_patterns(external_root, patterns, fs::path(), config,
-                                "external:" + ref + ":", snapshot);
+                                "external:" + ref + ":", snapshot, &flattened_outputs);
+            }
         }
     }
     // Always watch configuration and project metadata files.
@@ -8015,22 +8049,22 @@ int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
     return fd;
 }
 
-void wait_watch_event(int fd, long long interval_ms) {
+bool wait_watch_event(int fd, long long interval_ms, bool& overflow) {
+    overflow = false;
     if (fd < 0) {
         build_cancel::interruptible_sleep_ms(interval_ms);
-        return;
+        return true;
     }
     const auto start = std::chrono::steady_clock::now();
     char buffer[4096];
     while (!build_cancel::requested()) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start).count();
-        if (elapsed >= interval_ms) return;
+        if (elapsed >= interval_ms) return false;
         const int remaining = static_cast<int>(std::min<long long>(100, interval_ms - elapsed));
         struct pollfd pfd{fd, POLLIN, 0};
         const int ready = ::poll(&pfd, 1, remaining);
         if (ready > 0 && (pfd.revents & POLLIN)) {
-            bool overflow = false;
             for (;;) {
                 const ssize_t length = ::read(fd, buffer, sizeof(buffer));
                 if (length <= 0) break;
@@ -8041,10 +8075,10 @@ void wait_watch_event(int fd, long long interval_ms) {
                     offset += sizeof(struct inotify_event) + event->len;
                 }
             }
-            (void)overflow;
-            return;
+            return true;
         }
     }
+    return true;
 }
 #endif
 
@@ -8102,17 +8136,22 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
     };
     std::map<std::string, std::string> baseline;
     std::size_t watched = 0;
-    if (!build_watch_snapshot(root, options, baseline, watched, error)) {
-        console::error(error);
-        return 1;
-    }
 #ifdef __linux__
+    // Register watches before the initial snapshot so changes arriving during
+    // initialisation are queued rather than silently missed.
     const fs::path cache_root = root / ".nift" / "task-cache";
     const int watch_fd = setup_watch_inotify(root, cache_root);
 #else
     const int watch_fd = -1;
     (void)watch_fd;
 #endif
+    if (!build_watch_snapshot(root, options, baseline, watched, error)) {
+#ifdef __linux__
+        if (watch_fd >= 0) close(watch_fd);
+#endif
+        console::error(error);
+        return 1;
+    }
     int last_exit = run_cycle();
     long long runs = 1;
     if (last_exit == 130 || last_exit == 143) {
@@ -8130,12 +8169,17 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
     if (!options.json)
         std::cerr << console::dim("nift: watching " + std::to_string(watched) +
                                   " files; press Ctrl-C to stop") << "\n";
+    bool polling_fallback = watch_fd < 0;
     while (!build_cancel::requested()) {
+        bool overflow = false;
+        bool event_due = true;
 #ifdef __linux__
-        wait_watch_event(watch_fd, options.watch_interval_ms);
+        if (!polling_fallback)
+            event_due = wait_watch_event(watch_fd, options.watch_interval_ms, overflow);
 #else
-        if (!build_cancel::interruptible_sleep_ms(options.watch_interval_ms)) break;
+        event_due = build_cancel::interruptible_sleep_ms(options.watch_interval_ms);
 #endif
+        if (!event_due && !overflow) continue;
         std::map<std::string, std::string> current;
         std::size_t current_count = 0;
         std::string snapshot_error;
@@ -8151,21 +8195,25 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         std::size_t settled_count = 0;
         if (!build_watch_snapshot(root, options, settled, settled_count, snapshot_error))
             continue;
+        // Baseline remains the exact input state seen before executing. Any
+        // change arriving during execution therefore remains detectable and
+        // triggers another cycle instead of being absorbed by a refreshed
+        // post-build snapshot.
         baseline = std::move(settled);
         if (!options.json)
             std::cerr << console::dim("nift: change detected; rerunning tasks") << "\n";
         last_exit = run_cycle();
         ++runs;
         if (last_exit == 130 || last_exit == 143) return last_exit;
-        std::map<std::string, std::string> refreshed;
-        std::size_t refreshed_count = 0;
-        if (build_watch_snapshot(root, options, refreshed, refreshed_count, snapshot_error))
-            baseline = std::move(refreshed);
 #ifdef __linux__
         if (watch_fd >= 0) {
             const fs::path watch_cache_root = root / ".nift" / "task-cache";
-            if (refresh_watch_inotify(watch_fd, root, watch_cache_root) < 0 && !options.json)
-                std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
+            int refreshed = refresh_watch_inotify(watch_fd, root, watch_cache_root);
+            if (refreshed < 0) {
+                polling_fallback = true;
+                if (!options.json)
+                    std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
+            }
         }
 #endif
         if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) {

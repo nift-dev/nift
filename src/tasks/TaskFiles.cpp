@@ -900,15 +900,79 @@ std::string file_mtime_signature(const fs::path& path) {
     return std::to_string(ns) + ":" + std::to_string(size);
 }
 
+bool SharedInputPatternCache::lookup(
+    const std::string& key,
+    std::shared_ptr<const std::map<std::string, InputEntry>>& value) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    const auto found = entries_.find(key);
+    if (found == entries_.end()) return false;
+    value = found->second;
+    return true;
+}
+
+void SharedInputPatternCache::store(
+    const std::string& key,
+    std::shared_ptr<const std::map<std::string, InputEntry>> value) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!value || entries_.count(key)) return;
+    constexpr std::size_t kMaxCachedEntries = 2000000;
+    if (total_entries_ + value->size() > kMaxCachedEntries) return;
+    total_entries_ += value->size();
+    entries_.emplace(key, std::move(value));
+}
+
+void SharedInputPatternCache::clear() {
+    std::lock_guard<std::mutex> guard(mutex_);
+    entries_.clear();
+    total_entries_ = 0;
+}
+
 bool collect_inputs(const fs::path& root, const TaskDefinition& task,
                     std::map<std::string, InputEntry>& entries, std::string& error,
                     const std::filesystem::path& excluded_cache_root,
-                    SharedInputHashCache* hash_cache) {
+                    SharedInputHashCache* hash_cache,
+                    SharedInputPatternCache* pattern_cache) {
     entries.clear();
     const auto& exclusions = task.inputs;
+    auto append_key_part = [](std::string& key, const std::string& value) {
+        key += std::to_string(value.size());
+        key.push_back(':');
+        key += value;
+    };
+    std::string exclusion_key;
+    for (const auto& ex : exclusions) {
+        // Only exclusion rules change the effective scan/filter semantics of a
+        // positive pattern; positive sibling patterns must not defeat cache reuse.
+        if (!pattern_is_exclusion(ex)) continue;
+        append_key_part(exclusion_key, ex);
+    }
     for (const auto& pattern : task.inputs) {
         if (pattern_is_exclusion(pattern)) continue;
-        if (!collect_input_pattern(root, pattern_body(pattern), entries, error,
+        const std::string body = pattern_body(pattern);
+        if (pattern_cache != nullptr) {
+            std::string key;
+            append_key_part(key, root.generic_string());
+            append_key_part(key, excluded_cache_root.generic_string());
+            append_key_part(key, exclusion_key);
+            append_key_part(key, body);
+            std::shared_ptr<const std::map<std::string, InputEntry>> cached;
+            if (pattern_cache->lookup(key, cached)) {
+                for (const auto& item : *cached)
+                    entries.emplace(item.first, item.second);
+                continue;
+            }
+            std::map<std::string, InputEntry> pattern_entries;
+            if (!collect_input_pattern(root, body, pattern_entries, error,
+                                       excluded_cache_root, exclusions, hash_cache))
+                return false;
+            auto snapshot = std::make_shared<const std::map<std::string, InputEntry>>(
+                pattern_entries);
+            pattern_cache->store(key, snapshot);
+            for (const auto& item : pattern_entries)
+                entries.emplace(item.first, item.second);
+            continue;
+        }
+        if (!collect_input_pattern(root, body, entries, error,
                                    excluded_cache_root, exclusions, hash_cache))
             return false;
     }

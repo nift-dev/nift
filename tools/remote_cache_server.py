@@ -242,6 +242,7 @@ def validate_manifest(manifest: dict, ns: str, key: str, store: Store) -> None:
 def make_handler(store: Store, verbose: bool = False):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
         server_version = "NiftRemoteCache/1.0"
 
         def log_message(self, fmt, *args):
@@ -352,24 +353,21 @@ def make_handler(store: Store, verbose: bool = False):
             self.close_connection = True
             self.end_headers()
             try:
-                buffer = bytearray()
                 for digest in digests:
                     path = store.object_path(ns, digest)
                     try:
                         size = path.stat().st_size
                     except FileNotFoundError:
-                        buffer.extend(f"missing {digest}\n".encode())
+                        self.wfile.write(f"missing {digest}\n".encode())
                         continue
-                    buffer.extend(f"sha256 {digest} {size}\n".encode())
+                    self.wfile.write(f"sha256 {digest} {size}\n".encode())
                     with open(path, "rb") as handle:
-                        data = handle.read()
-                    buffer.extend(data)
-                    if len(buffer) >= 1024 * 1024:
-                        self.wfile.write(buffer)
-                        buffer.clear()
-                if buffer:
-                    self.wfile.write(buffer)
-            except (BrokenPipeError, ConnectionResetError):
+                        while True:
+                            chunk = handle.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
 
         def do_PUT(self):

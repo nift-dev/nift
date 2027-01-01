@@ -1284,6 +1284,99 @@ bool check_source_level_boundaries(const fs::path& root, const ::Config& config,
         for (const char* item : list) if (ext == item) return true;
         return false;
     };
+    // Indexed project resolution: avoid scanning every project for every import.
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> js_packages;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> python_names;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> rust_crates;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> go_modules;
+    std::unordered_map<std::string, const DiscoveredProject*> project_paths;
+    std::unordered_map<std::string, std::unordered_set<std::string>> project_dep_sets;
+    for (const auto& other : projects) {
+        if (!other.package_name.empty()) {
+            js_packages[other.package_name].push_back(&other);
+            python_names[normalize_python_name(other.package_name)].push_back(&other);
+            std::string crate = other.package_name;
+            std::replace(crate.begin(), crate.end(), '-', '_');
+            rust_crates[crate].push_back(&other);
+        }
+        python_names[normalize_python_name(other.id)].push_back(&other);
+        if (!other.module_path.empty()) go_modules[other.module_path].push_back(&other);
+        project_paths[other.path] = &other;
+        project_dep_sets[other.id] = std::unordered_set<std::string>(
+            other.dependency_ids.begin(), other.dependency_ids.end());
+    }
+    auto unique_lookup = [&](const std::unordered_map<std::string,
+                             std::vector<const DiscoveredProject*>>& index,
+                             const std::string& key,
+                             const std::string& source_id) -> const DiscoveredProject* {
+        const auto found = index.find(key);
+        if (found == index.end()) return nullptr;
+        const DiscoveredProject* result = nullptr;
+        for (const auto* candidate : found->second) {
+            if (candidate->id == source_id) continue;
+            if (result != nullptr && result->id != candidate->id) return nullptr;
+            result = candidate;
+        }
+        return result;
+    };
+    auto lookup_js_package = [&](const std::string& spec, const std::string& source_id) -> const DiscoveredProject* {
+        bool ambiguous = false;
+        const DiscoveredProject* result = nullptr;
+        auto consider = [&](const std::string& key) {
+            if (ambiguous) return;
+            const auto found = js_packages.find(key);
+            if (found == js_packages.end()) return;
+            for (const auto* candidate : found->second) {
+                if (candidate->id == source_id) continue;
+                if (result != nullptr && result->id != candidate->id) { ambiguous = true; return; }
+                result = candidate;
+            }
+        };
+        consider(spec);
+        for (std::size_t position = spec.find('/'); position != std::string::npos;
+             position = spec.find('/', position + 1)) {
+            consider(spec.substr(0, position));
+        }
+        return ambiguous ? nullptr : result;
+    };
+    auto lookup_go_module = [&](const std::string& spec, const std::string& source_id) -> const DiscoveredProject* {
+        bool ambiguous = false;
+        const DiscoveredProject* result = nullptr;
+        auto consider = [&](const std::string& key) {
+            if (ambiguous) return;
+            const auto found = go_modules.find(key);
+            if (found == go_modules.end()) return;
+            for (const auto* candidate : found->second) {
+                if (candidate->id == source_id) continue;
+                if (result != nullptr && result->id != candidate->id) { ambiguous = true; return; }
+                result = candidate;
+            }
+        };
+        consider(spec);
+        std::size_t position = spec.rfind('/');
+        while (position != std::string::npos) {
+            consider(spec.substr(0, position));
+            if (position == 0) break;
+            position = spec.rfind('/', position - 1);
+        }
+        return ambiguous ? nullptr : result;
+    };
+    auto lookup_relative_path = [&](const std::string& rel, const std::string& source_id) -> const DiscoveredProject* {
+        const DiscoveredProject* result = nullptr;
+        std::string prefix = rel;
+        while (!prefix.empty()) {
+            const auto found = project_paths.find(prefix);
+            if (found != project_paths.end() && found->second->id != source_id) {
+                if (result != nullptr && result->id != found->second->id) return nullptr;
+                result = found->second;
+            }
+            const std::size_t slash = prefix.rfind('/');
+            if (slash == std::string::npos) break;
+            prefix.resize(slash);
+        }
+        return result;
+    };
+    std::unordered_map<std::string, std::string> import_resolution_cache;
     for (const auto& project : projects) {
         const fs::path project_dir = root / project.path;
         std::error_code ec;
@@ -1369,51 +1462,51 @@ bool check_source_level_boundaries(const fs::path& root, const ::Config& config,
                     spec.rfind("core::", 0) == 0 || spec.rfind("crate::", 0) == 0 ||
                     spec.rfind("super::", 0) == 0 || spec.rfind("self::", 0) == 0)
                     continue;
-                const DiscoveredProject* target_project = nullptr;
-                for (const auto& other : projects) {
-                    if (other.id == project.id) continue;
-                    bool matched = false;
-                    if (!other.package_name.empty()) {
-                        if (project.adapter == "js" || extension_in(ext, {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"})) {
-                            matched = spec == other.package_name ||
-                                      (spec.compare(0, other.package_name.size() + 1, other.package_name + "/") == 0 &&
-                                       spec.size() > other.package_name.size());
-                        } else if (ext == ".py") {
-                            const std::string top = spec.substr(0, spec.find('.'));
-                            matched = normalize_python_name(top) == normalize_python_name(other.package_name) ||
-                                      normalize_python_name(top) == normalize_python_name(other.id);
-                        } else if (ext == ".rs") {
-                            std::string crate = other.package_name;
-                            std::replace(crate.begin(), crate.end(), '-', '_');
-                            matched = spec == crate;
-                        } else if (ext == ".go" && !other.module_path.empty()) {
-                            matched = spec == other.module_path || spec.rfind(other.module_path + "/", 0) == 0;
+                const bool js_file = ext == ".js" || ext == ".jsx" || ext == ".ts" ||
+                    ext == ".tsx" || ext == ".mjs" || ext == ".cjs" ||
+                    ext == ".vue" || ext == ".svelte";
+                const bool js_semantics = project.adapter == "js" || js_file;
+                if (js_semantics && !spec.empty() && spec.front() == '.') {
+                    std::error_code path_ec;
+                    const fs::path resolved = fs::weakly_canonical(
+                        (it->path().parent_path() / spec).lexically_normal(), path_ec);
+                    if (!path_ec) {
+                        const std::string rel = resolved.lexically_relative(root).generic_string();
+                        const DiscoveredProject* target = lookup_relative_path(rel, project.id);
+                        if (target != nullptr && !project_dep_sets[project.id].count(target->id)) {
+                            error = "source boundary violation: project '" + project.id +
+                                    "' imports project '" + target->id + "' (" + raw_spec + " in " +
+                                    it->path().lexically_relative(root).generic_string() +
+                                    ") without declaring it in project dependencies";
+                            return false;
                         }
                     }
-                    if (!matched && (ext == ".js" || ext == ".jsx" || ext == ".ts" || ext == ".tsx" ||
-                                     ext == ".mjs" || ext == ".cjs" || ext == ".vue" || ext == ".svelte") &&
-                        !spec.empty() && spec.front() == '.') {
-                        std::error_code path_ec;
-                        const fs::path resolved = fs::weakly_canonical(
-                            (it->path().parent_path() / spec).lexically_normal(), path_ec);
-                        if (!path_ec) {
-                            const std::string rel = resolved.lexically_relative(root).generic_string();
-                            if (rel == other.path || rel.rfind(other.path + "/", 0) == 0) matched = true;
-                        }
-                    }
-                    if (matched) {
-                        if (target_project != nullptr && target_project->id != other.id) {
-                            target_project = nullptr;
-                            break;
-                        }
-                        target_project = &other;
-                    }
+                    continue;
                 }
-                if (target_project == nullptr) continue;
-                if (std::find(project.dependency_ids.begin(), project.dependency_ids.end(),
-                              target_project->id) == project.dependency_ids.end()) {
+                std::string cache_key = project.id + "\x1f" + ext + "\x1f" + spec;
+                std::string target_id;
+                const auto cached = import_resolution_cache.find(cache_key);
+                if (cached != import_resolution_cache.end()) {
+                    target_id = cached->second;
+                } else {
+                    const DiscoveredProject* target = nullptr;
+                    if (js_semantics) {
+                        target = lookup_js_package(spec, project.id);
+                    } else if (ext == ".py") {
+                        const std::string top = spec.substr(0, spec.find('.'));
+                        target = unique_lookup(python_names, normalize_python_name(top), project.id);
+                    } else if (ext == ".rs") {
+                        target = unique_lookup(rust_crates, spec, project.id);
+                    } else if (ext == ".go") {
+                        target = lookup_go_module(spec, project.id);
+                    }
+                    target_id = target != nullptr ? target->id : "";
+                    import_resolution_cache[cache_key] = target_id;
+                }
+                if (target_id.empty()) continue;
+                if (!project_dep_sets[project.id].count(target_id)) {
                     error = "source boundary violation: project '" + project.id + "' imports project '" +
-                            target_project->id + "' (" + raw_spec + " in " +
+                            target_id + "' (" + raw_spec + " in " +
                             it->path().lexically_relative(root).generic_string() +
                             ") without declaring it in project dependencies";
                     return false;
@@ -1848,6 +1941,11 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
         }
     }
 
+    std::unordered_map<std::string, std::vector<std::string>> task_name_projects;
+    for (const auto& project : projects) {
+        for (const auto& entry : effective[project.id].tasks)
+            task_name_projects[entry.first].push_back(project.id);
+    }
     auto effective_task_exists = [&](const std::string& project_id,
                                      const std::string& name) -> const TaskDefinition* {
         const auto project_found = effective.find(project_id);
@@ -1867,6 +1965,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 return false;
             }
             if (project.dependency_ids.empty()) return true;
+            std::unordered_set<std::string> seen;
             for (const auto& dep_project : project.dependency_ids) {
                 if (!effective_task_exists(dep_project, suffix)) {
                     err = context + " needs task '" + suffix + "' in project '" + dep_project +
@@ -1874,7 +1973,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                     return false;
                 }
                 const std::string resolved = dep_project + ":" + suffix;
-                if (std::find(out.begin(), out.end(), resolved) == out.end()) out.push_back(resolved);
+                if (seen.insert(resolved).second) out.push_back(resolved);
             }
             return true;
         }
@@ -1887,13 +1986,8 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
             resolved = spec;
         } else {
             // Allow forward references to a task in another project if unambiguous.
-            int matches = 0;
-            for (const auto& other : projects) {
-                if (effective_task_exists(other.id, spec)) {
-                    resolved = other.id + ":" + spec;
-                    ++matches;
-                }
-            }
+            const auto found = task_name_projects.find(spec);
+            const std::size_t matches = found == task_name_projects.end() ? 0 : found->second.size();
             if (matches == 0) {
                 err = context + " depends on unknown task '" + spec + "'";
                 return false;
@@ -1902,6 +1996,7 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                 err = context + " dependency '" + spec + "' is ambiguous; use project:task";
                 return false;
             }
+            resolved = found->second.front() + ":" + spec;
         }
         (void)content_dependency;
         if (std::find(out.begin(), out.end(), resolved) == out.end()) out.push_back(resolved);

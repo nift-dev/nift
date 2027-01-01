@@ -137,6 +137,7 @@ jobs:
           make test-json
           make test-v426-task-runner
           make test-v426-scalability
+          make test-v426-adversarial
   binding-gates:
     name: Production binding gates (Go, C#, Node, Python) on Linux
     runs-on: ubuntu-latest
