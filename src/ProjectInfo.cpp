@@ -4177,9 +4177,14 @@ struct FastPageInfo {
     double unknown_values = 0;
     std::vector<std::string_view> site_warnings;
     std::vector<std::string_view> dependencies, reqs, absent;
+    std::vector<std::pair<std::string_view, std::string_view>> dependency_hashes;
+    std::string_view hybrid_stamps;
+    bool has_dependency_hashes = false;
+    bool has_hybrid_stamps = false;
     std::optional<std::string_view> platform, environment_snapshot;
     bool has_sidecar_state = false;
     bool sidecar_known_absent = false;
+    std::string_view sidecar_platform_value;
 
     void reset() {
         name = {}; title = {}; template_path = {}; content_rel = {}; output_rel = {};
@@ -4188,9 +4193,12 @@ struct FastPageInfo {
         minify = false; minify_version = 0; pagination = false; pagination_items = 0; pagination_pages = 0;
         has_unknown_values = false; unknown_values = 0;
         site_warnings.clear(); dependencies.clear(); reqs.clear(); absent.clear();
+        dependency_hashes.clear(); hybrid_stamps = {};
+        has_dependency_hashes = false; has_hybrid_stamps = false;
         platform.reset(); environment_snapshot.reset();
         has_sidecar_state = false;
         sidecar_known_absent = false;
+        sidecar_platform_value = {};
     }
 };
 
@@ -4230,6 +4238,8 @@ public:
             else if (key == "template-engine") { if (!parse_view(out.template_engine)) return false; }
             else if (key == "dependencies") { if (!parse_view_array(out.dependencies)) return false; seen_dependencies = true; }
             else if (key == "reqs") { if (!parse_view_array(out.reqs)) return false; seen_reqs = true; }
+            else if (key == "dependency-hashes") { if (!parse_view_map(out.dependency_hashes)) return false; out.has_dependency_hashes = true; }
+            else if (key == "hybrid-stamps") { if (!parse_view(out.hybrid_stamps)) return false; out.has_hybrid_stamps = true; }
             else if (key == "site-unknown-values") { if (!parse_number(out.unknown_values)) return false; out.has_unknown_values = true; }
             else if (key == "site-warnings") { if (!parse_view_array(out.site_warnings)) return false; }
             else if (key == "absent") { if (!parse_view_array(out.absent)) return false; }
@@ -4331,6 +4341,27 @@ private:
         }
         return false;
     }
+    bool parse_view_map(std::vector<std::pair<std::string_view, std::string_view>>& out) {
+        skip_ws();
+        if (!consume('{')) return false;
+        skip_ws();
+        out.clear();
+        if (consume('}')) return true;
+        while (true) {
+            std::string_view key, value;
+            if (!parse_view(key)) return false;
+            for (const auto& existing : out)
+                if (existing.first == key) return false;
+            skip_ws();
+            if (!consume(':')) return false;
+            if (!parse_view(value)) return false;
+            out.emplace_back(key, value);
+            skip_ws();
+            if (consume('}')) return true;
+            if (!consume(',')) return false;
+            skip_ws();
+        }
+    }
     bool parse_view_array(std::vector<std::string_view>& out) {
         skip_ws();
         if (!consume('[')) return false;
@@ -4358,7 +4389,7 @@ private:
             if (!parse_view(key) || !consume(':')) return false;
             skip_ws();
             if (key == "version") { if (!parse_number(version)) return false; have_version = true; }
-            else if (key == "platform") { std::string_view platform; if (!parse_view(platform)) return false; have_platform = true; }
+            else if (key == "platform") { if (!parse_view(out.sidecar_platform_value)) return false; have_platform = true; }
             else if (key == "present") { if (!parse_bool(present)) return false; have_present = true; }
             else if (key == "bytes-hex") { std::string_view hex; if (!parse_view(hex)) return false; have_bytes = true; bytes_empty = hex.empty(); }
             else if (key == "declaration-indices") {
@@ -5203,6 +5234,132 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         }
     }
 
+#ifndef _WIN32
+    if (hybrid_experimental && !config.strict_values && reasons.empty() &&
+        !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty() &&
+        page_info_status.exists && !page_info_status.error) {
+        bool overlay_free = false;
+        {
+            std::lock_guard<std::mutex> lock(hybrid_refresh_mutex_);
+            ensure_hybrid_refresh_overlay_loaded_locked();
+            overlay_free = hybrid_overlay_version_ == 0 && !hybrid_refresh_corrupt_;
+        }
+        if (overlay_free) {
+            if (auto bytes = filesystem::read_file_checked_native(fast_page_info.c_str())) {
+                auto& data = nift::tls::owned<FastPageInfo>();
+                if (parse_page_info_fast(std::string_view(*bytes), data)) {
+                    bool clean = data.site_warnings.empty() &&
+                        data.name == info.name &&
+                        data.title == info.title &&
+                        data.template_path == info.template_path &&
+                        data.content_rel == fast_content_rel &&
+                        data.output_rel == fast_output_rel;
+                    if (clean) {
+                        const bool current_paginate = info.paginate_value().has_value();
+                        if (current_paginate || data.pagination ||
+                            data.pagination_items != 0 || !data.pagination_template.empty() ||
+                            !data.pagination_separator.empty() || data.pagination_pages != 0)
+                            clean = false;
+                    }
+                    if (clean) {
+                        const bool current_minify = effective_page_minify(info, config);
+                        const int expected_minify_version = current_minify ? minify::format_version : 0;
+                        clean = data.minify == current_minify &&
+                                std::isfinite(data.minify_version) &&
+                                std::floor(data.minify_version) == data.minify_version &&
+                                data.minify_version == expected_minify_version;
+                    }
+                    if (clean) {
+                        const std::string current_hooks = build_script_signature(info);
+                        const std::string_view recorded_engine = data.template_engine.empty()
+                            ? std::string_view("legacy") : data.template_engine;
+                        const std::string_view current_engine = nift::flags::resolved_template_engine(config.template_engine);
+                        clean = data.old_hooks == current_hooks && recorded_engine == current_engine;
+                    }
+                    if (clean) {
+                        if (data.platform.has_value() && *data.platform != target_) clean = false;
+                        if (data.environment_snapshot.has_value() &&
+                            *data.environment_snapshot != nift::observe::environment_fingerprint())
+                            clean = false;
+                    }
+                    if (clean) {
+                        for (const auto path : data.absent) {
+                            if (observed_path_exists(path, cache)) { clean = false; break; }
+                        }
+                    }
+                    if (clean && data.sidecar_known_absent &&
+                        data.sidecar_platform_value == sidecar_platform()) {
+                        std::string deps_path = content_path_fast(info);
+                        const std::size_t slash = deps_path.find_last_of('/');
+                        const std::size_t dot = deps_path.find_last_of('.');
+                        if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+                            deps_path.resize(dot);
+                        deps_path += ".deps.json";
+                        if (filesystem::path_exists_native(deps_path.c_str())) clean = false;
+                    } else if (clean) {
+                        clean = false;
+                    }
+                    const fs::path normalized_root = root.lexically_normal();
+                    if (clean) {
+                        for (const auto dep_view : data.dependencies) {
+                            if (dep_view == ".nift/project.fingerprint" ||
+                                dep_view == ".nift/hierarchy.fingerprint") { clean = false; break; }
+                            const std::string dep_name(dep_view);
+                            const fs::path dependency = (root / dep_name).lexically_normal();
+                            if (!metadata_path_is_safe(dependency, normalized_root)) { clean = false; break; }
+                            const auto status = cached_dependency_status(dep_view, cache);
+                            if (!status.exists || status.error || !status.is_regular) { clean = false; break; }
+                            const auto hash_it = std::find_if(data.dependency_hashes.begin(),
+                                data.dependency_hashes.end(),
+                                [&](const auto& entry) { return entry.first == dep_view; });
+                            if (hash_it == data.dependency_hashes.end()) { clean = false; break; }
+                            const std::string_view stored_hash = hash_it->second;
+                            if (stored_hash.empty() || stored_hash.size() > 20 ||
+                                stored_hash.find_first_not_of("0123456789") != std::string_view::npos) {
+                                clean = false; break;
+                            }
+                            std::string_view stored_stamp;
+                            bool found_stamp = false;
+                            if (data.has_hybrid_stamps) {
+                                std::size_t cursor = 0;
+                                for (const auto dependency_view : data.dependencies) {
+                                    const std::size_t sep = data.hybrid_stamps.find(';', cursor);
+                                    const std::size_t end = sep == std::string_view::npos ? data.hybrid_stamps.size() : sep;
+                                    if (dependency_view == dep_view) {
+                                        stored_stamp = data.hybrid_stamps.substr(cursor, end - cursor);
+                                        found_stamp = true;
+                                        break;
+                                    }
+                                    if (sep == std::string_view::npos) break;
+                                    cursor = sep + 1;
+                                }
+                            }
+                            if (!found_stamp || stored_stamp.size() != 16) { clean = false; break; }
+                            const HybridStampText current = encode_hybrid_stamp_text(status);
+                            if (stored_stamp != std::string_view(current.data(), current.size())) { clean = false; break; }
+                            if (status.mtime.seconds == page_info_status.mtime.seconds &&
+                                status.mtime.nanoseconds == page_info_status.mtime.nanoseconds) {
+                                clean = false; break;
+                            }
+                        }
+                    }
+                    if (clean) {
+                        for (const auto req_view : data.reqs) {
+                            const std::string req_name(req_view);
+                            const fs::path requirement = (root / req_name).lexically_normal();
+                            if (!metadata_path_is_safe(requirement, normalized_root)) { clean = false; break; }
+                            const auto status = cached_dependency_status(req_view, cache);
+                            if ((!status.exists || status.error) && !is_tracked_output(requirement)) { clean = false; break; }
+                            if (!fs_root_boundary_.empty() &&
+                                !filesystem::path_within(fs::path(fs_root_boundary_), requirement)) { clean = false; break; }
+                        }
+                    }
+                    if (clean) return reasons;
+                }
+            }
+        }
+    }
+#endif
     json::Document document;
     std::string error;
 #ifndef _WIN32
