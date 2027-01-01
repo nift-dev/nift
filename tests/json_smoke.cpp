@@ -128,6 +128,21 @@ int main() {
         assert(!json::Document::parse(big + ",\"k2500\":9}", duplicate, error, strict));
     }
 
+    // Duplicate-key rejection past the small-object linear threshold must
+    // grow the hash table before it is full and never spin on insertion.
+    {
+        json::Document object;
+        json::ParseOptions strict;
+        strict.duplicate_keys = json::DuplicateKeyPolicy::Reject;
+        std::string body = "{";
+        for (int i = 0; i < 70; ++i) {
+            if (i) body += ",";
+            body += "\"k" + std::to_string(i) + "\":" + std::to_string(i);
+        }
+        assert(json::Document::parse(body + "}", object, error, strict));
+        assert(!json::Document::parse(body + ",\"k35\":9}", object, error, strict));
+    }
+
     // Streaming named-array reader should reject duplicate root keys too.
     bool callback_called = false;
     assert(!json::Document::for_each_array_item(

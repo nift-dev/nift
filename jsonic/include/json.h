@@ -426,9 +426,10 @@ private:
                         if (result.has(key)) fail("duplicate object key '" + key + "'");
                     } else {
                         if (buckets.empty() || (result.object.size() + 1) * 4 >= buckets.size() * 3) {
+                            std::size_t capacity = buckets.empty() ? 64 : buckets.size() * 2;
+                            while (capacity <= result.object.size() * 2) capacity *= 2;
                             std::vector<std::size_t> bigger(
-                                buckets.empty() ? 64 : buckets.size() * 2,
-                                static_cast<std::size_t>(-1));
+                                capacity, static_cast<std::size_t>(-1));
                             for (std::size_t index = 0; index < result.object.size(); ++index)
                                 hash_insert(bigger, result.object[index].first, index);
                             buckets.swap(bigger);
