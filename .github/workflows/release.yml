@@ -127,6 +127,7 @@ jobs:
       - name: Record and validate release provenance
         shell: bash
         run: |
+          export PATH="/mingw64/bin:$PATH"
           version="${{ steps.version.outputs.version }}"
           python3 scripts/release_provenance.py --target "${{ matrix.platform }}" \
             --contract release/build-contract.json --build-environment build-environment.json \
@@ -158,16 +159,24 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884
+        with:
+          msystem: UCRT64
+          update: true
+          install: make diffutils python mingw-w64-ucrt-x86_64-gcc
       - name: Resolve version
         id: version
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version }}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Windows compiler warnings gate (MSYS2 GCC)
+        shell: msys2 {0}
+        run: make warnings-check
       - name: Build and stage archive (pinned release contract)
         shell: bash
         run: |
-          make warnings-check
+          export PATH="/mingw64/bin:$PATH"
           PY="$(command -v python3 || command -v python)"; "$PY" scripts/release_build.py --target windows-x86_64 \
             --contract release/build-contract.json --out build-environment.json -- make -j2
           if objdump -p nift.exe | sed -n 's/.*DLL Name: //p' | grep -Eiq '^(libgcc|libstdc\+\+|libwinpthread)'; then
@@ -194,6 +203,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="/mingw64/bin:$PATH"
           version="${{ steps.version.outputs.version }}"
           rm -rf archive-check && mkdir archive-check
           powershell.exe -NoProfile -Command "Expand-Archive -Path 'nift-$version-windows-x86_64.zip' -DestinationPath 'archive-check'"
