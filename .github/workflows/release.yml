@@ -158,11 +158,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884
-        with:
-          msystem: UCRT64
-          update: true
-          install: make diffutils python mingw-w64-ucrt-x86_64-gcc
       - name: Resolve version
         id: version
         shell: bash
@@ -170,7 +165,7 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version }}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Build and stage archive (pinned release contract)
-        shell: msys2 {0}
+        shell: bash
         run: |
           make warnings-check
           PY="$(command -v python3 || command -v python)"; "$PY" scripts/release_build.py --target windows-x86_64 \
@@ -187,7 +182,7 @@ jobs:
             --mtime "$(git show -s --format=%ct HEAD)" \
             README.md LICENSE THIRD_PARTY_NOTICES.md
       - name: Record and validate release provenance
-        shell: msys2 {0}
+        shell: bash
         run: |
           version="${{ steps.version.outputs.version }}"
           PY="$(command -v python3 || command -v python)"; "$PY" scripts/release_provenance.py --target windows-x86_64 \
@@ -213,8 +208,8 @@ jobs:
             echo "FAIL: extracted executable depends on a MinGW runtime DLL" >&2
             exit 1
           fi
-          rm -rf "$RUNNER_TEMP/nift-arch-smoke" && mkdir -p "$RUNNER_TEMP/nift-arch-smoke"
-          cd "$RUNNER_TEMP/nift-arch-smoke"
+          smoke_dir="$(mktemp -d)"
+          cd "$smoke_dir"
           "$EXE" init >/dev/null
           printf 'x\n' > index.html
           "$EXE" build --all >/dev/null
