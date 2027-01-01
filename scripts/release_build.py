@@ -54,6 +54,7 @@ def main():
     ap.add_argument("--write-shell-env", default="")
     ap.add_argument("--prepare-only", action="store_true")
     ap.add_argument("--command", nargs=argparse.REMAINDER)
+    ap.add_argument("extra", nargs=argparse.REMAINDER)
     args = ap.parse_args()
     contract_path = pathlib.Path(args.contract)
     contract = json.loads(contract_path.read_text())
@@ -107,7 +108,7 @@ def main():
         pathlib.Path(args.out).write_text(json.dumps(env_record, indent=2, sort_keys=True) + "\n")
     if args.prepare_only:
         print(json.dumps({"ok": True, "target": args.target, "compiler": version_line})); return 0
-    command = args.command or ["make", "-j2"]
+    command = args.command or args.extra or ["make", "-j2"]
     if command and command[0] == "--": command = command[1:]
     if not command:
         print("FAIL: empty build command", file=sys.stderr); return 1
