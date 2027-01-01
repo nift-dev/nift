@@ -1,0 +1,10 @@
+{
+  "manifest": "/home/nick/Repositories/nift/v426-work/release-rehearsal/candidate/V426_RELEASE_CANDIDATE_MANIFEST.json",
+  "ok": true,
+  "release_candidate": "rc-rehearsal-02a7026c",
+  "source_revision": "02a7026c2c0562483d52e64fa85050f13087db79",
+  "source_tree": "02cb26549848dc9ef8be6660e79b0c7ef0355b12",
+  "targets": [
+    "linux-x86_64"
+  ]
+}

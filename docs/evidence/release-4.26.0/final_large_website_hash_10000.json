@@ -1,0 +1,1522 @@
+{
+  "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+  "nift_sha256": "9dcd7c51999ad8477275ac936f53bd2d12f4ded12e642759d8312216d6f60e3a",
+  "version": "Nift v4.26.0",
+  "host": {
+    "platform": "Linux",
+    "kernel": "7.0.0-38-generic",
+    "cpu": "x86_64",
+    "logical_cpus": 20,
+    "loadavg": [
+      5.62890625,
+      4.0634765625,
+      4.60791015625
+    ]
+  },
+  "pattern": "realistic",
+  "incremental_mode": "hash",
+  "measure": "/tmp/nift_measure",
+  "samples": 1,
+  "results": {
+    "10000": {
+      "clean_full": {
+        "operation": "clean_full",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.347245,
+            "user_seconds": 3.305718,
+            "system_seconds": 1.8415,
+            "peak_rss_kib": 14528,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 10000 files built successfully\ntime taken: 0.344468 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": 10000,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 10000,
+            "changed_output_count": 10000,
+            "changed_outputs_sample": [
+              "public/index.html",
+              "public/s0/g0/p1024.html",
+              "public/s0/g0/p1056.html",
+              "public/s0/g0/p1088.html",
+              "public/s0/g0/p1120.html",
+              "public/s0/g0/p1152.html",
+              "public/s0/g0/p1184.html",
+              "public/s0/g0/p1216.html",
+              "public/s0/g0/p1248.html",
+              "public/s0/g0/p128.html",
+              "public/s0/g0/p1280.html",
+              "public/s0/g0/p1312.html",
+              "public/s0/g0/p1344.html",
+              "public/s0/g0/p1376.html",
+              "public/s0/g0/p1408.html",
+              "public/s0/g0/p1440.html",
+              "public/s0/g0/p1472.html",
+              "public/s0/g0/p1504.html",
+              "public/s0/g0/p1536.html",
+              "public/s0/g0/p1568.html"
+            ],
+            "mtime_refreshed_count": 10000,
+            "count_verified": true,
+            "mtime_verified": true,
+            "output_unchanged": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.347245,
+        "min_seconds": 0.347245,
+        "max_seconds": 0.347245,
+        "median_peak_rss_kib": 14528,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          10000
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2507294,
+            "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2507294,
+            "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.36287,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "forced_full": {
+        "operation": "forced_full",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 0.368082,
+            "user_seconds": 3.270713,
+            "system_seconds": 1.103505,
+            "peak_rss_kib": 14080,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 10000 files built successfully\ntime taken: 0.364916 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": 10000,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 10000,
+            "changed_output_count": 0,
+            "changed_outputs_sample": [],
+            "output_unchanged": true,
+            "mtime_refreshed_count": 10000,
+            "count_verified": true,
+            "mtime_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.368082,
+        "min_seconds": 0.368082,
+        "max_seconds": 0.368082,
+        "median_peak_rss_kib": 14080,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          10000
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "noop": {
+        "operation": "noop",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.275326,
+            "user_seconds": 0.546968,
+            "system_seconds": 0.327971,
+            "peak_rss_kib": 23704,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\u2713 10000 tracked files are up to date\ntime taken: 0.271299 seconds\n",
+            "sample": 1,
+            "noop_count": 10000,
+            "rebuilt_count": null,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 0,
+            "changed_output_count": 0,
+            "changed_outputs_sample": [],
+            "output_unchanged": true,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.275326,
+        "min_seconds": 0.275326,
+        "max_seconds": 0.275326,
+        "median_peak_rss_kib": 23704,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          0
+        ],
+        "noop_counts": [
+          10000
+        ]
+      },
+      "targeted": {
+        "operation": "targeted",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "s27/g11/p123"
+        ],
+        "samples": [
+          {
+            "seconds": 0.072103,
+            "user_seconds": 0.013757,
+            "system_seconds": 0.013757,
+            "peak_rss_kib": 11232,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.068984 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": null,
+            "target_count": 1,
+            "named_built": 0,
+            "observed_rebuilt": 1,
+            "changed_output_count": 1,
+            "changed_outputs_sample": [
+              "public/s27/g11/p123.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 1,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.072103,
+        "min_seconds": 0.072103,
+        "max_seconds": 0.072103,
+        "median_peak_rss_kib": 11232,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2507507,
+            "sha256": "29ba4a92c286105177897a388e88b66a042ab0de7f0589819ec64516d4973e67"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2507507,
+            "sha256": "29ba4a92c286105177897a388e88b66a042ab0de7f0589819ec64516d4973e67"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "e1baea26682e4df6d6e479502e5cb1988e13d9e3694145f8043d7acee0a24014"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "e1baea26682e4df6d6e479502e5cb1988e13d9e3694145f8043d7acee0a24014"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.371912,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "single_update": {
+        "operation": "single_update",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.2814,
+            "user_seconds": 0.547158,
+            "system_seconds": 0.313943,
+            "peak_rss_kib": 24476,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s5/g5/p3333\n    \u21b3 dependency changed: content/s5/g5/p3333.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.278179 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 1,
+            "observed_rebuilt": 1,
+            "changed_output_count": 1,
+            "changed_outputs_sample": [
+              "public/s5/g5/p3333.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 1,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.2814,
+        "min_seconds": 0.2814,
+        "max_seconds": 0.2814,
+        "median_peak_rss_kib": 24476,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2507523,
+            "sha256": "3679a7dbace2e5cc1f4599096f77527b28c4c7ba1c6873d434f645f99c7b2705"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2507523,
+            "sha256": "3679a7dbace2e5cc1f4599096f77527b28c4c7ba1c6873d434f645f99c7b2705"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640390,
+            "sha256": "730669f0bb8fe545d4679dad31fd92de776b1069c6fc1859a09816c737060a1d"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640390,
+            "sha256": "730669f0bb8fe545d4679dad31fd92de776b1069c6fc1859a09816c737060a1d"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.379946,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "ten_update": {
+        "operation": "ten_update",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.335995,
+            "user_seconds": 0.553481,
+            "system_seconds": 0.35893,
+            "peak_rss_kib": 24572,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s1/g1/p833\n    \u21b3 dependency changed: content/s1/g1/p833.html\nbuilt s2/g2/p1666\n    \u21b3 dependency changed: content/s2/g2/p1666.html\nbuilt s4/g4/p2500\n    \u21b3 dependency changed: content/s4/g4/p2500.html\nbuilt s5/g5/p3333\n    \u21b3 dependency changed: content/s5/g5/p3333.html\nbuilt s6/g6/p4166\n    \u21b3 dependency changed: content/s6/g6/p4166.html\nbuilt s8/g8/p5000\n    \u21b3 dependency changed: content/s8/g8/p5000.html\nbuilt s9/g9/p5833\n    \u21b3 dependency changed: content/s9/g9/p5833.html\nbuilt s10/g10/p6666\n    \u21b3 dependency changed: content/s10/g10/p6666.html\nbuilt s12/g12/p7500\n    \u21b3 dependency changed: content/s12/g12/p7500.html\nbuilt s13/g13/p8333\n    \u21b3 dependency changed: content/s13/g13/p8333.html\n\ud83d\udce6 10 files rebuilt successfully\ntime taken: 0.331568 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 10,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 10,
+            "observed_rebuilt": 10,
+            "changed_output_count": 10,
+            "changed_outputs_sample": [
+              "public/s1/g1/p833.html",
+              "public/s10/g10/p6666.html",
+              "public/s12/g12/p7500.html",
+              "public/s13/g13/p8333.html",
+              "public/s2/g2/p1666.html",
+              "public/s4/g4/p2500.html",
+              "public/s5/g5/p3333.html",
+              "public/s6/g6/p4166.html",
+              "public/s8/g8/p5000.html",
+              "public/s9/g9/p5833.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 10,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.335995,
+        "min_seconds": 0.335995,
+        "max_seconds": 0.335995,
+        "median_peak_rss_kib": 24572,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          10
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2509558,
+            "sha256": "55207cbefb48560118c9a70c6a1b18ce87662d87a4db7245e4559b315d47f2a4"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2509558,
+            "sha256": "55207cbefb48560118c9a70c6a1b18ce87662d87a4db7245e4559b315d47f2a4"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640388,
+            "sha256": "8de56db62bc786ce0d0d0eb1504483a11e6f09ed52a672fae17e8273d9a83d4f"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640388,
+            "sha256": "8de56db62bc786ce0d0d0eb1504483a11e6f09ed52a672fae17e8273d9a83d4f"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.356319,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "hundred_update": {
+        "operation": "hundred_update",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.290925,
+            "user_seconds": 0.632309,
+            "system_seconds": 0.344507,
+            "peak_rss_kib": 25372,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "ntent/s18/g2/p882.html \u2192 1 file\n  \u21b3 dependency changed: content/s19/g3/p4019.html \u2192 1 file\n  \u21b3 dependency changed: content/s19/g3/p8627.html \u2192 1 file\n  \u21b3 dependency changed: content/s2/g2/p1666.html \u2192 1 file\n  \u21b3 dependency changed: content/s2/g2/p6274.html \u2192 1 file\n  \u21b3 dependency changed: content/s2/g2/p98.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p5588.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p7156.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p980.html \u2192 1 file\n  \u21b3 dependency changed: content/s21/g5/p2549.html \u2192 1 file\n  \u21b3 dependency changed: content/s21/g5/p4117.html \u2192 1 file\n  \u21b3 dependency changed: content/s21/g5/p8725.html \u2192 1 file\n  \u21b3 dependency changed: content/s22/g6/p1078.html \u2192 1 file\n  \u21b3 dependency changed: content/s22/g6/p5686.html \u2192 1 file\n  \u21b3 dependency changed: content/s22/g6/p7254.html \u2192 1 file\n  \u21b3 dependency changed: content/s23/g7/p2647.html \u2192 1 file\n  \u21b3 dependency changed: content/s23/g7/p4215.html \u2192 1 file\n  \u21b3 dependency changed: content/s23/g7/p8823.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p1176.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p5784.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p7352.html \u2192 1 file\n  \u21b3 dependency changed: content/s25/g9/p2745.html \u2192 1 file\n  \u21b3 dependency changed: content/s25/g9/p4313.html \u2192 1 file\n  \u21b3 dependency changed: content/s25/g9/p8921.html \u2192 1 file\n  \u21b3 dependency changed: content/s26/g10/p1274.html \u2192 1 file\n  \u21b3 dependency changed: content/s26/g10/p5882.html \u2192 1 file\n  \u21b3 dependency changed: content/s26/g10/p7450.html \u2192 1 file\n  \u21b3 dependency changed: content/s27/g11/p2843.html \u2192 1 file\n  \u21b3 dependency changed: content/s27/g11/p4411.html \u2192 1 file\n  \u21b3 dependency changed: content/s27/g11/p9019.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p1372.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p5980.html \u2192 1 file\n  \u21b3 dependency changed: content/s29/g13/p2941.html \u2192 1 file\n  \u21b3 dependency changed: content/s29/g13/p4509.html \u2192 1 file\n  \u21b3 dependency changed: content/s29/g13/p7549.html \u2192 1 file\n  \u21b3 dependency changed: content/s29/g13/p9117.html \u2192 1 file\n  \u21b3 dependency changed: content/s3/g3/p3235.html \u2192 1 file\n  \u21b3 dependency changed: content/s3/g3/p4803.html \u2192 1 file\n  \u21b3 dependency changed: content/s3/g3/p7843.html \u2192 1 file\n  \u21b3 dependency changed: content/s3/g3/p9411.html \u2192 1 file\n  \u21b3 dependency changed: content/s30/g14/p1470.html \u2192 1 file\n  \u21b3 dependency changed: content/s30/g14/p6078.html \u2192 1 file\n  \u21b3 dependency changed: content/s31/g15/p3039.html \u2192 1 file\n  \u21b3 dependency changed: content/s31/g15/p4607.html \u2192 1 file\n  \u21b3 dependency changed: content/s31/g15/p7647.html \u2192 1 file\n  \u21b3 dependency changed: content/s31/g15/p9215.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p1764.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p196.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p6372.html \u2192 1 file\n  \u21b3 dependency changed: content/s5/g5/p3333.html \u2192 1 file\n  \u21b3 dependency changed: content/s5/g5/p4901.html \u2192 1 file\n  \u21b3 dependency changed: content/s5/g5/p7941.html \u2192 1 file\n  \u21b3 dependency changed: content/s5/g5/p9509.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p1862.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p294.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p6470.html \u2192 1 file\n  \u21b3 dependency changed: content/s7/g7/p3431.html \u2192 1 file\n  \u21b3 dependency changed: content/s7/g7/p8039.html \u2192 1 file\n  \u21b3 dependency changed: content/s7/g7/p9607.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1960.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p392.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6568.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p3529.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8137.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9705.html \u2192 1 file\naffected files: s2/g2/p98, s4/g4/p196, s6/g6/p294, s8/g8/p392, s10/g10/p490  +95 more\n\ud83d\udce6 100 files rebuilt successfully\ntime taken: 0.287693 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 100,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 100,
+            "changed_output_count": 100,
+            "changed_outputs_sample": [
+              "public/s0/g0/p1568.html",
+              "public/s0/g0/p6176.html",
+              "public/s1/g1/p3137.html",
+              "public/s1/g1/p4705.html",
+              "public/s1/g1/p7745.html",
+              "public/s1/g1/p9313.html",
+              "public/s10/g10/p2058.html",
+              "public/s10/g10/p490.html",
+              "public/s10/g10/p5098.html",
+              "public/s10/g10/p6666.html",
+              "public/s11/g11/p3627.html",
+              "public/s11/g11/p8235.html",
+              "public/s11/g11/p9803.html",
+              "public/s12/g12/p2156.html",
+              "public/s12/g12/p5196.html",
+              "public/s12/g12/p588.html",
+              "public/s12/g12/p6764.html",
+              "public/s13/g13/p3725.html",
+              "public/s13/g13/p8333.html",
+              "public/s14/g14/p2254.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 100,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.290925,
+        "min_seconds": 0.290925,
+        "max_seconds": 0.290925,
+        "median_peak_rss_kib": 25372,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          100
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2530376,
+            "sha256": "3799eee6823fa3d80f5a355b372a2d1cc93dc863ae8f7b9d7e0245e697282a51"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2530376,
+            "sha256": "3799eee6823fa3d80f5a355b372a2d1cc93dc863ae8f7b9d7e0245e697282a51"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640403,
+            "sha256": "053ea23df9aaeac04940a5846d2979e8b632fb64cba0d2de70910048ef2cb97b"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640403,
+            "sha256": "053ea23df9aaeac04940a5846d2979e8b632fb64cba0d2de70910048ef2cb97b"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.374967,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_template": {
+        "operation": "shared_template",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.385815,
+            "user_seconds": 1.512971,
+            "system_seconds": 0.850666,
+            "peak_rss_kib": 25140,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/family-0.html \u2192 2500 files\naffected files: /, s4/g4/p4, s8/g8/p8, s12/g12/p12, s16/g0/p16  +2495 more\n\ud83d\udce6 2500 files rebuilt successfully\ntime taken: 0.382591 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 2500,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 2500,
+            "changed_output_count": 2500,
+            "changed_outputs_sample": [
+              "public/index.html",
+              "public/s0/g0/p1024.html",
+              "public/s0/g0/p1056.html",
+              "public/s0/g0/p1088.html",
+              "public/s0/g0/p1120.html",
+              "public/s0/g0/p1152.html",
+              "public/s0/g0/p1184.html",
+              "public/s0/g0/p1216.html",
+              "public/s0/g0/p1248.html",
+              "public/s0/g0/p128.html",
+              "public/s0/g0/p1280.html",
+              "public/s0/g0/p1312.html",
+              "public/s0/g0/p1344.html",
+              "public/s0/g0/p1376.html",
+              "public/s0/g0/p1408.html",
+              "public/s0/g0/p1440.html",
+              "public/s0/g0/p1472.html",
+              "public/s0/g0/p1504.html",
+              "public/s0/g0/p1536.html",
+              "public/s0/g0/p1568.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 2500,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.385815,
+        "min_seconds": 0.385815,
+        "max_seconds": 0.385815,
+        "median_peak_rss_kib": 25140,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          2500
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2592294,
+            "sha256": "b8021f171aa6b0d5b939a5cc79deffe40cd7decdcf3c235ab122b9b1c697d900"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2592294,
+            "sha256": "b8021f171aa6b0d5b939a5cc79deffe40cd7decdcf3c235ab122b9b1c697d900"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "c216fe384c383047071e5455332601fed1f597a1ff5341526421d99ef3101d98"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "c216fe384c383047071e5455332601fed1f597a1ff5341526421d99ef3101d98"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.373936,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "shared_nested": {
+        "operation": "shared_nested",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.562362,
+            "user_seconds": 3.63036,
+            "system_seconds": 1.967584,
+            "peak_rss_kib": 26464,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/partials/nested.html \u2192 10000 files\naffected files: /, s1/g1/p1, s2/g2/p2, s3/g3/p3, s4/g4/p4  +9995 more\n\ud83d\udce6 10000 files rebuilt successfully\ntime taken: 0.558758 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 10000,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 10000,
+            "changed_output_count": 10000,
+            "changed_outputs_sample": [
+              "public/index.html",
+              "public/s0/g0/p1024.html",
+              "public/s0/g0/p1056.html",
+              "public/s0/g0/p1088.html",
+              "public/s0/g0/p1120.html",
+              "public/s0/g0/p1152.html",
+              "public/s0/g0/p1184.html",
+              "public/s0/g0/p1216.html",
+              "public/s0/g0/p1248.html",
+              "public/s0/g0/p128.html",
+              "public/s0/g0/p1280.html",
+              "public/s0/g0/p1312.html",
+              "public/s0/g0/p1344.html",
+              "public/s0/g0/p1376.html",
+              "public/s0/g0/p1408.html",
+              "public/s0/g0/p1440.html",
+              "public/s0/g0/p1472.html",
+              "public/s0/g0/p1504.html",
+              "public/s0/g0/p1536.html",
+              "public/s0/g0/p1568.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 10000,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.562362,
+        "min_seconds": 0.562362,
+        "max_seconds": 0.562362,
+        "median_peak_rss_kib": 26464,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          10000
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2747294,
+            "sha256": "98c6db2af4d5e3e9779dfb1b067e3a2f45d0ebb1123ea5a4dcf4401156e2d68c"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2747294,
+            "sha256": "98c6db2af4d5e3e9779dfb1b067e3a2f45d0ebb1123ea5a4dcf4401156e2d68c"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "e41744c438bf141b9b728161bbb028bb9a2bed5d3eefbf704cb35cc55a50323b"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "e41744c438bf141b9b728161bbb028bb9a2bed5d3eefbf704cb35cc55a50323b"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.32776,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "asset_update": {
+        "operation": "asset_update",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.282264,
+            "user_seconds": 0.589402,
+            "system_seconds": 0.327445,
+            "peak_rss_kib": 23408,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\u2713 10000 tracked files are up to date\ntime taken: 0.278253 seconds\n",
+            "sample": 1,
+            "noop_count": 10000,
+            "rebuilt_count": null,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 0,
+            "changed_output_count": 0,
+            "changed_outputs_sample": [],
+            "output_unchanged": true,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.282264,
+        "min_seconds": 0.282264,
+        "max_seconds": 0.282264,
+        "median_peak_rss_kib": 23408,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          0
+        ],
+        "noop_counts": [
+          10000
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2507315,
+            "sha256": "59561815ae1db3f9056ea7457c28d8a48ff85cf6b3df217a8bb2059813328b8a"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2507315,
+            "sha256": "59561815ae1db3f9056ea7457c28d8a48ff85cf6b3df217a8bb2059813328b8a"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.369215,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "add_page": {
+        "operation": "add_page",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.234642,
+            "user_seconds": 0.464358,
+            "system_seconds": 0.256952,
+            "peak_rss_kib": 24092,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s17/g1/added-10001\n    \u21b3 generated output is missing\n    \u21b3 page build metadata is missing\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.230702 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 1,
+            "observed_rebuilt": 1,
+            "changed_output_count": 1,
+            "changed_outputs_sample": [
+              "public/s17/g1/added-10001.html"
+            ],
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.234642,
+        "min_seconds": 0.234642,
+        "max_seconds": 0.234642,
+        "median_peak_rss_kib": 24092,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10002,
+            "bytes": 2507534,
+            "sha256": "2f001656dff373b4a2d93d52ad9fe539fdd0c5350f4ca4685c55da664f2fbfaf"
+          },
+          "forced_full": {
+            "files": 10002,
+            "bytes": 2507534,
+            "sha256": "2f001656dff373b4a2d93d52ad9fe539fdd0c5350f4ca4685c55da664f2fbfaf"
+          },
+          "incremental_metadata": {
+            "files": 10001,
+            "bytes": 13641787,
+            "sha256": "5675087159ed3d71cc689eaa3e32d1b1fd97f3b0339e5760b3613d2cce6d8d87"
+          },
+          "forced_full_metadata": {
+            "files": 10001,
+            "bytes": 13641787,
+            "sha256": "5675087159ed3d71cc689eaa3e32d1b1fd97f3b0339e5760b3613d2cce6d8d87"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.341128,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "remove_page": {
+        "operation": "remove_page",
+        "rm": {
+          "seconds": 0.068818,
+          "user_seconds": 0.050342,
+          "system_seconds": 0.010858,
+          "peak_rss_kib": 9616,
+          "exit_code": 0,
+          "timeout": false,
+          "timeout_s": null,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "post_build": {
+          "operation": "remove_page_build",
+          "command": [
+            "/home/nick/Repositories/nift/v426-work/dev/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.285662,
+              "user_seconds": 0.566428,
+              "system_seconds": 0.326707,
+              "peak_rss_kib": 23432,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "stdout_tail": "\u2713 9999 tracked files are up to date\ntime taken: 0.281447 seconds\n",
+              "sample": 1,
+              "noop_count": 9999,
+              "rebuilt_count": null,
+              "built_count": null,
+              "target_count": null,
+              "named_built": 0,
+              "observed_rebuilt": 0,
+              "changed_output_count": 0,
+              "changed_outputs_sample": [],
+              "count_verified": false,
+              "command_ok": true,
+              "verification_ok": false
+            }
+          ],
+          "median_seconds": 0.285662,
+          "min_seconds": 0.285662,
+          "max_seconds": 0.285662,
+          "median_peak_rss_kib": 23432,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "all_commands_ok": true,
+          "all_verified": false,
+          "rebuilt_counts": [
+            0
+          ],
+          "noop_counts": [
+            9999
+          ],
+          "equivalence": {
+            "incremental": {
+              "files": 10000,
+              "bytes": 2507042,
+              "sha256": "d7973b6d491b4ca67e9b41754987095aa8379e50d1d81532a73a47fad793221b"
+            },
+            "forced_full": {
+              "files": 10000,
+              "bytes": 2507042,
+              "sha256": "d7973b6d491b4ca67e9b41754987095aa8379e50d1d81532a73a47fad793221b"
+            },
+            "incremental_metadata": {
+              "files": 9999,
+              "bytes": 13639022,
+              "sha256": "851f953b2d3ddf3e80ef89e34a87f0144c04c02c3514303e5b6b1683103d3048"
+            },
+            "forced_full_metadata": {
+              "files": 9999,
+              "bytes": 13639022,
+              "sha256": "851f953b2d3ddf3e80ef89e34a87f0144c04c02c3514303e5b6b1683103d3048"
+            },
+            "output_equal": true,
+            "metadata_equal": true,
+            "metadata_note": "identical",
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.377533,
+            "full_timeout": false,
+            "full_exit_code": 0
+          }
+        },
+        "output_removed": true
+      },
+      "track_batch": {
+        "operation": "track_batch",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.306475,
+            "user_seconds": 0.914875,
+            "system_seconds": 0.551446,
+            "peak_rss_kib": 24840,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "rebuild causes:\n  \u21b3 generated output is missing \u2192 1000 files\n  \u21b3 page build metadata is missing \u2192 1000 files\naffected files: s16/g0/batch-10000, s17/g1/batch-10001, s18/g2/batch-10002, s19/g3/batch-10003, s20/g4/batch-10004  +995 more\n\ud83d\udce6 1000 files rebuilt successfully\ntime taken: 0.30356 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1000,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 1000,
+            "changed_output_count": 1000,
+            "changed_outputs_sample": [
+              "public/s0/g0/batch-10016.html",
+              "public/s0/g0/batch-10048.html",
+              "public/s0/g0/batch-10080.html",
+              "public/s0/g0/batch-10112.html",
+              "public/s0/g0/batch-10144.html",
+              "public/s0/g0/batch-10176.html",
+              "public/s0/g0/batch-10208.html",
+              "public/s0/g0/batch-10240.html",
+              "public/s0/g0/batch-10272.html",
+              "public/s0/g0/batch-10304.html",
+              "public/s0/g0/batch-10336.html",
+              "public/s0/g0/batch-10368.html",
+              "public/s0/g0/batch-10400.html",
+              "public/s0/g0/batch-10432.html",
+              "public/s0/g0/batch-10464.html",
+              "public/s0/g0/batch-10496.html",
+              "public/s0/g0/batch-10528.html",
+              "public/s0/g0/batch-10560.html",
+              "public/s0/g0/batch-10592.html",
+              "public/s0/g0/batch-10624.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 1000,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.306475,
+        "min_seconds": 0.306475,
+        "max_seconds": 0.306475,
+        "median_peak_rss_kib": 24840,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1000
+        ],
+        "noop_counts": [
+          null
+        ],
+        "added_pages": 1000
+      },
+      "missing_output": {
+        "operation": "missing_output",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.267821,
+            "user_seconds": 0.542805,
+            "system_seconds": 0.305704,
+            "peak_rss_kib": 24460,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s1/g1/p321\n    \u21b3 generated output is missing\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 0.264366 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 1,
+            "observed_rebuilt": 1,
+            "changed_output_count": 1,
+            "changed_outputs_sample": [
+              "public/s1/g1/p321.html"
+            ],
+            "count_verified": true,
+            "expected_rebuilt": 1,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.267821,
+        "min_seconds": 0.267821,
+        "max_seconds": 0.267821,
+        "median_peak_rss_kib": 24460,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ],
+        "equivalence": {
+          "incremental": {
+            "files": 10001,
+            "bytes": 2507294,
+            "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+          },
+          "forced_full": {
+            "files": 10001,
+            "bytes": 2507294,
+            "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+          },
+          "incremental_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "forced_full_metadata": {
+            "files": 10000,
+            "bytes": 13640391,
+            "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+          },
+          "output_equal": true,
+          "metadata_equal": true,
+          "metadata_note": "identical",
+          "equal": true,
+          "full_success": true,
+          "full_seconds": 0.338689,
+          "full_timeout": false,
+          "full_exit_code": 0
+        }
+      },
+      "dirty_proportions": [
+        {
+          "operation": "dirty_0.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/v426-work/dev/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.242085,
+              "user_seconds": 0.522502,
+              "system_seconds": 0.315742,
+              "peak_rss_kib": 23600,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "stdout_tail": "\u2713 10000 tracked files are up to date\ntime taken: 0.237603 seconds\n",
+              "sample": 1,
+              "noop_count": 10000,
+              "rebuilt_count": null,
+              "built_count": null,
+              "target_count": null,
+              "named_built": 0,
+              "observed_rebuilt": 0,
+              "changed_output_count": 0,
+              "changed_outputs_sample": [],
+              "output_unchanged": true,
+              "count_verified": true,
+              "command_ok": true,
+              "verification_ok": true
+            }
+          ],
+          "median_seconds": 0.242085,
+          "min_seconds": 0.242085,
+          "max_seconds": 0.242085,
+          "median_peak_rss_kib": 23600,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "all_commands_ok": true,
+          "all_verified": true,
+          "rebuilt_counts": [
+            0
+          ],
+          "noop_counts": [
+            10000
+          ],
+          "equivalence": {
+            "incremental": {
+              "files": 10001,
+              "bytes": 2507294,
+              "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+            },
+            "forced_full": {
+              "files": 10001,
+              "bytes": 2507294,
+              "sha256": "2845a3b807050c15f70dd6791ff2681b4c5b7f26fcebdef69a285ff2caef4558"
+            },
+            "incremental_metadata": {
+              "files": 10000,
+              "bytes": 13640391,
+              "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+            },
+            "forced_full_metadata": {
+              "files": 10000,
+              "bytes": 13640391,
+              "sha256": "7e74fc7add32b0eaf741c84046a9db3861d0340e8d14105fad741c2bc4edb09f"
+            },
+            "output_equal": true,
+            "metadata_equal": true,
+            "metadata_note": "identical",
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.350137,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 0
+        },
+        {
+          "operation": "dirty_1.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/v426-work/dev/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.310935,
+              "user_seconds": 0.630072,
+              "system_seconds": 0.415349,
+              "peak_rss_kib": 24900,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "stdout_tail": "changed: content/s16/g0/p6800.html \u2192 1 file\n  \u21b3 dependency changed: content/s16/g0/p7600.html \u2192 1 file\n  \u21b3 dependency changed: content/s16/g0/p8400.html \u2192 1 file\n  \u21b3 dependency changed: content/s16/g0/p9200.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p1300.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p2100.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p2900.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p3700.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p4500.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p500.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p5300.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p6100.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p6900.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p7700.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p8500.html \u2192 1 file\n  \u21b3 dependency changed: content/s20/g4/p9300.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p1400.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p2200.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p3000.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p3800.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p4600.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p5400.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p600.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p6200.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p7000.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p7800.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p8600.html \u2192 1 file\n  \u21b3 dependency changed: content/s24/g8/p9400.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p1500.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p2300.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p3100.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p3900.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p4700.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p5500.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p6300.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p700.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p7100.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p7900.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p8700.html \u2192 1 file\n  \u21b3 dependency changed: content/s28/g12/p9500.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p100.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p1700.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p2500.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p3300.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p4100.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p4900.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p5700.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p6500.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p7300.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p8100.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p8900.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p900.html \u2192 1 file\n  \u21b3 dependency changed: content/s4/g4/p9700.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1800.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2600.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3400.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5800.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6600.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7400.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9800.html \u2192 1 file\naffected files: /, s4/g4/p100, s8/g8/p200, s12/g12/p300, s16/g0/p400  +95 more\n\ud83d\udce6 100 files rebuilt successfully\ntime taken: 0.308176 seconds\n",
+              "sample": 1,
+              "noop_count": null,
+              "rebuilt_count": 100,
+              "built_count": null,
+              "target_count": null,
+              "named_built": 0,
+              "observed_rebuilt": 100,
+              "changed_output_count": 100,
+              "changed_outputs_sample": [
+                "public/index.html",
+                "public/s0/g0/p1600.html",
+                "public/s0/g0/p2400.html",
+                "public/s0/g0/p3200.html",
+                "public/s0/g0/p4000.html",
+                "public/s0/g0/p4800.html",
+                "public/s0/g0/p5600.html",
+                "public/s0/g0/p6400.html",
+                "public/s0/g0/p7200.html",
+                "public/s0/g0/p800.html",
+                "public/s0/g0/p8000.html",
+                "public/s0/g0/p8800.html",
+                "public/s0/g0/p9600.html",
+                "public/s12/g12/p1100.html",
+                "public/s12/g12/p1900.html",
+                "public/s12/g12/p2700.html",
+                "public/s12/g12/p300.html",
+                "public/s12/g12/p3500.html",
+                "public/s12/g12/p4300.html",
+                "public/s12/g12/p5100.html"
+              ],
+              "count_verified": true,
+              "expected_rebuilt": 100,
+              "command_ok": true,
+              "verification_ok": true
+            }
+          ],
+          "median_seconds": 0.310935,
+          "min_seconds": 0.310935,
+          "max_seconds": 0.310935,
+          "median_peak_rss_kib": 24900,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "all_commands_ok": true,
+          "all_verified": true,
+          "rebuilt_counts": [
+            100
+          ],
+          "noop_counts": [
+            null
+          ],
+          "equivalence": {
+            "incremental": {
+              "files": 10001,
+              "bytes": 2529643,
+              "sha256": "b742071d0971560d3bf7ad9e5ffb64d3d3eea9f7504301e74170c84e52a6d2b9"
+            },
+            "forced_full": {
+              "files": 10001,
+              "bytes": 2529643,
+              "sha256": "b742071d0971560d3bf7ad9e5ffb64d3d3eea9f7504301e74170c84e52a6d2b9"
+            },
+            "incremental_metadata": {
+              "files": 10000,
+              "bytes": 13640385,
+              "sha256": "6eea8e2c174811efd84961f4408c54eca894c340a1cc2342827224e2bcab47b3"
+            },
+            "forced_full_metadata": {
+              "files": 10000,
+              "bytes": 13640385,
+              "sha256": "6eea8e2c174811efd84961f4408c54eca894c340a1cc2342827224e2bcab47b3"
+            },
+            "output_equal": true,
+            "metadata_equal": true,
+            "metadata_note": "identical",
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.325206,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 100
+        },
+        {
+          "operation": "dirty_10.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/v426-work/dev/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.361778,
+              "user_seconds": 1.156,
+              "system_seconds": 0.717248,
+              "peak_rss_kib": 24968,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "stdout_tail": "ged: content/s6/g6/p9510.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p9670.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p9830.html \u2192 1 file\n  \u21b3 dependency changed: content/s6/g6/p9990.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1160.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1320.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1480.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1640.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1800.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p1960.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2120.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2280.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2440.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2600.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2760.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p2920.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3080.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3240.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3400.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3560.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p360.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3720.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p3880.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p40.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4040.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4360.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4520.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4680.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p4840.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5160.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p520.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5320.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5480.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5640.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5800.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p5960.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6120.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6280.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6440.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6600.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6760.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p680.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p6920.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7080.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7240.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7400.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7560.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7720.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p7880.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8040.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8200.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8360.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p840.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8520.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8680.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p8840.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9000.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9160.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9320.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9480.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9640.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9800.html \u2192 1 file\n  \u21b3 dependency changed: content/s8/g8/p9960.html \u2192 1 file\naffected files: /, s10/g10/p10, s20/g4/p20, s30/g14/p30, s8/g8/p40  +995 more\n\ud83d\udce6 1000 files rebuilt successfully\ntime taken: 0.35856 seconds\n",
+              "sample": 1,
+              "noop_count": null,
+              "rebuilt_count": 1000,
+              "built_count": null,
+              "target_count": null,
+              "named_built": 0,
+              "observed_rebuilt": 1000,
+              "changed_output_count": 1000,
+              "changed_outputs_sample": [
+                "public/index.html",
+                "public/s0/g0/p1120.html",
+                "public/s0/g0/p1280.html",
+                "public/s0/g0/p1440.html",
+                "public/s0/g0/p160.html",
+                "public/s0/g0/p1600.html",
+                "public/s0/g0/p1760.html",
+                "public/s0/g0/p1920.html",
+                "public/s0/g0/p2080.html",
+                "public/s0/g0/p2240.html",
+                "public/s0/g0/p2400.html",
+                "public/s0/g0/p2560.html",
+                "public/s0/g0/p2720.html",
+                "public/s0/g0/p2880.html",
+                "public/s0/g0/p3040.html",
+                "public/s0/g0/p320.html",
+                "public/s0/g0/p3200.html",
+                "public/s0/g0/p3360.html",
+                "public/s0/g0/p3520.html",
+                "public/s0/g0/p3680.html"
+              ],
+              "count_verified": true,
+              "expected_rebuilt": 1000,
+              "command_ok": true,
+              "verification_ok": true
+            }
+          ],
+          "median_seconds": 0.361778,
+          "min_seconds": 0.361778,
+          "max_seconds": 0.361778,
+          "median_peak_rss_kib": 24968,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "all_commands_ok": true,
+          "all_verified": true,
+          "rebuilt_counts": [
+            1000
+          ],
+          "noop_counts": [
+            null
+          ],
+          "dirty_pages": 1000
+        },
+        {
+          "operation": "dirty_100.0pct",
+          "command": [
+            "/home/nick/Repositories/nift/v426-work/dev/nift",
+            "build"
+          ],
+          "samples": [
+            {
+              "seconds": 0.551091,
+              "user_seconds": 3.733145,
+              "system_seconds": 2.572436,
+              "peak_rss_kib": 26144,
+              "exit_code": 0,
+              "timeout": false,
+              "timeout_s": null,
+              "stderr_tail": "",
+              "stdout_tail": "ncy changed: content/s9/g9/p809.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8105.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8137.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8169.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8201.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8233.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8265.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8297.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8329.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8361.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8393.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p841.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8425.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8457.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8489.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8521.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8553.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8585.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8617.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8649.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8681.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8713.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p873.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8745.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8777.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8809.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8841.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8873.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8905.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8937.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p8969.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9001.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9033.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p905.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9065.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9097.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9129.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9161.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9193.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9225.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9257.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9289.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9321.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9353.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p937.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9385.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9417.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9449.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9481.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9513.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9545.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9577.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9609.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9641.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9673.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p969.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9705.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9737.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9769.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9801.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9833.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9865.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9897.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9929.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9961.html \u2192 1 file\n  \u21b3 dependency changed: content/s9/g9/p9993.html \u2192 1 file\naffected files: /, s1/g1/p1, s2/g2/p2, s3/g3/p3, s4/g4/p4  +9995 more\n\ud83d\udce6 10000 files rebuilt successfully\ntime taken: 0.547758 seconds\n",
+              "sample": 1,
+              "noop_count": null,
+              "rebuilt_count": 10000,
+              "built_count": null,
+              "target_count": null,
+              "named_built": 0,
+              "observed_rebuilt": 10000,
+              "changed_output_count": 10000,
+              "changed_outputs_sample": [
+                "public/index.html",
+                "public/s0/g0/p1024.html",
+                "public/s0/g0/p1056.html",
+                "public/s0/g0/p1088.html",
+                "public/s0/g0/p1120.html",
+                "public/s0/g0/p1152.html",
+                "public/s0/g0/p1184.html",
+                "public/s0/g0/p1216.html",
+                "public/s0/g0/p1248.html",
+                "public/s0/g0/p128.html",
+                "public/s0/g0/p1280.html",
+                "public/s0/g0/p1312.html",
+                "public/s0/g0/p1344.html",
+                "public/s0/g0/p1376.html",
+                "public/s0/g0/p1408.html",
+                "public/s0/g0/p1440.html",
+                "public/s0/g0/p1472.html",
+                "public/s0/g0/p1504.html",
+                "public/s0/g0/p1536.html",
+                "public/s0/g0/p1568.html"
+              ],
+              "count_verified": true,
+              "expected_rebuilt": 10000,
+              "command_ok": true,
+              "verification_ok": true
+            }
+          ],
+          "median_seconds": 0.551091,
+          "min_seconds": 0.551091,
+          "max_seconds": 0.551091,
+          "median_peak_rss_kib": 26144,
+          "timeout": false,
+          "timeout_count": 0,
+          "success": true,
+          "all_commands_ok": true,
+          "all_verified": true,
+          "rebuilt_counts": [
+            10000
+          ],
+          "noop_counts": [
+            null
+          ],
+          "equivalence": {
+            "incremental": {
+              "files": 10001,
+              "bytes": 5012857,
+              "sha256": "a9043300460671b262618d063644c4bd6ec8eaf5b465b191e1c7e32d5229dc87"
+            },
+            "forced_full": {
+              "files": 10001,
+              "bytes": 5012857,
+              "sha256": "a9043300460671b262618d063644c4bd6ec8eaf5b465b191e1c7e32d5229dc87"
+            },
+            "incremental_metadata": {
+              "files": 10000,
+              "bytes": 13640520,
+              "sha256": "43e42396ef1e125b4f17eaf2de7981e496d6a2aee71fc1378bff17664793f57d"
+            },
+            "forced_full_metadata": {
+              "files": 10000,
+              "bytes": 13640520,
+              "sha256": "43e42396ef1e125b4f17eaf2de7981e496d6a2aee71fc1378bff17664793f57d"
+            },
+            "output_equal": true,
+            "metadata_equal": true,
+            "metadata_note": "identical",
+            "equal": true,
+            "full_success": true,
+            "full_seconds": 0.356185,
+            "full_timeout": false,
+            "full_exit_code": 0
+          },
+          "dirty_pages": 10000
+        }
+      ]
+    }
+  }
+}

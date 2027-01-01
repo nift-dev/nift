@@ -1,0 +1,381 @@
+{
+  "cases": {
+    "independent:100000": {
+      "cache_hit": {
+        "samples": [
+          {
+            "cpu": 21.061714000000002,
+            "rc": 0,
+            "rss_kib": 512748,
+            "stderr_tail": "",
+            "wall": 17.218704081
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 21.061714000000002,
+            "median": 21.061714000000002,
+            "min": 21.061714000000002,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 512748,
+            "median": 512748,
+            "min": 512748,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 17.218704081,
+            "median": 17.218704081,
+            "min": 17.218704081,
+            "n": 1,
+            "stdev": 0.0
+          }
+        },
+        "verify": {
+          "rc": 0,
+          "report_count": 100001,
+          "status": "ok",
+          "status_counts": {
+            "executed": 1,
+            "up-to-date": 100000
+          }
+        }
+      },
+      "cold_execution": {
+        "samples": [
+          {
+            "cpu": 82.037374,
+            "rc": 0,
+            "rss_kib": 494720,
+            "stderr_tail": "",
+            "wall": 34.391798068
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 82.037374,
+            "median": 82.037374,
+            "min": 82.037374,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 494720,
+            "median": 494720,
+            "min": 494720,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 34.391798068,
+            "median": 34.391798068,
+            "min": 34.391798068,
+            "n": 1,
+            "stdev": 0.0
+          }
+        },
+        "verify": null
+      },
+      "listing": {
+        "samples": [
+          {
+            "cpu": 0.447284,
+            "rc": 0,
+            "rss_kib": 273800,
+            "stderr_tail": "",
+            "wall": 0.447570045
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 0.447284,
+            "median": 0.447284,
+            "min": 0.447284,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 273800,
+            "median": 273800,
+            "min": 273800,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 0.447570045,
+            "median": 0.447570045,
+            "min": 0.447570045,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "listing_json": {
+        "samples": [
+          {
+            "cpu": 0.504548,
+            "rc": 0,
+            "rss_kib": 274080,
+            "stderr_tail": "",
+            "wall": 0.504837223
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 0.504548,
+            "median": 0.504548,
+            "min": 0.504548,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 274080,
+            "median": 274080,
+            "min": 274080,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 0.504837223,
+            "median": 0.504837223,
+            "min": 0.504837223,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "planning": {
+        "samples": [
+          {
+            "cpu": 5.647278,
+            "rc": 0,
+            "rss_kib": 1618016,
+            "stderr_tail": "",
+            "wall": 2.77456721
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 5.647278,
+            "median": 5.647278,
+            "min": 5.647278,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 1618016,
+            "median": 1618016,
+            "min": 1618016,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 2.77456721,
+            "median": 2.77456721,
+            "min": 2.77456721,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "root": "all",
+      "shape": "independent",
+      "tasks": 100000
+    },
+    "independent:50000": {
+      "cache_hit": {
+        "samples": [
+          {
+            "cpu": 6.080268,
+            "rc": 0,
+            "rss_kib": 260108,
+            "stderr_tail": "",
+            "wall": 4.163862388
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 6.080268,
+            "median": 6.080268,
+            "min": 6.080268,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 260108,
+            "median": 260108,
+            "min": 260108,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 4.163862388,
+            "median": 4.163862388,
+            "min": 4.163862388,
+            "n": 1,
+            "stdev": 0.0
+          }
+        },
+        "verify": {
+          "rc": 0,
+          "report_count": 50001,
+          "status": "ok",
+          "status_counts": {
+            "executed": 1,
+            "up-to-date": 50000
+          }
+        }
+      },
+      "cold_execution": {
+        "samples": [
+          {
+            "cpu": 36.386755,
+            "rc": 0,
+            "rss_kib": 270652,
+            "stderr_tail": "",
+            "wall": 12.70893983
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 36.386755,
+            "median": 36.386755,
+            "min": 36.386755,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 270652,
+            "median": 270652,
+            "min": 270652,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 12.70893983,
+            "median": 12.70893983,
+            "min": 12.70893983,
+            "n": 1,
+            "stdev": 0.0
+          }
+        },
+        "verify": null
+      },
+      "listing": {
+        "samples": [
+          {
+            "cpu": 0.22288,
+            "rc": 0,
+            "rss_kib": 139808,
+            "stderr_tail": "",
+            "wall": 0.223282118
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 0.22288,
+            "median": 0.22288,
+            "min": 0.22288,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 139808,
+            "median": 139808,
+            "min": 139808,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 0.223282118,
+            "median": 0.223282118,
+            "min": 0.223282118,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "listing_json": {
+        "samples": [
+          {
+            "cpu": 0.26154,
+            "rc": 0,
+            "rss_kib": 140096,
+            "stderr_tail": "",
+            "wall": 0.261797881
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 0.26154,
+            "median": 0.26154,
+            "min": 0.26154,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 140096,
+            "median": 140096,
+            "min": 140096,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 0.261797881,
+            "median": 0.261797881,
+            "min": 0.261797881,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "planning": {
+        "samples": [
+          {
+            "cpu": 2.857437,
+            "rc": 0,
+            "rss_kib": 812412,
+            "stderr_tail": "",
+            "wall": 1.381432442
+          }
+        ],
+        "summary": {
+          "cpu": {
+            "max": 2.857437,
+            "median": 2.857437,
+            "min": 2.857437,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "rss_kib": {
+            "max": 812412,
+            "median": 812412,
+            "min": 812412,
+            "n": 1,
+            "stdev": 0.0
+          },
+          "wall": {
+            "max": 1.381432442,
+            "median": 1.381432442,
+            "min": 1.381432442,
+            "n": 1,
+            "stdev": 0.0
+          }
+        }
+      },
+      "root": "all",
+      "shape": "independent",
+      "tasks": 50000
+    }
+  },
+  "meta": {
+    "host_cpus": 20,
+    "measure": "/tmp/nift_measure",
+    "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+    "reps": 1,
+    "timestamp": "2027-01-01T03:39:37Z"
+  }
+}

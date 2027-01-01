@@ -1,0 +1,392 @@
+{
+  "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+  "nift_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+  "version": "Nift v4.26.0",
+  "host": {
+    "platform": "Linux",
+    "kernel": "7.0.0-38-generic",
+    "cpu": "x86_64",
+    "logical_cpus": 20,
+    "loadavg": [
+      2.91259765625,
+      8.26318359375,
+      7.4921875
+    ]
+  },
+  "pattern": "realistic",
+  "incremental_mode": "modified",
+  "measure": "/tmp/nift_measure",
+  "samples": 1,
+  "results": {
+    "1000000": {
+      "clean_full": {
+        "operation": "clean_full",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 27.901719,
+            "user_seconds": 204.052059,
+            "system_seconds": 88.803491,
+            "peak_rss_kib": 508604,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 1000000 files built successfully\ntime taken: 27.877626 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": 1000000,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 1000000,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 27.901719,
+        "min_seconds": 27.901719,
+        "max_seconds": 27.901719,
+        "median_peak_rss_kib": 508604,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1000000
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "forced_full": {
+        "operation": "forced_full",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "--all"
+        ],
+        "samples": [
+          {
+            "seconds": 29.515919,
+            "user_seconds": 208.143828,
+            "system_seconds": 78.596931,
+            "peak_rss_kib": 465416,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 1000000 files built successfully\ntime taken: 29.496866 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": 1000000,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 1000000,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 29.515919,
+        "min_seconds": 29.515919,
+        "max_seconds": 29.515919,
+        "median_peak_rss_kib": 465416,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1000000
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "noop": {
+        "operation": "noop",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 0.481321,
+            "user_seconds": 1.247759,
+            "system_seconds": 1.901826,
+            "peak_rss_kib": 134568,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\u2713 1000000 tracked files are up to date\ntime taken: 0.477596 seconds\n",
+            "sample": 1,
+            "noop_count": 1000000,
+            "rebuilt_count": null,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 0,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.481321,
+        "min_seconds": 0.481321,
+        "max_seconds": 0.481321,
+        "median_peak_rss_kib": 134568,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          0
+        ],
+        "noop_counts": [
+          1000000
+        ]
+      },
+      "targeted": {
+        "operation": "targeted",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build",
+          "s27/g11/p123"
+        ],
+        "samples": [
+          {
+            "seconds": 0.032848,
+            "user_seconds": 0.004036,
+            "system_seconds": 0.003027,
+            "peak_rss_kib": 9152,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.030207 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": null,
+            "built_count": null,
+            "target_count": 1,
+            "named_built": 0,
+            "observed_rebuilt": 1,
+            "expected_rebuilt": 1,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 0.032848,
+        "min_seconds": 0.032848,
+        "max_seconds": 0.032848,
+        "median_peak_rss_kib": 9152,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "single_update": {
+        "operation": "single_update",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 1.070188,
+            "user_seconds": 3.090357,
+            "system_seconds": 3.549113,
+            "peak_rss_kib": 311540,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s21/g5/p333333\n    \u21b3 dependency changed: content/s21/g5/p333333.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 1.05772 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 1,
+            "observed_rebuilt": 1,
+            "expected_rebuilt": 1,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 1.070188,
+        "min_seconds": 1.070188,
+        "max_seconds": 1.070188,
+        "median_peak_rss_kib": 311540,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "shared_template": {
+        "operation": "shared_template",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 6.443719,
+            "user_seconds": 54.155679,
+            "system_seconds": 22.174379,
+            "peak_rss_kib": 596372,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/family-0.html \u2192 250000 files\naffected files: /, s4/g4/p4, s8/g8/p8, s12/g12/p12, s16/g0/p16  +249995 more\n\ud83d\udce6 250000 files rebuilt successfully\ntime taken: 6.416 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 250000,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 250000,
+            "expected_rebuilt": 250000,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 6.443719,
+        "min_seconds": 6.443719,
+        "max_seconds": 6.443719,
+        "median_peak_rss_kib": 596372,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          250000
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "shared_nested": {
+        "operation": "shared_nested",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 29.734159,
+            "user_seconds": 220.888711,
+            "system_seconds": 86.337262,
+            "peak_rss_kib": 674700,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/partials/nested.html \u2192 1000000 files\naffected files: /, s1/g1/p1, s2/g2/p2, s3/g3/p3, s4/g4/p4  +999995 more\n\ud83d\udce6 1000000 files rebuilt successfully\ntime taken: 29.706571 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1000000,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 0,
+            "observed_rebuilt": 1000000,
+            "expected_rebuilt": 1000000,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 29.734159,
+        "min_seconds": 29.734159,
+        "max_seconds": 29.734159,
+        "median_peak_rss_kib": 674700,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1000000
+        ],
+        "noop_counts": [
+          null
+        ]
+      },
+      "missing_output": {
+        "operation": "missing_output",
+        "command": [
+          "/home/nick/Repositories/nift/v426-work/dev/nift",
+          "build"
+        ],
+        "samples": [
+          {
+            "seconds": 1.021501,
+            "user_seconds": 2.295516,
+            "system_seconds": 2.194361,
+            "peak_rss_kib": 313648,
+            "exit_code": 0,
+            "timeout": false,
+            "timeout_s": null,
+            "stderr_tail": "",
+            "stdout_tail": "built s1/g1/p321\n    \u21b3 generated output is missing\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 1.007292 seconds\n",
+            "sample": 1,
+            "noop_count": null,
+            "rebuilt_count": 1,
+            "built_count": null,
+            "target_count": null,
+            "named_built": 1,
+            "observed_rebuilt": 1,
+            "expected_rebuilt": 1,
+            "count_verified": true,
+            "command_ok": true,
+            "verification_ok": true
+          }
+        ],
+        "median_seconds": 1.021501,
+        "min_seconds": 1.021501,
+        "max_seconds": 1.021501,
+        "median_peak_rss_kib": 313648,
+        "timeout": false,
+        "timeout_count": 0,
+        "success": true,
+        "all_commands_ok": true,
+        "all_verified": true,
+        "rebuilt_counts": [
+          1
+        ],
+        "noop_counts": [
+          null
+        ]
+      }
+    }
+  }
+}

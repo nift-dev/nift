@@ -1,0 +1,93 @@
+{
+  "all_trees_equal": true,
+  "binary_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+  "bytes": 88890,
+  "files": 20000,
+  "fresh_restores": [
+    {
+      "remote_cache": {
+        "bytes_downloaded": 88890,
+        "bytes_uploaded": 0,
+        "conflicts": 0,
+        "errors": 0,
+        "manifest_hits": 1,
+        "namespace": "final20k",
+        "objects_downloaded": 20000,
+        "objects_uploaded": 0
+      },
+      "remote_lookup_ms": 2492,
+      "restore_ms": 860,
+      "source": "remote",
+      "status": "cache-hit",
+      "tree": {
+        "files": 20000,
+        "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+      },
+      "wall_seconds": 2.5104
+    },
+    {
+      "remote_cache": {
+        "bytes_downloaded": 88890,
+        "bytes_uploaded": 0,
+        "conflicts": 0,
+        "errors": 0,
+        "manifest_hits": 1,
+        "namespace": "final20k",
+        "objects_downloaded": 20000,
+        "objects_uploaded": 0
+      },
+      "remote_lookup_ms": 2535,
+      "restore_ms": 823,
+      "source": "remote",
+      "status": "cache-hit",
+      "tree": {
+        "files": 20000,
+        "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+      },
+      "wall_seconds": 2.5943
+    },
+    {
+      "remote_cache": {
+        "bytes_downloaded": 88890,
+        "bytes_uploaded": 0,
+        "conflicts": 0,
+        "errors": 0,
+        "manifest_hits": 1,
+        "namespace": "final20k",
+        "objects_downloaded": 20000,
+        "objects_uploaded": 0
+      },
+      "remote_lookup_ms": 2437,
+      "restore_ms": 889,
+      "source": "remote",
+      "status": "cache-hit",
+      "tree": {
+        "files": 20000,
+        "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+      },
+      "wall_seconds": 2.456
+    }
+  ],
+  "median_wall_seconds": 2.5104,
+  "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+  "publish": {
+    "remote_cache": {
+      "bytes_downloaded": 0,
+      "bytes_uploaded": 88890,
+      "conflicts": 0,
+      "errors": 0,
+      "manifest_hits": 0,
+      "namespace": "final20k",
+      "objects_downloaded": 0,
+      "objects_uploaded": 20000
+    },
+    "status": "executed",
+    "wall_seconds": 3.5991
+  },
+  "restored_tree": {
+    "files": 20000,
+    "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+  },
+  "schema": "nift-remote-restore-final-v1",
+  "timestamp": "2027-01-01T03:37:18Z"
+}

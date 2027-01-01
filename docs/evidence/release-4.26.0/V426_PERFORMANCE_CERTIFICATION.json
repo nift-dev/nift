@@ -1,0 +1,1248 @@
+{
+  "baselines": {
+    "matched_v425_baseline_binary": "/home/nick/Repositories/nift/v426-work/baseline-src/nift",
+    "published_v425_binary": "/home/nick/Repositories/nift/v426-work/baseline/nift-4.25.0-linux-x86_64/nift"
+  },
+  "candidate": {
+    "binary_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+    "commit": "02a7026c2c0562483d52e64fa85050f13087db79",
+    "source": "/home/nick/Repositories/nift/v426-work/dev/nift"
+  },
+  "cern_prepared": {
+    "baseline_binary": {
+      "path": "/home/nick/Repositories/nift/v426-work/baseline-src/nift",
+      "sha256": "505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9"
+    },
+    "candidate_binary": {
+      "path": "/home/nick/Repositories/nift/v426-work/dev/nift",
+      "sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27"
+    },
+    "output_equal": true,
+    "output_trees": {
+      "baseline": {
+        "bytes": 582073568,
+        "files": 31676,
+        "sha256": "c8d3d7d34f52679d6ec1a3a95d6f24b5366638754d6becddb51a8c025506b449"
+      },
+      "candidate": {
+        "bytes": 582073568,
+        "files": 31676,
+        "sha256": "c8d3d7d34f52679d6ec1a3a95d6f24b5366638754d6becddb51a8c025506b449"
+      }
+    },
+    "pathway": "prepared route contexts (31,671 pages), full build --all, 4 CPU affinity",
+    "raw": {
+      "baseline": [
+        {
+          "cpu": 20.75237,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 1,
+          "rss_kib": 117304,
+          "sys": 7.87724,
+          "user": 12.87513,
+          "wall": 7.023887395
+        },
+        {
+          "cpu": 19.523768,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 2,
+          "rss_kib": 103772,
+          "sys": 6.29521,
+          "user": 13.228558,
+          "wall": 5.824031619
+        },
+        {
+          "cpu": 19.647897999999998,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 3,
+          "rss_kib": 103460,
+          "sys": 6.254704,
+          "user": 13.393194,
+          "wall": 5.255797841
+        }
+      ],
+      "candidate": [
+        {
+          "cpu": 16.742774999999998,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 1,
+          "rss_kib": 96724,
+          "sys": 5.743783,
+          "user": 10.998992,
+          "wall": 5.54616318
+        },
+        {
+          "cpu": 15.588589,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 2,
+          "rss_kib": 95604,
+          "sys": 4.083347,
+          "user": 11.505242,
+          "wall": 4.472852375
+        },
+        {
+          "cpu": 15.612773999999998,
+          "rc": 0,
+          "reported_files": 31671,
+          "round": 3,
+          "rss_kib": 94588,
+          "sys": 4.232542,
+          "user": 11.380232,
+          "wall": 6.44192223
+        }
+      ]
+    },
+    "schema": "nift-cern-prepared-certification-v1",
+    "speedup": 1.05,
+    "summary": {
+      "baseline": {
+        "cpu_median": 19.647897999999998,
+        "rss_median": 103772,
+        "wall_median": 5.824031619
+      },
+      "candidate": {
+        "cpu_median": 15.612773999999998,
+        "rss_median": 95604,
+        "wall_median": 5.54616318
+      }
+    },
+    "timestamp": "2027-01-01T03:36:58Z",
+    "verifier": {
+      "doc_code_blocks_checked": 306,
+      "doc_headings_checked": 349,
+      "docs_checked": 81,
+      "docs_expected": 81,
+      "dois_checked": 22695,
+      "expected_routes": 31671,
+      "file_references_checked": 467233,
+      "filter_pages_checked": 93,
+      "issue_count": 0,
+      "issues": [],
+      "licences_checked": 25382,
+      "output_routes": 31671,
+      "passed": true,
+      "records_checked": 31494,
+      "records_expected": 31494
+    },
+    "verifier_rc": 0
+  },
+  "large_website_100000": {
+    "hash": {
+      "add_page": [
+        1.906978,
+        71488,
+        [
+          1
+        ]
+      ],
+      "asset_update": [
+        1.448795,
+        56880,
+        [
+          0
+        ]
+      ],
+      "clean_full": [
+        3.171352,
+        50312,
+        [
+          100000
+        ]
+      ],
+      "forced_full": [
+        2.489949,
+        47824,
+        [
+          100000
+        ]
+      ],
+      "hundred_update": [
+        1.575167,
+        65516,
+        [
+          100
+        ]
+      ],
+      "missing_output": [
+        1.487021,
+        64316,
+        [
+          1
+        ]
+      ],
+      "noop": [
+        1.562355,
+        56744,
+        [
+          0
+        ]
+      ],
+      "shared_nested": [
+        4.742352,
+        79288,
+        [
+          100000
+        ]
+      ],
+      "shared_template": [
+        2.347466,
+        68516,
+        [
+          25000
+        ]
+      ],
+      "single_update": [
+        1.546249,
+        64000,
+        [
+          1
+        ]
+      ],
+      "targeted": [
+        0.051222,
+        9372,
+        [
+          1
+        ]
+      ],
+      "ten_update": [
+        1.502225,
+        64524,
+        [
+          10
+        ]
+      ],
+      "track_batch": [
+        1.711394,
+        72512,
+        [
+          1000
+        ]
+      ]
+    },
+    "hybrid": {
+      "add_page": [
+        0.598948,
+        50616,
+        [
+          1
+        ]
+      ],
+      "asset_update": [
+        0.467509,
+        35112,
+        [
+          0
+        ]
+      ],
+      "clean_full": [
+        3.532694,
+        49432,
+        [
+          100000
+        ]
+      ],
+      "forced_full": [
+        2.736936,
+        48416,
+        [
+          100000
+        ]
+      ],
+      "hundred_update": [
+        0.520597,
+        44676,
+        [
+          100
+        ]
+      ],
+      "missing_output": [
+        0.44641,
+        42488,
+        [
+          1
+        ]
+      ],
+      "noop": [
+        0.45223,
+        35096,
+        [
+          0
+        ]
+      ],
+      "shared_nested": [
+        3.92311,
+        61088,
+        [
+          100000
+        ]
+      ],
+      "shared_template": [
+        1.592373,
+        48684,
+        [
+          25000
+        ]
+      ],
+      "single_update": [
+        0.444781,
+        42632,
+        [
+          1
+        ]
+      ],
+      "targeted": [
+        0.051664,
+        9344,
+        [
+          1
+        ]
+      ],
+      "ten_update": [
+        0.560607,
+        43500,
+        [
+          10
+        ]
+      ],
+      "track_batch": [
+        0.740601,
+        52124,
+        [
+          1000
+        ]
+      ]
+    },
+    "modified": {
+      "add_page": [
+        0.31916,
+        65468,
+        [
+          1
+        ]
+      ],
+      "asset_update": [
+        0.113001,
+        30272,
+        [
+          0
+        ]
+      ],
+      "clean_full": [
+        2.315813,
+        61128,
+        [
+          100000
+        ]
+      ],
+      "forced_full": [
+        2.233062,
+        61096,
+        [
+          100000
+        ]
+      ],
+      "hundred_update": [
+        0.151354,
+        51696,
+        [
+          100
+        ]
+      ],
+      "missing_output": [
+        0.193372,
+        51728,
+        [
+          1
+        ]
+      ],
+      "noop": [
+        0.113478,
+        30448,
+        [
+          0
+        ]
+      ],
+      "shared_nested": [
+        1.901839,
+        77536,
+        [
+          100000
+        ]
+      ],
+      "shared_template": [
+        0.664042,
+        80424,
+        [
+          25000
+        ]
+      ],
+      "single_update": [
+        0.209504,
+        51668,
+        [
+          1
+        ]
+      ],
+      "targeted": [
+        0.050126,
+        9132,
+        [
+          1
+        ]
+      ],
+      "ten_update": [
+        0.181511,
+        51452,
+        [
+          10
+        ]
+      ],
+      "track_batch": [
+        0.421932,
+        64700,
+        [
+          1000
+        ]
+      ]
+    }
+  },
+  "methodology_notes": [
+    "website_cert_linode.py corrected to execute explicit build commands; verifies rebuilt-page counts and public output manifests per sample",
+    "large-scale harness verifies counts and output trees; 100k equivalence uses byte manifests; 1M uses rebuilt-page counts and single-process build verification without full-tree per-sample manifest hashing",
+    "CERN prepared-input build on 4-CPU affinity; output tree and independent verifier equality",
+    "raw samples retained in referenced JSON files; confidence intervals bootstrap/Student notes retained per file"
+  ],
+  "remaining_limitations": [
+    "Dedicated-Linode final candidate performance not re-run in this session because no Linode API token was available; new local 4-CPU evidence and previous round dedicated-host evidence are distinguished.",
+    "Some 1M runs use one sample and do not compute per-sample output manifests due size.",
+    "Website 1000-small-workload wall confidence intervals sometimes exceed 3% because wall time is ~10 ms; CPU/RSS ratios and medians are reported.",
+    "CPU compatibility gate run locally under QEMU; release workflow runs it on exact Linux archive in CI."
+  ],
+  "remote_restore_20000": {
+    "all_trees_equal": true,
+    "binary_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+    "bytes": 88890,
+    "files": 20000,
+    "fresh_restores": [
+      {
+        "remote_cache": {
+          "bytes_downloaded": 88890,
+          "bytes_uploaded": 0,
+          "conflicts": 0,
+          "errors": 0,
+          "manifest_hits": 1,
+          "namespace": "final20k",
+          "objects_downloaded": 20000,
+          "objects_uploaded": 0
+        },
+        "remote_lookup_ms": 2492,
+        "restore_ms": 860,
+        "source": "remote",
+        "status": "cache-hit",
+        "tree": {
+          "files": 20000,
+          "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+        },
+        "wall_seconds": 2.5104
+      },
+      {
+        "remote_cache": {
+          "bytes_downloaded": 88890,
+          "bytes_uploaded": 0,
+          "conflicts": 0,
+          "errors": 0,
+          "manifest_hits": 1,
+          "namespace": "final20k",
+          "objects_downloaded": 20000,
+          "objects_uploaded": 0
+        },
+        "remote_lookup_ms": 2535,
+        "restore_ms": 823,
+        "source": "remote",
+        "status": "cache-hit",
+        "tree": {
+          "files": 20000,
+          "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+        },
+        "wall_seconds": 2.5943
+      },
+      {
+        "remote_cache": {
+          "bytes_downloaded": 88890,
+          "bytes_uploaded": 0,
+          "conflicts": 0,
+          "errors": 0,
+          "manifest_hits": 1,
+          "namespace": "final20k",
+          "objects_downloaded": 20000,
+          "objects_uploaded": 0
+        },
+        "remote_lookup_ms": 2437,
+        "restore_ms": 889,
+        "source": "remote",
+        "status": "cache-hit",
+        "tree": {
+          "files": 20000,
+          "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+        },
+        "wall_seconds": 2.456
+      }
+    ],
+    "median_wall_seconds": 2.5104,
+    "nift": "/home/nick/Repositories/nift/v426-work/dev/nift",
+    "publish": {
+      "remote_cache": {
+        "bytes_downloaded": 0,
+        "bytes_uploaded": 88890,
+        "conflicts": 0,
+        "errors": 0,
+        "manifest_hits": 0,
+        "namespace": "final20k",
+        "objects_downloaded": 0,
+        "objects_uploaded": 20000
+      },
+      "status": "executed",
+      "wall_seconds": 3.5991
+    },
+    "restored_tree": {
+      "files": 20000,
+      "sha256": "10c0c5ba7d6752216acba17545213caa9b1c2f963265bb9c29a8e404d028468a"
+    },
+    "schema": "nift-remote-restore-final-v1",
+    "timestamp": "2027-01-01T03:37:18Z"
+  },
+  "schema": "nift-v426-performance-certification-v1",
+  "task_runner": {
+    "deep_chain:1000": {
+      "cache_hit_s": 0.059384119,
+      "cold_rss_kib": 13440,
+      "cold_s": 3.010807996
+    },
+    "deep_chain:10000": {
+      "cache_hit_s": 0.587291693,
+      "cold_rss_kib": 59940,
+      "cold_s": 29.581295861
+    },
+    "independent:1000": {
+      "cache_hit_s": 0.019518414,
+      "cold_rss_kib": 13452,
+      "cold_s": 0.192640641
+    },
+    "independent:10000": {
+      "cache_hit_s": 0.308659375,
+      "cold_rss_kib": 61788,
+      "cold_s": 2.037178646
+    },
+    "independent:100000": {
+      "cache_hit_s": 17.218704081,
+      "cold_rss_kib": 494720,
+      "cold_s": 34.391798068
+    },
+    "independent:50000": {
+      "cache_hit_s": 4.163862388,
+      "cold_rss_kib": 270652,
+      "cold_s": 12.70893983
+    },
+    "wide_layered:1000": {
+      "cache_hit_s": 0.028437591,
+      "cold_rss_kib": 13224,
+      "cold_s": 0.198385249
+    },
+    "wide_layered:10000": {
+      "cache_hit_s": 0.303541968,
+      "cold_rss_kib": 59728,
+      "cold_s": 2.059153176
+    }
+  },
+  "timestamp": "2027-01-01T04:15:41Z",
+  "website_1000000": {
+    "clean_full": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build",
+        "--all"
+      ],
+      "max_seconds": 27.901719,
+      "median_peak_rss_kib": 508604,
+      "median_seconds": 27.901719,
+      "min_seconds": 27.901719,
+      "noop_counts": [
+        null
+      ],
+      "operation": "clean_full",
+      "rebuilt_counts": [
+        1000000
+      ],
+      "samples": [
+        {
+          "built_count": 1000000,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "named_built": 0,
+          "noop_count": null,
+          "observed_rebuilt": 1000000,
+          "peak_rss_kib": 508604,
+          "rebuilt_count": null,
+          "sample": 1,
+          "seconds": 27.901719,
+          "stderr_tail": "",
+          "stdout_tail": "\ud83d\udce6 1000000 files built successfully\ntime taken: 27.877626 seconds\n",
+          "system_seconds": 88.803491,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 204.052059,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "forced_full": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build",
+        "--all"
+      ],
+      "max_seconds": 29.515919,
+      "median_peak_rss_kib": 465416,
+      "median_seconds": 29.515919,
+      "min_seconds": 29.515919,
+      "noop_counts": [
+        null
+      ],
+      "operation": "forced_full",
+      "rebuilt_counts": [
+        1000000
+      ],
+      "samples": [
+        {
+          "built_count": 1000000,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "named_built": 0,
+          "noop_count": null,
+          "observed_rebuilt": 1000000,
+          "peak_rss_kib": 465416,
+          "rebuilt_count": null,
+          "sample": 1,
+          "seconds": 29.515919,
+          "stderr_tail": "",
+          "stdout_tail": "\ud83d\udce6 1000000 files built successfully\ntime taken: 29.496866 seconds\n",
+          "system_seconds": 78.596931,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 208.143828,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "missing_output": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build"
+      ],
+      "max_seconds": 1.021501,
+      "median_peak_rss_kib": 313648,
+      "median_seconds": 1.021501,
+      "min_seconds": 1.021501,
+      "noop_counts": [
+        null
+      ],
+      "operation": "missing_output",
+      "rebuilt_counts": [
+        1
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "expected_rebuilt": 1,
+          "named_built": 1,
+          "noop_count": null,
+          "observed_rebuilt": 1,
+          "peak_rss_kib": 313648,
+          "rebuilt_count": 1,
+          "sample": 1,
+          "seconds": 1.021501,
+          "stderr_tail": "",
+          "stdout_tail": "built s1/g1/p321\n    \u21b3 generated output is missing\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 1.007292 seconds\n",
+          "system_seconds": 2.194361,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 2.295516,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "noop": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build"
+      ],
+      "max_seconds": 0.481321,
+      "median_peak_rss_kib": 134568,
+      "median_seconds": 0.481321,
+      "min_seconds": 0.481321,
+      "noop_counts": [
+        1000000
+      ],
+      "operation": "noop",
+      "rebuilt_counts": [
+        0
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "named_built": 0,
+          "noop_count": 1000000,
+          "observed_rebuilt": 0,
+          "peak_rss_kib": 134568,
+          "rebuilt_count": null,
+          "sample": 1,
+          "seconds": 0.481321,
+          "stderr_tail": "",
+          "stdout_tail": "\u2713 1000000 tracked files are up to date\ntime taken: 0.477596 seconds\n",
+          "system_seconds": 1.901826,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 1.247759,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "shared_nested": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build"
+      ],
+      "max_seconds": 29.734159,
+      "median_peak_rss_kib": 674700,
+      "median_seconds": 29.734159,
+      "min_seconds": 29.734159,
+      "noop_counts": [
+        null
+      ],
+      "operation": "shared_nested",
+      "rebuilt_counts": [
+        1000000
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "expected_rebuilt": 1000000,
+          "named_built": 0,
+          "noop_count": null,
+          "observed_rebuilt": 1000000,
+          "peak_rss_kib": 674700,
+          "rebuilt_count": 1000000,
+          "sample": 1,
+          "seconds": 29.734159,
+          "stderr_tail": "",
+          "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/partials/nested.html \u2192 1000000 files\naffected files: /, s1/g1/p1, s2/g2/p2, s3/g3/p3, s4/g4/p4  +999995 more\n\ud83d\udce6 1000000 files rebuilt successfully\ntime taken: 29.706571 seconds\n",
+          "system_seconds": 86.337262,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 220.888711,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "shared_template": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build"
+      ],
+      "max_seconds": 6.443719,
+      "median_peak_rss_kib": 596372,
+      "median_seconds": 6.443719,
+      "min_seconds": 6.443719,
+      "noop_counts": [
+        null
+      ],
+      "operation": "shared_template",
+      "rebuilt_counts": [
+        250000
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "expected_rebuilt": 250000,
+          "named_built": 0,
+          "noop_count": null,
+          "observed_rebuilt": 250000,
+          "peak_rss_kib": 596372,
+          "rebuilt_count": 250000,
+          "sample": 1,
+          "seconds": 6.443719,
+          "stderr_tail": "",
+          "stdout_tail": "rebuild causes:\n  \u21b3 dependency changed: templates/family-0.html \u2192 250000 files\naffected files: /, s4/g4/p4, s8/g8/p8, s12/g12/p12, s16/g0/p16  +249995 more\n\ud83d\udce6 250000 files rebuilt successfully\ntime taken: 6.416 seconds\n",
+          "system_seconds": 22.174379,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 54.155679,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "single_update": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build"
+      ],
+      "max_seconds": 1.070188,
+      "median_peak_rss_kib": 311540,
+      "median_seconds": 1.070188,
+      "min_seconds": 1.070188,
+      "noop_counts": [
+        null
+      ],
+      "operation": "single_update",
+      "rebuilt_counts": [
+        1
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "expected_rebuilt": 1,
+          "named_built": 1,
+          "noop_count": null,
+          "observed_rebuilt": 1,
+          "peak_rss_kib": 311540,
+          "rebuilt_count": 1,
+          "sample": 1,
+          "seconds": 1.070188,
+          "stderr_tail": "",
+          "stdout_tail": "built s21/g5/p333333\n    \u21b3 dependency changed: content/s21/g5/p333333.html\n\ud83d\udce6 1 file rebuilt successfully\ntime taken: 1.05772 seconds\n",
+          "system_seconds": 3.549113,
+          "target_count": null,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 3.090357,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    },
+    "targeted": {
+      "all_commands_ok": true,
+      "all_verified": true,
+      "command": [
+        "/home/nick/Repositories/nift/v426-work/dev/nift",
+        "build",
+        "s27/g11/p123"
+      ],
+      "max_seconds": 0.032848,
+      "median_peak_rss_kib": 9152,
+      "median_seconds": 0.032848,
+      "min_seconds": 0.032848,
+      "noop_counts": [
+        null
+      ],
+      "operation": "targeted",
+      "rebuilt_counts": [
+        1
+      ],
+      "samples": [
+        {
+          "built_count": null,
+          "command_ok": true,
+          "count_verified": true,
+          "exit_code": 0,
+          "expected_rebuilt": 1,
+          "named_built": 0,
+          "noop_count": null,
+          "observed_rebuilt": 1,
+          "peak_rss_kib": 9152,
+          "rebuilt_count": null,
+          "sample": 1,
+          "seconds": 0.032848,
+          "stderr_tail": "",
+          "stdout_tail": "\ud83d\udce6 all 1 specified files built successfully\ntime taken: 0.030207 seconds\n",
+          "system_seconds": 0.003027,
+          "target_count": 1,
+          "timeout": false,
+          "timeout_s": null,
+          "user_seconds": 0.004036,
+          "verification_ok": true
+        }
+      ],
+      "success": true,
+      "timeout": false,
+      "timeout_count": 0
+    }
+  },
+  "website_1000_paired_1080_final": {
+    "hash": {
+      "full_build": {
+        "cpu": {
+          "ci95_half_pct": 3.229,
+          "paired_median": 0.698571,
+          "ratio_of_medians": 0.713232
+        },
+        "rss_kib": {
+          "ci95_half_pct": 1.907,
+          "paired_median": 0.999293,
+          "ratio_of_medians": 1.000887
+        },
+        "wall": {
+          "ci95_half_pct": 5.62,
+          "paired_median": 0.745401,
+          "ratio_of_medians": 0.706708
+        }
+      },
+      "missing_output_recovery": {
+        "cpu": {
+          "ci95_half_pct": 2.427,
+          "paired_median": 1.024345,
+          "ratio_of_medians": 1.022581
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.554,
+          "paired_median": 1.009357,
+          "ratio_of_medians": 1.006971
+        },
+        "wall": {
+          "ci95_half_pct": 6.309,
+          "paired_median": 0.984851,
+          "ratio_of_medians": 1.038344
+        }
+      },
+      "noop": {
+        "cpu": {
+          "ci95_half_pct": 2.497,
+          "paired_median": 1.007781,
+          "ratio_of_medians": 0.970599
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.34,
+          "paired_median": 1.008778,
+          "ratio_of_medians": 1.008053
+        },
+        "wall": {
+          "ci95_half_pct": 4.581,
+          "paired_median": 0.976582,
+          "ratio_of_medians": 0.988082
+        }
+      },
+      "single_edit_incremental": {
+        "cpu": {
+          "ci95_half_pct": 2.052,
+          "paired_median": 1.001014,
+          "ratio_of_medians": 1.006457
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.917,
+          "paired_median": 1.007134,
+          "ratio_of_medians": 1.006572
+        },
+        "wall": {
+          "ci95_half_pct": 6.952,
+          "paired_median": 0.962463,
+          "ratio_of_medians": 0.959213
+        }
+      },
+      "targeted": {
+        "cpu": {
+          "ci95_half_pct": 1.498,
+          "paired_median": 0.98004,
+          "ratio_of_medians": 0.97651
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.89,
+          "paired_median": 1.023942,
+          "ratio_of_medians": 1.020186
+        },
+        "wall": {
+          "ci95_half_pct": 2.502,
+          "paired_median": 0.98802,
+          "ratio_of_medians": 0.987964
+        }
+      },
+      "template_edit": {
+        "cpu": {
+          "ci95_half_pct": 0.476,
+          "paired_median": 0.82682,
+          "ratio_of_medians": 0.828739
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.691,
+          "paired_median": 1.007864,
+          "ratio_of_medians": 1.004109
+        },
+        "wall": {
+          "ci95_half_pct": 3.125,
+          "paired_median": 0.872935,
+          "ratio_of_medians": 0.869756
+        }
+      }
+    },
+    "hybrid": {
+      "full_build": {
+        "cpu": {
+          "ci95_half_pct": 4.464,
+          "paired_median": 0.720918,
+          "ratio_of_medians": 0.720277
+        },
+        "rss_kib": {
+          "ci95_half_pct": 1.136,
+          "paired_median": 1.010007,
+          "ratio_of_medians": 1.008497
+        },
+        "wall": {
+          "ci95_half_pct": 7.717,
+          "paired_median": 0.837555,
+          "ratio_of_medians": 0.826358
+        }
+      },
+      "missing_output_recovery": {
+        "cpu": {
+          "ci95_half_pct": 4.503,
+          "paired_median": 1.006858,
+          "ratio_of_medians": 1.015541
+        },
+        "rss_kib": {
+          "ci95_half_pct": 9.086,
+          "paired_median": 1.043637,
+          "ratio_of_medians": 1.005555
+        },
+        "wall": {
+          "ci95_half_pct": 17.416,
+          "paired_median": 0.997569,
+          "ratio_of_medians": 1.064617
+        }
+      },
+      "noop": {
+        "cpu": {
+          "ci95_half_pct": 2.271,
+          "paired_median": 1.022907,
+          "ratio_of_medians": 1.017562
+        },
+        "rss_kib": {
+          "ci95_half_pct": 8.07,
+          "paired_median": 1.022008,
+          "ratio_of_medians": 1.061929
+        },
+        "wall": {
+          "ci95_half_pct": 6.424,
+          "paired_median": 1.00661,
+          "ratio_of_medians": 1.013108
+        }
+      },
+      "single_edit_incremental": {
+        "cpu": {
+          "ci95_half_pct": 2.415,
+          "paired_median": 1.010186,
+          "ratio_of_medians": 1.031482
+        },
+        "rss_kib": {
+          "ci95_half_pct": 7.612,
+          "paired_median": 0.97274,
+          "ratio_of_medians": 0.956941
+        },
+        "wall": {
+          "ci95_half_pct": 4.803,
+          "paired_median": 0.965075,
+          "ratio_of_medians": 0.972225
+        }
+      },
+      "targeted": {
+        "cpu": {
+          "ci95_half_pct": 2.244,
+          "paired_median": 0.98114,
+          "ratio_of_medians": 0.978425
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.457,
+          "paired_median": 1.021791,
+          "ratio_of_medians": 1.017754
+        },
+        "wall": {
+          "ci95_half_pct": 1.572,
+          "paired_median": 0.972716,
+          "ratio_of_medians": 0.98162
+        }
+      },
+      "template_edit": {
+        "cpu": {
+          "ci95_half_pct": 1.917,
+          "paired_median": 0.830552,
+          "ratio_of_medians": 0.832826
+        },
+        "rss_kib": {
+          "ci95_half_pct": 4.61,
+          "paired_median": 1.061343,
+          "ratio_of_medians": 1.056912
+        },
+        "wall": {
+          "ci95_half_pct": 4.371,
+          "paired_median": 0.851211,
+          "ratio_of_medians": 0.844231
+        }
+      }
+    },
+    "modified": {
+      "full_build": {
+        "cpu": {
+          "ci95_half_pct": 3.059,
+          "paired_median": 1.015264,
+          "ratio_of_medians": 0.99278
+        },
+        "rss_kib": {
+          "ci95_half_pct": 1.685,
+          "paired_median": 1.004243,
+          "ratio_of_medians": 1.011569
+        },
+        "wall": {
+          "ci95_half_pct": 13.771,
+          "paired_median": 0.967209,
+          "ratio_of_medians": 0.953541
+        }
+      },
+      "missing_output_recovery": {
+        "cpu": {
+          "ci95_half_pct": 3.536,
+          "paired_median": 0.990294,
+          "ratio_of_medians": 1.008042
+        },
+        "rss_kib": {
+          "ci95_half_pct": 8.899,
+          "paired_median": 0.989482,
+          "ratio_of_medians": 0.999868
+        },
+        "wall": {
+          "ci95_half_pct": 29.643,
+          "paired_median": 1.048469,
+          "ratio_of_medians": 1.033647
+        }
+      },
+      "noop": {
+        "cpu": {
+          "ci95_half_pct": 4.307,
+          "paired_median": 1.033739,
+          "ratio_of_medians": 1.011112
+        },
+        "rss_kib": {
+          "ci95_half_pct": 8.915,
+          "paired_median": 1.003342,
+          "ratio_of_medians": 1.018196
+        },
+        "wall": {
+          "ci95_half_pct": 28.088,
+          "paired_median": 1.051401,
+          "ratio_of_medians": 1.012365
+        }
+      },
+      "single_edit_incremental": {
+        "cpu": {
+          "ci95_half_pct": 1.248,
+          "paired_median": 1.005718,
+          "ratio_of_medians": 1.001594
+        },
+        "rss_kib": {
+          "ci95_half_pct": 3.204,
+          "paired_median": 1.012629,
+          "ratio_of_medians": 1.025377
+        },
+        "wall": {
+          "ci95_half_pct": 4.875,
+          "paired_median": 1.019716,
+          "ratio_of_medians": 1.017291
+        }
+      },
+      "targeted": {
+        "cpu": {
+          "ci95_half_pct": 1.461,
+          "paired_median": 0.997682,
+          "ratio_of_medians": 1.004495
+        },
+        "rss_kib": {
+          "ci95_half_pct": 0.75,
+          "paired_median": 1.017777,
+          "ratio_of_medians": 1.022124
+        },
+        "wall": {
+          "ci95_half_pct": 2.075,
+          "paired_median": 1.013603,
+          "ratio_of_medians": 1.012674
+        }
+      },
+      "template_edit": {
+        "cpu": {
+          "ci95_half_pct": 3.354,
+          "paired_median": 1.018464,
+          "ratio_of_medians": 1.019735
+        },
+        "rss_kib": {
+          "ci95_half_pct": 10.327,
+          "paired_median": 1.035457,
+          "ratio_of_medians": 1.103726
+        },
+        "wall": {
+          "ci95_half_pct": 7.319,
+          "paired_median": 0.994137,
+          "ratio_of_medians": 0.959159
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "all_negative_controls_rejected": true,
+  "controls": [
+    {
+      "control": "positive_control",
+      "errors": [],
+      "expected_rejected": false,
+      "ok": true,
+      "rejected": false
+    },
+    {
+      "control": "modified_executable_inside_archive",
+      "errors": [
+        "linux-x86_64: archive SHA-256 mismatch",
+        "linux-x86_64: archive size mismatch",
+        "linux-x86_64: executable inside archive differs from certified executable SHA-256"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "modified_archive",
+      "errors": [
+        "linux-x86_64: archive SHA-256 mismatch"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "incorrect_archive_checksum",
+      "errors": [
+        "linux-x86_64: archive SHA-256 mismatch",
+        "exact artifact evidence not bound to a certified archive: exact_artifact_certification_linux-x86_64",
+        "missing mandatory certification evidence: exact_artifact_certification_linux-x86_64"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "incorrect_source_sha",
+      "errors": [
+        "final certified source revision ffffffffffffffffffffffffffffffffffffffff != expected 02a7026c2c0562483d52e64fa85050f13087db79",
+        "certification evidence from another source revision: exact_artifact_certification_linux-x86_64 commit=02a7026c2c0562483d52e64fa85050f13087db79",
+        "certification evidence from another source revision: cpu_compatibility commit=02a7026c2c0562483d52e64fa85050f13087db79",
+        "missing mandatory certification evidence: exact_artifact_certification_linux-x86_64"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "incorrect_git_tree_sha",
+      "errors": [
+        "final certified source tree eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee != expected 02cb26549848dc9ef8be6660e79b0c7ef0355b12"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "artifact_from_another_candidate",
+      "errors": [
+        "linux-x86_64: artifact candidate id mismatch (substitution)"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "missing_artifact",
+      "errors": [
+        "linux-x86_64: archive missing: nift-4.26.0-linux-x86_64.tar.gz"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "expired_artifact",
+      "errors": [
+        "linux-x86_64: artifact is expired"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "failed_certification_workflow",
+      "errors": [
+        "certification evidence not successful: exact_artifact_certification_linux-x86_64 status=failed",
+        "missing mandatory certification evidence: exact_artifact_certification_linux-x86_64"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "certification_for_earlier_commit",
+      "errors": [
+        "certification evidence from another source revision: exact_artifact_certification_linux-x86_64 commit=0000000000000000000000000000000000000000",
+        "certification evidence from another source revision: cpu_compatibility commit=0000000000000000000000000000000000000000",
+        "missing mandatory certification evidence: exact_artifact_certification_linux-x86_64",
+        "missing mandatory certification evidence: cpu_compatibility"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "missing_mandatory_platform_result",
+      "errors": [
+        "missing mandatory platform artifacts: ['macos-arm64']"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "incompatible_linux_instruction_set",
+      "errors": [
+        "linux-x86_64: incompatible or missing CPU ISA baseline: ['x86-64-baseline', 'x86-64-v2', 'x86-64-v3']",
+        "linux-x86_64: forbidden newer x86 ISA in release artifact: ['x86-64-baseline', 'x86-64-v2', 'x86-64-v3']"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "unexpected_release_tag_target",
+      "errors": [
+        "release tag target revision differs from certified revision"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    },
+    {
+      "control": "stale_or_substituted_manifest",
+      "errors": [
+        "linux-x86_64: artifact candidate id mismatch (substitution)"
+      ],
+      "expected_rejected": true,
+      "ok": true,
+      "rejected": true
+    }
+  ],
+  "manifest": "/home/nick/Repositories/nift/v426-work/release-rehearsal/candidate/V426_RELEASE_CANDIDATE_MANIFEST.json",
+  "positive_control_passed": true,
+  "schema": "nift-release-integrity-controls-v1"
+}

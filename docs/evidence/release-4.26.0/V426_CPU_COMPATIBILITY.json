@@ -1,0 +1,406 @@
+{
+  "binary": {
+    "bytes": 10973824,
+    "metadata_baseline_ok": true,
+    "path": "/home/nick/Repositories/nift/v426-work/dev/nift",
+    "sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+    "x86_isa_needed": [
+      "x86-64-baseline"
+    ]
+  },
+  "cpus": {
+    "EPYC": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 37,\n  \"original_duration_ms\": 12,\n  \"estimated_saved_ms\": 12,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 41,\n  \"hashing_ms\": 7,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 5,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 18,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 46,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 50,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 12,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.069421 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.046121 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.misalignsse [bit 7]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=80000001h].ECX.topoext [bit 22]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=0Dh,ecx=01h].EAX.xsavec [bit 1]\n"
+        }
+      }
+    },
+    "Haswell": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 41,\n  \"original_duration_ms\": 15,\n  \"estimated_saved_ms\": 15,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 44,\n  \"hashing_ms\": 7,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 6,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 18,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 54,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 57,\n  \"hashing_ms\": 16,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 6,\n  \"collect_ms\": 7,\n  \"execute_ms\": 15,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.066439 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.046296 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "qemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.hle [bit 4]\nqemu-x86_64: warning: TCG doesn't support requested feature: CPUID[eax=07h,ecx=00h].EBX.rtm [bit 11]\n"
+        }
+      }
+    },
+    "IvyBridge": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 38,\n  \"original_duration_ms\": 12,\n  \"estimated_saved_ms\": 12,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 1,\n  \"started_ms\": 0,\n  \"finished_ms\": 41,\n  \"hashing_ms\": 6,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 5,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 17,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 48,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 51,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 12,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.070857 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.04696 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": ""
+        }
+      }
+    },
+    "Nehalem": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 41,\n  \"original_duration_ms\": 14,\n  \"estimated_saved_ms\": 14,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 1,\n  \"started_ms\": 0,\n  \"finished_ms\": 44,\n  \"hashing_ms\": 7,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 6,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 17,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 50,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 55,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 14,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.069139 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.045134 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": ""
+        }
+      }
+    },
+    "SandyBridge": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 38,\n  \"original_duration_ms\": 14,\n  \"estimated_saved_ms\": 14,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 1,\n  \"started_ms\": 0,\n  \"finished_ms\": 41,\n  \"hashing_ms\": 6,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 5,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 17,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 6,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 51,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 54,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 14,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 5,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.067018 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.04493 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": ""
+        }
+      }
+    },
+    "Westmere": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 41,\n  \"original_duration_ms\": 14,\n  \"estimated_saved_ms\": 14,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 44,\n  \"hashing_ms\": 7,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 6,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 18,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 50,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 52,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 14,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.069663 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.044004 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": ""
+        }
+      }
+    },
+    "qemu64": {
+      "ok": true,
+      "tests": {
+        "help": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift commands\n\nBuild\n  build [names...] [options]         Incremental build, or explicitly build the named pages\n  build --all                        Build all tracked files\n  build --auto                       Watch and rebuild on change; errors are printed and it keeps watching\n  build --strict                     Unknown $[name] values are errors (also: \"strict-values\": true)\n  build --no-warn=<kind>             Silence warnings: unknown-directive, path-outside-output, unknown-value, all\n  build --repair                     Repair/reconstruct derived build state\n\nTasks\n  tasks [--json] [--graph]           List configured tasks and their dependencies\n  cache status|verify|prune|clean    Inspect or maintain the task result cache\n  watch [options] <task>...          Rerun dependent tasks when watched inputs change\n  projects [--json] [--affected]     List workspace projects, tags, dependencies and tasks\n  graph [--json] [tasks...]          Inspect expanded task graph with dependants and services\n  explain <task> [options]           Explain task configuration and cache decisions\n  prune <project>... --out PATH      Copy a dependency-closed workspace subset for deployment\n  worker --coordinator URL --workdir PATH  Run a self-hosted distributed execution worker\n  external-manifest PATH --out FILE  Generate a validated reusable external input fingerprint manifest\n  run <task> [tasks...] [options]    Run dependency-aware tasks with optional result caching\n\nProject\n  run [task] [args...]               Run a named task from .nift/config.json\n  track <name> [title] [template]    Track a new file\n  track --batch <file|->             Apply add/remove tracking JSON lines in one transaction\n  untrack <names...>                 Stop tracking without deleting content\n  rm <names...>                      Remove tracking, content and output\n  cp / mv <source> <destination>     Copy or move a tracked file\n  watch / unwatch <directory>        Manage watched directories\n  serve [--port N] [--host H] [--dir PATH]  Serve the output dir locally (Python 3.8+; development only)\n\nInspect\n  info [names...]                    Show project or page information\n  info --all                         Show all tracked-page information\n  info --watching                    Show watching information\n  info --tracking                    Show tracking information\n  info --names                       List tracked names\n  status [-p]                        Show pages that need rebuilding and why\n\nScripting\n  <path> [args...]                   Run a native Nift script\n  (no command)                       Start the persistent native Nift shell\n\nPackages\n  add <source> [--ref=REF]           Add a Git, GitHub or local Nift package\n  remove <name>                      Remove a package dependency\n  install                            Install locked/package manifest dependencies\n  update [name]                      Refresh floating package refs and lock commits\n  packages [name]                    Explain why packages are installed (dependency graph)\n\nGeneral\n  init [--target=platform] [--ext=.ext] [--handover] [--migration|--rewrite|--redesign] [--MODE-existing=POLICY]  Create a project; rewrite/redesign also add missing workbooks to existing projects (experimental)\n  minify [-i|--in-place] <files...>  Minify to *.min.ext by default; -i overwrites sources\n  about                              About Nift and where to learn more\n  version                            Show version information\n  commands                           Show this command reference\n"
+        },
+        "runtime2_eval": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "42\n"
+        },
+        "task_cache_restore": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"cache-hit\",\n  \"cacheable\": true,\n  \"source\": \"project-cache\",\n  \"action\": \"restore\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 41,\n  \"original_duration_ms\": 14,\n  \"estimated_saved_ms\": 14,\n  \"artifacts_restored\": 1,\n  \"bytes_read\": 8,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 44,\n  \"hashing_ms\": 7,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 5,\n  \"collect_ms\": 0,\n  \"execute_ms\": 0,\n  \"cache_lookup_ms\": 18,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 7,\n  \"publish_ms\": 0,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"output-missing\",\n      \"path\": \"out/result.txt\"\n    }\n  ]\n}\n"
+        },
+        "task_run": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "{\n  \"task\": \"build\",\n  \"status\": \"executed\",\n  \"cacheable\": true,\n  \"source\": \"execution\",\n  \"action\": \"execute\",\n  \"cache_key\": \"515c66c0e82bb7788a8136143287aa846d61216b66cae22e5b2a596ead80e5e3\",\n  \"exit_code\": 0,\n  \"duration_ms\": 51,\n  \"original_duration_ms\": 0,\n  \"estimated_saved_ms\": 0,\n  \"artifacts_restored\": 0,\n  \"bytes_read\": 4,\n  \"bytes_written\": 4,\n  \"queue_ms\": 0,\n  \"started_ms\": 0,\n  \"finished_ms\": 53,\n  \"hashing_ms\": 14,\n  \"toolchain_ms\": 0,\n  \"input_ms\": 7,\n  \"collect_ms\": 5,\n  \"execute_ms\": 14,\n  \"cache_lookup_ms\": 2,\n  \"remote_lookup_ms\": 0,\n  \"restore_ms\": 0,\n  \"publish_ms\": 4,\n  \"remote_publish_ms\": 0,\n  \"bytes_downloaded\": 0,\n  \"bytes_uploaded\": 0,\n  \"schema_version\": 2,\n  \"dependencies\": [],\n  \"reasons\": [\n    {\n      \"type\": \"first-run\"\n    }\n  ]\n}\n"
+        },
+        "version": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "Nift v4.26.0\n"
+        },
+        "website_full": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\ud83d\udce6 2 files built successfully\ntime taken: 0.074333 seconds\n"
+        },
+        "website_noop": {
+          "ok": true,
+          "rc": 0,
+          "stderr": "",
+          "stdout": "\u2713 2 tracked files are up to date\ntime taken: 0.04588 seconds\n"
+        },
+        "website_targeted": {
+          "ok": true,
+          "rc": 0,
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "negative_controls": [
+    {
+      "detected": true,
+      "metadata_rejected": true,
+      "path": "/tmp/nift-cpu-neg-x6zyfd4e/probe-v3",
+      "qemu_failure": true,
+      "sha256": "91433c8c8176a4fe986bece4d7c54575c9873db8fa5bc0668c061993af3d6769",
+      "x86_isa_needed": [
+        "x86-64-baseline",
+        "x86-64-v2",
+        "x86-64-v3"
+      ]
+    }
+  ],
+  "negative_probe": {
+    "path": "/tmp/nift-cpu-neg-x6zyfd4e/probe-v3",
+    "x86_isa_needed": [
+      "x86-64-baseline",
+      "x86-64-v2",
+      "x86-64-v3"
+    ]
+  },
+  "ok": true,
+  "qemu": {
+    "path": "/home/nick/Repositories/nift/v425-retrospective/fixtures/qemu/root/usr/bin/qemu-x86_64",
+    "version": "qemu-x86_64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)"
+  },
+  "schema": "nift-cpu-compatibility-v1",
+  "timestamp": "2027-01-01T03:35:51Z"
+}

@@ -1,0 +1,182 @@
+{
+  "archives": [
+    {
+      "binary_member": {
+        "bytes": 10973824,
+        "path": "nift-4.26.0-linux-x86_64/nift",
+        "sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27"
+      },
+      "bytes": 4995785,
+      "members": [
+        {
+          "bytes": 1079,
+          "path": "nift-4.26.0-linux-x86_64/LICENSE",
+          "sha256": "6229037c346b043e106d8807fda19252638142864cfff9438e6b5006c13923b6"
+        },
+        {
+          "bytes": 19935,
+          "path": "nift-4.26.0-linux-x86_64/README.md",
+          "sha256": "2fa852290b661a1b9075acc1e2fc3c82463fe0baff44af81ea6dbf886f52bd1f"
+        },
+        {
+          "bytes": 2156,
+          "path": "nift-4.26.0-linux-x86_64/THIRD_PARTY_NOTICES.md",
+          "sha256": "ed526a1aa47546e62583229a2d56ef6dcd68bcaedd19a1f908026de150366ac2"
+        },
+        {
+          "bytes": 10973824,
+          "path": "nift-4.26.0-linux-x86_64/nift",
+          "sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27"
+        }
+      ],
+      "name": "nift-4.26.0-linux-x86_64.tar.gz",
+      "sha256": "77ff0ed75218bae6504871c08324614b89ce80fffdf6f60e5c56abf57495af7a"
+    }
+  ],
+  "binaries": [
+    {
+      "arch_check": "nift: ELF 64-bit LSB pie executable, x86-64, version 1 (GNU/Linux), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=fa20b85c0db10604f327239cb83fc69945886373, for GNU/Linux 3.2.0, stripped",
+      "arch_matches_contract": true,
+      "bytes": 10973824,
+      "compiler_comment": "GCC: (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "dynamic": [
+        "linux-vdso.so.1 (0x000073ce210fd000)",
+        "\tlibstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x000073ce20200000)",
+        "\tlibm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x000073ce204da000)",
+        "\tlibgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000073ce210ac000)",
+        "\tlibc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x000073ce1fe00000)",
+        "\t/lib64/ld-linux-x86-64.so.2 (0x000073ce210ff000)"
+      ],
+      "elf_machine": "Advanced Micro Devices X86-64",
+      "max_glibc": "GLIBC_2.38",
+      "min_glibc_required": "2.38",
+      "minimum_os": "Linux glibc 2.38 or newer",
+      "name": "nift",
+      "sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+      "x86_isa_needed": "x86-64-baseline",
+      "x86_isa_needed_list": [
+        "x86-64-baseline"
+      ]
+    }
+  ],
+  "build_contract": {
+    "path": "release/build-contract.json",
+    "sha256": "05e2004fee69dcb6e3d5ef0d6064154917ac859f4e746f382449b40c6d4582e6",
+    "target": "linux-x86_64"
+  },
+  "build_environment": {
+    "cc": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "cxx": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "env": {
+      "CC": null,
+      "CFLAGS": null,
+      "CPPFLAGS": null,
+      "CXX": null,
+      "CXXFLAGS": null,
+      "LDFLAGS": null,
+      "LDLIBS": null,
+      "SOURCE_DATE_EPOCH": null
+    },
+    "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46",
+    "machine": "x86_64",
+    "make": "GNU Make 4.4.1",
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+    "python": "3.14.4"
+  },
+  "git": {
+    "commit": "02a7026c2c0562483d52e64fa85050f13087db79",
+    "describe": "v4.25.0-27-g02a7026c",
+    "status_porcelain": "?? docs/evidence/release-4.26.0/V426_CPU_COMPATIBILITY.json\n?? docs/evidence/release-4.26.0/final_cern_prepared.json\n?? docs/evidence/release-4.26.0/final_large_website_hash_1000.json\n?? docs/evidence/release-4.26.0/final_large_website_hash_10000.json\n?? docs/evidence/release-4.26.0/final_large_website_hash_100000.json\n?? docs/evidence/release-4.26.0/final_large_website_hybrid_1000.json\n?? docs/evidence/release-4.26.0/final_large_website_hybrid_10000.json\n?? docs/evidence/release-4.26.0/final_large_website_hybrid_100000.json\n?? docs/evidence/release-4.26.0/final_large_website_modified_1000.json\n?? docs/evidence/release-4.26.0/final_large_website_modified_10000.json\n?? docs/evidence/release-4.26.0/final_large_website_modified_100000.json\n?? docs/evidence/release-4.26.0/final_large_website_modified_1000000.json\n?? docs/evidence/release-4.26.0/final_remote_restore_20000.json\n?? docs/evidence/release-4.26.0/final_task_runner_1k_10k.json\n?? docs/evidence/release-4.26.0/final_task_runner_50k_100k.json\n?? docs/evidence/release-4.26.0/final_website_cert_hash_1000.json\n?? docs/evidence/release-4.26.0/final_website_cert_hybrid_1000.json\n?? docs/evidence/release-4.26.0/final_website_cert_modified_1000.json",
+    "tracked_status": "",
+    "tree": "02cb26549848dc9ef8be6660e79b0c7ef0355b12"
+  },
+  "recorded_at": "2027-01-01T04:09:58Z",
+  "release_build_environment": {
+    "compilers": {
+      "cc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0\nCopyright (C) 2025 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+      "cxx": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0\nCopyright (C) 2025 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+      "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis program is free software; you may redistribute it under the terms of\nthe GNU General Public License version 3 or (at your option) a later version.\nThis program has absolutely no warranty.",
+      "make": "GNU Make 4.4.1\nBuilt for x86_64-pc-linux-gnu\nCopyright (C) 1988-2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law."
+    },
+    "contract_sha256": "05e2004fee69dcb6e3d5ef0d6064154917ac859f4e746f382449b40c6d4582e6",
+    "effective_flags": {
+      "CFLAGS": "-std=c99 -O2 -Wall -Wextra -pedantic -march=x86-64 -mtune=generic",
+      "CXXFLAGS": "-std=c++17 -O2 -Wall -Wextra -pedantic -pthread -march=x86-64 -mtune=generic",
+      "LDFLAGS": "",
+      "LDLIBS": "",
+      "LIBFFI_CFLAGS": "-O2 -fPIC -Wno-deprecated-declarations -march=x86-64 -mtune=generic"
+    },
+    "git_commit": "02a7026c2c0562483d52e64fa85050f13087db79",
+    "git_tree": "02cb26549848dc9ef8be6660e79b0c7ef0355b12",
+    "host": {
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+      "python": "3.14.4"
+    },
+    "pin": {
+      "allowed_x86_isa_needed": [
+        "x86-64-baseline",
+        "x86-64"
+      ],
+      "arch": "x86_64",
+      "cc": "gcc",
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "compiler_version_regex": "^g\\+\\+ \\(.*\\) 15\\.2\\.0(\\s|$)",
+      "cpu_isa_baseline": "x86-64-baseline",
+      "cxx": "g++",
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "ldflags": [],
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "max_glibc_required": "2.38",
+      "min_glibc_required": "2.38",
+      "min_os": "Linux x86_64 with glibc 2.38 or newer",
+      "os": "linux",
+      "reject_x86_isa_needed": [
+        "x86-64-v2",
+        "x86-64-v3",
+        "x86-64-v4"
+      ]
+    },
+    "sanitized_env": {
+      "CC": "gcc",
+      "CFLAGS": "-std=c99 -O2 -Wall -Wextra -pedantic -march=x86-64 -mtune=generic",
+      "CPPFLAGS": "",
+      "CXX": "g++",
+      "CXXFLAGS": "-std=c++17 -O2 -Wall -Wextra -pedantic -pthread -march=x86-64 -mtune=generic",
+      "LDFLAGS": "",
+      "LDLIBS": "",
+      "LIBFFI_CFLAGS": "-O2 -fPIC -Wno-deprecated-declarations -march=x86-64 -mtune=generic",
+      "SOURCE_DATE_EPOCH": "1798776576"
+    },
+    "schema": "nift-release-build-environment-v1",
+    "target": "linux-x86_64",
+    "timestamp": "2027-01-01T04:09:40Z",
+    "tracked_status": ""
+  },
+  "schema": "nift-release-provenance-v1",
+  "target": "linux-x86_64",
+  "version": "4.26.0"
+}

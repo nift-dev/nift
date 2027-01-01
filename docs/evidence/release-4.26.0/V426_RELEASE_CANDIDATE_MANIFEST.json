@@ -1,0 +1,61 @@
+{
+  "certification_evidence": [
+    {
+      "archive_sha256": "77ff0ed75218bae6504871c08324614b89ce80fffdf6f60e5c56abf57495af7a",
+      "commit": "02a7026c2c0562483d52e64fa85050f13087db79",
+      "executable_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+      "gate": "exact_artifact_certification_linux-x86_64",
+      "status": "passed"
+    },
+    {
+      "binary_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+      "commit": "02a7026c2c0562483d52e64fa85050f13087db79",
+      "cpus": {
+        "EPYC": true,
+        "Haswell": true,
+        "IvyBridge": true,
+        "Nehalem": true,
+        "SandyBridge": true,
+        "Westmere": true,
+        "qemu64": true
+      },
+      "gate": "cpu_compatibility",
+      "negative_controls_detected": true,
+      "status": "passed"
+    }
+  ],
+  "final_certified_source_revision": "02a7026c2c0562483d52e64fa85050f13087db79",
+  "final_certified_source_tree": "02cb26549848dc9ef8be6660e79b0c7ef0355b12",
+  "independent_reviews": [],
+  "release_artifacts": [
+    {
+      "archive": "nift-4.26.0-linux-x86_64.tar.gz",
+      "archive_bytes": 4995785,
+      "archive_sha256": "77ff0ed75218bae6504871c08324614b89ce80fffdf6f60e5c56abf57495af7a",
+      "candidate_id": "rc-rehearsal-02a7026c",
+      "executable": "nift",
+      "executable_bytes": 10973824,
+      "executable_sha256": "0d9825a92edfed3d48e5d85105432f1799a28d0ec38eed9e6459a0d1f72eeb27",
+      "minimum_os": "Linux glibc 2.38 or newer",
+      "platform": "linux-x86_64",
+      "provenance_manifest": "provenance-linux-x86_64.json",
+      "provenance_sha256": "657a48cc3b3b1e55a08bd17e9e1d29cbea490e90d5ba766dd9c73e42ffdb0191",
+      "x86_isa_needed": [
+        "x86-64-baseline"
+      ]
+    }
+  ],
+  "release_candidate": "rc-rehearsal-02a7026c",
+  "release_tag": "v4.26.0",
+  "release_tag_target_revision": "02a7026c2c0562483d52e64fa85050f13087db79",
+  "release_workflow": {
+    "event": "workflow_dispatch",
+    "generated_at": "2027-01-01T04:09:58Z",
+    "ref": "v4.26-infrastructure",
+    "run_id": "local-rehearsal",
+    "workflow": "non-publishing local rehearsal"
+  },
+  "schema": "nift-release-candidate-manifest-v1",
+  "testing_basis_revision": "02a7026c2c0562483d52e64fa85050f13087db79",
+  "version": "4.26.0"
+}
