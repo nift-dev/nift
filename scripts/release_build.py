@@ -63,7 +63,9 @@ def main():
     entry = contract["targets"][args.target]
     host_system = platform.system().lower()
     host_ok = host_system == entry["os"].replace("macos", "darwin")
-    if entry["os"] == "windows" and (host_system.startswith("msys") or host_system.startswith("cygwin")):
+    if entry["os"] == "windows" and (
+        host_system.startswith(("msys", "cygwin", "mingw", "ucrt"))
+    ):
         host_ok = True
     if not host_ok:
         print(f"FAIL: target {args.target} requires host OS {entry['os']}, got {platform.system()}", file=sys.stderr); return 1
