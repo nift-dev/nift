@@ -186,10 +186,10 @@ def real_world_cpp(nift, quick):
             (root / f"src/u{i}.cpp").write_text(
                 f"int f{i}(int x) {{ return x + {i}; }}\n")
         tasks = {f"obj{i:02d}": {
-            "command": f"mkdir -p out && cc -O0 -c src/u{i}.cpp -o out/u{i}.o",
+            "command": f"mkdir -p out && g++ -O0 -c src/u{i}.cpp -o out/u{i}.o",
             "inputs": ["src/**"], "outputs": [f"out/u{i}.o"], "cache": True}
             for i in range(files)}
-        tasks["link"] = {"command": "cc -shared -o out/libbench.so " +
+        tasks["link"] = {"command": "g++ -shared -o out/libbench.so " +
                          " ".join(f"out/u{i}.o" for i in range(files)),
                          "dependsOn": [f"obj{i:02d}" for i in range(files)],
                          "inputs": [], "outputs": ["out/libbench.so"], "cache": True}
