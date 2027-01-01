@@ -6967,7 +6967,6 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     long long scheduler_wakeups = 0;
     long long scheduler_reconsiderations = 0;
     long long scheduler_loop_iterations = 0;
-    std::mutex scheduler_metrics_mutex;
     int running = 0;
     int used_cpu = 0;
     long long used_memory = 0;
