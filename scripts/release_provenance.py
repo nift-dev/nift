@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record and verify release artifact provenance (v4.26)."""
 from __future__ import annotations
-import argparse, hashlib, json, os, pathlib, platform, re, subprocess, sys, tarfile, tempfile, time, zipfile
+import argparse, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 
 def sha256_file(path):
     h = hashlib.sha256()
@@ -20,25 +20,82 @@ def run(cmd):
 def version_key(text):
     return [int(x) for x in re.findall(r"\d+", str(text))]
 
+def detect_container_format(path):
+    with open(path, "rb") as f:
+        data = f.read(512)
+    if data[:4] == b"\x7fELF":
+        return "elf"
+    if data[:2] == b"MZ":
+        return "pe"
+    if len(data) >= 4 and data[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe",
+                                       b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce",
+                                       b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+        return "macho"
+    return "unknown"
+
+def inspect_pe(path):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(4096)
+        if len(data) < 0x40 or data[:2] != b"MZ":
+            return {}
+        off = int.from_bytes(data[0x3c:0x40], "little")
+        if off + 6 > len(data) or data[off:off+4] != b"PE\0\0":
+            return {}
+        machine = int.from_bytes(data[off+4:off+6], "little")
+        names = {0x8664: "x86_64", 0xaa64: "arm64", 0x14c: "x86", 0x1c0: "arm"}
+        return {"pe_machine": f"0x{machine:04x}", "pe_arch": names.get(machine, "unknown")}
+    except Exception as exc:
+        return {"pe_error": str(exc)}
+
+def inspect_macho(path):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(4096)
+        if len(data) < 8:
+            return {}
+        magic = data[:4]
+        names = {0x01000007: "x86_64", 0x0100000c: "arm64", 0x00000007: "x86", 0x0000000c: "arm"}
+        def thin_cpu(raw):
+            v = int.from_bytes(raw, "little")
+            return names.get(v, "unknown")
+        if magic == b"\xcf\xfa\xed\xfe":
+            cpu = thin_cpu(data[4:8])
+            return {"macho_arch": cpu, "macho_cpu_type": f"0x{int.from_bytes(data[4:8],'little'):08x}", "macho_kind": "thin64"}
+        if magic == b"\xce\xfa\xed\xfe":
+            cpu = thin_cpu(data[4:8])
+            return {"macho_arch": cpu, "macho_cpu_type": f"0x{int.from_bytes(data[4:8],'little'):08x}", "macho_kind": "thin32"}
+        if magic == b"\xfe\xed\xfa\xcf":
+            v = int.from_bytes(data[4:8], "big")
+            return {"macho_arch": names.get(v, "unknown"), "macho_cpu_type": f"0x{v:08x}", "macho_kind": "thin64-be"}
+        if magic in (b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+            endian = "big" if magic == b"\xca\xfe\xba\xbe" else "little"
+            count = int.from_bytes(data[4:8], endian)
+            archs = []
+            for i in range(min(count, 8)):
+                base = 8 + i * 20
+                if base + 4 > len(data): break
+                v = int.from_bytes(data[base:base+4], endian)
+                archs.append(names.get(v, "unknown"))
+            return {"macho_archs": archs, "macho_kind": "fat"}
+    except Exception as exc:
+        return {"macho_error": str(exc)}
+    return {}
+
 def binary_contract_info(path, target_entry):
     out = {"name": path.name, "sha256": sha256_file(path), "bytes": path.stat().st_size}
+    fmt = detect_container_format(path)
+    out["container_format"] = fmt
     out["arch_check"] = run(["file", str(path)]).splitlines()[0] if run(["file", str(path)]) else ""
-    machine = run(["readelf", "-h", str(path)]) if os.name == "posix" else ""
     arch = target_entry.get("arch", "")
-    m = re.search(r"Machine:\s+(.+)", machine or "")
-    if m:
-        out["elf_machine"] = m.group(1).strip()
-        expected_fragment = "X86-64" if arch == "x86_64" else "AArch64" if arch in ("arm64", "aarch64") else arch
-        out["arch_matches_contract"] = expected_fragment.lower() in out["elf_machine"].lower()
-    elif out["arch_check"]:
-        tokens = out["arch_check"].lower()
-        out["arch_matches_contract"] = (("x86-64" in tokens or "x86_64" in tokens or "x86-64" in tokens)
-                                        if arch == "x86_64" else
-                                        ("aarch64" in tokens or "arm64" in tokens) if arch in ("arm64", "aarch64")
-                                        else arch.lower() in tokens)
-    else:
-        out["arch_matches_contract"] = False
-    if os.name == "posix":
+    detected_arch = None
+    if fmt == "elf":
+        machine = run(["readelf", "-h", str(path)])
+        m = re.search(r"Machine:\s+(.+)", machine or "")
+        if m:
+            out["elf_machine"] = m.group(1).strip()
+            detected_arch = ("x86_64" if "X86-64" in m.group(1) else
+                             "arm64" if "AArch64" in m.group(1) else m.group(1).strip().lower())
         notes = run(["readelf", "-n", str(path)])
         isa = re.findall(r"x86 ISA needed:\s*(.+)", notes)
         if isa:
@@ -56,15 +113,38 @@ def binary_contract_info(path, target_entry):
         if glibc:
             out["max_glibc"] = "GLIBC_" + glibc[-1]
             out["min_glibc_required"] = glibc[-1]
-        # shared library dependencies / dynamic notes
-        out["dynamic"] = run(["ldd", str(path)]).splitlines()[:20] if "ldd" in (run(["which", "ldd"]) or "") else []
+        out["dynamic"] = run(["ldd", str(path)]).splitlines()[:20] if shutil.which("ldd") else []
+    elif fmt == "pe":
+        out.update(inspect_pe(path))
+        detected_arch = out.get("pe_arch")
+    elif fmt == "macho":
+        out.update(inspect_macho(path))
+        if out.get("macho_arch") and out["macho_arch"] != "unknown":
+            detected_arch = out["macho_arch"]
+        elif out.get("macho_archs") and len(out["macho_archs"]) == 1:
+            detected_arch = out["macho_archs"][0]
+    if out.get("arch_check") and not detected_arch:
+        tokens = out["arch_check"].lower()
+        if "x86-64" in tokens or "x86_64" in tokens:
+            detected_arch = "x86_64"
+        elif "aarch64" in tokens or "arm64" in tokens:
+            detected_arch = "arm64"
+    out["format_arch"] = detected_arch or ""
+    out["arch_matches_contract"] = bool(detected_arch and
+        ((arch in ("x86_64", "amd64") and detected_arch == "x86_64") or
+         (arch in ("arm64", "aarch64") and detected_arch == "arm64") or
+         arch.lower() == detected_arch.lower()))
     return out
 
 def validate_binary_contract(info, target_entry, errors):
     name = info.get("name", "?")
     arch = target_entry.get("arch", "")
+    expected_format = {"linux": "elf", "macos": "macho", "windows": "pe"}.get(target_entry.get("os", ""))
+    fmt = info.get("container_format", "unknown")
+    if expected_format and fmt != expected_format:
+        errors.append(f"{name}: executable container format {fmt!r} does not match target OS {target_entry.get('os')}")
     if not info.get("arch_matches_contract"):
-        errors.append(f"{name}: architecture does not match contract ({arch}); file={info.get('arch_check','')}")
+        errors.append(f"{name}: architecture does not match contract ({arch}); format_arch={info.get('format_arch','')} file={info.get('arch_check','')}")
     if arch == "x86_64":
         isa_values = info.get("x86_isa_needed_list") or ([info["x86_isa_needed"]] if info.get("x86_isa_needed") else [])
         allowed = target_entry.get("allowed_x86_isa_needed")
