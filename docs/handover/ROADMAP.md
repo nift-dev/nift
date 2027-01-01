@@ -207,3 +207,19 @@ approval/capability policy, candidate lifecycle, external agent integrations.
 **Dependencies.** Campaign A for fast repeated loops, optional Campaign B for
 isolated untrusted candidates, existing retries/worktrees/cache/state and
 roadmap verification gates.
+
+
+### v4.26 post-candidate investigation deferrals
+
+These items were investigated or benchmarked only at limited scale and are not
+claimed complete for the corrected v4.26 candidate: persistent HTTPS connection
+pooling with matched HTTP/HTTPS benchmarks; shared parsed lockfile
+representations with dependency-closure memoisation; overlapping input-set
+fingerprint memoisation; extreme-scale (million-file) watch-mode testing; larger
+distributed execution campaigns beyond the measured 120-task/3-worker run; and
+real-world v4.26 task-runner comparisons against OpenCode/Silverback
+repositories, Turborepo and Nx (to be scheduled after release). Operation-count
+scaling checks and namespace-maintenance fixtures are recorded externally in
+the release-r19 reconciliation evidence; they distinguish implementation
+complete, correctness verified, limited-scale performance benchmarked, and
+explicitly deferred work.

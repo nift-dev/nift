@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Dedicated-host scalability workloads for v4.26 task infrastructure.
 
+The synthetic_cpp_compile scenario is a synthetic compilation benchmark over
+60 generated translation units; it is not an established real-world repository.
+CERN Open Data website publication remains the real-world verification.
+
 Covers scheduler resource contention, shared input fingerprint reuse, repeated
 lockfile parsing, automatic pruning against a large historical cache, indexed
 affected-task selection/changed-file deduplication, workspace discovery and
@@ -177,7 +181,7 @@ def project_graph(nift, quick):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def real_world_cpp(nift, quick):
+def synthetic_cpp_compile(nift, quick):
     root = make_project("nift-bench-cpp-")
     try:
         files = 20 if quick else 60
@@ -270,7 +274,7 @@ def managed_services(nift, quick):
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
-SCENARIOS = [("real_world_cpp", real_world_cpp), ("watch_tree", watch_tree), ("managed_services", managed_services), ("mcp_docs", mcp_docs), ("scheduler", scheduler), ("shared_inputs", shared_inputs),
+SCENARIOS = [("synthetic_cpp_compile", synthetic_cpp_compile), ("watch_tree", watch_tree), ("managed_services", managed_services), ("mcp_docs", mcp_docs), ("scheduler", scheduler), ("shared_inputs", shared_inputs),
              ("lockfile", lockfile), ("prune_cache", prune_cache),
              ("affected", affected), ("workspace_discovery", workspace_discovery),
              ("project_graph", project_graph)]

@@ -696,3 +696,26 @@ Implemented and committed completion features on `v4.26-infrastructure` on top o
 Verification: v4.26 task runner **870 checks**, v4.25 **718**, portable **95**, filesystem fault suite pass, JSON adversarial pass, commands/config/version guard pass. Evidence in `docs/evidence/release-4.26.0/` including `V426_COMPLETION_REPORT.md`, `V425_ARTIFACT_DISCREPANCY.md`, `website_cert_linode_final.json`, `verify-linode-final.json`, `dist_multi_results.json`, `remote_cross_machine.json`, `task_scaling_v426.json`, `competitive_*`.
 
 Remaining external blockers: Windows/macOS/FreeBSD/ARM/32-bit build/native certification unavailable in this environment; independent external reviews not available; website RSS +5–9% and tiny-process startup overhead from code growth remain improvement items; CERN Linode <8 s stretch not reached (warm ~9.7–10.2 s). Windows persistent services remain explicit unsupported diagnostic. All v4.26-owned Linodes are deleted after evidence collection.
+
+
+## v4.26 cache namespace audit and corrected candidate
+
+During final certification of `e4eb1b8c`, a namespace-isolation defect was
+confirmed in automatic cache-pruning accounting: the single
+`v1/cache-dirty` / `v1/auto-prune-state` pair let one namespace's clean
+maintenance clear another namespace's pending dirty state when limits matched,
+allowing a namespace to remain over budget. The corrected implementation uses
+namespace-specific dirty markers and versioned state files, conservative
+fallback for legacy/corrupt/outdated state, global invalidation for
+all-namespace prune/clean, atomic state updates under the existing maintenance
+lock, and pre-publication dirty marking. Permanent regression coverage is in
+`tests/v426_scalability.py`. The preceding certification campaign on
+`e4eb1b8c` was cancelled; Round 19 website evidence remains bound to the
+identical executable SHA-256 and is rebound only to the unchanged executable
+after the corrected commit (archive hashes always reflect the final commit).
+The supplementary local scaling and maintenance records are preserved in
+`/home/nick/Repositories/nift/v426-work/release-r19/reconciliation/`.
+Persistent HTTPS pooling/matched HTTP-HTTPS benchmarking, shared parsed
+lockfiles/dependency-closure memoisation, overlapping fingerprint-set memoisation,
+million-file watch testing, larger distributed campaigns and broad real-world
+runner comparisons remain explicitly deferred in the roadmap.

@@ -537,52 +537,125 @@ bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
 }
 
 namespace {
-void mark_cache_dirty(const fs::path& root) {
+fs::path dirty_marker_path(const fs::path& root, const std::string& namespace_id) {
+    return root / "v1" / ("cache-dirty-" + namespace_id);
+}
+fs::path auto_prune_state_path(const fs::path& root, const std::string& namespace_id) {
+    return root / "v1" / ("auto-prune-state-" + namespace_id);
+}
+void mark_cache_dirty(const fs::path& root, const std::string& namespace_id) {
+    if (namespace_id.empty()) return;
     std::error_code ec;
     fs::create_directories(root / "v1", ec);
     if (ec) return;
-    std::ofstream out(root / "v1" / "cache-dirty", std::ios::binary | std::ios::trunc);
+    std::ofstream out(dirty_marker_path(root, namespace_id),
+                      std::ios::binary | std::ios::trunc);
     if (out) out << "1\n";
 }
-bool read_auto_prune_state(const fs::path& root, long long& limit, bool& all_namespaces) {
-    std::ifstream in(root / "v1" / "auto-prune-state");
+void clear_namespace_maintenance_state(const fs::path& root, const std::string& namespace_id) {
+    if (namespace_id.empty()) return;
+    std::error_code ec;
+    fs::remove(dirty_marker_path(root, namespace_id), ec);
+    ec.clear();
+    fs::remove(auto_prune_state_path(root, namespace_id), ec);
+}
+void clear_all_maintenance_state(const fs::path& root) {
+    std::error_code ec;
+    const fs::path v1 = root / "v1";
+    if (!fs::exists(v1, ec)) return;
+    std::vector<fs::path> remove_paths;
+    for (fs::directory_iterator it(v1, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const std::string name = it->path().filename().string();
+        if (name == "cache-dirty" || name == "auto-prune-state" ||
+            name == "auto-prune-state.tmp" ||
+            name.rfind("cache-dirty-", 0) == 0 ||
+            name.rfind("auto-prune-state-", 0) == 0) {
+            remove_paths.push_back(it->path());
+        }
+    }
+    for (const auto& path : remove_paths) {
+        std::error_code remove_ec;
+        fs::remove(path, remove_ec);
+    }
+}
+bool read_auto_prune_state(const fs::path& root, const std::string& namespace_id,
+                           long long& limit) {
+    if (namespace_id.empty()) return false;
+    std::ifstream in(auto_prune_state_path(root, namespace_id));
     if (!in) return false;
     std::string key;
-    long long value = 0;
-    bool ok = false;
-    while (in >> key >> value) {
-        if (key == "limit") { limit = value; ok = true; }
-        else if (key == "all") all_namespaces = (value != 0);
+    std::string value;
+    long long parsed_limit = 0;
+    int parsed_schema = 0;
+    int parsed_all = 1;
+    std::string parsed_namespace;
+    bool have_limit = false;
+    while (in >> key) {
+        if (!(in >> value)) return false;
+        if (key == "schema") {
+            try { parsed_schema = std::stoi(value); } catch (...) { return false; }
+        } else if (key == "namespace") {
+            parsed_namespace = value;
+        } else if (key == "limit") {
+            try { parsed_limit = std::stoll(value); } catch (...) { return false; }
+            have_limit = true;
+        } else if (key == "all") {
+            try { parsed_all = std::stoi(value); } catch (...) { return false; }
+        } else {
+            return false;
+        }
     }
-    return ok;
+    if (!have_limit || parsed_schema != 2 || parsed_all != 0 ||
+        parsed_namespace != namespace_id)
+        return false;
+    limit = parsed_limit;
+    return true;
 }
-void write_auto_prune_state(const fs::path& root, long long limit, bool all_namespaces) {
+void write_auto_prune_state(const fs::path& root, const std::string& namespace_id,
+                            long long limit, bool all_namespaces) {
+    if (all_namespaces) {
+        clear_all_maintenance_state(root);
+        return;
+    }
+    if (namespace_id.empty()) return;
     std::error_code ec;
     fs::create_directories(root / "v1", ec);
     if (ec) return;
-    const fs::path temp = root / "v1" / "auto-prune-state.tmp";
+    const fs::path temp = root / "v1" / ("auto-prune-state-" + namespace_id + ".tmp");
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out) return;
-        out << "limit " << limit << "\nall " << (all_namespaces ? 1 : 0) << "\n";
+        out << "schema 2\nnamespace " << namespace_id << "\nlimit " << limit
+            << "\nall 0\n";
     }
-    fs::rename(temp, root / "v1" / "auto-prune-state", ec);
+    const fs::path target = auto_prune_state_path(root, namespace_id);
+    fs::rename(temp, target, ec);
+    if (ec) {
+        // Windows cannot rename over an existing file; replace atomically via backup.
+        std::error_code remove_ec;
+        fs::remove(target, remove_ec);
+        ec.clear();
+        fs::rename(temp, target, ec);
+    }
     if (ec) {
         fs::remove(temp, ec);
         return;
     }
-    fs::remove(root / "v1" / "cache-dirty", ec);
+    fs::remove(dirty_marker_path(root, namespace_id), ec);
 }
 }
 
 bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error) const {
     if (!valid_sha256_hex(manifest.key)) { error = "invalid cache key"; return false; }
     if (!ensure_layout(error)) return false;
+    // Mark before publication so a crash between visibility and clearing cannot
+    // make a dirty cache look clean to automatic maintenance.
+    mark_cache_dirty(root_, namespace_id_);
     if (!save_json_file(entry_path(manifest.key), manifest_to_document(manifest))) {
         error = "cannot write task cache manifest";
         return false;
     }
-    mark_cache_dirty(root_);
     return true;
 }
 
@@ -635,6 +708,7 @@ bool TaskCache::store_object_from_file(const fs::path& source,
                                        std::string& sha256, std::uint64_t& size,
                                        std::string& error) const {
     if (!ensure_layout(error)) return false;
+    mark_cache_dirty(root_, namespace_id_);
     std::ifstream in(source, std::ios::binary);
     if (!in) {
         error = "cannot read artifact " + source.generic_string();
@@ -726,6 +800,7 @@ bool TaskCache::install_verified_object(const fs::path& source,
                                         std::string& error) const {
     if (!valid_sha256_hex(sha256)) { error = "invalid artifact digest"; return false; }
     if (!ensure_layout(error)) return false;
+    mark_cache_dirty(root_, namespace_id_);
     const fs::path destination = object_path(sha256);
     std::error_code ec;
     fs::create_directories(destination.parent_path(), ec);
@@ -784,7 +859,6 @@ bool TaskCache::install_verified_object(const fs::path& source,
         error = "cannot publish cache object: " + ec.message();
         return false;
     }
-    mark_cache_dirty(root_);
     return true;
 }
 
@@ -1058,11 +1132,13 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
     const long long requested_limit = max_bytes >= 0 ? max_bytes : max_bytes_;
     if (automatic && !all_namespaces && requested_limit > 0) {
         std::error_code state_ec;
-        const bool dirty = fs::exists(root_ / "v1" / "cache-dirty", state_ec);
+        const bool namespace_dirty = fs::exists(dirty_marker_path(root_, namespace_id_), state_ec);
+        state_ec.clear();
+        const bool legacy_dirty = fs::exists(root_ / "v1" / "cache-dirty", state_ec);
         long long recorded_limit = -1;
-        bool recorded_all = true;
-        if (!dirty && read_auto_prune_state(root_, recorded_limit, recorded_all) &&
-            !recorded_all && recorded_limit == requested_limit) {
+        if (!namespace_dirty && !legacy_dirty &&
+            read_auto_prune_state(root_, namespace_id_, recorded_limit) &&
+            recorded_limit == requested_limit) {
             result.skipped = true;
             return result;
         }
@@ -1229,7 +1305,7 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
         error = "cannot scan task cache: " + ec.message();
         return result;
     }
-    write_auto_prune_state(root_, effective_limit, all_namespaces);
+    write_auto_prune_state(root_, namespace_id_, effective_limit, all_namespaces);
     return result;
 }
 
@@ -1244,11 +1320,10 @@ bool TaskCache::clean(bool all_namespaces, std::string& error,
         if (!maintenance.lock(maintenance_lock_path(), LockMode::Exclusive, cancelled, error))
             return false;
     }
-    {
-        std::error_code state_ec;
-        fs::remove(root_ / "v1" / "cache-dirty", state_ec);
-        fs::remove(root_ / "v1" / "auto-prune-state", state_ec);
-    }
+    if (all_namespaces)
+        clear_all_maintenance_state(root_);
+    else
+        clear_namespace_maintenance_state(root_, namespace_id_);
     std::error_code ec;
     const fs::path root_versions = root_ / "v1";
     if (fs::exists(root_versions, ec)) {

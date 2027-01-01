@@ -7,6 +7,7 @@ benchmarks/scalability_v426.py.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -182,14 +183,11 @@ def test_incremental_pruning_against_historical_cache():
         p.config(tasks, **{"task-workers": 4, "task-cache-max-bytes": 12000})
         _, data = p.json_run(["run", "--roots", *tasks.keys(), "--workers", "4"])
         check(data.get("status") == "ok", "historical cache population failed")
-        state = p.root / ".nift/task-cache/v1/auto-prune-state"
-        # Single-project cache root may be under .nift/task-cache/v1; locate it.
-        if not state.exists():
-            candidates = list((p.root / ".nift").rglob("auto-prune-state"))
-            check(candidates, "automatic prune did not write accounting state")
-            state = candidates[0]
-        check(not (state.parent / "cache-dirty").exists(),
-              "cache remained dirty after successful automatic prune")
+        states = list((p.root / ".nift").rglob("auto-prune-state-*"))
+        check(states, "automatic prune did not write namespace accounting state")
+        state = states[0]
+        dirty = [q for q in state.parent.glob("cache-dirty-*")]
+        check(not dirty, "namespace cache remained dirty after successful automatic prune")
         before = state.read_text()
         before_mtime = state.stat().st_mtime_ns
         time.sleep(0.02)
@@ -204,10 +202,205 @@ def test_incremental_pruning_against_historical_cache():
         _, changed = p.json_run(["run", "--roots", "gen00", "--workers", "1"])
         single = changed.get("tasks", [changed])[0]
         check(single.get("status") == "executed", "cache invalidation failed")
-        check(not (state.parent / "cache-dirty").exists(),
+        check(not list(state.parent.glob("cache-dirty-*")),
               "publication was not followed by automatic cache maintenance")
     finally:
         p.close()
+
+
+
+def cache_namespace_usage(shared_root, namespace_filter=None):
+    """Independently calculate entry + unique-object bytes per namespace."""
+    v1 = pathlib.Path(shared_root) / "v1"
+    usage = {}
+    if not v1.is_dir():
+        return usage
+    for ns_dir in sorted(q for q in v1.iterdir() if q.is_dir() and
+                         q.name not in ("objects", "locks", "tmp")):
+        if namespace_filter and ns_dir.name != namespace_filter:
+            continue
+        total = 0
+        objects = set()
+        for manifest in (ns_dir / "entries").rglob("*.json") if (ns_dir / "entries").exists() else []:
+            if not manifest.is_file():
+                continue
+            total += manifest.stat().st_size
+            try:
+                doc = json.loads(manifest.read_text())
+            except Exception:
+                continue
+            for item in doc.get("outputs", []) if isinstance(doc, dict) else []:
+                if isinstance(item, dict) and item.get("type") == "file" and item.get("sha256"):
+                    objects.add(item["sha256"])
+        for sha in objects:
+            obj = v1 / "objects" / sha[:2] / sha
+            if obj.is_file():
+                total += obj.stat().st_size
+        usage[ns_dir.name] = {"bytes": total, "objects": len(objects)}
+    return usage
+
+
+def test_cache_namespace_isolation():
+    root = pathlib.Path(tempfile.mkdtemp(prefix="nift-v426-ns-cache-"))
+    try:
+        shared = root / "shared-cache"
+        def project(name, ns, limit, task_name, data_size, failing=False):
+            p = Project()
+            (p.root / "src").mkdir()
+            (p.root / "src/in").write_text("in")
+            tasks = {
+                task_name: {
+                    "command": "mkdir -p out && python3 -c \"open('out/data.bin','wb').write(b'x'*" + str(data_size) + ")\"",
+                    "inputs": ["src/**"], "outputs": ["out/data.bin"], "cache": True,
+                }
+            }
+            if failing:
+                tasks["fail"] = {"command": "false", "cache": False}
+            p.config(tasks, **{"task-cache-dir": str(shared), "task-cache-namespace": ns,
+                               "task-cache-max-bytes": limit})
+            return p
+        def ns_id(configured):
+            return "ns-" + hashlib.sha256(configured.encode()).hexdigest()[:16]
+        alpha_ns = ns_id("ns-alpha")
+        beta_ns = ns_id("ns-beta")
+        def ns_dirs():
+            v1 = shared / "v1"
+            if not v1.exists():
+                return []
+            return sorted(q.name for q in v1.iterdir() if q.is_dir() and
+                          q.name not in ("objects", "locks", "tmp"))
+        # Namespace alpha publishes over budget, but its run fails overall so
+        # automatic pruning is intentionally deferred. Namespace beta then runs
+        # successfully with the same limit. Beta's maintenance must not clear
+        # alpha's pending dirty state.
+        a = project("alpha", "ns-alpha", 1000, "a", 3000, failing=True)
+        b = project("beta", "ns-beta", 1000, "b", 100)
+        try:
+            r = a.run(["run", "--roots", "a", "fail", "--json"])
+            check(r.returncode != 0, "alpha failing run unexpectedly succeeded")
+            # Verify independent cache bytes exceed alpha's configured budget.
+            before_dirs = ns_dirs()
+            check(len(before_dirs) >= 1, "alpha did not create a namespace cache")
+            alpha_usage = cache_namespace_usage(shared, alpha_ns)
+            check(alpha_ns in alpha_usage and alpha_usage[alpha_ns]["bytes"] > 1000,
+                  f"fixture did not exceed alpha budget: {alpha_usage}")
+            _, db = b.json_run(["run", "b", "--json"])
+            check(db.get("status") == "executed", f"beta publication failed: {db}")
+            beta_state = list((shared / "v1").glob("auto-prune-state-*"))
+            check(beta_state, "beta did not write namespace maintenance state")
+            # Delete alpha output to force cache-hit restoration/fingerprinting
+            # on the next successful alpha run, which must still run maintenance.
+            (a.root / "out/data.bin").unlink()
+            _, da = a.json_run(["run", "a", "--json"])
+            check(da.get("status") in ("cache-hit", "up-to-date"), f"alpha rerun failed: {da}")
+            usage = cache_namespace_usage(shared)
+            check(alpha_ns in usage and usage[alpha_ns]["bytes"] <= 1000,
+                  f"beta maintenance suppressed alpha pruning: {usage}")
+            check(beta_ns in usage and usage[beta_ns]["bytes"] > 0,
+                  f"beta namespace cache unexpectedly missing: {usage}")
+            # Namespace-specific clean must not remove another namespace state.
+            before = set((shared / "v1").glob("auto-prune-state-*"))
+            clean = a.run(["cache", "clean", "--json"])
+            check(clean.returncode == 0, f"namespace clean failed: {clean.stderr}")
+            after = set((shared / "v1").glob("auto-prune-state-*"))
+            alpha_state = shared / "v1" / ("auto-prune-state-" + alpha_ns)
+            beta_state_path = shared / "v1" / ("auto-prune-state-" + beta_ns)
+            check(alpha_state not in after and beta_state_path in after and
+                  after == before - {alpha_state},
+                  f"namespace clean removed another namespace state: before={before} after={after}")
+            # Legacy shared dirty marker must conservatively force a scan, not skip.
+            legacy = shared / "v1" / "cache-dirty"
+            legacy.write_text("1\n")
+            _, db2 = b.json_run(["run", "b", "--json"])
+            check(db2.get("status") in ("executed", "up-to-date", "cache-hit"), "beta legacy run failed")
+            # Corrupt namespace state must fall back to an authoritative scan and repair state.
+            for state in (shared / "v1").glob("auto-prune-state-*"):
+                state.write_text("corrupt state\n")
+            _, db3 = b.json_run(["run", "b", "--json"])
+            repaired = (shared / "v1" / ("auto-prune-state-" + beta_ns))
+            check(db3.get("status") in ("executed", "up-to-date", "cache-hit") and
+                  repaired.exists() and "schema 2" in repaired.read_text() and
+                  ("namespace " + beta_ns) in repaired.read_text(),
+                  f"corrupt state was not conservatively repaired: {db3}")
+            # Outdated/legacy state format is untrusted and must be rescanned/replaced.
+            repaired.write_text("limit 1000\nall 0\n")
+            legacy.write_text("1\n")
+            _, db4 = b.json_run(["run", "b", "--json"])
+            check("schema 2" in repaired.read_text() and
+                  ("namespace " + beta_ns) in repaired.read_text(),
+                  "outdated state was trusted instead of scanned")
+            legacy.unlink()
+            # Different limits: maintain separate states and budget enforcement.
+            a_hi = project("alpha-hi", "ns-alpha", 5000, "a", 1000, failing=True)
+            b_lo = project("beta-lo", "ns-beta", 1000, "b", 100)
+            try:
+                # Both namespaces configured over budget with same project paths.
+                _, da2 = a_hi.json_run(["run", "a", "--json"])
+                _, db5 = b_lo.json_run(["run", "b", "--json"])
+                sharing = {q.name: q.read_text() for q in (shared / "v1").glob("auto-prune-state-*")}
+                check(any("limit 5000" in v for v in sharing.values()) and
+                      any("limit 1000" in v for v in sharing.values()),
+                      f"namespace limits were not tracked independently: {sharing}")
+                # Alternating runs must not clear each other's dirty publication state.
+                _, da3 = a_hi.json_run(["run", "a", "--json"])
+                _, db6 = b_lo.json_run(["run", "b", "--json"])
+                # Explicit namespace prune writes trusted state; subsequent clean
+                # automatic run skips scanning and preserves the state file.
+                p_a = a_hi.run(["cache", "prune", "--max-bytes=5000", "--json"])
+                check(p_a.returncode == 0, f"explicit namespace prune failed: {p_a.stderr}")
+                explicit_state = shared / "v1" / ("auto-prune-state-" + alpha_ns)
+                check(explicit_state.exists(), "explicit namespace prune wrote no state")
+                before_mtime = explicit_state.stat().st_mtime_ns
+                _, da4 = a_hi.json_run(["run", "a", "--json"])
+                check(explicit_state.stat().st_mtime_ns == before_mtime,
+                      "clean run rescanned after explicit namespace prune")
+                # Global clean clears every namespace plus legacy state and does not leave
+                # another namespace's stale state behind.
+                for state_file in (shared / "v1").glob("cache-dirty*"):
+                    state_file.write_text("1\n")
+                clean_all = b_lo.run(["cache", "clean", "--all-namespaces", "--json"])
+                check(clean_all.returncode == 0, f"global cache clean failed: {clean_all.stderr}")
+                check(not list((shared / "v1").glob("auto-prune-state*")) and
+                      not list((shared / "v1").glob("cache-dirty*")),
+                      "global clean left namespace maintenance state behind")
+                # Concurrent namespace execution must preserve per-namespace isolation.
+                a_hi.config({
+                    "a": {"command": "mkdir -p out && python3 -c \"open('out/data.bin','wb').write(b'y'*800)\"",
+                          "inputs": ["src/**"], "outputs": ["out/data.bin"], "cache": True}},
+                    **{"task-cache-dir": str(shared), "task-cache-namespace": "ns-alpha",
+                       "task-cache-max-bytes": 1500})
+                b_lo.config({
+                    "b": {"command": "mkdir -p out && python3 -c \"open('out/data.bin','wb').write(b'z'*800)\"",
+                          "inputs": ["src/**"], "outputs": ["out/data.bin"], "cache": True}},
+                    **{"task-cache-dir": str(shared), "task-cache-namespace": "ns-beta",
+                       "task-cache-max-bytes": 1500})
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    futs = [pool.submit(a_hi.run, ["run", "a", "--json"]),
+                            pool.submit(b_lo.run, ["run", "b", "--json"])]
+                    results = [f.result() for f in futs]
+                check(all(r.returncode == 0 for r in results),
+                      f"concurrent namespace runs failed: {[r.stderr for r in results]}")
+                usage2 = cache_namespace_usage(shared)
+                check(usage2.get(alpha_ns, {}).get("bytes", 0) <= 1500 and
+                      usage2.get(beta_ns, {}).get("bytes", 0) <= 1500,
+                      f"concurrent maintenance exceeded namespace budgets: {usage2}")
+                # Global authoritative prune enforces a global limit for all namespaces.
+                global_prune = a_hi.run(["cache", "prune", "--all-namespaces",
+                                        "--max-bytes=12000", "--json"])
+                check(global_prune.returncode == 0, f"global prune failed: {global_prune.stderr}")
+                check(all(v["bytes"] <= 12000 for v in cache_namespace_usage(shared).values()),
+                      f"global prune left over-budget namespace cache: {cache_namespace_usage(shared)}")
+                # Global prune clears per-namespace fast-path state so the next
+                # automatic run verifies against authoritative contents.
+                check(not list((shared / "v1").glob("auto-prune-state*")),
+                      "global prune left stale per-namespace state")
+            finally:
+                a_hi.close(); b_lo.close()
+        finally:
+            a.close(); b.close()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def main():
@@ -216,6 +409,7 @@ def main():
         ("shared input fingerprints and invalidation", test_shared_input_fingerprints_and_invalidation),
         ("lockfile parsing cache and invalidation", test_lockfile_parsing_cache_and_invalidation),
         ("incremental pruning against historical cache", test_incremental_pruning_against_historical_cache),
+        ("cache namespace isolation", test_cache_namespace_isolation),
     ]
     failures = []
     for name, fn in tests:
