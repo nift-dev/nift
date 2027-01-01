@@ -319,14 +319,14 @@ def test_cache_namespace_isolation():
             _, db3 = b.json_run(["run", "b", "--json"])
             repaired = (shared / "v1" / ("auto-prune-state-" + beta_ns))
             check(db3.get("status") in ("executed", "up-to-date", "cache-hit") and
-                  repaired.exists() and "schema 2" in repaired.read_text() and
+                  repaired.exists() and "schema 3" in repaired.read_text() and
                   ("namespace " + beta_ns) in repaired.read_text(),
                   f"corrupt state was not conservatively repaired: {db3}")
             # Outdated/legacy state format is untrusted and must be rescanned/replaced.
             repaired.write_text("limit 1000\nall 0\n")
             legacy.write_text("1\n")
             _, db4 = b.json_run(["run", "b", "--json"])
-            check("schema 2" in repaired.read_text() and
+            check("schema 3" in repaired.read_text() and
                   ("namespace " + beta_ns) in repaired.read_text(),
                   "outdated state was trusted instead of scanned")
             legacy.unlink()
@@ -403,6 +403,181 @@ def test_cache_namespace_isolation():
         shutil.rmtree(root, ignore_errors=True)
 
 
+
+def test_cache_fault_injection_and_global_accounting():
+    import fcntl
+    root = pathlib.Path(tempfile.mkdtemp(prefix="nift-v426-cache-fault-"))
+    try:
+        shared = root / "shared-cache"
+        def make(name, ns, limit):
+            p = Project()
+            (p.root / "src").mkdir()
+            (p.root / "src/in").write_text("v1")
+            p.config({"build": {
+                "command": "mkdir -p out && cp src/in out/result.txt",
+                "inputs": ["src/**"], "outputs": ["out/result.txt"], "cache": True}},
+                **{"task-cache-dir": str(shared), "task-cache-namespace": ns,
+                   "task-cache-max-bytes": limit})
+            return p
+        a = make("a", "fault-alpha", 100000)
+        b = make("b", "fault-beta", 100000)
+        try:
+            _, d1 = a.json_run(["run", "build", "--json"])
+            check(d1.get("status") == "executed", "fault fixture initial run failed")
+            ns_alpha = "ns-" + hashlib.sha256(b"fault-alpha").hexdigest()[:16]
+            ns_beta = "ns-" + hashlib.sha256(b"fault-beta").hexdigest()[:16]
+            marker = shared / "v1" / ("cache-dirty-" + ns_alpha)
+            state = shared / "v1" / ("auto-prune-state-" + ns_alpha)
+            check(state.exists(), "initial automatic maintenance wrote no state")
+            before_entries = cache_namespace_usage(shared, ns_alpha)[ns_alpha]["bytes"]
+            # Fault injection: a dangling symlink at the dirty-marker path cannot
+            # be created for writing and exists() fails; Nift must not ignore that
+            # error and publish a mutated cache that later looks clean.
+            marker.unlink(missing_ok=True)
+            os.symlink(str(root / "missing-dir" / "target"), marker)
+            a.write("src/in", "v2")
+            r = a.run(["run", "build", "--json"])
+            check(r.returncode != 0,
+                  f"dirty-marker write failure was ignored and mutation succeeded: {r.stdout[:300]}")
+            after_fault = cache_namespace_usage(shared, ns_alpha)[ns_alpha]["bytes"]
+            check(after_fault == before_entries,
+                  f"cache changed despite failed dirty marker: {before_entries} -> {after_fault}")
+            # Repair the path; the next run must succeed and avoid false cache hit.
+            marker.unlink(missing_ok=True)
+            _, d2 = a.json_run(["run", "build", "--json"])
+            check(d2.get("status") == "executed" and (a.root / "out/result.txt").read_text() == "v2",
+                  f"recovery after marker fault failed: {d2}")
+            # Shared object accounting: alpha and beta produce identical content,
+            # sharing one physical object while each namespace has its own entry.
+            b.write("src/in", "v2")
+            _, db = b.json_run(["run", "build", "--json"])
+            check(db.get("status") == "executed", "shared-object beta run failed")
+            usage_before = cache_namespace_usage(shared)
+            manifests = list((shared / "v1").glob("*/entries"))
+            entry_files = [m for e in manifests for m in e.rglob("*.json")]
+            objects = [p for p in (shared / "v1" / "objects").rglob("*") if p.is_file()]
+            check(len(entry_files) >= 2 and len(objects) >= 1,
+                  f"shared object fixture malformed: entries={len(entry_files)} objects={len(objects)}")
+            # Hold the key lock of one alpha entry to force an in-flight skip; the
+            # result has warnings and must not be recorded as clean maintenance.
+            key = None
+            for mf in (shared / "v1" / ns_alpha / "entries").rglob("*.json"):
+                key = mf.stem; break
+            check(key is not None, "alpha manifest missing")
+            lock_path = shared / "v1" / "locks" / ns_alpha / (key + ".lock")
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            lock_file = open(lock_path, "a+")
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                a.write("src/in", "v3")
+                # Run with a tiny budget so maintenance must evict alpha entries.
+                a.config({"build": {
+                    "command": "mkdir -p out && cp src/in out/result.txt",
+                    "inputs": ["src/**"], "outputs": ["out/result.txt"], "cache": True}},
+                    **{"task-cache-dir": str(shared), "task-cache-namespace": "fault-alpha",
+                       "task-cache-max-bytes": 100})
+                _, d3 = a.json_run(["run", "build", "--json"])
+                check(state.exists() and marker.exists(),
+                      "prune with skipped in-flight entries was recorded as clean")
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                lock_file.close()
+            _, d4 = a.json_run(["run", "build", "--json"])
+            alpha_bytes = cache_namespace_usage(shared, ns_alpha)[ns_alpha]["bytes"]
+            check(alpha_bytes <= 100, f"maintenance did not complete after lock release: {alpha_bytes}")
+            # Global budget must count unique physical objects once, preserve
+            # objects referenced by beta, reclaim orphans, and enforce aggregate.
+            # Alpha maintenance removed its entries; the shared object still
+            # referenced by beta must remain restorable.
+            (b.root / "out/result.txt").unlink()
+            _, dbb = b.json_run(["run", "build", "--json"])
+            check(dbb.get("status") == "cache-hit" and
+                  (b.root / "out/result.txt").read_text() == "v2",
+                  f"shared object was lost while beta still referenced it: {dbb}")
+            check((a.root / "out/result.txt").read_text() == "v3",
+                  "alpha output changed unexpectedly after beta restore")
+            orphan_dir = shared / "v1" / "objects" / "ff"
+            orphan_dir.mkdir(parents=True, exist_ok=True)
+            orphan = orphan_dir / ("f" * 64)
+            orphan.write_bytes(b"orphan")
+            check(orphan.exists(), "orphan fixture missing")
+            gstatus_before = b.json_run(["cache", "status", "--json"])[1]
+            # Compute aggregate physical bytes exactly within the documented
+            # boundary: entry manifests + unique referenced objects.
+            def physical_boundary():
+                entries = [m for e in (shared / "v1").glob("*/entries") for m in e.rglob("*.json")]
+                entry_bytes = sum(m.stat().st_size for m in entries)
+                shas = set()
+                for m in entries:
+                    try:
+                        doc = json.loads(m.read_text())
+                    except Exception:
+                        continue
+                    for o in doc.get("outputs", []) if isinstance(doc, dict) else []:
+                        if isinstance(o, dict) and o.get("type") == "file" and o.get("sha256"):
+                            shas.add(o["sha256"])
+                obj_bytes = sum((shared / "v1" / "objects" / sha[:2] / sha).stat().st_size
+                                for sha in shas if (shared / "v1" / "objects" / sha[:2] / sha).is_file())
+                return entry_bytes + obj_bytes
+            # Force global budget below aggregate usage; all namespace states clear.
+            limit = 1200
+            gp = b.run(["cache", "prune", "--all-namespaces", f"--max-bytes={limit}", "--json"])
+            check(gp.returncode == 0, f"global prune failed: {gp.stderr}")
+            check(not orphan.exists(), "global prune did not reclaim orphan object")
+            physical = physical_boundary()
+            check(physical <= limit, f"global budget exceeded: {physical} > {limit}")
+            check(not list((shared / "v1").glob("auto-prune-state*")),
+                  "global prune left maintenance state")
+            # Any surviving cached task must still restore or re-execute safely.
+            _, dsurvive = b.json_run(["run", "build", "--json"])
+            check(dsurvive.get("status") in ("cache-hit", "up-to-date", "executed") and
+                  (b.root / "out/result.txt").read_text() == "v2",
+                  f"post-global-prune restoration failed: {dsurvive}")
+            gstatus_after = b.json_run(["cache", "status", "--json"])[1]
+            check(gstatus_before.get("namespace") == ns_beta and
+                  gstatus_after.get("namespace") == ns_beta,
+                  "cache status omitted namespace identity")
+            # External/older-version writes that do not create a v4.26 dirty
+            # marker must invalidate the fast path via layout metadata mismatch.
+            ext = make("ext", "external-writer", 700)
+            try:
+                _, de = ext.json_run(["run", "build", "--json"])
+                check(de.get("status") == "executed", "external-writer fixture run failed")
+                ext_ns = "ns-" + hashlib.sha256(b"external-writer").hexdigest()[:16]
+                ext_entries = shared / "v1" / ext_ns / "entries"
+                key = hashlib.sha256(b"external-writer-extra").hexdigest()
+                extra = ext_entries / key[:2] / (key + ".json")
+                extra.parent.mkdir(parents=True, exist_ok=True)
+                extra.write_text(json.dumps({
+                    "schema": 1, "key": key, "task": "external", "platform": "linux-x86_64",
+                    "commandSha": "0" * 64, "configSha": "0" * 64, "durationMs": 1,
+                    "exitCode": 0, "outputless": True, "outputs": []}))
+                check(extra.exists(), "external manifest fixture missing")
+                # Abandoned temporary object from an interrupted operation.
+                (shared / "v1" / "tmp").mkdir(parents=True, exist_ok=True)
+                abandoned = shared / "v1" / "tmp" / "abandoned-temp"
+                abandoned.write_text("partial")
+                _, de2 = ext.json_run(["run", "build", "--json"])
+                check(de2.get("status") in ("cache-hit", "up-to-date"), f"external rerun failed: {de2}")
+                check(not extra.exists(), "layout mismatch did not trigger authoritative maintenance scan")
+                check(not abandoned.exists(), "maintenance did not remove abandoned temporary file")
+                check(cache_namespace_usage(shared, ext_ns)[ext_ns]["bytes"] <= 700,
+                      "external write left namespace over budget")
+            finally:
+                ext.close()
+            # Repeated global clean/prune is idempotent and leaves consistent state.
+            for _ in range(2):
+                check(b.run(["cache", "prune", "--all-namespaces", "--max-bytes=1200"]).returncode == 0,
+                      "repeated global prune failed")
+                check(b.run(["cache", "clean", "--all-namespaces"]).returncode == 0,
+                      "repeated global clean failed")
+            check(physical_boundary() == 0, "global clean left physical cache bytes")
+        finally:
+            a.close(); b.close()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     tests = [
         ("scheduler resource reconsideration bounds", test_scheduler_resource_reconsideration_bounds),
@@ -410,6 +585,7 @@ def main():
         ("lockfile parsing cache and invalidation", test_lockfile_parsing_cache_and_invalidation),
         ("incremental pruning against historical cache", test_incremental_pruning_against_historical_cache),
         ("cache namespace isolation", test_cache_namespace_isolation),
+        ("cache fault injection and global accounting", test_cache_fault_injection_and_global_accounting),
     ]
     failures = []
     for name, fn in tests:

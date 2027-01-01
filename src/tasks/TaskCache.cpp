@@ -543,14 +543,46 @@ fs::path dirty_marker_path(const fs::path& root, const std::string& namespace_id
 fs::path auto_prune_state_path(const fs::path& root, const std::string& namespace_id) {
     return root / "v1" / ("auto-prune-state-" + namespace_id);
 }
-void mark_cache_dirty(const fs::path& root, const std::string& namespace_id) {
-    if (namespace_id.empty()) return;
+bool mark_cache_dirty(const fs::path& root, const std::string& namespace_id,
+                      std::string& error) {
+    error.clear();
+    if (namespace_id.empty()) {
+        error = "cannot record task cache dirty state for an empty namespace";
+        return false;
+    }
     std::error_code ec;
     fs::create_directories(root / "v1", ec);
-    if (ec) return;
-    std::ofstream out(dirty_marker_path(root, namespace_id),
-                      std::ios::binary | std::ios::trunc);
-    if (out) out << "1\n";
+    if (ec) {
+        error = "cannot create task cache maintenance directory: " + ec.message();
+        return false;
+    }
+    const fs::path marker = dirty_marker_path(root, namespace_id);
+    std::ofstream out(marker, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        // A state file left behind without a trustworthy dirty marker must not
+        // suppress the next authoritative maintenance scan.
+        std::error_code remove_ec;
+        fs::remove(auto_prune_state_path(root, namespace_id), remove_ec);
+        error = "cannot create task cache dirty marker: " + marker.generic_string();
+        return false;
+    }
+    out << "1\n";
+    out.flush();
+    if (!out.good()) {
+        out.close();
+        std::error_code remove_ec;
+        fs::remove(auto_prune_state_path(root, namespace_id), remove_ec);
+        error = "cannot write task cache dirty marker: " + marker.generic_string();
+        return false;
+    }
+    out.close();
+    if (!out) {
+        std::error_code remove_ec;
+        fs::remove(auto_prune_state_path(root, namespace_id), remove_ec);
+        error = "cannot finalize task cache dirty marker: " + marker.generic_string();
+        return false;
+    }
+    return true;
 }
 void clear_namespace_maintenance_state(const fs::path& root, const std::string& namespace_id) {
     if (namespace_id.empty()) return;
@@ -559,13 +591,15 @@ void clear_namespace_maintenance_state(const fs::path& root, const std::string& 
     ec.clear();
     fs::remove(auto_prune_state_path(root, namespace_id), ec);
 }
-void clear_all_maintenance_state(const fs::path& root) {
+bool clear_all_maintenance_state(const fs::path& root) {
     std::error_code ec;
     const fs::path v1 = root / "v1";
-    if (!fs::exists(v1, ec)) return;
+    if (!fs::exists(v1, ec)) return !ec;
+    if (ec) return false;
     std::vector<fs::path> remove_paths;
     for (fs::directory_iterator it(v1, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
+        std::error_code type_ec;
+        if (!it->is_regular_file(type_ec) && !it->is_symlink(type_ec)) continue;
         const std::string name = it->path().filename().string();
         if (name == "cache-dirty" || name == "auto-prune-state" ||
             name == "auto-prune-state.tmp" ||
@@ -574,13 +608,89 @@ void clear_all_maintenance_state(const fs::path& root) {
             remove_paths.push_back(it->path());
         }
     }
+    bool ok = !ec;
     for (const auto& path : remove_paths) {
         std::error_code remove_ec;
         fs::remove(path, remove_ec);
+        if (remove_ec) ok = false;
     }
+    // If a maintenance-state file could not be removed, leave an explicit
+    // legacy global dirty marker so every namespace falls back to an
+    // authoritative scan instead of trusting potentially stale per-namespace
+    // state.
+    if (!ok) {
+        std::ofstream marker(v1 / "cache-dirty", std::ios::binary | std::ios::trunc);
+        if (marker) {
+            marker << "1\n";
+            marker.flush();
+        }
+        return false;
+    }
+    return true;
+}
+bool directory_write_stamp(const fs::path& path, std::string& stamp) {
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    if (ec) return false;
+    if (!fs::exists(status)) { stamp = "-"; return true; }
+    if (!fs::is_directory(status)) { stamp = "x"; return true; }
+    const auto mtime = fs::last_write_time(path, ec);
+    if (ec) return false;
+    stamp = std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        mtime.time_since_epoch()).count());
+    return true;
+}
+bool maintenance_fingerprint(const fs::path& root, const std::string& namespace_id,
+                             std::string& out) {
+    out.clear();
+    if (namespace_id.empty()) return false;
+    std::error_code ec;
+    const fs::path entries = root / "v1" / namespace_id / "entries";
+    const fs::path objects = root / "v1" / "objects";
+    std::string data = "nift-cache-layout-v1\n";
+    auto add_stamp = [&](const fs::path& path, const std::string& label) -> bool {
+        std::string stamp;
+        if (!directory_write_stamp(path, stamp)) return false;
+        data += label;
+        data += "\t";
+        data += stamp;
+        data += "\n";
+        return true;
+    };
+    if (!add_stamp(entries, "entries")) return false;
+    if (!add_stamp(objects, "objects")) return false;
+    auto add_prefixes = [&](const fs::path& base, const std::string& label) -> bool {
+        std::error_code dir_ec;
+        const auto status = fs::symlink_status(base, dir_ec);
+        if (dir_ec) return false;
+        if (!fs::exists(status) || !fs::is_directory(status)) return true;
+        std::map<std::string, std::string> stamps;
+        for (fs::directory_iterator it(base, dir_ec), end; !dir_ec && it != end; it.increment(dir_ec)) {
+            std::error_code type_ec;
+            if (!it->is_directory(type_ec)) continue;
+            if (type_ec) return false;
+            std::string stamp;
+            if (!directory_write_stamp(it->path(), stamp)) return false;
+            stamps[it->path().filename().string()] = stamp;
+        }
+        if (dir_ec) return false;
+        for (const auto& item : stamps) {
+            data += label;
+            data += ":";
+            data += item.first;
+            data += "\t";
+            data += item.second;
+            data += "\n";
+        }
+        return true;
+    };
+    if (!add_prefixes(entries, "entries-prefix")) return false;
+    if (!add_prefixes(objects, "objects-prefix")) return false;
+    out = sha256_text(data);
+    return true;
 }
 bool read_auto_prune_state(const fs::path& root, const std::string& namespace_id,
-                           long long& limit) {
+                           long long& limit, std::string& fingerprint) {
     if (namespace_id.empty()) return false;
     std::ifstream in(auto_prune_state_path(root, namespace_id));
     if (!in) return false;
@@ -590,6 +700,7 @@ bool read_auto_prune_state(const fs::path& root, const std::string& namespace_id
     int parsed_schema = 0;
     int parsed_all = 1;
     std::string parsed_namespace;
+    std::string parsed_fingerprint;
     bool have_limit = false;
     while (in >> key) {
         if (!(in >> value)) return false;
@@ -602,37 +713,46 @@ bool read_auto_prune_state(const fs::path& root, const std::string& namespace_id
             have_limit = true;
         } else if (key == "all") {
             try { parsed_all = std::stoi(value); } catch (...) { return false; }
+        } else if (key == "fingerprint") {
+            parsed_fingerprint = value;
         } else {
             return false;
         }
     }
-    if (!have_limit || parsed_schema != 2 || parsed_all != 0 ||
-        parsed_namespace != namespace_id)
+    if (!have_limit || parsed_schema != 3 || parsed_all != 0 ||
+        parsed_namespace != namespace_id || !valid_sha256_hex(parsed_fingerprint))
         return false;
     limit = parsed_limit;
+    fingerprint = parsed_fingerprint;
     return true;
 }
-void write_auto_prune_state(const fs::path& root, const std::string& namespace_id,
+bool write_auto_prune_state(const fs::path& root, const std::string& namespace_id,
                             long long limit, bool all_namespaces) {
     if (all_namespaces) {
-        clear_all_maintenance_state(root);
-        return;
+        return clear_all_maintenance_state(root);
     }
-    if (namespace_id.empty()) return;
+    if (namespace_id.empty()) return false;
     std::error_code ec;
     fs::create_directories(root / "v1", ec);
-    if (ec) return;
+    if (ec) return false;
+    std::string fingerprint;
+    if (!maintenance_fingerprint(root, namespace_id, fingerprint)) return false;
     const fs::path temp = root / "v1" / ("auto-prune-state-" + namespace_id + ".tmp");
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out) return;
-        out << "schema 2\nnamespace " << namespace_id << "\nlimit " << limit
-            << "\nall 0\n";
+        if (!out) return false;
+        out << "schema 3\nnamespace " << namespace_id << "\nlimit " << limit
+            << "\nall 0\nfingerprint " << fingerprint << "\n";
+        out.flush();
+        if (!out.good()) { out.close(); fs::remove(temp, ec); return false; }
+        out.close();
+        if (!out) { fs::remove(temp, ec); return false; }
     }
     const fs::path target = auto_prune_state_path(root, namespace_id);
     fs::rename(temp, target, ec);
     if (ec) {
-        // Windows cannot rename over an existing file; replace atomically via backup.
+        // Windows cannot rename over an existing file; remove the old state so
+        // interruption yields an untrusted/missing state that forces a rescan.
         std::error_code remove_ec;
         fs::remove(target, remove_ec);
         ec.clear();
@@ -640,9 +760,10 @@ void write_auto_prune_state(const fs::path& root, const std::string& namespace_i
     }
     if (ec) {
         fs::remove(temp, ec);
-        return;
+        return false;
     }
     fs::remove(dirty_marker_path(root, namespace_id), ec);
+    return true;
 }
 }
 
@@ -650,8 +771,13 @@ bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error
     if (!valid_sha256_hex(manifest.key)) { error = "invalid cache key"; return false; }
     if (!ensure_layout(error)) return false;
     // Mark before publication so a crash between visibility and clearing cannot
-    // make a dirty cache look clean to automatic maintenance.
-    mark_cache_dirty(root_, namespace_id_);
+    // make a dirty cache look clean to automatic maintenance. Fail closed if the
+    // marker cannot be recorded.
+    std::string dirty_error;
+    if (!mark_cache_dirty(root_, namespace_id_, dirty_error)) {
+        error = dirty_error;
+        return false;
+    }
     if (!save_json_file(entry_path(manifest.key), manifest_to_document(manifest))) {
         error = "cannot write task cache manifest";
         return false;
@@ -708,7 +834,7 @@ bool TaskCache::store_object_from_file(const fs::path& source,
                                        std::string& sha256, std::uint64_t& size,
                                        std::string& error) const {
     if (!ensure_layout(error)) return false;
-    mark_cache_dirty(root_, namespace_id_);
+    if (!mark_cache_dirty(root_, namespace_id_, error)) return false;
     std::ifstream in(source, std::ios::binary);
     if (!in) {
         error = "cannot read artifact " + source.generic_string();
@@ -800,7 +926,7 @@ bool TaskCache::install_verified_object(const fs::path& source,
                                         std::string& error) const {
     if (!valid_sha256_hex(sha256)) { error = "invalid artifact digest"; return false; }
     if (!ensure_layout(error)) return false;
-    mark_cache_dirty(root_, namespace_id_);
+    if (!mark_cache_dirty(root_, namespace_id_, error)) return false;
     const fs::path destination = object_path(sha256);
     std::error_code ec;
     fs::create_directories(destination.parent_path(), ec);
@@ -1131,14 +1257,28 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
     }
     const long long requested_limit = max_bytes >= 0 ? max_bytes : max_bytes_;
     if (automatic && !all_namespaces && requested_limit > 0) {
-        std::error_code state_ec;
-        const bool namespace_dirty = fs::exists(dirty_marker_path(root_, namespace_id_), state_ec);
-        state_ec.clear();
-        const bool legacy_dirty = fs::exists(root_ / "v1" / "cache-dirty", state_ec);
+        std::error_code marker_ec;
+        const bool namespace_dirty = fs::exists(dirty_marker_path(root_, namespace_id_), marker_ec);
+        const bool namespace_marker_error = static_cast<bool>(marker_ec);
+        marker_ec.clear();
+        const bool legacy_dirty = fs::exists(root_ / "v1" / "cache-dirty", marker_ec);
+        const bool legacy_marker_error = static_cast<bool>(marker_ec);
         long long recorded_limit = -1;
-        if (!namespace_dirty && !legacy_dirty &&
-            read_auto_prune_state(root_, namespace_id_, recorded_limit) &&
-            recorded_limit == requested_limit) {
+        std::string recorded_fingerprint;
+        std::string current_fingerprint;
+        const bool fingerprint_ok = maintenance_fingerprint(root_, namespace_id_,
+                                                            current_fingerprint);
+        // Only trust the fast path when metadata lookups succeeded, no dirty
+        // marker exists, readable versioned state matches the limit, and the
+        // entries/objects layout metadata still matches the recorded state.
+        // The last check conservatively detects writes by older/other binaries
+        // (for example released v4.25) that do not maintain v4.26 dirty markers.
+        if (!namespace_marker_error && !legacy_marker_error &&
+            !namespace_dirty && !legacy_dirty && fingerprint_ok &&
+            read_auto_prune_state(root_, namespace_id_, recorded_limit,
+                                  recorded_fingerprint) &&
+            recorded_limit == requested_limit &&
+            recorded_fingerprint == current_fingerprint) {
             result.skipped = true;
             return result;
         }
@@ -1305,7 +1445,13 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
         error = "cannot scan task cache: " + ec.message();
         return result;
     }
-    write_auto_prune_state(root_, namespace_id_, effective_limit, all_namespaces);
+    const bool budget_satisfied = effective_limit <= 0 ||
+        total <= static_cast<std::uint64_t>(effective_limit);
+    if (result.warnings.empty() && budget_satisfied) {
+        if (!write_auto_prune_state(root_, namespace_id_, effective_limit,
+                                    all_namespaces))
+            result.warnings.push_back("cannot write task cache maintenance state");
+    }
     return result;
 }
 
@@ -1320,10 +1466,16 @@ bool TaskCache::clean(bool all_namespaces, std::string& error,
         if (!maintenance.lock(maintenance_lock_path(), LockMode::Exclusive, cancelled, error))
             return false;
     }
-    if (all_namespaces)
-        clear_all_maintenance_state(root_);
-    else
+    if (all_namespaces) {
+        if (!clear_all_maintenance_state(root_)) {
+            std::error_code marker_ec;
+            std::ofstream marker(root_ / "v1" / "cache-dirty",
+                                 std::ios::binary | std::ios::trunc);
+            if (marker) marker << "1\n";
+        }
+    } else {
         clear_namespace_maintenance_state(root_, namespace_id_);
+    }
     std::error_code ec;
     const fs::path root_versions = root_ / "v1";
     if (fs::exists(root_versions, ec)) {
