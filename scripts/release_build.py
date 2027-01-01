@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--contract", default=str(pathlib.Path(__file__).resolve().parents[1] / "release/build-contract.json"))
     ap.add_argument("--out", default="")
     ap.add_argument("--write-github-env", default="")
+    ap.add_argument("--write-shell-env", default="")
     ap.add_argument("--prepare-only", action="store_true")
     ap.add_argument("--command", nargs=argparse.REMAINDER)
     args = ap.parse_args()
@@ -92,6 +93,13 @@ def main():
     }
     if args.write_github_env:
         write_github_env(args.write_github_env, env, flags, entry)
+    if args.write_shell_env:
+        import shlex
+        lines = [f"export CC={shlex.quote(env['CC'])}", f"export CXX={shlex.quote(env['CXX'])}"]
+        for key in ("CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "SOURCE_DATE_EPOCH"):
+            if key in env: lines.append(f"export {key}={shlex.quote(env[key])}")
+        lines.append("unset MAKEFLAGS MFLAGS ARCHFLAGS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH LD_PRELOAD LD_LIBRARY_PATH")
+        pathlib.Path(args.write_shell_env).write_text("\n".join(lines) + "\n")
     if args.out:
         pathlib.Path(args.out).write_text(json.dumps(env_record, indent=2, sort_keys=True) + "\n")
     if args.prepare_only:

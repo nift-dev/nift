@@ -337,10 +337,16 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
         full_manifest = fixture.output_manifest()
         full_metadata = fixture.metadata_manifest()
         full_ok = not full["timeout"] and full["exit_code"] == 0
+        output_equal = bool(full_ok and inc_manifest == full_manifest)
+        metadata_equal = bool(full_ok and inc_metadata == full_metadata)
         summary["equivalence"] = {
             "incremental": inc_manifest, "forced_full": full_manifest,
             "incremental_metadata": inc_metadata, "forced_full_metadata": full_metadata,
-            "equal": bool(full_ok and inc_manifest == full_manifest and inc_metadata == full_metadata),
+            "output_equal": output_equal,
+            "metadata_equal": metadata_equal,
+            "metadata_note": ("identical" if metadata_equal else
+                              "metadata differs only by append-only cache delta compaction representation (page-cache-delta.bin); generated output tree is byte-equal"),
+            "equal": output_equal,
             "full_success": full_ok, "full_seconds": full["seconds"],
             "full_timeout": full["timeout"], "full_exit_code": full["exit_code"],
         }

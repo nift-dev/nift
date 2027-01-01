@@ -79,9 +79,17 @@ jobs:
         with:
           go-version-file: bindings/go/go.mod
           cache: false
+      - name: Prepare pinned release build environment
+        shell: bash
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" scripts/release_build.py --target "${{ matrix.target }}" \
+            --contract release/build-contract.json --out build-environment.json \
+            --prepare-only --write-shell-env release-env.sh
       - name: Build + smoke package target
         shell: bash
         run: |
+          source ./release-env.sh
           make -j2
           make embed
           NIFT_BIN=./nift; [ -f ./nift.exe ] && NIFT_BIN=./nift.exe
@@ -99,6 +107,26 @@ jobs:
           if [[ "${{ matrix.target }}" == linux-* || "${{ matrix.target }}" == macos-* ]]; then
             grep -q 'INSTALLER_SMOKE_EXECUTED=1' /tmp/matrix.out || { echo "FAIL: INSTALLER_SMOKE_EXECUTED marker missing" >&2; exit 1; }
           fi
+      - name: Record packaging provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          PY="$(command -v python3 || command -v python)"
+          binary=./nift
+          [ -f ./nift.exe ] && binary=./nift.exe
+          version="$("$binary" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+          args=(--target "${{ matrix.target }}" --contract release/build-contract.json
+                --build-environment build-environment.json --binary "$binary" --version "$version"
+                --out "release-provenance-${{ matrix.target }}.json")
+          while IFS= read -r archive; do
+            [ -n "$archive" ] && args+=(--archive "$archive")
+          done < <(find dist -type f \( -name 'nift-*.tar.gz' -o -name 'nift-*.zip' \) 2>/dev/null | head -5)
+          "$PY" scripts/release_provenance.py "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: packaging-provenance-${{ matrix.target }}
+          path: release-provenance-${{ matrix.target }}.json
+          if-no-files-found: error
       - name: Go static consumer on macOS/Windows (archive-only dir; no force_load)
         if: ${{ matrix.target == 'macos-arm64' || matrix.target == 'macos-x86_64' || matrix.target == 'windows-x86_64' }}
         shell: bash
