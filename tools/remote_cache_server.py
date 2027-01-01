@@ -32,7 +32,17 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socketserver
 from pathlib import Path
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    """Avoid HTTPServer.server_bind()'s getfqdn() reverse-DNS stall on macOS."""
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
 
 NAMESPACE_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -621,7 +631,7 @@ def main() -> int:
     store = Store(Path(args.root), args.max_artifact_bytes, args.read_only, tokens,
                   signing_key=signing_key, require_signature=args.require_signature,
                   max_pack_bytes=args.max_pack_bytes)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, args.verbose))
+    server = LocalHTTPServer((args.host, args.port), make_handler(store, args.verbose))
     if args.cert:
         if not args.key:
             sys.stderr.write("error: --cert requires --key\n")

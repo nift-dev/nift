@@ -31,7 +31,17 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socketserver
 from pathlib import Path
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    """Avoid HTTPServer.server_bind()'s getfqdn() reverse-DNS stall on macOS."""
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
 
 NS_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -629,7 +639,7 @@ def main() -> int:
             sys.stderr.write("error: configure tokens or --no-auth\\n")
             return 2
     coord = Coordinator(Path(args.root), tokens, args.lease_seconds, args.max_artifact_bytes)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(coord, args.verbose))
+    server = LocalHTTPServer((args.host, args.port), make_handler(coord, args.verbose))
     if args.cert:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(args.cert, args.key)

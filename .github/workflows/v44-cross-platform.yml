@@ -3,34 +3,38 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   diag:
     runs-on: macos-26-intel
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - name: Server diagnostic
+      - name: Download existing macos-x86_64 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          gh run download 53152154137 --repo nift-dev/nift -n macos-x86_64 -D candidate
+          mkdir -p extracted
+          tar xzf candidate/nift-4.26.0-macos-x86_64.tar.gz -C extracted
+      - name: Run v426 suite against exact macos-x86_64 binary
         shell: bash
         run: |
           set +e
-          echo "python: $(command -v python3) $(python3 -V) exe=$(python3 -c 'import sys;print(sys.executable)')"
-          rm -rf /tmp/crtest
-          python3 tools/remote_cache_server.py --host 127.0.0.1 --port 45678 --root /tmp/crtest --token secret > /tmp/srv.out 2> /tmp/srv.err &
-          pid=$!
-          sleep 3
-          echo "pid=$pid alive=$(ps -p $pid -o pid= 2>/dev/null)"
-          echo "srv out:"; cat /tmp/srv.out
-          echo "srv err:"; cat /tmp/srv.err
-          python3 -c "import socket; s=socket.create_connection(('127.0.0.1',45678),timeout=2); print('connected',s); s.close()"
-          kill $pid 2>/dev/null
-          wait $pid 2>/dev/null
-          echo "--- foreground server ---"
-          python3 tools/remote_cache_server.py --host 127.0.0.1 --port 45679 --root /tmp/crtest2 --token secret > /tmp/fg.out 2> /tmp/fg.err &
-          p2=$!; sleep 2; echo "fg alive=$(ps -p $p2 -o pid= 2>/dev/null)"; kill $p2 2>/dev/null; wait $p2 2>/dev/null; echo "fg out:"; cat /tmp/fg.out; echo "fg err:"; cat /tmp/fg.err
-          echo "--- foreground coordinator ---"
-          python3 tools/distributed_coordinator.py --host 127.0.0.1 --port 45680 --root /tmp/crtest3 --token secret > /tmp/co.out 2> /tmp/co.err &
-          p3=$!; sleep 2; echo "co alive=$(ps -p $p3 -o pid= 2>/dev/null)"; kill $p3 2>/dev/null; wait $p3 2>/dev/null; echo "co out:"; cat /tmp/co.out; echo "co err:"; cat /tmp/co.err
+          BIN="$(find extracted -type f -name nift | head -1)"
+          chmod +x "$BIN"
+          NIFT_BIN="$PWD/$BIN" python3 tests/v426_task_runner.py > v426-mac.log 2>&1
+          rc=$?
+          set -e
+          echo "V426_SUITE_RC=$rc"
+          tail -80 v426-mac.log
           exit 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: v426-mac-log
+          path: v426-mac.log
