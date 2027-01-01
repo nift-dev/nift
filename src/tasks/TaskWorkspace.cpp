@@ -18,6 +18,8 @@
 #include "Sha256.h"
 #include <set>
 #include <sstream>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace fs = std::filesystem;
 
@@ -1554,40 +1556,76 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                                                    const DiscoveredProject& b) {
         return a.path < b.path;
     });
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_package_name;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_python_name;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_go_module;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_manifest_name;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_id;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_basename;
+    std::unordered_map<std::string, std::vector<const DiscoveredProject*>> by_path;
+    auto index_add = [](auto& index, const std::string& key, const DiscoveredProject* project) {
+        if (!key.empty()) index[key].push_back(project);
+    };
+    for (const auto& project : projects) {
+        index_add(by_package_name, project.package_name, &project);
+        if (!project.package_name.empty())
+            index_add(by_python_name, normalize_python_name(project.package_name), &project);
+        index_add(by_go_module, project.module_path, &project);
+        index_add(by_manifest_name, project.manifest_name, &project);
+        index_add(by_id, project.id, &project);
+        index_add(by_basename, fs::path(project.path).filename().string(), &project);
+        index_add(by_path, project.path, &project);
+    }
     auto project_for_dep_name = [&](const DiscoveredProject& source, const std::string& raw)
         -> const DiscoveredProject* {
-        const DiscoveredProject* match = nullptr;
-        for (const auto& other : projects) {
-            if (other.id == source.id) continue;
-            bool matched = false;
-            if (source.adapter == "js") {
-                matched = raw == other.package_name;
-            } else if (source.adapter == "python") {
-                matched = !other.package_name.empty() &&
-                          normalize_python_name(raw) == normalize_python_name(other.package_name);
-            } else if (source.adapter == "go") {
-                matched = !other.module_path.empty() &&
-                          (raw == other.module_path ||
-                           raw.rfind(other.module_path + "/", 0) == 0);
-            } else if (source.adapter == "rust") {
-                matched = raw == other.package_name || raw == other.manifest_name ||
-                          raw == other.id;
-            } else if (source.adapter == "cmake" || source.adapter == "maven" ||
-                       source.adapter == "dotnet") {
-                matched = raw == other.manifest_name || raw == other.id ||
-                          raw == other.package_name;
-            } else {
-                matched = raw == other.id || raw == other.manifest_name ||
-                          raw == other.package_name ||
-                          raw == fs::path(other.path).filename().string();
+        std::vector<const DiscoveredProject*> candidates;
+        auto add_from = [&](const auto& index, const std::string& key) {
+            const auto found = index.find(key);
+            if (found == index.end()) return;
+            for (const auto* project : found->second) {
+                if (std::find(candidates.begin(), candidates.end(), project) == candidates.end())
+                    candidates.push_back(project);
             }
-            if (!matched) continue;
-            if (match != nullptr && match->id != other.id) return nullptr; // ambiguous
-            match = &other;
+        };
+        if (source.adapter == "js") {
+            add_from(by_package_name, raw);
+        } else if (source.adapter == "python") {
+            add_from(by_python_name, normalize_python_name(raw));
+        } else if (source.adapter == "go") {
+            add_from(by_go_module, raw);
+            for (std::size_t position = raw.find('/'); position != std::string::npos;
+                 position = raw.find('/', position + 1)) {
+                add_from(by_go_module, raw.substr(0, position));
+            }
+        } else if (source.adapter == "rust") {
+            add_from(by_package_name, raw);
+            add_from(by_manifest_name, raw);
+            add_from(by_id, raw);
+        } else if (source.adapter == "cmake" || source.adapter == "maven" ||
+                   source.adapter == "dotnet") {
+            add_from(by_manifest_name, raw);
+            add_from(by_id, raw);
+            add_from(by_package_name, raw);
+        } else {
+            add_from(by_id, raw);
+            add_from(by_manifest_name, raw);
+            add_from(by_package_name, raw);
+            add_from(by_basename, raw);
+        }
+        const DiscoveredProject* match = nullptr;
+        for (const auto* other : candidates) {
+            if (other->id == source.id) continue;
+            if (match != nullptr && match->id != other->id) return nullptr;
+            match = other;
         }
         return match;
     };
     for (auto& project : projects) {
+        std::unordered_set<std::string> dependency_set;
+        auto add_dependency = [&](const std::string& id) {
+            if (id == project.id) return;
+            if (dependency_set.insert(id).second) project.dependency_ids.push_back(id);
+        };
         if (project.adapter == "js") {
             json::Document package;
             std::string parse_error;
@@ -1598,37 +1636,23 @@ bool expand_workspace_tasks(const fs::path& root, ::Config& config, std::string&
                     if (!package.has(key) || !package[key].is_object()) continue;
                     for (const auto& dep : package[key].object) {
                         const auto found = package_name_to_id.find(dep.first);
-                        if (found == package_name_to_id.end() || found->second == project.id) continue;
-                        if (std::find(project.dependency_ids.begin(), project.dependency_ids.end(),
-                                      found->second) == project.dependency_ids.end())
-                            project.dependency_ids.push_back(found->second);
+                        if (found != package_name_to_id.end()) add_dependency(found->second);
                     }
                 }
             }
         }
         for (const auto& raw : project.raw_dep_names) {
             const DiscoveredProject* match = project_for_dep_name(project, raw);
-            if (match != nullptr && match->id != project.id &&
-                std::find(project.dependency_ids.begin(), project.dependency_ids.end(), match->id)
-                    == project.dependency_ids.end())
-                project.dependency_ids.push_back(match->id);
+            if (match != nullptr) add_dependency(match->id);
         }
         for (const auto& raw_path : project.raw_dep_paths) {
             std::string normalized = raw_path;
             while (!normalized.empty() && normalized.back() == '/') normalized.pop_back();
-            for (const auto& other : projects) {
-                if (other.id == project.id) continue;
-                if (normalized == other.path) {
-                    if (std::find(project.dependency_ids.begin(), project.dependency_ids.end(),
-                                  other.id) == project.dependency_ids.end())
-                        project.dependency_ids.push_back(other.id);
-                }
-            }
+            const auto found = by_path.find(normalized);
+            if (found == by_path.end()) continue;
+            for (const auto* other : found->second) add_dependency(other->id);
         }
         std::sort(project.dependency_ids.begin(), project.dependency_ids.end());
-        project.dependency_ids.erase(
-            std::unique(project.dependency_ids.begin(), project.dependency_ids.end()),
-            project.dependency_ids.end());
     }
     std::map<std::string, const DiscoveredProject*> project_by_id;
     for (const auto& project : projects) project_by_id[project.id] = &project;
@@ -2605,6 +2629,7 @@ bool collect_affected_changed_files(const fs::path& root,
                                     std::string& error) {
     changed.clear();
     error.clear();
+    std::unordered_set<std::string> changed_seen;
     if (!options.changed_files_path.empty()) {
         std::string contents;
         if (options.changed_files_path == "-") {
@@ -2629,7 +2654,7 @@ bool collect_affected_changed_files(const fs::path& root,
                 error = "changed-files entry '" + line + "' must be a relative path";
                 return false;
             }
-            if (std::find(changed.begin(), changed.end(), normalized) == changed.end())
+            if (changed_seen.insert(normalized).second)
                 changed.push_back(normalized);
         }
         return true;
@@ -2687,7 +2712,7 @@ bool collect_affected_changed_files(const fs::path& root,
     auto add_path = [&](const std::string& raw) {
         std::string normalized;
         if (!normalize_relative_pattern(trim_copy(raw), normalized)) return;
-        if (std::find(changed.begin(), changed.end(), normalized) == changed.end())
+        if (changed_seen.insert(normalized).second)
             changed.push_back(normalized);
     };
     while (std::getline(in, line)) {

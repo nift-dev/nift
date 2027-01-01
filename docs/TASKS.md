@@ -264,9 +264,9 @@ Share caches only between trusted projects. Local content-addressed integrity
 proves that an object matches the digest recorded in its manifest, not that a
 particular trusted process produced it. Do not point untrusted pull requests or
 projects at a writable shared cache namespace; use a separate namespace or a
-read-only/isolated CI cache. Remote caching is not implemented in v4.25; the
-cache layout is versioned (`v1/`) so a future remote backend can be added
-without changing local semantics.
+read-only/isolated CI cache. Remote caching is implemented in v4.26 through
+the documented self-hosted reference service; see the remote cache sections
+below for trust, signing and namespace policy.
 
 ### Cache management
 
@@ -673,35 +673,27 @@ Allowed task-cache policy keys in `config`:
 Environment overrides: `NIFT_TASK_CACHE_DIR`, `NIFT_TASK_CACHE_MAX_BYTES`.
 CLI: `--cache-dir`, `--max-bytes`, `--jobs`/`--workers`.
 
-## Remote caching (deferred architecture)
+## Remote caching and distributed execution
 
-Remote/distributed caching is not implemented in v4.25. The local cache was
-designed so a future backend can be added without changing local correctness:
-
-- Manifests and objects are content-addressed and versioned under `v1/`;
-  integrity checks bind object bytes to SHA-256 digests and manifest identity.
-- A remote backend would be a separate transport behind the same
-  lookup/store/manifest operations, never a replacement for local locking or
-  atomic publication.
-- Shared remote caches introduce trust boundaries that local filesystem locks
-  do not solve: transport TLS and authentication, explicit read-only versus
-  read/write policies, namespace/tenant isolation, write credentials withheld
-  from untrusted pull requests, platform/portability restrictions, and
-  rejection of malformed paths or incomplete downloads.
-- Content-addressed integrity is not provenance: a cache must not be treated as
-  proof that a trusted execution produced an artifact. Remote deployments need
-  explicit trust policy for writers and consumers.
-
-Remote caching and distributed execution are therefore deferred until the local
-cache and concurrency foundations have completed independent security and
-cross-platform certification.
+Remote caching and lease-based distributed execution are implemented in v4.26
+through self-hosted, dependency-free reference services (`tools/remote_cache_server.py`
+and `tools/distributed_coordinator.py`) plus the native client. They preserve the
+local cache's content-addressed integrity, locking, atomic publication and
+rollback behaviour. Remote caches introduce transport, credential, signing,
+namespace and writer-trust boundaries; configure scoped read/write grants or
+tokens, HTTPS/proxy support, optional HMAC signing and namespace isolation for
+untrusted pull requests. Content-addressed integrity is not publisher proof;
+remote writers remain a trust decision. See "Remote cache" and "Self-hosted
+distributed execution and cache-miss coordination" below.
 
 ## Limitations and deferred work
 
-- Remote/distributed caching and distributed execution are deferred (not in
-  v4.25). The local cache is versioned for a future backend.
-- Resource declarations are scheduling estimates only; OS-level enforcement is
-  not implemented, and coordination is within one invocation.
+- Remote caching and distributed execution use self-hosted reference services;
+  there is no hosted multi-tenant service, and workers are trusted execution
+  hosts. Coordination is lease-based deduplication, not exactly-once execution
+  during partitions.
+- Resource declarations are scheduling constraints and estimates; OS-enforced
+  memory/CPU limits and cross-process resource coordination are not implemented.
 - Directory mode bits/timestamps, ACLs and extended attributes are not
   preserved by artifact restoration; regular file executable mode bits are.
 - `portable: true` cannot detect absolute paths or machine-specific bytes
@@ -713,14 +705,16 @@ cross-platform certification.
   concurrently mutated by untrusted local processes during the operation.
   Path checks reject ordinary symlink/traversal escapes, not an adversarial
   same-user check-then-use race.
-- Continuous watch mode for tasks, dynamic graph generation and critical-path
-  scheduling are not implemented. Use `nift build --auto` for website watches
-  and native scripts for dynamic workflows.
+- `nift watch` is foreground-only: Linux uses inotify with polling fallback,
+  other platforms poll, and persistent services are reused across watch cycles.
+  A permanent background daemon, event-driven watchers outside Linux and
+  full dynamic JSON-generated graphs beyond `expand`/`splitTests` remain future
+  work. Use `nift build --auto` for website watches.
 - The portable task suite is exercised on Linux, macOS, Windows and FreeBSD in
   CI; platform-specific locking/permission details still depend on the host
-  filesystem and must be validated in that platform's CI matrix. The formal
-  binary/benchmark certification record in this release is Linux x86_64 and
-  Linux i386.
+  filesystem and that platform's CI matrix. Formal release-artifact
+  certification covers Linux x86_64, macOS x86_64/arm64 and Windows x86_64;
+  Linux x86_64 carries the dedicated performance evidence.
 
 ---
 
@@ -1002,11 +996,12 @@ The v4.25 schema (v1 manifests and task state) and key domain remain unchanged f
 
 ## Deferred beyond v4.26
 
-- Distributed task execution across worker machines and cross-machine cache-miss leases (duplicate cold executions are permitted and reported honestly).
-- Permanent background daemon/watch mode and watch-persistent services (foreground watch and per-cycle services are implemented; keeping services alive across watch cycles remains future work).
-- Persistent HTTP connection pooling (requests currently use curl per logical request, mitigated by packed/query batch endpoints), and broader ecosystem-specific framework auto-discovery (explicit `splitTests.items` covers unsupported test frameworks).
-- Hosted Linode cross-machine certification and Windows/macOS/FreeBSD/ARM/32-bit certification remain release-process work.
-- OS-enforced CPU/memory limits (scheduling declarations remain estimates/budgets).
+- Permanent background task daemon and watch mode across separate invocations.
+- Windows persistent services (explicit unsupported diagnostic) and non-Linux event-driven filesystem watchers.
+- Non-Linux filesystem dependency tracing (Linux uses `strace`).
+- OS-enforced CPU/memory limits; scheduling declarations remain budgets/estimates.
+- Richer distributed orchestration and broader ecosystem-specific test-framework discovery beyond automatic CTest/GoogleTest/.NET discovery and explicit `splitTests.items`.
+- Hermetic sandboxing/isolation beyond trusted-worker guidance; separate future campaign.
 
 ---
 
@@ -1022,7 +1017,7 @@ nift watch --roots build test --watch-interval-ms 200 --watch-debounce-ms 100
 nift watch test --project frontend --affected
 ```
 
-`nift watch` runs the requested graph once, snapshots relevant declared inputs, external inputs and configuration/project metadata, then polls (bounded interval) and reruns the requested graph after debounced changes. Added, deleted, renamed and modified matching files are detected by rescanning declared patterns; generated outputs owned by tasks are excluded from the watch set to prevent feedback loops. Configuration changes reload the graph on the next cycle; invalid mid-edit configuration is reported and retried. Outputs/state remain protected by the normal task graph, cache and single-execution locks; cycles never overlap because a rerun begins only after the previous pass finishes. `--watch-max-runs N` bounds runs for tests/automation. Persistent services are restarted per watch cycle in this bounded foreground implementation; keeping services alive across watch cycles and event-driven OS watchers are v4.27 work.
+`nift watch` runs the requested graph once, snapshots relevant declared inputs, external inputs and configuration/project metadata, and reruns the requested graph after debounced changes. Linux watches dynamically added directories with inotify, reconciles queue overflow through full snapshots, and falls back to polling when watch limits are exhausted or `NIFT_WATCH_POLL=1`; other platforms use bounded polling. Added, deleted, renamed and modified matching files are detected; generated outputs owned by tasks are excluded to prevent feedback loops. Configuration changes reload the graph on the next cycle; invalid mid-edit configuration is reported and retried. Outputs/state remain protected by the normal task graph, cache and single-execution locks; cycles never overlap because a rerun begins only after the previous pass finishes. `--watch-max-runs N` bounds runs for tests/automation. Persistent services are reused across watch cycles via fingerprint-keyed generations and restart according to their restart policy.
 
 ## Persistent tasks and managed services
 
@@ -1103,7 +1098,7 @@ Client task graph/fingerprinting/scheduling stay local; cache misses are submitt
 
 ## v4.27 continuation
 
-Remaining work: hosted Linode certification for website/remote/distributed benchmarks, Windows/macOS/FreeBSD/ARM/32-bit certification of the new optional features, event-driven watch backends and watch-persistent services, distributed workspace isolation/source transfer and richer worker capability/resource scheduling, dynamic filesystem dependency tracing beyond Linux strace, precise lockfile slice fingerprints, fingerprint manifests/Merkle acceleration, additional ecosystem adapters, and independent reviews.
+Remaining work: permanent background daemon/watch across invocations, Windows persistent services and non-Linux event-driven watchers, non-Linux filesystem dependency tracing, OS-enforced resource limits, broader ecosystem adapters, fingerprint manifests/Merkle acceleration, persistent HTTPS transport pooling and richer distributed orchestration. These are enhancements beyond the certified v4.26 scope.
 
 
 # v4.26 Round 7–8 extensions
@@ -1112,7 +1107,7 @@ Remaining work: hosted Linode certification for website/remote/distributed bench
 
 `expand.items`, `expand.fromFiles` and `expand.fromJson` generate stable expanded task ids: `task#<slug>` for plain item names and a deterministic suffix hash on slug collisions. `expand.fromJson` reads a JSON array (or an object with an `items` array) of strings or objects (`name`/`id`/`item`/`path`) from a project-relative file (including `${WORKSPACE_ROOT}/...`), records the manifest as an input, and keeps ids deterministic when items are reordered.
 
-`splitTests` is framework-aware sugar over dynamic expansion. Supported frameworks: `pytest`, `jest`, `vitest`, `playwright`, `cargo` (file-based discovery/command defaults) and `ctest`, `gtest`, `dotnet` (require explicit `items`). Options: `framework`, `patterns`, `items`, `command`, `inputs`, `outputs`. Split tasks default to cacheable unless `cache: false` is explicit; a task may use framework defaults with no command/script, otherwise it must declare exactly one of `command`/`script`. Workspace/project split patterns and inputs/outputs are project-prefixed. `expand.items` remains the generic low-level form.
+`splitTests` is framework-aware sugar over dynamic expansion. Supported frameworks: `pytest`, `jest`, `vitest`, `playwright`, `cargo` (file-based discovery/command defaults) and `ctest`, `gtest`, `dotnet` (automatic discovery from build/test metadata, with explicit `items` also accepted). Options: `framework`, `patterns`, `items`, `command`, `inputs`, `outputs`. Split tasks default to cacheable unless `cache: false` is explicit; a task may use framework defaults with no command/script, otherwise it must declare exactly one of `command`/`script`. Workspace/project split patterns and inputs/outputs are project-prefixed. `expand.items` remains the generic low-level form.
 
 ## Dependency modes (`dependencyMode`)
 

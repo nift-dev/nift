@@ -52,7 +52,8 @@ bool glob_char_equal(char a, char b) {
 #endif
 }
 
-bool match_segment(const std::string& pattern, const std::string& text) {
+
+bool match_segment_view(const std::string& pattern, std::string_view text) {
     std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
     while (t < text.size()) {
         if (p < pattern.size() && (pattern[p] == '?' || glob_char_equal(pattern[p], text[t]))) {
@@ -84,20 +85,38 @@ std::vector<std::string> split_segments(const std::string& path) {
     return result;
 }
 
-bool match_segments_rec(const std::vector<std::string>& pat, std::size_t pi,
-                        const std::vector<std::string>& path, std::size_t si) {
-    while (pi < pat.size()) {
+std::vector<std::string_view> string_views(const std::vector<std::string>& values) {
+    std::vector<std::string_view> out;
+    out.reserve(values.size());
+    for (const auto& value : values) out.push_back(value);
+    return out;
+}
+
+bool match_segments_dp(const std::vector<std::string>& pat,
+                       const std::vector<std::string_view>& path,
+                       std::size_t seg_end) {
+    std::vector<char> next(seg_end + 1, 0);
+    std::vector<char> cur(seg_end + 1, 0);
+    next[seg_end] = 1;
+    for (std::size_t pi = pat.size(); pi-- > 0;) {
         if (pat[pi] == "**") {
-            while (pi < pat.size() && pat[pi] == "**") ++pi;
-            if (pi == pat.size()) return true;
-            for (std::size_t k = si; k <= path.size(); ++k)
-                if (match_segments_rec(pat, pi, path, k)) return true;
-            return false;
+            cur[seg_end] = next[seg_end];
+            for (std::size_t si = seg_end; si-- > 0;)
+                cur[si] = static_cast<char>(next[si] || cur[si + 1]);
+        } else {
+            cur[seg_end] = 0;
+            for (std::size_t si = seg_end; si-- > 0;)
+                cur[si] = static_cast<char>(match_segment_view(pat[pi], path[si]) && next[si + 1]);
         }
-        if (si >= path.size() || !match_segment(pat[pi], path[si])) return false;
-        ++pi; ++si;
+        next.swap(cur);
     }
-    return si == path.size();
+    return next[0] != 0;
+}
+
+bool match_segments_strings(const std::vector<std::string>& pat,
+                            const std::vector<std::string>& raw_path) {
+    const auto views = string_views(raw_path);
+    return match_segments_dp(pat, views, views.size());
 }
 
 std::string static_prefix_of(const std::string& pattern) {
@@ -113,11 +132,9 @@ std::string static_prefix_of(const std::string& pattern) {
 
 bool match_pattern_with_ancestors(const std::string& pattern, const std::string& path) {
     const auto pat = split_segments(pattern);
-    const auto segments = split_segments(path);
-    if (match_segments_rec(pat, 0, segments, 0)) return true;
-    for (std::size_t i = 1; i < segments.size(); ++i) {
-        std::vector<std::string> prefix(segments.begin(), segments.begin() + static_cast<long>(i));
-        if (match_segments_rec(pat, 0, prefix, 0)) return true;
+    const auto segments = string_views(split_segments(path));
+    for (std::size_t end = 1; end <= segments.size(); ++end) {
+        if (match_segments_dp(pat, segments, end)) return true;
     }
     return false;
 }
@@ -416,7 +433,7 @@ bool collect_input_pattern(const fs::path& root, const std::string& pattern,
                 it.disable_recursion_pending();
             continue;
         }
-        if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
+        if (!match_segments_strings(pat_segments, split_segments(relative))) continue;
         if (is_restore_temp_path(it->path()) && !fs::is_directory(entry_status)) continue;
         add_input_entry(root, it->path(), relative, entries, error, failed, hash_cache);
         if (failed) break;
@@ -594,7 +611,10 @@ bool pattern_has_wildcard(const std::string& pattern) {
 }
 
 bool match_relative_pattern(const std::string& pattern, const std::string& path) {
-    return match_segments_rec(split_segments(pattern), 0, split_segments(path), 0);
+    const auto pat = split_segments(pattern);
+    const auto raw_path = split_segments(path);
+    const auto views = string_views(raw_path);
+    return match_segments_dp(pat, views, views.size());
 }
 
 bool path_is_excluded(const std::vector<std::string>& patterns, const std::string& path) {
@@ -625,41 +645,6 @@ bool input_paths_for_task(const std::vector<std::string>& patterns, const std::s
 
 namespace {
 
-bool match_segment_view(const std::string& pattern, std::string_view text) {
-    std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
-    while (t < text.size()) {
-        if (p < pattern.size() && (pattern[p] == '?' || glob_char_equal(pattern[p], text[t]))) {
-            ++p; ++t;
-        } else if (p < pattern.size() && pattern[p] == '*') {
-            star = p++;
-            mark = t;
-        } else if (star != std::string::npos) {
-            p = star + 1;
-            t = ++mark;
-        } else {
-            return false;
-        }
-    }
-    while (p < pattern.size() && pattern[p] == '*') ++p;
-    return p == pattern.size();
-}
-
-bool match_segments_view(const std::vector<std::string>& pat, std::size_t pi,
-                         const std::vector<std::string_view>& path, std::size_t si,
-                         std::size_t seg_end) {
-    while (pi < pat.size()) {
-        if (pat[pi] == "**") {
-            while (pi < pat.size() && pat[pi] == "**") ++pi;
-            if (pi == pat.size()) return true;
-            for (std::size_t k = si; k <= seg_end; ++k)
-                if (match_segments_view(pat, pi, path, k, seg_end)) return true;
-            return false;
-        }
-        if (si >= seg_end || !match_segment_view(pat[pi], path[si])) return false;
-        ++pi; ++si;
-    }
-    return si == seg_end;
-}
 
 void split_path_views(std::string_view path, std::vector<std::string_view>& out) {
     out.clear();
@@ -704,7 +689,7 @@ struct OutputPatternPolicy {
         for (const auto& pattern : exclusions) {
             if (!split) { split_path_views(path, scratch); split = true; }
             for (std::size_t end = 1; end <= scratch.size(); ++end) {
-                if (match_segments_view(pattern.segments, 0, scratch, 0, end)) return false;
+                if (match_segments_dp(pattern.segments, scratch, end)) return false;
             }
         }
         for (const auto& pattern : inclusions) {
@@ -715,7 +700,7 @@ struct OutputPatternPolicy {
                     path[pattern.literal.size()] == '/') return true;
             } else {
                 if (!split) { split_path_views(path, scratch); split = true; }
-                if (match_segments_view(pattern.segments, 0, scratch, 0, scratch.size())) return true;
+                if (match_segments_dp(pattern.segments, scratch, scratch.size())) return true;
             }
         }
         return false;
@@ -1089,7 +1074,7 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
                 }
                 if (path_is_within(it->path(), excluded_cache_root)) continue;
                 if (path_is_excluded(task.outputs, relative)) continue;
-                if (!match_segments_rec(pat_segments, 0, split_segments(relative), 0)) continue;
+                if (!match_segments_strings(pat_segments, split_segments(relative))) continue;
                 const auto result = add_entry(it->path(), relative);
                 if (result != SnapshotStatus::Ok) return result;
             }
@@ -1099,7 +1084,7 @@ SnapshotStatus collect_outputs(const fs::path& root, const TaskDefinition& task,
             }
         } else {
             const std::string relative = base.lexically_relative(root).generic_string();
-            if (match_segments_rec(split_segments(pattern), 0, split_segments(relative), 0)) {
+            if (match_segments_strings(split_segments(pattern), split_segments(relative))) {
                 const auto result = add_entry(base, relative);
                 if (result != SnapshotStatus::Ok) return result;
             }

@@ -637,24 +637,32 @@ bool parse_string_table(const json::Document* table, const std::string& label,
 
 bool expand_pattern_sets(std::map<std::string, std::vector<std::string>>& sets,
                                 const std::string& label, std::string& error) {
+    std::map<std::string, std::vector<std::string>> memo;
+    std::map<std::string, int> state;
     auto expand_one = [&](const std::string& name, std::vector<std::string>& out,
-                          std::set<std::string>& stack, auto& self) -> bool {
-        if (!stack.insert(name).second) {
-            error = label + " contains a cyclic reference involving '" + name + "'";
-            return false;
+                          auto& self) -> bool {
+        const auto known = state.find(name);
+        if (known != state.end()) {
+            if (known->second == 1) {
+                error = label + " contains a cyclic reference involving '" + name + "'";
+                return false;
+            }
+            out = memo.at(name);
+            return true;
         }
         auto found = sets.find(name);
         if (found == sets.end()) {
             error = label + " references unknown set '" + name + "'";
             return false;
         }
+        state[name] = 1;
         std::vector<std::string> result;
         std::unordered_set<std::string> seen_values;
         for (const auto& item : found->second) {
             if (item.size() > 1 && item.front() == '@') {
                 const std::string ref = item.substr(1);
                 std::vector<std::string> nested;
-                if (!self(ref, nested, stack, self)) return false;
+                if (!self(ref, nested, self)) return false;
                 for (const auto& nested_item : nested)
                     if (seen_values.insert(nested_item).second)
                         result.push_back(nested_item);
@@ -662,15 +670,15 @@ bool expand_pattern_sets(std::map<std::string, std::vector<std::string>>& sets,
                 result.push_back(item);
             }
         }
-        stack.erase(name);
+        state[name] = 2;
+        memo[name] = result;
         out = std::move(result);
         return true;
     };
     std::map<std::string, std::vector<std::string>> expanded;
     for (const auto& entry : sets) {
         std::vector<std::string> values;
-        std::set<std::string> stack;
-        if (!expand_one(entry.first, values, stack, expand_one)) return false;
+        if (!expand_one(entry.first, values, expand_one)) return false;
         expanded[entry.first] = std::move(values);
     }
     sets = std::move(expanded);

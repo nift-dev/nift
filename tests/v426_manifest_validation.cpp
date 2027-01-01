@@ -174,16 +174,115 @@ bool ref_validate_manifest(const TaskDefinition& task, const CacheManifest& mani
     return true;
 }
 
-bool ref_output_policy_matches(const std::vector<std::string>& patterns, const std::string& path) {
-    return ref_output_allowed(patterns, path);
-}
-
 int failures = 0;
 void check(bool ok, const std::string& message) {
     if (ok) return;
     std::cerr << "FAIL: " << message << "\n";
     ++failures;
 }
+
+bool ref_glob_segment(const std::string& pattern, const std::string& text) {
+    std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
+    while (t < text.size()) {
+        if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == text[t])) {
+            ++p; ++t;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++; mark = t;
+        } else if (star != std::string::npos) {
+            p = star + 1; t = ++mark;
+        } else return false;
+    }
+    while (p < pattern.size() && pattern[p] == '*') ++p;
+    return p == pattern.size();
+}
+
+std::vector<std::string> ref_split(const std::string& path) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string::npos ? path.size() : slash;
+        if (end > start) out.push_back(path.substr(start, end - start));
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return out;
+}
+
+bool ref_glob_rec(const std::vector<std::string>& pat, std::size_t pi,
+                  const std::vector<std::string>& path, std::size_t si) {
+    while (pi < pat.size()) {
+        if (pat[pi] == "**") {
+            while (pi < pat.size() && pat[pi] == "**") ++pi;
+            if (pi == pat.size()) return true;
+            for (std::size_t k = si; k <= path.size(); ++k)
+                if (ref_glob_rec(pat, pi, path, k)) return true;
+            return false;
+        }
+        if (si >= path.size() || !ref_glob_segment(pat[pi], path[si])) return false;
+        ++pi; ++si;
+    }
+    return si == path.size();
+}
+
+bool ref_glob_relative(const std::string& pattern, const std::string& path) {
+    return ref_glob_rec(ref_split(pattern), 0, ref_split(path), 0);
+}
+
+bool ref_glob_ancestors(const std::string& pattern, const std::string& path) {
+    const auto pat = ref_split(pattern);
+    const auto seg = ref_split(path);
+    for (std::size_t end = 1; end <= seg.size(); ++end) {
+        std::vector<std::string> prefix(seg.begin(), seg.begin() + static_cast<long>(end));
+        if (ref_glob_rec(pat, 0, prefix, 0)) return true;
+    }
+    return false;
+}
+
+void run_glob_differential() {
+    std::mt19937 rng(77123);
+    const std::vector<std::string> seg_pool = {"*", "?", "**", "src", "a", "b", "x*", "*y", "s?c", "a-b", "file.txt"};
+    for (int i = 0; i < 5000; ++i) {
+        const std::size_t pn = 1 + rng() % 6;
+        std::vector<std::string> pat_segments;
+        std::vector<std::string> path_segments;
+        for (std::size_t j = 0; j < pn; ++j) pat_segments.push_back(seg_pool[rng() % seg_pool.size()]);
+        const std::size_t sn = 1 + rng() % 6;
+        for (std::size_t j = 0; j < sn; ++j) path_segments.push_back(seg_pool[rng() % seg_pool.size()]);
+        auto join = [](const std::vector<std::string>& parts) {
+            std::string out;
+            for (std::size_t j = 0; j < parts.size(); ++j) { if (j) out.push_back('/'); out += parts[j]; }
+            return out;
+        };
+        const std::string pattern = join(pat_segments);
+        const std::string path = join(path_segments);
+        const bool old_rel = ref_glob_relative(pattern, path);
+        const bool new_rel = match_relative_pattern(pattern, path);
+        if (old_rel != new_rel) {
+            std::cerr << "FAIL: glob mismatch pattern=" << pattern << " path=" << path
+                      << " old=" << old_rel << " new=" << new_rel << "\n";
+            ++failures; return;
+        }
+        const std::vector<std::string> exclusion_patterns = {"!" + pattern};
+        const bool old_ex = ref_glob_ancestors(pattern, path);
+        const bool new_ex = path_is_excluded(exclusion_patterns, path);
+        if (old_ex != new_ex) {
+            std::cerr << "FAIL: exclusion glob mismatch pattern=" << pattern << " path=" << path
+                      << " old=" << old_ex << " new=" << new_ex << "\n";
+            ++failures; return;
+        }
+    }
+    const std::string adversarial_pattern = "**/src/**/src/**/src/**/missing.txt";
+    std::string deep_path;
+    for (int i = 0; i < 40; ++i) deep_path += (i ? "/src" : "src");
+    deep_path += "/file.txt";
+    check(!match_relative_pattern(adversarial_pattern, deep_path), "adversarial recursive glob matched");
+}
+
+bool ref_output_policy_matches(const std::vector<std::string>& patterns, const std::string& path) {
+    return ref_output_allowed(patterns, path);
+}
+
 
 OutputEntry entry(const std::string& path, const std::string& type = "file",
                   const std::string& link = {}, bool link_dir = false) {
@@ -617,6 +716,7 @@ int main(int argc, char** argv) {
     if (self_test) {
         run_expected_cases();
         run_policy_differential();
+        run_glob_differential();
         run_random_differential();
         if (failures) {
             std::cerr << "v426 manifest validation: " << failures << " failure(s)\n";

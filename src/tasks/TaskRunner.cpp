@@ -1943,10 +1943,22 @@ std::string lockfile_slice_digest(const fs::path& root, const Config& config,
         if (nift_json::parse(lock_text, document, error) && document.is_object() &&
             document.has("packages") && document["packages"].is_object() && !project_path.empty()) {
             const auto& packages = document["packages"].object;
+            std::unordered_map<std::string, const json::Document*> package_index;
+            package_index.reserve(packages.size());
+            std::unordered_map<std::string, std::string> node_modules_suffix_index;
+            node_modules_suffix_index.reserve(packages.size());
+            for (const auto& entry : packages) {
+                package_index.emplace(entry.first, &entry.second);
+                std::size_t position = 0;
+                while ((position = entry.first.find("/node_modules/", position)) !=
+                       std::string::npos) {
+                    node_modules_suffix_index.emplace(entry.first.substr(position), entry.first);
+                    ++position;
+                }
+            }
             auto find_package = [&](const std::string& key) -> const json::Document* {
-                for (const auto& entry : packages)
-                    if (entry.first == key) return &entry.second;
-                return nullptr;
+                const auto found = package_index.find(key);
+                return found == package_index.end() ? nullptr : found->second;
             };
             if (find_package(project_path) != nullptr) {
                 std::map<std::string, std::string> selected;
@@ -1986,17 +1998,15 @@ std::string lockfile_slice_digest(const fs::path& root, const Config& config,
                         candidates.push_back("node_modules/" + name);
                         std::string found_key;
                         for (const auto& candidate : candidates)
-                            if (find_package(candidate) != nullptr) { found_key = candidate; break; }
-                        if (found_key.empty()) {
-                            for (const auto& candidate : packages) {
-                                const std::string suffix = "/node_modules/" + name;
-                                if (candidate.first.size() > suffix.size() &&
-                                    candidate.first.compare(candidate.first.size() - suffix.size(),
-                                                            suffix.size(), suffix) == 0) {
-                                    found_key = candidate.first;
-                                    break;
-                                }
+                            if (package_index.find(candidate) != package_index.end()) {
+                                found_key = candidate;
+                                break;
                             }
+                        if (found_key.empty()) {
+                            const auto suffix_found =
+                                node_modules_suffix_index.find("/node_modules/" + name);
+                            if (suffix_found != node_modules_suffix_index.end())
+                                found_key = suffix_found->second;
                         }
                         if (!found_key.empty()) pending_packages.push_back(found_key);
                     }
@@ -3988,6 +3998,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                 std::string download_error;
                 std::uint64_t downloaded_total = 0;
                 std::vector<std::pair<std::string, std::uint64_t>> missing_objects;
+                std::unordered_map<std::string, std::uint64_t> missing_object_sizes;
+                missing_object_sizes.reserve(remote_manifest.outputs.size());
                 for (const auto& entry : remote_manifest.outputs) {
                     if (entry.type != "file") continue;
                     if (runtime_.local_write) {
@@ -3995,12 +4007,20 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                         if (cache_.verify_object(entry.sha256, entry.size, nullptr, object_error))
                             continue;
                     }
-                    bool already = false;
-                    for (const auto& item : missing_objects)
-                        if (item.first == entry.sha256) { already = true; break; }
-                    if (!already) missing_objects.emplace_back(entry.sha256, entry.size);
+                    const auto known = missing_object_sizes.find(entry.sha256);
+                    if (known != missing_object_sizes.end()) {
+                        if (known->second != entry.size) {
+                            download_ok = false;
+                            download_error = "remote cache manifest lists conflicting sizes for object " +
+                                             entry.sha256;
+                            break;
+                        }
+                        continue;
+                    }
+                    missing_object_sizes.emplace(entry.sha256, entry.size);
+                    missing_objects.emplace_back(entry.sha256, entry.size);
                 }
-                if (!missing_objects.empty()) {
+                if (download_ok && !missing_objects.empty()) {
                     if (!remote_->get_objects_pack_to_cache(missing_objects, *restore_cache,
                                                             download_error, &downloaded_total))
                         download_ok = false;
@@ -5582,47 +5602,237 @@ std::set<std::string> compute_affected_set(const Config& config,
     std::set<std::string> affected;
     if (changed_files.empty()) return affected;
     std::vector<std::string> all_roots;
+    all_roots.reserve(config.tasks.size());
     for (const auto& entry : config.tasks) all_roots.push_back(entry.first);
     if (all_roots.empty()) return affected;
     GraphResult all_graph = build_graph(config, all_roots, {});
+
+    std::unordered_set<std::string> global_paths;
+    global_paths.reserve(16 + config.workspace_projects.size() * 2);
+    for (const char* name : {".nift/config.json", "package.json", "pnpm-workspace.yaml",
+                             "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
+                             "bun.lock", "bun.lockb"})
+        global_paths.insert(name);
+    for (const auto& project : config.workspace_projects) {
+        if (!project.metadata_file.empty()) global_paths.insert(project.metadata_file);
+        global_paths.insert(project.path + "/package.json");
+    }
+
+    auto pattern_prefix = [](const std::string& raw) {
+        std::string body = pattern_is_exclusion(raw) ? pattern_body(raw) : raw;
+        std::string prefix;
+        std::size_t begin = 0;
+        while (begin <= body.size()) {
+            const std::size_t slash = body.find('/', begin);
+            const std::size_t stop = slash == std::string::npos ? body.size() : slash;
+            const std::string segment = body.substr(begin, stop - begin);
+            if (segment.find('*') != std::string::npos || segment.find('?') != std::string::npos)
+                break;
+            if (!prefix.empty()) prefix.push_back('/');
+            prefix += segment;
+            if (slash == std::string::npos) break;
+            begin = slash + 1;
+        }
+        return prefix;
+    };
+
+    struct InputGroup {
+        const TaskDefinition* rep = nullptr;
+        std::vector<std::string> tasks;
+    };
+    struct OutputGroup {
+        const TaskDefinition* rep = nullptr;
+        std::vector<std::string> tasks;
+    };
+    std::vector<InputGroup> input_groups;
+    std::vector<OutputGroup> output_groups;
+    std::unordered_map<std::string, std::size_t> input_group_keys;
+    std::unordered_map<std::string, std::size_t> output_group_keys;
+    std::unordered_map<std::string, std::vector<std::size_t>> input_prefix_index;
+    std::unordered_map<std::string, std::vector<std::size_t>> exclusion_prefix_index;
+    std::unordered_map<std::string, std::vector<std::size_t>> output_prefix_index;
+    std::vector<std::size_t> input_global_groups;
+    std::vector<std::size_t> exclusion_global_groups;
+    std::vector<std::size_t> output_global_groups;
+    for (const auto& entry : config.tasks) {
+        const auto& task = entry.second;
+        std::string key;
+        for (const auto& item : task.inputs) { key += item; key.push_back('\x1f'); }
+        key.push_back('\x1e');
+        for (const auto& item : task.lockfile_inputs) { key += item; key.push_back('\x1f'); }
+        key.push_back('\x1e');
+        key += task.project_path;
+        key.push_back('\x1e');
+        key += task.inputs.empty() ? "1" : "0";
+        auto found_group = input_group_keys.find(key);
+        std::size_t input_group = 0;
+        if (found_group == input_group_keys.end()) {
+            input_group = input_groups.size();
+            input_group_keys.emplace(std::move(key), input_group);
+            input_groups.push_back(InputGroup{&task, {}});
+            if (task.inputs.empty()) {
+                if (task.project_path.empty()) input_global_groups.push_back(input_group);
+                else {
+                    const auto& bucket = input_prefix_index[task.project_path];
+                    (void)bucket;
+                    input_prefix_index[task.project_path].push_back(input_group);
+                }
+            } else {
+                bool has_positive = false;
+                for (const auto& pattern : task.inputs) {
+                    if (pattern_is_exclusion(pattern)) {
+                        const std::string prefix = pattern_prefix(pattern);
+                        if (prefix.empty()) exclusion_global_groups.push_back(input_group);
+                        else exclusion_prefix_index[prefix].push_back(input_group);
+                        continue;
+                    }
+                    has_positive = true;
+                    const std::string prefix = pattern_prefix(pattern);
+                    if (prefix.empty()) input_global_groups.push_back(input_group);
+                    else input_prefix_index[prefix].push_back(input_group);
+                }
+                // A task with only exclusions matches no positive files; keep it
+                // out of the matching index while still indexing exclusions.
+                (void)has_positive;
+            }
+            for (const auto& lock : task.lockfile_inputs)
+                input_prefix_index[lock].push_back(input_group);
+        } else {
+            input_group = found_group->second;
+        }
+        input_groups[input_group].tasks.push_back(entry.first);
+
+        std::string out_key;
+        for (const auto& item : task.outputs) { out_key += item; out_key.push_back('\x1f'); }
+        auto found_out = output_group_keys.find(out_key);
+        std::size_t out_group = 0;
+        if (found_out == output_group_keys.end()) {
+            out_group = output_groups.size();
+            output_group_keys.emplace(std::move(out_key), out_group);
+            output_groups.push_back(OutputGroup{&task, {}});
+            bool has_positive = false;
+            for (const auto& pattern : task.outputs) {
+                if (pattern_is_exclusion(pattern)) continue;
+                has_positive = true;
+                const std::string prefix = pattern_prefix(pattern);
+                if (prefix.empty()) output_global_groups.push_back(out_group);
+                else output_prefix_index[prefix].push_back(out_group);
+            }
+            (void)has_positive;
+        } else {
+            out_group = found_out->second;
+        }
+        output_groups[out_group].tasks.push_back(entry.first);
+    }
+
+    std::unordered_map<std::string, std::vector<std::string>> tasks_by_project;
+    for (const auto& entry : config.tasks)
+        if (!entry.second.project_id.empty())
+            tasks_by_project[entry.second.project_id].push_back(entry.first);
+    struct ProjectPathEntry { std::size_t order; std::string id; };
+    std::unordered_map<std::string, std::vector<ProjectPathEntry>> projects_by_path;
+    for (std::size_t i = 0; i < config.workspace_projects.size(); ++i) {
+        const auto& project = config.workspace_projects[i];
+        projects_by_path[project.path].push_back(ProjectPathEntry{i, project.id});
+    }
+
+    auto add_prefix_candidates = [](const std::string& changed,
+                                    const std::unordered_map<std::string, std::vector<std::size_t>>& index,
+                                    const std::vector<std::size_t>& globals,
+                                    std::vector<std::size_t>& candidates) {
+        candidates = globals;
+        std::size_t end = changed.size();
+        for (;;) {
+            const auto found = index.find(changed.substr(0, end));
+            if (found != index.end())
+                candidates.insert(candidates.end(), found->second.begin(), found->second.end());
+            if (end == 0) break;
+            const std::size_t slash = changed.rfind('/', end - 1);
+            if (slash == std::string::npos) {
+                end = 0;
+            } else {
+                end = slash;
+            }
+        }
+    };
+
+    std::vector<int> input_group_mark(input_groups.size(), 0);
+    std::vector<int> exclusion_group_mark(input_groups.size(), 0);
+    std::vector<int> output_group_mark(output_groups.size(), 0);
+    int generation = 0;
+    std::vector<std::size_t> candidates;
+    std::vector<std::size_t> exclusion_candidates;
+    std::vector<std::size_t> output_candidates;
     bool global_all = false;
     for (const auto& changed : changed_files) {
-        if (changed_file_is_workspace_global(config, changed)) {
+        if (global_paths.find(changed) != global_paths.end()) {
             global_all = true;
             break;
         }
-        // Nift/Git private metadata other than the explicitly handled config
-        // files (task state, caches, locks) must never affect task planning.
         if (is_private_task_path(changed)) continue;
+        ++generation;
+        add_prefix_candidates(changed, input_prefix_index, input_global_groups, candidates);
         bool matched_any = false;
         bool explicitly_excluded = false;
         bool declared_output = false;
-        for (const auto& entry : config.tasks) {
-            if (task_matches_changed_file(entry.second, changed)) {
-                affected.insert(entry.first);
+        for (const auto id : candidates) {
+            if (input_group_mark[id] == generation) continue;
+            input_group_mark[id] = generation;
+            const auto& group = input_groups[id];
+            if (task_matches_changed_file(*group.rep, changed)) {
+                for (const auto& name : group.tasks) affected.insert(name);
                 matched_any = true;
             }
-            if (path_is_excluded(entry.second.inputs, changed)) explicitly_excluded = true;
-            if (output_path_allowed(entry.second.outputs, changed)) declared_output = true;
+        }
+        add_prefix_candidates(changed, exclusion_prefix_index, exclusion_global_groups,
+                              exclusion_candidates);
+        for (const auto id : exclusion_candidates) {
+            if (exclusion_group_mark[id] == generation) continue;
+            exclusion_group_mark[id] = generation;
+            if (path_is_excluded(input_groups[id].rep->inputs, changed)) {
+                explicitly_excluded = true;
+                break;
+            }
         }
         if (matched_any) continue;
-        if (explicitly_excluded || declared_output) continue;
+        if (explicitly_excluded) continue;
+        add_prefix_candidates(changed, output_prefix_index, output_global_groups,
+                              output_candidates);
+        for (const auto id : output_candidates) {
+            if (output_group_mark[id] == generation) continue;
+            output_group_mark[id] = generation;
+            if (output_path_allowed(output_groups[id].rep->outputs, changed)) {
+                declared_output = true;
+                break;
+            }
+        }
+        if (declared_output) continue;
         bool owned_by_project = false;
         if (config.workspace.enabled) {
-            for (const auto& project : config.workspace_projects) {
-                if (changed == project.path || changed.rfind(project.path + "/", 0) == 0) {
-                    owned_by_project = true;
-                    for (const auto& entry : config.tasks) {
-                        if (entry.second.project_id == project.id) affected.insert(entry.first);
-                    }
-                    break;
+            const ProjectPathEntry* owner = nullptr;
+            std::size_t end = changed.size();
+            for (;;) {
+                const auto found = projects_by_path.find(changed.substr(0, end));
+                if (found != projects_by_path.end()) {
+                    for (const auto& entry : found->second)
+                        if (owner == nullptr || entry.order < owner->order) owner = &entry;
                 }
+                if (end == 0) break;
+                const std::size_t slash = changed.rfind('/', end - 1);
+                end = slash == std::string::npos ? 0 : slash;
+            }
+            if (owner != nullptr) {
+                owned_by_project = true;
+                const auto found = tasks_by_project.find(owner->id);
+                if (found != tasks_by_project.end())
+                    for (const auto& name : found->second) affected.insert(name);
             }
         }
         if (!owned_by_project) {
             global_all = true;
             break;
         }
+        if (affected.size() == config.tasks.size()) break;
     }
     if (global_all) {
         for (const auto& entry : config.tasks) affected.insert(entry.first);
@@ -6661,6 +6871,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     std::deque<int> work_queue;
     std::deque<int> completion_queue;
     std::vector<int> ready_queue;
+    std::vector<int> blocked_queue;
     int running = 0;
     int used_cpu = 0;
     long long used_memory = 0;
@@ -6800,9 +7011,11 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
 
     for (;;) {
         std::unique_lock<std::mutex> lock(mutex);
+        bool resources_changed = false;
         while (!completion_queue.empty()) {
             const int idx = completion_queue.front();
             completion_queue.pop_front();
+            resources_changed = true;
             auto& rt = runtime[static_cast<std::size_t>(idx)];
             const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
             rt.state = 3;
@@ -6838,6 +7051,11 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 if (options.fail_fast) fail_fast_stop = true;
                 block_dependents(idx, rt.report.status);
             }
+        }
+        if (resources_changed && !blocked_queue.empty()) {
+            ready_queue.insert(ready_queue.end(), blocked_queue.begin(), blocked_queue.end());
+            blocked_queue.clear();
+            std::make_heap(ready_queue.begin(), ready_queue.end(), ready_less);
         }
         if (build_cancel::requested()) cancelled_state = true;
 
@@ -6883,7 +7101,9 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                     if (named_ok) { chosen = idx; break; }
                     deferred.push_back(idx);
                 }
-                for (int idx : deferred) push_ready(idx);
+                if (!deferred.empty()) {
+                    blocked_queue.insert(blocked_queue.end(), deferred.begin(), deferred.end());
+                }
                 if (chosen < 0) break;
                 const int idx = chosen;
                 auto& rt = runtime[static_cast<std::size_t>(idx)];
@@ -6927,7 +7147,7 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 continue;
             }
         }
-        cv.wait_for(lock, std::chrono::milliseconds(10));
+        cv.wait_for(lock, std::chrono::milliseconds(25));
     }
 
     {
@@ -7789,6 +8009,10 @@ int run_projects_command(int argc, char** argv) {
         for (const auto& entry : config.tasks) view.tasks.push_back(entry.first);
         views.push_back(view);
     } else {
+        std::unordered_map<std::string, std::vector<std::string>> tasks_by_project;
+        for (const auto& entry : config.tasks)
+            if (!entry.second.project_id.empty())
+                tasks_by_project[entry.second.project_id].push_back(entry.first);
         for (const auto& project : config.workspace_projects) {
             ProjectView view;
             view.id = project.id;
@@ -7797,16 +8021,20 @@ int run_projects_command(int argc, char** argv) {
             view.tags = project.tags;
             view.dependencies = project.dependency_ids;
             view.metadata_file = project.metadata_file;
-            for (const auto& entry : config.tasks)
-                if (entry.second.project_id == project.id) view.tasks.push_back(entry.first);
-            views.push_back(view);
+            const auto found_tasks = tasks_by_project.find(project.id);
+            if (found_tasks != tasks_by_project.end()) view.tasks = found_tasks->second;
+            views.push_back(std::move(view));
+        }
+        std::unordered_map<std::string, std::vector<std::string>> dependants_by_project;
+        for (const auto& other : views) {
+            std::unordered_set<std::string> seen_dependencies;
+            for (const auto& dep : other.dependencies)
+                if (seen_dependencies.insert(dep).second)
+                    dependants_by_project[dep].push_back(other.id);
         }
         for (auto& view : views) {
-            for (const auto& other : views) {
-                if (std::find(other.dependencies.begin(), other.dependencies.end(), view.id) !=
-                    other.dependencies.end())
-                    view.dependants.push_back(other.id);
-            }
+            const auto found = dependants_by_project.find(view.id);
+            if (found != dependants_by_project.end()) view.dependants = found->second;
         }
     }
     auto selected_by_filter = [&](const ProjectView& view) {
