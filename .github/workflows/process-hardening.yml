@@ -51,6 +51,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: make -j2 test-process-hardening
+      - name: Windows persistent-service supported boundary diagnostic
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: python tests/windows_persistent_service_diagnostic.py --nift ./nift.exe --require-windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
