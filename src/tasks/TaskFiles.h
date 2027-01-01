@@ -64,6 +64,10 @@ bool outputs_match_state(const std::filesystem::path& root,
 void refresh_output_signatures(const std::filesystem::path& root,
                                std::vector<OutputEntry>& outputs);
 
+bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
+                                        const std::vector<OutputEntry>& outputs,
+                                        std::string& error);
+
 bool validate_manifest_outputs(const TaskDefinition& task, const CacheManifest& manifest,
                                std::string& error);
 

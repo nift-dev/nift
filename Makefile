@@ -3256,9 +3256,18 @@ test-v425-task-runner: test-v425-task-runner-crossplatform
 test-v425-task-runner-crossplatform: $(TARGET)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v425_task_runner_crossplatform.py
 
+V426_MANIFEST_VALIDATION := $(TEST_DIR)/nift-v426-manifest-validation$(EXEEXT)
+$(V426_MANIFEST_VALIDATION): tests/v426_manifest_validation.cpp $(filter-out src/nift.o src/CLI.o,$(CLI_OBJECTS)) $(LIBFFI_A)
+	@bash scripts/build/check-config.sh --sets $(TEST_DIR) $(filter %.o,$^)
+	@mkdir -p "$(TEST_DIR)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/v426_manifest_validation.cpp $(filter-out src/nift.o src/CLI.o,$(CLI_OBJECTS)) $(LDFLAGS) $(LDLIBS) -o "$@"
+.PHONY: test-v426-manifest-validation
+test-v426-manifest-validation: $(V426_MANIFEST_VALIDATION)
+	"$(V426_MANIFEST_VALIDATION)" --self-test
 .PHONY: test-v426-task-runner
-test-v426-task-runner: $(TARGET)
+test-v426-task-runner: $(TARGET) $(V426_MANIFEST_VALIDATION)
 	NIFT_BIN="$(CURDIR)/$(TARGET)" "$(PYTHON)" tests/v426_task_runner.py
+	"$(V426_MANIFEST_VALIDATION)" --self-test
 
 V426_FILESYSTEM_TEST := $(TEST_DIR)/nift-v426-filesystem$(EXEEXT)
 $(V426_FILESYSTEM_TEST): src/FileSystem.cpp tests/v426_filesystem_correctness.cpp

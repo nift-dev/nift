@@ -2,6 +2,7 @@
 #include "Types.h"
 
 #include <cctype>
+#include <unordered_set>
 
 namespace nift::tasks {
 
@@ -89,6 +90,7 @@ bool parse_pattern_list(const json::Document& d, const std::string& context,
     std::vector<std::string> raw;
     if (!read_string_array(d, context, key, raw, error)) return false;
     out.clear();
+    std::unordered_set<std::string> seen_patterns;
     auto append_pattern = [&](const std::string& item, bool allow_reference, bool allow_exclusion) -> bool {
         if (item.empty() || contains_nul(item)) {
             error = context + " '" + key + "' entries must be non-empty strings";
@@ -100,7 +102,7 @@ bool parse_pattern_list(const json::Document& d, const std::string& context,
                 error = context + " '" + key + "' has an invalid set reference '" + item + "'";
                 return false;
             }
-            if (std::find(out.begin(), out.end(), item) == out.end()) out.push_back(item);
+            if (seen_patterns.insert(item).second) out.push_back(item);
             return true;
         }
         bool excluded = false;
@@ -128,8 +130,7 @@ bool parse_pattern_list(const json::Document& d, const std::string& context,
             return false;
         }
         const std::string stored = (excluded ? "!" : "") + normalized;
-        if (std::find(out.begin(), out.end(), stored) == out.end())
-            out.push_back(stored);
+        if (seen_patterns.insert(stored).second) out.push_back(stored);
         return true;
     };
     for (const auto& item : raw)
@@ -454,6 +455,7 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
         if (!read_string_array(value, context, "lockfileInputs", raw_lockfiles, error))
             return false;
         task.lockfile_inputs.clear();
+        std::unordered_set<std::string> seen_lockfiles;
         for (const auto& item : raw_lockfiles) {
             std::string normalized;
             if (!normalize_relative_pattern(item, normalized) || is_private_task_path(normalized)) {
@@ -461,9 +463,8 @@ bool parse_task_definition(const std::string& name, const json::Document& value,
                         "' must be a relative path within the project";
                 return false;
             }
-            if (std::find(task.lockfile_inputs.begin(), task.lockfile_inputs.end(), normalized) ==
-                task.lockfile_inputs.end())
-                task.lockfile_inputs.push_back(normalized);
+            if (seen_lockfiles.insert(normalized).second)
+                task.lockfile_inputs.push_back(std::move(normalized));
         }
     }
     if (value.has("priority")) {
@@ -648,15 +649,16 @@ bool expand_pattern_sets(std::map<std::string, std::vector<std::string>>& sets,
             return false;
         }
         std::vector<std::string> result;
+        std::unordered_set<std::string> seen_values;
         for (const auto& item : found->second) {
             if (item.size() > 1 && item.front() == '@') {
                 const std::string ref = item.substr(1);
                 std::vector<std::string> nested;
                 if (!self(ref, nested, stack, self)) return false;
                 for (const auto& nested_item : nested)
-                    if (std::find(result.begin(), result.end(), nested_item) == result.end())
+                    if (seen_values.insert(nested_item).second)
                         result.push_back(nested_item);
-            } else if (std::find(result.begin(), result.end(), item) == result.end()) {
+            } else if (seen_values.insert(item).second) {
                 result.push_back(item);
             }
         }
@@ -683,6 +685,7 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
                        const std::string& key, bool outputs) -> bool {
         if (patterns.empty()) return true;
         std::vector<std::string> result;
+        std::unordered_set<std::string> seen_result;
         for (const auto& item : patterns) {
             if (item.size() > 1 && item.front() == '@') {
                 const auto& sets = outputs ? output_sets : input_sets;
@@ -693,10 +696,10 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
                     return false;
                 }
                 for (const auto& pattern : found->second) {
-                    if (std::find(result.begin(), result.end(), pattern) == result.end())
+                    if (seen_result.insert(pattern).second)
                         result.push_back(pattern);
                 }
-            } else if (std::find(result.begin(), result.end(), item) == result.end()) {
+            } else if (seen_result.insert(item).second) {
                 result.push_back(item);
             }
         }
@@ -707,6 +710,7 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
                         const std::string& key, bool outputs) -> bool {
         if (patterns.empty()) return true;
         std::vector<std::string> normalized_patterns;
+        std::unordered_set<std::string> seen_normalized;
         for (const auto& item : patterns) {
             const bool excluded = !item.empty() && item.front() == '!';
             const std::string body = excluded ? item.substr(1) : item;
@@ -726,8 +730,7 @@ bool resolve_task_pattern_sets(std::map<std::string, TaskDefinition>& tasks,
                 return false;
             }
             const std::string stored = (excluded ? "!" : "") + normalized;
-            if (std::find(normalized_patterns.begin(), normalized_patterns.end(), stored) ==
-                normalized_patterns.end())
+            if (seen_normalized.insert(stored).second)
                 normalized_patterns.push_back(stored);
         }
         patterns = std::move(normalized_patterns);

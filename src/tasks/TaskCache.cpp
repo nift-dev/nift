@@ -18,6 +18,8 @@
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <string_view>
+#include <unordered_set>
 #include <thread>
 #ifndef _WIN32
 #include <fcntl.h>
@@ -455,7 +457,9 @@ bool parse_manifest_document(const json::Document& d, const std::string& key,
         error = "cache manifest outputs missing";
         return false;
     }
-    std::set<std::string> seen;
+    std::unordered_set<std::string_view> seen;
+    seen.reserve(d["outputs"].array.size());
+    manifest.outputs.reserve(d["outputs"].array.size());
     for (const auto& item : d["outputs"].array) {
         OutputEntry entry;
         if (!output_from_json(item, entry)) { error = "invalid output entry in cache manifest"; return false; }
@@ -472,11 +476,11 @@ bool parse_manifest_document(const json::Document& d, const std::string& key,
             error = "invalid symlink target in cache manifest";
             return false;
         }
-        if (!seen.insert(entry.path).second) {
+        manifest.outputs.push_back(std::move(entry));
+        if (!seen.insert(std::string_view(manifest.outputs.back().path)).second) {
             error = "duplicate output path in cache manifest";
             return false;
         }
-        manifest.outputs.push_back(std::move(entry));
     }
     if (d.has("signatureAlg")) {
         if (!d["signatureAlg"].is_string()) { error = "cache manifest signatureAlg invalid"; return false; }

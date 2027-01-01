@@ -955,17 +955,18 @@ static GraphResult build_graph(const Config& config, const std::vector<std::stri
         node.parent = parent;
         node.is_root = is_root;
         std::unordered_set<std::string> seen_deps;
+        std::unordered_set<std::string> seen_content_deps;
         seen_deps.reserve(node.definition->depends_on.size() +
                           node.definition->depends_on_content.size() +
                           node.definition->services.size());
+        seen_content_deps.reserve(node.definition->depends_on_content.size());
         auto add_dep = [&](const std::string& dep) {
             if (seen_deps.insert(dep).second) node.deps.push_back(dep);
         };
         for (const auto& dep : node.definition->depends_on) add_dep(dep);
         for (const auto& dep : node.definition->depends_on_content) {
             add_dep(dep);
-            if (std::find(node.content_deps.begin(), node.content_deps.end(), dep) ==
-                node.content_deps.end())
+            if (seen_content_deps.insert(dep).second)
                 node.content_deps.push_back(dep);
         }
         for (const auto& service : node.definition->services) add_dep(service);

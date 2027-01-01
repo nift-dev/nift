@@ -5,14 +5,18 @@
 #include "Sha256.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cctype>
 #include <fstream>
 #include <sstream>
 #include <set>
+#include <string_view>
 #include <thread>
 #include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
@@ -424,54 +428,6 @@ bool collect_input_pattern(const fs::path& root, const std::string& pattern,
     return true;
 }
 
-bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
-                                        std::vector<OutputEntry>& outputs,
-                                        std::string& error) {
-    std::set<std::string> seen;
-    for (auto& entry : outputs) {
-        std::string normalized;
-        if (!valid_manifest_relative_path(entry.path, normalized) || normalized != entry.path ||
-            entry.path.find(".nift-task-restore-") != std::string::npos) {
-            error = "cache manifest contains an unsafe output path: " + entry.path;
-            return false;
-        }
-        if (!seen.insert(entry.path).second) {
-            error = "cache manifest contains duplicate output path: " + entry.path;
-            return false;
-        }
-        if (!output_path_allowed(task.outputs, entry.path)) {
-            error = "cache manifest output is outside declared task outputs: " + entry.path;
-            return false;
-        }
-        if (entry.type == "symlink") {
-            if (entry.link_target.empty() || entry.link_target.find('\0') != std::string::npos) {
-                error = "cache manifest contains an invalid symlink target";
-                return false;
-            }
-        } else if (entry.type != "directory" && entry.type != "file") {
-            error = "cache manifest contains an unknown output type";
-            return false;
-        }
-    }
-    // A non-directory entry cannot be an ancestor of another restored entry.
-    // Index paths and check each entry's ancestor prefixes in O(paths * depth)
-    // instead of the previous O(n^2) scan (important for tens of thousands of
-    // cached artifacts).
-    std::map<std::string, const OutputEntry*> by_path;
-    for (const auto& entry : outputs) by_path[entry.path] = &entry;
-    for (const auto& entry : outputs) {
-        for (std::size_t slash = entry.path.find('/'); slash != std::string::npos;
-             slash = entry.path.find('/', slash + 1)) {
-            const auto ancestor = by_path.find(entry.path.substr(0, slash));
-            if (ancestor != by_path.end() && ancestor->second->type != "directory") {
-                error = "cache manifest output path overlaps a non-directory entry: " +
-                        ancestor->first;
-                return false;
-            }
-        }
-    }
-    return true;
-}
 
 bool output_ancestor_is_symlink(const fs::path& root, const std::string& relative) {
     return has_symlink_component(root, relative);
@@ -667,20 +623,245 @@ bool input_paths_for_task(const std::vector<std::string>& patterns, const std::s
     return false;
 }
 
-bool output_path_allowed(const std::vector<std::string>& patterns, const std::string& path) {
-    if (path_is_excluded(patterns, path)) return false;
-    for (const auto& pattern : patterns) {
-        if (pattern_is_exclusion(pattern)) continue;
-        const std::string body = pattern_body(pattern);
-        if (!pattern_has_wildcard(body)) {
-            if (path == body) return true;
-            if (path.size() > body.size() && path.compare(0, body.size(), body) == 0 &&
-                path[body.size()] == '/') return true;
-        } else if (match_relative_pattern(body, path)) {
-            return true;
+namespace {
+
+bool match_segment_view(const std::string& pattern, std::string_view text) {
+    std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
+    while (t < text.size()) {
+        if (p < pattern.size() && (pattern[p] == '?' || glob_char_equal(pattern[p], text[t]))) {
+            ++p; ++t;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            mark = t;
+        } else if (star != std::string::npos) {
+            p = star + 1;
+            t = ++mark;
+        } else {
+            return false;
         }
     }
-    return false;
+    while (p < pattern.size() && pattern[p] == '*') ++p;
+    return p == pattern.size();
+}
+
+bool match_segments_view(const std::vector<std::string>& pat, std::size_t pi,
+                         const std::vector<std::string_view>& path, std::size_t si,
+                         std::size_t seg_end) {
+    while (pi < pat.size()) {
+        if (pat[pi] == "**") {
+            while (pi < pat.size() && pat[pi] == "**") ++pi;
+            if (pi == pat.size()) return true;
+            for (std::size_t k = si; k <= seg_end; ++k)
+                if (match_segments_view(pat, pi, path, k, seg_end)) return true;
+            return false;
+        }
+        if (si >= seg_end || !match_segment_view(pat[pi], path[si])) return false;
+        ++pi; ++si;
+    }
+    return si == seg_end;
+}
+
+void split_path_views(std::string_view path, std::vector<std::string_view>& out) {
+    out.clear();
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
+        if (end > start) out.push_back(path.substr(start, end - start));
+        if (slash == std::string_view::npos) break;
+        start = slash + 1;
+    }
+}
+
+// Precompiles declared output patterns once per validation/restore pass so
+// large manifests do not re-split patterns and paths for every entry.
+struct OutputPatternPolicy {
+    struct Pattern {
+        bool exclusion = false;
+        bool wildcard = false;
+        std::string literal;
+        std::vector<std::string> segments;
+    };
+    std::vector<Pattern> exclusions;
+    std::vector<Pattern> inclusions;
+
+    explicit OutputPatternPolicy(const std::vector<std::string>& patterns) {
+        for (const auto& raw : patterns) {
+            const bool exclusion = pattern_is_exclusion(raw);
+            std::string body = pattern_body(raw);
+            Pattern compiled;
+            compiled.exclusion = exclusion;
+            compiled.wildcard = pattern_has_wildcard(body);
+            if (compiled.wildcard) compiled.segments = split_segments(body);
+            else compiled.literal = std::move(body);
+            if (exclusion) exclusions.push_back(std::move(compiled));
+            else inclusions.push_back(std::move(compiled));
+        }
+    }
+
+    bool allows(const std::string& path, std::vector<std::string_view>& scratch) const {
+        bool split = false;
+        for (const auto& pattern : exclusions) {
+            if (!split) { split_path_views(path, scratch); split = true; }
+            for (std::size_t end = 1; end <= scratch.size(); ++end) {
+                if (match_segments_view(pattern.segments, 0, scratch, 0, end)) return false;
+            }
+        }
+        for (const auto& pattern : inclusions) {
+            if (!pattern.wildcard) {
+                if (path == pattern.literal) return true;
+                if (path.size() > pattern.literal.size() &&
+                    path.compare(0, pattern.literal.size(), pattern.literal) == 0 &&
+                    path[pattern.literal.size()] == '/') return true;
+            } else {
+                if (!split) { split_path_views(path, scratch); split = true; }
+                if (match_segments_view(pattern.segments, 0, scratch, 0, scratch.size())) return true;
+            }
+        }
+        return false;
+    }
+};
+
+// Component-aware ordering maps path end below '/' below ordinary bytes, so
+// an ancestor sorts before every descendant and each subtree is contiguous.
+// Raw byte order is insufficient because, for example, 'a-b' sorts between
+// 'a' and 'a/file' ('-' < '/'). MSD radix sorting gives deterministic linear
+// work in total path length plus shared prefixes without per-comparison scans.
+unsigned path_sort_byte(const std::string& path, std::size_t depth) {
+    if (depth >= path.size()) return 0;
+    const unsigned char c = static_cast<unsigned char>(path[depth]);
+    return c == '/' ? 1u : static_cast<unsigned>(c) + 2u;
+}
+
+void radix_sort_paths(std::vector<const OutputEntry*>& entries,
+                      std::vector<const OutputEntry*>& scratch) {
+    struct Range { std::size_t begin; std::size_t end; std::size_t depth; };
+    std::vector<Range> pending;
+    pending.push_back(Range{0, entries.size(), 0});
+    std::array<std::size_t, 258> count{};
+    std::array<std::size_t, 258> next{};
+    while (!pending.empty()) {
+        const Range range = pending.back();
+        pending.pop_back();
+        if (range.end - range.begin < 2) continue;
+        count.fill(0);
+        for (std::size_t i = range.begin; i < range.end; ++i)
+            ++count[path_sort_byte(entries[i]->path, range.depth)];
+        std::size_t nonempty = 0;
+        std::size_t only_bucket = 0;
+        for (std::size_t b = 0; b < count.size(); ++b) {
+            if (count[b]) { ++nonempty; only_bucket = b; }
+        }
+        if (nonempty == 1) {
+            if (only_bucket != 0u)
+                pending.push_back(Range{range.begin, range.end, range.depth + 1});
+            continue;
+        }
+        std::size_t offset = range.begin;
+        for (std::size_t b = 0; b < count.size(); ++b) {
+            next[b] = offset;
+            offset += count[b];
+        }
+        for (std::size_t i = range.begin; i < range.end; ++i) {
+            const unsigned b = path_sort_byte(entries[i]->path, range.depth);
+            scratch[next[b]++] = entries[i];
+        }
+        for (std::size_t i = range.begin; i < range.end; ++i) entries[i] = scratch[i];
+        offset = range.begin;
+        for (std::size_t b = 0; b < count.size(); ++b) {
+            const std::size_t size = count[b];
+            if (size > 1 && b != 0u)
+                pending.push_back(Range{offset, offset + size, range.depth + 1});
+            offset += size;
+        }
+    }
+}
+
+bool path_component_descendant(const std::string& child, const std::string& ancestor) {
+    return child.size() > ancestor.size() &&
+           child.compare(0, ancestor.size(), ancestor) == 0 &&
+           child[ancestor.size()] == '/';
+}
+
+} // namespace
+
+bool validate_and_sort_manifest_outputs(const TaskDefinition& task,
+                                        const std::vector<OutputEntry>& outputs,
+                                        std::string& error) {
+    std::unordered_set<std::string_view> seen;
+    seen.reserve(outputs.size());
+    OutputPatternPolicy policy(task.outputs);
+    std::vector<std::string_view> scratch;
+    for (const auto& entry : outputs) {
+        std::string normalized;
+        if (!valid_manifest_relative_path(entry.path, normalized) || normalized != entry.path ||
+            entry.path.find(".nift-task-restore-") != std::string::npos) {
+            error = "cache manifest contains an unsafe output path: " + entry.path;
+            return false;
+        }
+        if (!seen.insert(std::string_view(entry.path)).second) {
+            error = "cache manifest contains duplicate output path: " + entry.path;
+            return false;
+        }
+        if (!policy.allows(entry.path, scratch)) {
+            error = "cache manifest output is outside declared task outputs: " + entry.path;
+            return false;
+        }
+        if (entry.type == "symlink") {
+            if (entry.link_target.empty() || entry.link_target.find('\0') != std::string::npos) {
+                error = "cache manifest contains an invalid symlink target";
+                return false;
+            }
+        } else if (entry.type != "directory" && entry.type != "file") {
+            error = "cache manifest contains an unknown output type";
+            return false;
+        }
+    }
+    if (outputs.size() < 2) return true;
+    // Component-aware sorted traversal finds every non-directory ancestor. We
+    // retain the previous error precedence: the first input-order descendant
+    // with an ancestor conflict, reporting its shallowest non-directory
+    // ancestor, without per-prefix substring allocations, tree nodes, or a
+    // per-entry conflict result array.
+    std::vector<const OutputEntry*> sorted;
+    sorted.reserve(outputs.size());
+    for (const auto& entry : outputs) sorted.push_back(&entry);
+    std::vector<const OutputEntry*> sort_scratch(outputs.size());
+    radix_sort_paths(sorted, sort_scratch);
+    struct StackNode { const OutputEntry* entry; const OutputEntry* first_non_directory; };
+    std::vector<StackNode> stack;
+    stack.reserve(16);
+    const OutputEntry* best_conflict_ancestor = nullptr;
+    std::size_t best_conflict_index = outputs.size();
+    for (const auto* entry : sorted) {
+        while (!stack.empty() &&
+               !path_component_descendant(entry->path, stack.back().entry->path)) {
+            stack.pop_back();
+        }
+        const OutputEntry* inherited = stack.empty() ? nullptr : stack.back().first_non_directory;
+        if (inherited) {
+            const std::size_t original_index = static_cast<std::size_t>(entry - outputs.data());
+            if (original_index < best_conflict_index) {
+                best_conflict_index = original_index;
+                best_conflict_ancestor = inherited;
+            }
+        }
+        const OutputEntry* first_non_dir = inherited;
+        if (!first_non_dir && entry->type != "directory") first_non_dir = entry;
+        stack.push_back(StackNode{entry, first_non_dir});
+    }
+    if (best_conflict_ancestor) {
+        error = "cache manifest output path overlaps a non-directory entry: " +
+                best_conflict_ancestor->path;
+        return false;
+    }
+    return true;
+}
+
+bool output_path_allowed(const std::vector<std::string>& patterns, const std::string& path) {
+    OutputPatternPolicy policy(patterns);
+    std::vector<std::string_view> scratch;
+    return policy.allows(path, scratch);
 }
 
 std::string host_platform_signature() {
@@ -1000,17 +1181,17 @@ bool validate_manifest_outputs(const TaskDefinition& task, const CacheManifest& 
         return false;
     }
     if (!manifest.outputs.empty()) {
-        std::vector<OutputEntry> copy = manifest.outputs;
-        if (!validate_and_sort_manifest_outputs(task, copy, error)) return false;
+        if (!validate_and_sort_manifest_outputs(task, manifest.outputs, error)) return false;
     }
     // Literal declared outputs must be present in the manifest. Wildcard
     // patterns may legitimately match zero files.
-    std::set<std::string> present;
-    for (const auto& entry : manifest.outputs) present.insert(entry.path);
+    std::unordered_set<std::string_view> present;
+    present.reserve(manifest.outputs.size());
+    for (const auto& entry : manifest.outputs) present.insert(std::string_view(entry.path));
     for (const auto& pattern : task.outputs) {
         if (pattern_is_exclusion(pattern)) continue;
         if (path_is_excluded(task.outputs, pattern)) continue;
-        if (!pattern_has_wildcard(pattern) && !present.count(pattern)) {
+        if (!pattern_has_wildcard(pattern) && present.find(pattern) == present.end()) {
             error = "cache manifest is missing declared output: " + pattern;
             return false;
         }
@@ -1027,12 +1208,15 @@ bool remove_stale_outputs(const fs::path& root, const TaskDefinition& task,
                           const std::vector<OutputEntry>& previous_outputs,
                           const std::vector<OutputEntry>& current_outputs,
                           std::string& error) {
-    std::set<std::string> current;
-    for (const auto& entry : current_outputs) current.insert(entry.path);
+    std::unordered_set<std::string_view> current;
+    current.reserve(current_outputs.size());
+    for (const auto& entry : current_outputs) current.insert(std::string_view(entry.path));
+    OutputPatternPolicy policy(task.outputs);
+    std::vector<std::string_view> scratch;
     std::vector<OutputEntry> stale;
     for (const auto& old_entry : previous_outputs) {
-        if (current.count(old_entry.path)) continue;
-        if (!output_path_allowed(task.outputs, old_entry.path)) continue;
+        if (current.find(std::string_view(old_entry.path)) != current.end()) continue;
+        if (!policy.allows(old_entry.path, scratch)) continue;
         stale.push_back(old_entry);
     }
     std::sort(stale.begin(), stale.end(), [](const OutputEntry& a, const OutputEntry& b) {
@@ -1061,7 +1245,7 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
     bytes_written = 0;
     auto is_cancelled = [&]() { return cancelled && cancelled(); };
     if (is_cancelled()) { error = "cancelled"; return false; }
-    std::vector<OutputEntry> outputs = manifest.outputs;
+    const std::vector<OutputEntry>& outputs = manifest.outputs;
     if (!validate_and_sort_manifest_outputs(task, outputs, error)) return false;
     for (const auto& entry : outputs) {
         if (path_is_within(root / entry.path, cache.root())) {
@@ -1069,8 +1253,9 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
             return false;
         }
     }
-    std::set<std::string> old_paths;
-    for (const auto& old : previous_outputs) old_paths.insert(old.path);
+    std::unordered_set<std::string_view> old_paths;
+    old_paths.reserve(previous_outputs.size());
+    for (const auto& old : previous_outputs) old_paths.insert(std::string_view(old.path));
 
     // Reject any path component that resolves through a symlink before touching
     // the workspace.
@@ -1131,8 +1316,10 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
             }
         }
     }
-    std::map<std::string, const OutputEntry*> previous_by_path;
-    for (const auto& old : previous_outputs) previous_by_path[old.path] = &old;
+    std::unordered_map<std::string_view, const OutputEntry*> previous_by_path;
+    previous_by_path.reserve(previous_outputs.size());
+    for (const auto& old : previous_outputs)
+        previous_by_path.emplace(std::string_view(old.path), &old);
     struct StagedSlot {
         const OutputEntry* entry = nullptr;
         fs::path temp;
@@ -1164,7 +1351,7 @@ bool restore_outputs(const fs::path& root, const TaskDefinition& task,
                         metadata_matches = true;
                     }
                     if (metadata_matches) {
-                        const auto previous = previous_by_path.find(entry.path);
+                        const auto previous = previous_by_path.find(std::string_view(entry.path));
                         if (previous != previous_by_path.end() &&
                             previous->second->type == entry.type &&
                             previous->second->size == entry.size &&

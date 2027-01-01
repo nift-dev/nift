@@ -3597,6 +3597,60 @@ def test_legacy_cache_compat():
         p.close()
 
 
+def test_manifest_validation_and_restore_differential():
+    p = Project()
+    try:
+        p.write("src/a.txt", "payload")
+        p.config({"build": {"command": "mkdir -p out/dir && printf payload > out/value.txt && printf nested > out/dir/f.txt",
+                            "inputs": ["src/**"], "outputs": ["out/**"], "cache": True}})
+        _, d0 = p.json_run(["run", "build", "--json"])
+        check(d0.get("status") == "executed" and p.read("out/dir/f.txt") == "nested",
+              f"manifest restore baseline failed: {d0}")
+        entries = list((p.root / ".nift/task-cache/v1").rglob("*.json"))
+        entry = next(x for x in entries if "entries" in x.parts and json.loads(x.read_text()).get("task") == "build")
+        original = entry.read_text()
+
+        def restore_with(man, label):
+            entry.write_text(json.dumps(man))
+            shutil.rmtree(p.root / "out", ignore_errors=True)
+            r, d = p.json_run(["run", "build", "--json"])
+            check(r.returncode == 0 and d.get("status") in ("cache-hit", "executed") and
+                  p.read("out/value.txt") == "payload" and p.read("out/dir/f.txt") == "nested",
+                  f"{label}: restore failed safely: {d}")
+            return r, d
+
+        man = json.loads(original)
+        man["outputs"] = list(reversed(man["outputs"]))
+        check(any(e.get("type") == "directory" for e in man["outputs"]),
+              f"baseline manifest lacks directory entries: {[e.get('type') for e in man['outputs']]}")
+        r, d = restore_with(man, "legitimate unsorted directory manifest")
+        check(d.get("status") == "cache-hit" and (p.root / "out/dir").is_dir(),
+              f"legitimate directory manifest was not restored: {d}")
+
+        man = json.loads(original)
+        first = dict(man["outputs"][0]); first["path"] = "out/a"; first["type"] = "file"
+        middle = dict(first); middle["path"] = "out/a-b"
+        second = dict(first); second["path"] = "out/a/b"
+        man["outputs"] = [first, middle, second]
+        r, d = restore_with(man, "non-adjacent non-directory ancestor conflict")
+        check(d.get("status") == "executed", f"conflicting manifest must fall back, not restore: {d}")
+
+        man = json.loads(original)
+        man["outputs"].append(dict(man["outputs"][0]))
+        r, d = restore_with(man, "non-adjacent duplicate output")
+        check(d.get("status") == "executed", f"duplicate manifest must fall back: {d}")
+
+        man = json.loads(original)
+        bad = dict(man["outputs"][0]); bad["path"] = "out/../../escape"
+        man["outputs"].append(bad)
+        r, d = restore_with(man, "traversal output in manifest")
+        check(d.get("status") == "executed" and not (p.root / "escape").exists() and
+              not (p.root.parent / "escape").exists(), f"traversal manifest restored: {d}")
+        entry.write_text(original)
+    finally:
+        p.close()
+
+
 def main():
     tests = [
         ("exclusions and sets", test_exclusions_and_sets),
@@ -3624,6 +3678,7 @@ def main():
         ("round11 test orchestration", test_round11_test_orchestration),
         ("round12 watch persistent services", test_round12_watch_persistent_services),
         ("legacy cache compatibility", test_legacy_cache_compat),
+        ("manifest validation differential", test_manifest_validation_and_restore_differential),
     ]
     selected = sys.argv[1:]
     for name, fn in tests:
