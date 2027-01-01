@@ -66,9 +66,97 @@ void test_filesystem_fail_open_after(long long calls, int error_number) {
     test_open_errno.store(error_number, std::memory_order_relaxed);
 }
 #endif
-void clear_thread_dir_fd_cache() {}
-
 #ifndef _WIN32
+namespace {
+std::mutex build_root_mutex;
+std::string build_root_path;
+std::atomic<std::uint64_t> build_root_generation{1};
+struct ThreadRootBase {
+    std::uint64_t generation = 0;
+    int fd = -1;
+    std::string root;
+    ~ThreadRootBase() { if (fd >= 0) ::close(fd); }
+};
+ThreadRootBase& thread_root_base() { return nift::tls::owned<ThreadRootBase>(); }
+int nift_open_absolute_directory(const char* path);
+bool resolve_build_root(const char* path, int& root_fd, const char*& tail) {
+    if (!path || !*path) return false;
+    ThreadRootBase& base = thread_root_base();
+    const std::uint64_t generation = build_root_generation.load(std::memory_order_acquire);
+    if (base.generation != generation) {
+        std::string root;
+        {
+            std::lock_guard<std::mutex> lock(build_root_mutex);
+            root = build_root_path;
+        }
+        if (base.fd >= 0) { ::close(base.fd); base.fd = -1; }
+        base.root = std::move(root);
+        base.generation = generation;
+        if (!base.root.empty()) {
+            const int fd = nift_open_absolute_directory(base.root.c_str());
+            base.fd = fd;
+        }
+    }
+    if (base.fd < 0 || base.root.empty()) return false;
+    const std::size_t n = base.root.size();
+    if (path[0] != '/' || std::strncmp(path, base.root.c_str(), n) != 0 ||
+        path[n] != '/' || path[n + 1] == '\0') return false;
+    root_fd = base.fd;
+    tail = path + n + 1;
+    return true;
+}
+int nift_open_absolute_directory(const char* path) {
+    int fd;
+    do fd = ::open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    while (fd < 0 && errno == EINTR);
+    return fd;
+}
+int nift_open_path(const char* path, int flags, mode_t mode = 0) {
+    int root_fd; const char* tail;
+    if (resolve_build_root(path, root_fd, tail)) {
+        int fd;
+        do fd = ::openat(root_fd, tail, flags, mode); while (fd < 0 && errno == EINTR);
+        return fd;
+    }
+    int fd;
+    do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
+    return fd;
+}
+int nift_stat_path(const char* path, struct stat& info) {
+    int root_fd; const char* tail;
+    if (resolve_build_root(path, root_fd, tail)) {
+        int rc;
+        do rc = ::fstatat(root_fd, tail, &info, 0); while (rc != 0 && errno == EINTR);
+        return rc;
+    }
+    int rc;
+    do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
+    return rc;
+}
+}
+void clear_thread_dir_fd_cache() {
+    {
+        std::lock_guard<std::mutex> lock(build_root_mutex);
+        build_root_path.clear();
+    }
+    build_root_generation.fetch_add(1, std::memory_order_release);
+    ThreadRootBase& base = thread_root_base();
+    if (base.fd >= 0) { ::close(base.fd); base.fd = -1; }
+    base.root.clear();
+    base.generation = 0;
+}
+void set_build_root(const fs::path& root) {
+    std::string value = root.native();
+    while (value.size() > 1 && value.back() == '/') value.pop_back();
+    {
+        std::lock_guard<std::mutex> lock(build_root_mutex);
+        build_root_path = std::move(value);
+    }
+    build_root_generation.fetch_add(1, std::memory_order_release);
+}
+#else
+void clear_thread_dir_fd_cache() {}
+void set_build_root(const fs::path&) {}
 namespace {
 int nift_open_path(const char* path, int flags, mode_t mode = 0) {
     int fd;
@@ -300,6 +388,11 @@ void begin_recovery_epoch() {
     // the same long-running process gets another opportunity to recover a temp
     // left after the previous pass had already scanned that parent.
     recovery_epoch.fetch_add(1, std::memory_order_relaxed);
+#ifndef _WIN32
+    // Refresh path-relative build-root descriptors at the same lifetime
+    // boundary so a project root replaced between passes is reopened.
+    build_root_generation.fetch_add(1, std::memory_order_release);
+#endif
 }
 
 // Native path string/view aliases: std::filesystem::path stores wchar_t on
@@ -461,7 +554,7 @@ static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 #endif
     auto open_temp = [&]() {
         int opened;
-        do opened = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        do opened = nift_open_path(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         while (opened < 0 && errno == EINTR);
         return opened;
     };
@@ -521,7 +614,7 @@ static bool file_contents_equal(const fs::path& path, const std::string& content
 #ifndef _WIN32
     const int fd = [&]() {
         int opened;
-        do opened = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+        do opened = nift_open_path(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
         while (opened < 0 && errno == EINTR);
         return opened;
     }();
@@ -745,7 +838,7 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
     const auto open_for_write = [&](fs::perms creation_mode) {
         const mode_t bits = static_cast<mode_t>(creation_mode & fs::perms::all);
         int fd;
-        do fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits);
+        do fd = nift_open_path(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits);
         while (fd < 0 && errno == EINTR);
         return fd;
     };
@@ -873,7 +966,7 @@ bool path_exists(const fs::path& path) {
     return fs::exists(path, error);
 #else
     struct stat info {};
-    return ::stat(path.c_str(), &info) == 0;
+    return nift_stat_path(path.c_str(), info) == 0;
 #endif
 }
 
@@ -890,7 +983,7 @@ bool file_exists(const fs::path& path) {
     return fs::is_regular_file(path, error);
 #else
     struct stat info {};
-    return ::stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+    return nift_stat_path(path.c_str(), info) == 0 && S_ISREG(info.st_mode);
 #endif
 }
 
@@ -1222,7 +1315,7 @@ std::uint64_t hash_path_streamed(const fs::path& path) {
     // Validate size and content through one descriptor, matching the raw-fd
     // whole-file reader and avoiding an independent path stat/ifstream race.
     int fd;
-    do fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    do fd = nift_open_path(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     while (fd < 0 && errno == EINTR);
     if (fd < 0) return kHashBytesSeed;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
@@ -1279,7 +1372,7 @@ std::string read_access_error(const fs::path& path) {
     return {};
 #else
     int fd;
-    do fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+    do fd = nift_open_path(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
     while (fd < 0 && errno == EINTR);
     if (fd < 0) return "errno:" + std::to_string(errno);
     ::close(fd);

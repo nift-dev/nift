@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root);
+    filesystem::set_build_root(root);
 
     const fs::perms read_mode = fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read;
     const fs::perms user_mode = fs::perms::owner_read | fs::perms::owner_write;
@@ -244,6 +245,25 @@ int main(int argc, char** argv) {
           "read after deleted cached directory reports missing");
     fs::remove_all(read_old, ec);
 
+    // Build-root-relative paths must also resolve a replaced project root
+    // after the next build pass begins.
+    const fs::path replacement_root = root / "project-root";
+    const fs::path replacement_old = root / "project-root-old";
+    fs::create_directories(replacement_root);
+    filesystem::set_build_root(replacement_root);
+    const fs::path replacement_file = replacement_root / "page.txt";
+    check(filesystem::write_direct_file(replacement_file, "root-one", user_mode, false), "root-relative write");
+    fs::rename(replacement_root, replacement_old);
+    fs::create_directories(replacement_root);
+    filesystem::begin_recovery_epoch();
+    check(filesystem::write_direct_file(replacement_file, "root-two", user_mode, false), "root-relative replacement write");
+    check(read_all(replacement_file, contents) && contents == "root-two", "replaced build root resolves new tree");
+    check(read_all(replacement_old / "page.txt", contents) && contents == "root-one", "old build root remains intact");
+    filesystem::set_build_root(root);
+    fs::remove_all(replacement_old, ec);
+    fs::remove_all(replacement_root, ec);
+
+    filesystem::clear_thread_dir_fd_cache();
     fs::remove_all(root, ec);
     if (failures) {
         std::cerr << failures << " filesystem correctness checks failed\n";

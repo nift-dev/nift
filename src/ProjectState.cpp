@@ -16,6 +16,7 @@ bool ProjectState::open(const std::filesystem::path& root, std::string& error) {
     // Build the candidate snapshot entirely in locals. Commit only if the whole
     // snapshot validates, so a failure can never expose partial state.
     const fs::path candidate_root = fs::absolute(root).lexically_normal();
+    filesystem::set_build_root(candidate_root);
     // A root is a Nift project only where the relevant project state exists:
     // BOTH .nift/config.json and .nift/tracked.json. No global config
     // participates; in particular a historical ~/.nift global config dir

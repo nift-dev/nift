@@ -18,6 +18,7 @@ std::optional<std::string> read_file_checked(const std::filesystem::path& path);
 // Drop thread-local directory-fd shortcuts (POSIX). Project open calls this so
 // an externally removed/recreated project directory cannot leave a stale fd.
 void clear_thread_dir_fd_cache();
+void set_build_root(const std::filesystem::path& root);
 void begin_recovery_epoch();
 // Set a file's modification time to "now" as the filesystem stamps writes
 // (kernel clock on POSIX), so it compares consistently with ordinary edits.

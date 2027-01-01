@@ -2134,6 +2134,7 @@ bool ProjectInfo::open_for_tracking_mutations() {
         console::error("not a Nift project");
         return false;
     }
+    filesystem::set_build_root(root);
     hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
     if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root)
         fs_root_boundary_.assign(configured_root);
@@ -2200,6 +2201,7 @@ bool ProjectInfo::open_authoritative_fast() {
     filesystem::clear_thread_dir_fd_cache();
     root = find_project_root();
     if (root.empty()) return false;
+    filesystem::set_build_root(root);
     hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
     if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root)
         fs_root_boundary_.assign(configured_root);
@@ -2306,6 +2308,7 @@ bool ProjectInfo::open_impl(const std::vector<std::string>* target_names) {
         console::error("not a Nift project");
         return false;
     }
+    filesystem::set_build_root(root);
     hybrid_stats_enabled_ = std::getenv("NIFT_HYBRID_STATS") != nullptr;
     if (const char* configured_root = std::getenv("NIFT_FS_ROOT"); configured_root && *configured_root)
         fs_root_boundary_.assign(configured_root);
