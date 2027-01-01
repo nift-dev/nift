@@ -5234,6 +5234,7 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
         }
     }
 
+    std::optional<std::string> fast_metadata_bytes;
 #ifndef _WIN32
     if (hybrid_experimental && !config.strict_values && reasons.empty() &&
         !fast_page_info.empty() && !fast_content_rel.empty() && !fast_output_rel.empty() &&
@@ -5244,10 +5245,14 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
             ensure_hybrid_refresh_overlay_loaded_locked();
             overlay_free = hybrid_overlay_version_ == 0 && !hybrid_refresh_corrupt_;
         }
-        if (overlay_free) {
-            if (auto bytes = filesystem::read_file_checked_native(fast_page_info.c_str())) {
+        const auto template_status = cached_dependency_status(info.template_path, cache);
+        const bool template_clean = template_status.exists && !template_status.error &&
+            !(template_status.mtime >= page_info_status.mtime);
+        if (overlay_free && template_clean) {
+            fast_metadata_bytes = filesystem::read_file_checked_native(fast_page_info.c_str());
+            if (fast_metadata_bytes) {
                 auto& data = nift::tls::owned<FastPageInfo>();
-                if (parse_page_info_fast(std::string_view(*bytes), data)) {
+                if (parse_page_info_fast(std::string_view(*fast_metadata_bytes), data)) {
                     bool clean = data.site_warnings.empty() &&
                         data.name == info.name &&
                         data.title == info.title &&
@@ -5363,9 +5368,11 @@ std::vector<std::string> ProjectInfo::build_reasons_json(const TrackedInfo& info
     json::Document document;
     std::string error;
 #ifndef _WIN32
-    const bool metadata_loaded = !fast_page_info.empty()
-        ? load_json_file_native(fast_page_info.c_str(), document, error)
-        : load_json_file(page_info, document, error);
+    const bool metadata_loaded = fast_metadata_bytes
+        ? nift_json::parse(*fast_metadata_bytes, document, error)
+        : (!fast_page_info.empty()
+            ? load_json_file_native(fast_page_info.c_str(), document, error)
+            : load_json_file(page_info, document, error));
 #else
     const bool metadata_loaded = load_json_file(page_info, document, error);
 #endif
