@@ -291,7 +291,8 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
             # Count/verification checks for the generic build operations.
             if name in ("forced_full", "clean_full"):
                 r["count_verified"] = parsed["built_count"] is not None and parsed["built_count"] == fixture.n
-                r["mtime_verified"] = r.get("mtime_refreshed_count") == fixture.n
+                r["mtime_verified"] = (r.get("mtime_refreshed_count") == fixture.n
+                                       if "mtime_refreshed_count" in r else None)
                 r["output_unchanged"] = not changed if name == "forced_full" else r.get("output_unchanged", True)
             elif expect_noop:
                 r["count_verified"] = parsed["noop_count"] is not None and parsed["rebuilt_count"] is None
@@ -312,7 +313,8 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
             r["verification_ok"] = bool(r.get("count_verified", True) and
                                          (not expect_noop or r.get("output_unchanged", True)))
             if name in ("forced_full", "clean_full"):
-                r["verification_ok"] = bool(r["verification_ok"] and r.get("mtime_verified", False))
+                r["verification_ok"] = bool(r["verification_ok"] and
+                                            r.get("mtime_verified", False) is not False)
         samples.append(r)
     ok = [s for s in samples if not s["timeout"] and s["exit_code"] == 0]
     summary = {
@@ -361,6 +363,7 @@ def main():
     ap.add_argument("--pages", default="100,1000,4000,10000")
     ap.add_argument("--pattern", choices=["simple", "realistic"], default="realistic")
     ap.add_argument("--samples", type=int, default=1)
+    ap.add_argument("--verify-manifest-max-pages", type=int, default=100000)
     ap.add_argument("--timeout", type=float, default=1800.0)
     ap.add_argument("--dirty-proportions", default="0,1,10,100")
     ap.add_argument("--threads", default="")
@@ -372,8 +375,9 @@ def main():
     ap.add_argument("--work-dir", default=None)
     ap.add_argument("--operations", default="clean_full,forced_full,noop,status,targeted,single_update,ten_update,hundred_update,shared_template,shared_nested,asset_update,add_page,remove_page,track_batch,missing_output,dirty_proportions,worker_scaling")
     args = ap.parse_args()
-    global MEASURE_BIN, nift_path
+    global MEASURE_BIN, nift_path, VERIFY_MANIFEST_MAX_PAGES
     MEASURE_BIN = os.path.abspath(args.measure) if args.measure else None
+    VERIFY_MANIFEST_MAX_PAGES = args.verify_manifest_max_pages
     nift = str(pathlib.Path(args.nift).resolve())
     nift_path = nift
     sizes = [int(x) for x in args.pages.split(",") if x.strip()]

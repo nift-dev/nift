@@ -131,6 +131,11 @@ jobs:
         run: make test-complexity-invariants
       - name: Filesystem boundary (BH9)
         run: make test-filesystem-boundary
+      - name: v4.26 filesystem correctness, JSON and task-runner certification
+        run: |
+          make test-v426-filesystem-correctness
+          make test-json
+          make test-v426-task-runner
   binding-gates:
     name: Production binding gates (Go, C#, Node, Python) on Linux
     runs-on: ubuntu-latest

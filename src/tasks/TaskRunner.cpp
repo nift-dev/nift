@@ -388,22 +388,96 @@ bool task_command_simple(const std::string& command) {
     return !quote_s && !quote_d && !slash && !backtick && !comment && parens == 0 && braces == 0;
 }
 
-std::vector<std::string> task_stack() {
+std::vector<std::string> decode_task_stack_text(const std::string& text) {
     std::vector<std::string> entries;
-    const char* env = std::getenv("NIFT_TASK_STACK");
-    if (env == nullptr) return entries;
-    std::string stack(env);
+    std::string previous_root;
     std::size_t start = 0;
-    while (start <= stack.size()) {
-        const std::size_t end = stack.find('\n', start);
-        const std::string item = stack.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (!item.empty()) entries.push_back(item);
+    while (start <= text.size()) {
+        const std::size_t end = text.find('\n', start);
+        const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!line.empty()) {
+            if (line[0] == '~' && !previous_root.empty()) {
+                entries.push_back(previous_root + kTaskStackSeparator + line.substr(1));
+            } else if (line[0] == '~') {
+                entries.push_back(line.substr(1));
+            } else {
+                entries.push_back(line);
+                const std::size_t separator = line.find(kTaskStackSeparator);
+                if (separator != std::string::npos) previous_root = line.substr(0, separator);
+            }
+        }
         if (end == std::string::npos) break;
         start = end + 1;
     }
     return entries;
 }
 
+std::vector<std::string> task_stack() {
+    const char* v2_count = std::getenv("NIFT_TASK_STACK_V2_COUNT");
+    if (v2_count != nullptr) {
+        char* end = nullptr;
+        const long long count = std::strtoll(v2_count, &end, 10);
+        if (end != v2_count && *end == '\0' && count > 0 && count <= 1024) {
+            std::string combined;
+            for (long long i = 0; i < count; ++i) {
+                const std::string name = "NIFT_TASK_STACK_V2_" + std::to_string(i);
+                if (const char* chunk = std::getenv(name.c_str())) combined += chunk;
+            }
+            return decode_task_stack_text(combined);
+        }
+    }
+    const char* env = std::getenv("NIFT_TASK_STACK");
+    if (env == nullptr || *env == '\0') return {};
+    return decode_task_stack_text(std::string(env));
+}
+
+void set_task_stack_environment(std::map<std::string, std::string>& environment,
+                                const std::vector<std::string>& entries) {
+    std::string legacy;
+    for (const auto& entry : entries) legacy += entry + "\n";
+    // Preserve the historical single-variable encoding for normal depths.
+    if (legacy.size() <= 60000 && legacy.size() <= 100000) {
+        environment["NIFT_TASK_STACK"] = legacy;
+        environment["NIFT_TASK_STACK_V2_COUNT"] = "0";
+        return;
+    }
+    std::string compact;
+    std::string previous_root;
+    for (const auto& entry : entries) {
+        const std::size_t separator = entry.find(kTaskStackSeparator);
+        if (separator == std::string::npos) {
+            compact += entry;
+            compact.push_back('\n');
+            continue;
+        }
+        const std::string root = entry.substr(0, separator);
+        const std::string name = entry.substr(separator + 1);
+        if (root == previous_root) {
+            compact.push_back('~');
+            compact += name;
+        } else {
+            compact += entry;
+            previous_root = root;
+        }
+        compact.push_back('\n');
+    }
+    environment["NIFT_TASK_STACK"].clear();
+    std::vector<std::string> chunks;
+    constexpr std::size_t chunk_limit = 60000;
+    std::size_t offset = 0;
+    while (offset < compact.size()) {
+        std::size_t end = std::min(compact.size(), offset + chunk_limit);
+        if (end < compact.size()) {
+            const std::size_t newline = compact.rfind('\n', end);
+            if (newline != std::string::npos && newline >= offset) end = newline + 1;
+        }
+        chunks.push_back(compact.substr(offset, end - offset));
+        offset = end;
+    }
+    environment["NIFT_TASK_STACK_V2_COUNT"] = std::to_string(chunks.size());
+    for (std::size_t i = 0; i < chunks.size(); ++i)
+        environment["NIFT_TASK_STACK_V2_" + std::to_string(i)] = std::move(chunks[i]);
+}
 std::string task_display_name(const std::string& entry) {
     const std::size_t at = entry.find(kTaskStackSeparator);
     return at == std::string::npos ? entry : entry.substr(at + 1);
@@ -3333,11 +3407,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
         ProcessSpec environment_spec;
         build_environment(task, environment_spec, secret_values);
-        std::string final_stack;
-        for (const auto& entry : outer_stack) final_stack += entry + "\n";
-        for (const auto& name : build_chain()) final_stack += task_identity(root_, name) + "\n";
-        final_stack += identity;
-        environment_spec.env["NIFT_TASK_STACK"] = final_stack;
+        std::vector<std::string> final_stack_entries = outer_stack;
+        final_stack_entries.push_back(identity);
+        set_task_stack_environment(environment_spec.env, final_stack_entries);
         long long service_pid = 0;
         fs::path service_log;
         std::string service_error;
@@ -4036,11 +4108,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     spec.own_process_group = true;
     spec.cwd = working_directory;
     build_environment(task, spec, secret_values);
-    std::string final_stack;
-    for (const auto& entry : outer_stack) final_stack += entry + "\n";
-    for (const auto& name : build_chain()) final_stack += task_identity(root_, name) + "\n";
-    final_stack += identity;
-    spec.env["NIFT_TASK_STACK"] = final_stack;
+    std::vector<std::string> final_stack_entries = outer_stack;
+    final_stack_entries.push_back(identity);
+    set_task_stack_environment(spec.env, final_stack_entries);
 
     const fs::path log_dir = root_ / ".nift" / "tasks" / "tmp";
     std::error_code log_ec;
@@ -5716,9 +5786,8 @@ int run_legacy_fast_path(const fs::path& root, const TaskDefinition& task,
         console::error(arg_error);
         return 1;
     }
-    std::string child_stack;
-    for (const auto& entry : stack) child_stack += entry + "\n";
-    child_stack += identity;
+    std::vector<std::string> child_stack = stack;
+    child_stack.push_back(identity);
 #ifdef _WIN32
     spec.program = "cmd.exe";
     std::string shell;
@@ -5734,7 +5803,7 @@ int run_legacy_fast_path(const fs::path& root, const TaskDefinition& task,
     }
 #endif
     spec.cwd = root;
-    spec.env["NIFT_TASK_STACK"] = child_stack;
+    set_task_stack_environment(spec.env, child_stack);
     spec.foreground_terminal = true;
     const ProcessResult result = nift_run_process(spec, false, false);
     if (!result.launched) {
