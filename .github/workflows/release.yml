@@ -127,7 +127,6 @@ jobs:
       - name: Record and validate release provenance
         shell: bash
         run: |
-          export PATH="/mingw64/bin:$PATH"
           version="${{ steps.version.outputs.version }}"
           python3 scripts/release_provenance.py --target "${{ matrix.platform }}" \
             --contract release/build-contract.json --build-environment build-environment.json \
@@ -355,7 +354,7 @@ jobs:
   cpu-compatibility:
     name: CPU compatibility gate (exact Linux archive)
     needs: [unix]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

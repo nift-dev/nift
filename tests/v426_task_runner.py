@@ -6,6 +6,7 @@ from __future__ import annotations
 import concurrent.futures, hashlib, json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time
 
 NIFT = os.environ.get("NIFT_BIN") or str(pathlib.Path(__file__).resolve().parents[1] / "nift")
+HAVE_STRACE = shutil.which("strace") is not None
 SERVER = str(pathlib.Path(__file__).resolve().parents[1] / "tools" / "remote_cache_server.py")
 failures = []
 passes = 0
@@ -841,9 +842,9 @@ def test_resources_and_profiling():
     try:
         p.write("src/a", "a")
         p.config({
-            "a": {"command": "sh -c 'echo start-a $(date +%s%N) >> res.log; sleep 0.2; echo end-a $(date +%s%N) >> res.log'",
+            "a": {"command": "sh -c 'echo start-a $(python3 -c \"import time; print(time.time_ns())\") >> res.log; sleep 0.2; echo end-a $(python3 -c \"import time; print(time.time_ns())\") >> res.log'",
                   "resources": {"db": 1}, "inputs": ["src/**"], "cache": False},
-            "b": {"command": "sh -c 'echo start-b $(date +%s%N) >> res.log; sleep 0.2; echo end-b $(date +%s%N) >> res.log'",
+            "b": {"command": "sh -c 'echo start-b $(python3 -c \"import time; print(time.time_ns())\") >> res.log; sleep 0.2; echo end-b $(python3 -c \"import time; print(time.time_ns())\") >> res.log'",
                   "resources": {"db": 1}, "inputs": ["src/**"], "cache": False},
         }, resources={"db": 1})
         r = p.run(["run", "--roots", "a", "b", "--workers", "4", "--json"])
@@ -856,9 +857,9 @@ def test_resources_and_profiling():
               f"named resource capacity 1 overlapped: {events}")
         # capacity 2 allows overlap
         p.config({
-            "a": {"command": "sh -c 'echo start-a $(date +%s%N) >> res2.log; sleep 0.25; echo end-a $(date +%s%N) >> res2.log'",
+            "a": {"command": "sh -c 'echo start-a $(python3 -c \"import time; print(time.time_ns())\") >> res2.log; sleep 0.25; echo end-a $(python3 -c \"import time; print(time.time_ns())\") >> res2.log'",
                   "resources": {"db": 1}, "cache": False},
-            "b": {"command": "sh -c 'echo start-b $(date +%s%N) >> res2.log; sleep 0.25; echo end-b $(date +%s%N) >> res2.log'",
+            "b": {"command": "sh -c 'echo start-b $(python3 -c \"import time; print(time.time_ns())\") >> res2.log; sleep 0.25; echo end-b $(python3 -c \"import time; print(time.time_ns())\") >> res2.log'",
                   "resources": {"db": 1}, "cache": False},
         }, resources={"db": 2})
         r = p.run(["run", "--roots", "a", "b", "--workers", "4", "--json"])
@@ -869,9 +870,9 @@ def test_resources_and_profiling():
               f"named resource capacity 2 did not overlap: {lines}")
         # exclusive serializes with named usage
         p.config({
-            "a": {"command": "sh -c 'echo start-a $(date +%s%N) >> res3.log; sleep 0.2; echo end-a $(date +%s%N) >> res3.log'",
+            "a": {"command": "sh -c 'echo start-a $(python3 -c \"import time; print(time.time_ns())\") >> res3.log; sleep 0.2; echo end-a $(python3 -c \"import time; print(time.time_ns())\") >> res3.log'",
                   "exclusive": ["db"], "cache": False},
-            "b": {"command": "sh -c 'echo start-b $(date +%s%N) >> res3.log; sleep 0.2; echo end-b $(date +%s%N) >> res3.log'",
+            "b": {"command": "sh -c 'echo start-b $(python3 -c \"import time; print(time.time_ns())\") >> res3.log; sleep 0.2; echo end-b $(python3 -c \"import time; print(time.time_ns())\") >> res3.log'",
                   "resources": {"db": 1}, "cache": False},
         }, resources={"db": 1})
         r = p.run(["run", "--roots", "a", "b", "--workers", "4", "--json"])
@@ -933,7 +934,7 @@ def test_restore_selective_and_parallel():
     p = Project()
     try:
         p.write("src/a", "a")
-        cmd = ("rm -rf out && mkdir -p out && for i in $(seq 0 29); do printf '%s' \"$i\" > out/f$i; done && "
+        cmd = ("rm -rf out && mkdir -p out && i=0; while [ $i -lt 30 ]; do printf '%s' \"$i\" > out/f$i; i=$((i+1)); done && "
                "chmod +x out/f0 && ln -s f0 out/link")
         p.config({
             "build": {"command": cmd, "inputs": ["src/**"], "outputs": ["out/**"], "cache": True},
@@ -967,7 +968,7 @@ def test_restore_selective_and_parallel():
             check(dw.get("status") == "cache-hit" and p.read("out/f29") == "29" and
                   (p.root / "out/link").is_symlink(), f"parallel restore workers={workers} failed: {dw}")
         # input preserved-mtime edit still invalidates
-        p.config({"hash": {"command": "sha256sum src/a > out.txt", "inputs": ["src/**"],
+        p.config({"hash": {"command": "shasum -a 256 src/a > out.txt 2>/dev/null || sha256sum src/a > out.txt", "inputs": ["src/**"],
                             "outputs": ["out.txt"], "cache": True}})
         p.write("src/a", "abcdef")
         p.json_run(["run", "hash", "--json"])
@@ -2325,29 +2326,42 @@ def test_round7_fingerprints_observed_splitting():
                                "dependencyMode": "observed"},
         })
         _, da = m.json_run(["run", "audit", "--json"])
-        check(da.get("status") == "executed" and "secret.txt" in da.get("undeclared_inputs", []),
-              f"audit mode wrong: {da}")
+        if HAVE_STRACE:
+            check(da.get("status") == "executed" and "secret.txt" in da.get("undeclared_inputs", []),
+                  f"audit mode wrong: {da}")
+        else:
+            check(da.get("status") == "executed" and da.get("cacheable") is False and
+                  any(x.get("type") == "audit-incomplete" for x in da.get("reasons", [])),
+                  f"audit mode without strace should diagnose incomplete observation and not cache: {da}")
         r = m.run(["run", "strict", "--json"])
-        check(r.returncode != 0 and "strict dependency contract violation" in r.stdout,
-              f"strict mode did not reject undeclared input: {r.stdout} {r.stderr}")
-        # observed requires two stabilization runs, then caches and invalidates on observed file
-        _, o1 = m.json_run(["run", "observed", "--json"])
-        check(o1.get("status") == "executed" and "secret.txt" in o1.get("observed_inputs", []),
-              f"observed first run wrong: {o1}")
-        _, o2 = m.json_run(["run", "observed", "--json"])
-        check(o2.get("status") == "executed", f"observed second run wrong: {o2}")
-        _, o3 = m.json_run(["run", "observed", "--json"])
-        check(o3.get("status") == "up-to-date", f"observed did not settle to cache reuse: {o3}")
-        m.write("secret.txt", "changed")
-        _, o4 = m.json_run(["run", "observed", "--json"])
-        check(o4.get("status") == "executed" and
-              any(r.get("path") == "secret.txt" for r in o4.get("reasons", [])),
-              f"observed dependency change not detected: {o4}")
-        _, ou = m.json_run(["run", "undeclared_out", "--json"])
-        check(ou.get("status") == "executed", f"observed undeclared output failed: {ou}")
-        # observed result with undeclared output must not be cached
-        _, ou2 = m.json_run(["run", "undeclared_out", "--json"])
-        check(ou2.get("status") == "executed", f"observed undeclared output was cached: {ou2}")
+        if HAVE_STRACE:
+            check(r.returncode != 0 and "strict dependency contract violation" in r.stdout,
+                  f"strict mode did not reject undeclared input: {r.stdout} {r.stderr}")
+            # observed requires two stabilization runs, then caches and invalidates on observed file
+            _, o1 = m.json_run(["run", "observed", "--json"])
+            check(o1.get("status") == "executed" and "secret.txt" in o1.get("observed_inputs", []),
+                  f"observed first run wrong: {o1}")
+            _, o2 = m.json_run(["run", "observed", "--json"])
+            check(o2.get("status") == "executed", f"observed second run wrong: {o2}")
+            _, o3 = m.json_run(["run", "observed", "--json"])
+            check(o3.get("status") == "up-to-date", f"observed did not settle to cache reuse: {o3}")
+            m.write("secret.txt", "changed")
+            _, o4 = m.json_run(["run", "observed", "--json"])
+            check(o4.get("status") == "executed" and
+                  any(r.get("path") == "secret.txt" for r in o4.get("reasons", [])),
+                  f"observed dependency change not detected: {o4}")
+            _, ou = m.json_run(["run", "undeclared_out", "--json"])
+            check(ou.get("status") == "executed", f"observed undeclared output failed: {ou}")
+            # observed result with undeclared output must not be cached
+            _, ou2 = m.json_run(["run", "undeclared_out", "--json"])
+            check(ou2.get("status") == "executed", f"observed undeclared output was cached: {ou2}")
+        else:
+            check(r.returncode != 0 and "requires filesystem dependency auditing" in (r.stdout + r.stderr),
+                  f"strict mode should fail safely without strace: {r.stdout} {r.stderr}")
+            for task_name in ("observed", "undeclared_out"):
+                r = m.run(["run", task_name, "--json"])
+                check(r.returncode != 0 and "requires filesystem dependency auditing" in (r.stdout + r.stderr),
+                      f"{task_name} should fail safely without strace: {r.stdout} {r.stderr}")
         # strict auditing unavailable (PATH without strace) fails safely
         env = {"PATH": str(m.root / "empty-path")}
         (m.root / "empty-path").mkdir(exist_ok=True)

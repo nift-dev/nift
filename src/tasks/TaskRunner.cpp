@@ -4450,6 +4450,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         }
     }
     bool audit_active = false;
+    bool audit_mechanism_unavailable = false;
     fs::path audit_log;
     if (!distributed_executed) {
         const bool audit_requested = options_.audit_inputs || options_.audit_outputs ||
@@ -4473,9 +4474,11 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                 spec = std::move(wrapped);
                 audit_active = true;
             } else {
+                audit_mechanism_unavailable = true;
                 diagnostic("filesystem auditing requested but strace was not found; running without audit");
             }
 #else
+            audit_mechanism_unavailable = true;
             diagnostic("filesystem auditing is not implemented on Windows in this candidate; running without audit");
 #endif
         }
@@ -4511,7 +4514,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     clear_input_caches();
     const long long execute_ms = elapsed_ms(execute_start);
     out.report.execute_ms = execute_ms;
-    bool audit_incomplete = false;
+    bool audit_incomplete = audit_mechanism_unavailable;
     bool observed_contract_changed = false;
     bool observed_unsafe = false;
     bool strict_violation = false;
