@@ -16,7 +16,9 @@ set -u -o pipefail
 objects=${FILE_MODE_OBJECTS:?the Makefile passes the CLI objects}
 CPPFLAGS=${FILE_MODE_CPPFLAGS:?the Makefile passes CPPFLAGS}
 CXX=${CXX:-g++}
-CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pedantic -pthread"
+CXXFLAGS=${FILE_MODE_CXXFLAGS:--std=c++17 -O2 -Wall -Wextra -pedantic -pthread}
+LDFLAGS=${FILE_MODE_LDFLAGS:-}
+STRIP=${FILE_MODE_STRIP:-strip}
 OUT=.build/file-mode-mutants
 TU=src/rt/natives/host_file_handles.cpp
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -36,8 +38,12 @@ build() {  # build N: the mutated object and binary in $OUT/N
       *) link+=("$obj") ;;
     esac
   done
-  $CXX $CXXFLAGS "${link[@]}" -ldl "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
+  $CXX $CXXFLAGS $LDFLAGS "${link[@]}" -ldl "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
     { tail -20 "$dir/build.log"; fail "mutant $n: link failed (harness failure)"; }
+  if [ "$(basename "$CXX")" = "g++" ] || [ "$(basename "$CXX")" = "c++" ]; then
+    "$STRIP" "$dir/nift" >>"$dir/build.log" 2>&1 ||
+      { tail -20 "$dir/build.log"; fail "mutant $n: strip failed (harness failure)"; }
+  fi
 }
 
 build 0
