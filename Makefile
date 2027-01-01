@@ -4422,8 +4422,18 @@ $(PROCESS_CONTRACT_TEST): tests/process_contract.cpp src/Process.cpp src/Proc.h 
 	@bash scripts/build/check-config.sh --sets $(TEST_DIR) $(filter %.o,$^)
 	@mkdir -p $(TEST_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DNIFT_PROCESS_TEST_HOOKS tests/process_contract.cpp src/Process.cpp -o $@
-test-process-hardening: $(PROCESS_FAILURE_TEST) $(PROCESS_CONTRACT_TEST)
+ifneq ($(OS),Windows_NT)
+PROCESS_POSIX_SPAWN_TEST := $(TEST_DIR)/process-posix-spawn-contract$(EXEEXT)
+$(PROCESS_POSIX_SPAWN_TEST): tests/process_posix_spawn_contract.cpp src/Process.cpp src/Proc.h src/PreparedProcessPOSIX.h src/ProcessPOSIX.h src/ProcessEnvironment.h src/ProcessTestHooks.h
+	@bash scripts/build/check-config.sh --sets $(TEST_DIR) $(filter %.o,$^)
+	@mkdir -p $(TEST_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/process_posix_spawn_contract.cpp src/Process.cpp -o $@
+endif
+test-process-hardening: $(PROCESS_FAILURE_TEST) $(PROCESS_CONTRACT_TEST) $(PROCESS_POSIX_SPAWN_TEST)
 	"$(PYTHON)" tests/process_hardening.py --failure $(PROCESS_FAILURE_TEST) --contract $(PROCESS_CONTRACT_TEST) --output $(TEST_DIR)/process-hardening.json
+ifneq ($(OS),Windows_NT)
+	"$(PROCESS_POSIX_SPAWN_TEST)"
+endif
 test: test-process-hardening
 .PHONY: test-process-hardening
 
