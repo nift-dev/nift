@@ -359,6 +359,7 @@ def main():
     global args
     ap = argparse.ArgumentParser()
     ap.add_argument("--nift", required=True)
+    ap.add_argument("--commit", default="")
     ap.add_argument("--measure", default="")
     ap.add_argument("--incremental-mode", choices=["modified", "hash", "hybrid"], default="modified")
     ap.add_argument("--pages", default="100,1000,4000,10000")
@@ -388,7 +389,7 @@ def main():
     work_root = pathlib.Path(args.work_dir) if args.work_dir else pathlib.Path(tempfile.mkdtemp(prefix="nift-large-"))
     work_root.mkdir(parents=True, exist_ok=True)
     version = subprocess.run([nift, "version"], capture_output=True, text=True).stdout.splitlines()[0] if True else ""
-    results = {"nift": nift, "nift_sha256": sha256(nift), "version": version,
+    results = {"nift": nift, "nift_sha256": sha256(nift), "commit": args.commit, "version": version,
                "host": {"platform": os.uname().sysname, "kernel": os.uname().release, "cpu": os.uname().machine,
                         "logical_cpus": os.cpu_count(), "loadavg": os.getloadavg()},
                "pattern": args.pattern, "incremental_mode": args.incremental_mode,

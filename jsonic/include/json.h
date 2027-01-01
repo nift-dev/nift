@@ -666,7 +666,10 @@ private:
             const char* number_start = source_.data() + start;
             const char* number_end = source_.data() + position_;
             double value = 0.0;
-#ifdef __FreeBSD__
+#if defined(__FreeBSD__) || defined(__APPLE__)
+            // libc++ floating-point from_chars requires a newer macOS deployment
+            // target; strtod has identical correctly-rounded semantics here and
+            // syntax was already validated above.
             const std::string number_token(source_.substr(start, position_ - start));
             value = std::strtod(number_token.c_str(), nullptr);
 #else

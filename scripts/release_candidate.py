@@ -130,15 +130,15 @@ def cmd_build(args):
     for a in artifacts:
         a["candidate_id"] = candidate_id
     evidence = []
-    if args.evidence_dir or args.evidence_index:
+    if args.evidence:
+        for item in args.evidence:
+            evidence.extend(load_evidence_items(item, None))
+    elif args.evidence_dir or args.evidence_index:
         source = args.evidence_index or str(pathlib.Path(args.evidence_dir) / "evidence.json")
         if args.evidence_dir and not pathlib.Path(source).is_file():
             print(f"FAIL: evidence index missing: {source}", file=sys.stderr); return 1
         if pathlib.Path(source).is_file():
             evidence.extend(load_evidence_items(source, args.evidence_dir))
-    if args.evidence:
-        for item in args.evidence:
-            evidence.extend(load_evidence_items(item, None))
     fixed = []
     for ev in evidence:
         if not isinstance(ev, dict):

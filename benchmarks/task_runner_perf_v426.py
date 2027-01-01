@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """v4.26 Round-15 task runner execution/cache-hit scaling benchmark."""
 from __future__ import annotations
-import argparse, json, os, pathlib, shutil, statistics, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, pathlib, shutil, statistics, subprocess, sys, tempfile, time
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""): h.update(chunk)
+    return h.hexdigest()
 
 def build_project(root: pathlib.Path, count: int, shape: str, cache: bool):
     (root / ".nift").mkdir(parents=True, exist_ok=True)
@@ -64,6 +70,7 @@ def summarize(vals):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--nift", required=True)
+    ap.add_argument("--commit", default="")
     ap.add_argument("--measure", required=True)
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--out", required=True)
@@ -85,7 +92,8 @@ def main():
     cold_counts = parse_counts(args.cold_counts, counts)
     cache_counts = parse_counts(args.cache_counts, counts)
     list_counts = parse_counts(args.list_counts, counts)
-    results = {"meta": {"nift": nift, "measure": measure, "reps": args.reps,
+    results = {"meta": {"nift": nift, "nift_sha256": sha256_file(nift),
+                        "commit": args.commit, "measure": measure, "reps": args.reps,
                         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "host_cpus": os.cpu_count()}, "cases": {}}
     for shape in shapes:
