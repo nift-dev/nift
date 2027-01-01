@@ -192,11 +192,13 @@ public:
         std::uint64_t removed_entries = 0;
         std::uint64_t removed_objects = 0;
         std::uint64_t freed_bytes = 0;
+        bool skipped = false;
         std::vector<std::string> warnings;
     };
     // max_bytes < 0 uses the configured limit; 0 disables the limit; >0 overrides it.
     PruneResult prune(long long max_bytes, bool all_namespaces, std::string& error,
-                      const std::function<bool()>& cancelled = {}) const;
+                      const std::function<bool()>& cancelled = {},
+                      bool automatic = false) const;
     bool clean(bool all_namespaces, std::string& error,
                const std::function<bool()>& cancelled = {}) const;
     bool invalid_namespace(std::string& error) const;

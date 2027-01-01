@@ -136,6 +136,7 @@ jobs:
           make test-v426-filesystem-correctness
           make test-json
           make test-v426-task-runner
+          make test-v426-scalability
   binding-gates:
     name: Production binding gates (Go, C#, Node, Python) on Linux
     runs-on: ubuntu-latest

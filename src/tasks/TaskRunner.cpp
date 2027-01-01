@@ -188,6 +188,14 @@ struct EvalResult {
     bool success = false;
 };
 
+struct InputSnapshot {
+    std::map<std::string, InputEntry> entries;
+    std::string key_bytes;
+    std::uint64_t hashed_bytes = 0;
+};
+
+using InputSnapshotPtr = std::shared_ptr<const InputSnapshot>;
+
 struct Fingerprint {
     std::string key;
     std::string platform;
@@ -204,10 +212,55 @@ struct Fingerprint {
     std::map<std::string, std::string> lockfile_hashes;
     std::map<std::string, std::string> dependencies;
     std::map<std::string, std::string> content_dependencies;
-    std::map<std::string, InputEntry> inputs;
+    InputSnapshotPtr input_snapshot;
     std::map<std::string, InputEntry> observed_inputs;
     std::uint64_t hashed_bytes = 0;
 };
+
+const std::map<std::string, InputEntry>& fingerprint_inputs(const Fingerprint& fp) {
+    static const std::map<std::string, InputEntry> empty;
+    return fp.input_snapshot ? fp.input_snapshot->entries : empty;
+}
+
+void append_key_field(std::string& out, const std::string& value) {
+    std::uint64_t size = value.size();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((size >> (i * 8)) & 0xffu));
+    out.append(value);
+}
+
+void append_key_u64(std::string& out, std::uint64_t value) {
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((value >> (i * 8)) & 0xffu));
+}
+
+InputSnapshotPtr make_input_snapshot(std::map<std::string, InputEntry> entries) {
+    auto snapshot = std::make_shared<InputSnapshot>();
+    snapshot->entries = std::move(entries);
+    for (const auto& item : snapshot->entries) {
+        const auto& entry = item.second;
+        append_key_field(snapshot->key_bytes, "inputPath");
+        append_key_field(snapshot->key_bytes, item.first);
+        append_key_field(snapshot->key_bytes, "inputType");
+        append_key_field(snapshot->key_bytes, entry.type);
+        append_key_field(snapshot->key_bytes, "inputMode");
+        append_key_u64(snapshot->key_bytes, entry.mode);
+        if (entry.type == "file") {
+            append_key_field(snapshot->key_bytes, "inputSize");
+            append_key_u64(snapshot->key_bytes, entry.size);
+            append_key_field(snapshot->key_bytes, "inputSha");
+            append_key_field(snapshot->key_bytes, entry.sha256);
+            snapshot->hashed_bytes += entry.size;
+        } else if (entry.type == "directory") {
+            append_key_field(snapshot->key_bytes, "inputDirectory");
+            append_key_field(snapshot->key_bytes, "1");
+        } else {
+            append_key_field(snapshot->key_bytes, "inputLink");
+            append_key_field(snapshot->key_bytes, entry.link_target);
+            append_key_field(snapshot->key_bytes, "inputSha");
+            append_key_field(snapshot->key_bytes, entry.sha256);
+        }
+    }
+    return snapshot;
+}
 
 struct RunOptions {
     bool force = false;
@@ -1263,8 +1316,10 @@ private:
     std::map<std::string, std::string> result_fingerprints_;
     std::map<std::string, std::string> content_fingerprints_;
     std::mutex input_cache_mutex_;
-    std::map<std::string, std::map<std::string, InputEntry>> input_scan_cache_;
+    std::map<std::string, InputSnapshotPtr> input_scan_cache_;
     std::map<std::string, std::map<std::string, InputEntry>> external_scan_cache_;
+    std::mutex lockfile_cache_mutex_;
+    std::map<std::string, std::string> lockfile_digest_cache_;
     SharedInputHashCache file_hash_cache_;
     std::mutex persistent_probe_mutex_;
     std::map<std::string, std::string> persistent_probe_memory_;
@@ -1393,7 +1448,7 @@ private:
             reasons.push_back(Reason{"task-config-changed", {}, {}, {}});
         if (previous.args_sha != current.args_sha)
             reasons.push_back(Reason{"arguments-changed", {}, {}, {}});
-        for (const auto& item : current.inputs) {
+        for (const auto& item : fingerprint_inputs(current)) {
             const auto old = previous.inputs.find(item.first);
             if (old == previous.inputs.end()) {
                 reasons.push_back(Reason{"input-added", item.first, {}, {}});
@@ -1406,7 +1461,7 @@ private:
             }
         }
         for (const auto& item : previous.inputs) {
-            if (!current.inputs.count(item.first))
+            if (!fingerprint_inputs(current).count(item.first))
                 reasons.push_back(Reason{"input-removed", item.first, {}, {}});
         }
         for (const auto& item : current.env_hashes) {
@@ -1941,7 +1996,7 @@ std::string lockfile_slice_digest(const fs::path& root, const Config& config,
     if (filename == "package-lock.json") {
         json::Document document;
         if (nift_json::parse(lock_text, document, error) && document.is_object() &&
-            document.has("packages") && document["packages"].is_object() && !project_path.empty()) {
+            document.has("packages") && document["packages"].is_object()) {
             const auto& packages = document["packages"].object;
             std::unordered_map<std::string, const json::Document*> package_index;
             package_index.reserve(packages.size());
@@ -2695,23 +2750,28 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         }
         TaskDefinition input_task;
         input_task.inputs = def.inputs;
-        std::map<std::string, InputEntry> ref_inputs;
+        InputSnapshotPtr ref_snapshot;
         {
             const std::string cache_key = "toolchain:" + ref;
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
             const auto cached = input_scan_cache_.find(cache_key);
-            if (cached != input_scan_cache_.end()) ref_inputs = cached->second;
+            if (cached != input_scan_cache_.end()) ref_snapshot = cached->second;
         }
-        if (ref_inputs.empty() && !def.inputs.empty()) {
+        if ((!ref_snapshot || (ref_snapshot->entries.empty() && !def.inputs.empty())) &&
+            !def.inputs.empty()) {
+            std::map<std::string, InputEntry> ref_inputs;
             std::string input_error;
             if (!collect_inputs(root_, input_task, ref_inputs, input_error,
                                 cache_.root(), &file_hash_cache_)) {
                 error = "cannot fingerprint toolchain '" + ref + "': " + input_error;
                 return false;
             }
+            ref_snapshot = make_input_snapshot(std::move(ref_inputs));
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
-            input_scan_cache_["toolchain:" + ref] = ref_inputs;
+            input_scan_cache_["toolchain:" + ref] = ref_snapshot;
         }
+        static const std::map<std::string, InputEntry> empty_ref_inputs;
+        const auto& ref_inputs = ref_snapshot ? ref_snapshot->entries : empty_ref_inputs;
         for (const auto& item : ref_inputs) {
             deps.field("inputPath", item.first);
             deps.field("inputType", item.second.type);
@@ -2881,7 +2941,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
             const auto found = input_scan_cache_.find(cache_key);
             if (found != input_scan_cache_.end()) {
-                fp.inputs = found->second;
+                fp.input_snapshot = found->second;
                 cache_hit = true;
             }
         }
@@ -2890,17 +2950,17 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             if (!collect_inputs(root_, task, scanned, error, cache_.root(),
                                 &file_hash_cache_))
                 return false;
+            auto snapshot = make_input_snapshot(std::move(scanned));
             {
                 std::lock_guard<std::mutex> guard(input_cache_mutex_);
-                input_scan_cache_[cache_key] = scanned;
+                input_scan_cache_[cache_key] = snapshot;
             }
-            fp.inputs = std::move(scanned);
+            fp.input_snapshot = std::move(snapshot);
         }
     }
-    for (const auto& item : fp.inputs)
-        if (item.second.type == "file") fp.hashed_bytes += item.second.size;
-
     if (task.dependency_mode == "observed" && !previous.observed_inputs.empty()) {
+        auto merged = std::make_shared<InputSnapshot>();
+        if (fp.input_snapshot) merged->entries = fp.input_snapshot->entries;
         for (const auto& observed_path : previous.observed_inputs) {
             std::string normalized;
             if (!normalize_relative_pattern(observed_path, normalized) ||
@@ -2920,22 +2980,53 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
                 InputEntry missing;
                 missing.type = "missing";
                 fp.observed_inputs[observed_path] = missing;
-                fp.inputs[observed_path] = missing;
+                merged->entries[observed_path] = missing;
             } else {
                 for (const auto& item : observed_entries) {
                     fp.observed_inputs[item.first] = item.second;
-                    fp.inputs[item.first] = item.second;
+                    merged->entries[item.first] = item.second;
                 }
             }
         }
+        fp.input_snapshot = make_input_snapshot(std::move(merged->entries));
     }
+    fp.hashed_bytes = fp.input_snapshot ? fp.input_snapshot->hashed_bytes : 0;
     for (const auto& lockfile : task.lockfile_inputs) {
+        const fs::path project_dir = root_ / (task.project_path.empty() ? std::string()
+                                                                        : task.project_path);
+        std::string cache_key = lockfile + "\x1f" + task.project_id + "\x1f" +
+                                task.project_path + "\x1f" +
+                                file_metadata_signature(root_ / lockfile);
+        for (const char* manifest : {"package.json", "Cargo.toml", "pyproject.toml"}) {
+            cache_key += "\x1f";
+            cache_key += manifest;
+            cache_key += ":";
+            cache_key += file_metadata_signature(project_dir / manifest);
+        }
+        std::string cached_digest;
+        bool cache_hit = false;
+        {
+            std::lock_guard<std::mutex> guard(lockfile_cache_mutex_);
+            const auto found = lockfile_digest_cache_.find(cache_key);
+            if (found != lockfile_digest_cache_.end()) {
+                cached_digest = found->second;
+                cache_hit = true;
+            }
+        }
+        if (cache_hit) {
+            fp.lockfile_hashes[lockfile] = cached_digest;
+            continue;
+        }
         std::string lockfile_error;
         const std::string digest = lockfile_slice_digest(root_, config_, task, lockfile,
                                                          lockfile_error);
         if (!lockfile_error.empty()) {
             error = lockfile_error;
             return false;
+        }
+        {
+            std::lock_guard<std::mutex> guard(lockfile_cache_mutex_);
+            lockfile_digest_cache_[cache_key] = digest;
         }
         fp.lockfile_hashes[lockfile] = digest;
     }
@@ -3265,19 +3356,9 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& item : fp.dependencies) key_digest.field("dep:" + item.first, item.second);
     for (const auto& item : fp.content_dependencies)
         key_digest.field("depContent:" + item.first, item.second);
-    for (const auto& item : fp.inputs) {
-        key_digest.field("inputPath", item.first);
-        key_digest.field("inputType", item.second.type);
-        key_digest.field_u64("inputMode", item.second.mode);
-        if (item.second.type == "file") {
-            key_digest.field_u64("inputSize", item.second.size);
-            key_digest.field("inputSha", item.second.sha256);
-        } else if (item.second.type == "directory") {
-            key_digest.field("inputDirectory", "1");
-        } else {
-            key_digest.field("inputLink", item.second.link_target);
-            key_digest.field("inputSha", item.second.sha256);
-        }
+    if (fp.input_snapshot && !fp.input_snapshot->key_bytes.empty()) {
+        key_digest.update(fp.input_snapshot->key_bytes.data(),
+                          fp.input_snapshot->key_bytes.size());
     }
     fp.key = key_digest.hex();
     report.cache_key = fp.key;
@@ -3803,7 +3884,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.lockfile_hashes = fp.lockfile_hashes;
         state.dependencies = fp.dependencies;
         state.content_dependencies = fp.content_dependencies;
-        state.inputs = fp.inputs;
+        state.inputs = fp.input_snapshot ? fp.input_snapshot->entries
+                                         : std::map<std::string, InputEntry>{};
         state.observed_inputs = previous_state.observed_inputs;
         state.observed_outputs = previous_state.observed_outputs;
         state.outputs = manifest.outputs;
@@ -4764,9 +4846,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                1, "failed");
         if (recheck_fp.key != fp.key) {
             std::vector<std::string> changed;
-            for (const auto& item : recheck_fp.inputs) {
-                const auto old = fp.inputs.find(item.first);
-                if (old == fp.inputs.end())
+            for (const auto& item : fingerprint_inputs(recheck_fp)) {
+                const auto old = fingerprint_inputs(fp).find(item.first);
+                if (old == fingerprint_inputs(fp).end())
                     changed.push_back("input-added " + item.first);
                 else if (old->second.type != item.second.type ||
                          old->second.size != item.second.size ||
@@ -4775,8 +4857,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                          old->second.mode != item.second.mode)
                     changed.push_back("input-changed " + item.first);
             }
-            for (const auto& item : fp.inputs)
-                if (!recheck_fp.inputs.count(item.first))
+            for (const auto& item : fingerprint_inputs(fp))
+                if (!fingerprint_inputs(recheck_fp).count(item.first))
                     changed.push_back("input-removed " + item.first);
             for (const auto& item : recheck_fp.env_hashes) {
                 const auto old = fp.env_hashes.find(item.first);
@@ -5054,7 +5136,8 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
         state.lockfile_hashes = fp.lockfile_hashes;
         state.dependencies = fp.dependencies;
         state.content_dependencies = fp.content_dependencies;
-        state.inputs = fp.inputs;
+        state.inputs = fp.input_snapshot ? fp.input_snapshot->entries
+                                         : std::map<std::string, InputEntry>{};
         if (observed_dependency_mode) {
             state.observed_inputs = out.report.observed_inputs;
             state.observed_outputs = out.report.observed_outputs;
@@ -6855,6 +6938,10 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
         int state = 0; // 0 pending, 1 ready, 2 running, 3 done
         bool success = false;
         bool dep_failed = false;
+        bool waiting = false;
+        bool reconsider_pending = false;
+        std::string wait_kind;
+        std::string wait_name;
         Clock::time_point ready_time = Clock::now();
     };
     std::vector<Runtime> runtime(static_cast<std::size_t>(node_count));
@@ -6871,7 +6958,16 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     std::deque<int> work_queue;
     std::deque<int> completion_queue;
     std::vector<int> ready_queue;
-    std::vector<int> blocked_queue;
+    std::map<std::string, std::vector<int>> wait_exclusive;
+    std::map<std::string, std::vector<int>> wait_named;
+    std::vector<int> wait_cpu;
+    std::vector<int> wait_memory;
+    long long scheduler_heap_ops = 0;
+    long long scheduler_blocked_enqueues = 0;
+    long long scheduler_wakeups = 0;
+    long long scheduler_reconsiderations = 0;
+    long long scheduler_loop_iterations = 0;
+    std::mutex scheduler_metrics_mutex;
     int running = 0;
     int used_cpu = 0;
     long long used_memory = 0;
@@ -6972,6 +7068,93 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
     auto push_ready = [&](int idx) {
         ready_queue.push_back(idx);
         std::push_heap(ready_queue.begin(), ready_queue.end(), ready_less);
+        ++scheduler_heap_ops;
+    };
+    struct WaitHeap {
+        std::vector<int> items;
+    };
+    auto wait_push = [&](std::vector<int>& heap, int idx) {
+        heap.push_back(idx);
+        std::push_heap(heap.begin(), heap.end(), ready_less);
+        ++scheduler_heap_ops;
+    };
+    auto wait_pop = [&](std::vector<int>& heap) -> int {
+        if (heap.empty()) return -1;
+        std::pop_heap(heap.begin(), heap.end(), ready_less);
+        const int idx = heap.back();
+        heap.pop_back();
+        ++scheduler_heap_ops;
+        return idx;
+    };
+    auto valid_waiter = [&](int idx, const std::string& kind, const std::string& name) {
+        const auto& rt = runtime[static_cast<std::size_t>(idx)];
+        return rt.state == 1 && rt.waiting && rt.wait_kind == kind &&
+               (kind == "cpu" || kind == "memory" || rt.wait_name == name);
+    };
+    auto clean_wait_heap = [&](std::vector<int>& heap, const std::string& kind,
+                               const std::string& name) {
+        while (!heap.empty()) {
+            const int idx = heap.front();
+            if (valid_waiter(idx, kind, name)) return idx;
+            wait_pop(heap);
+        }
+        return -1;
+    };
+    auto take_waiter = [&](std::vector<int>& heap, const std::string& kind,
+                           const std::string& name) -> int {
+        while (!heap.empty()) {
+            const int idx = wait_pop(heap);
+            if (valid_waiter(idx, kind, name)) return idx;
+        }
+        return -1;
+    };
+    auto wake_waiter = [&](std::vector<int>& heap, const std::string& kind,
+                           const std::string& name) -> bool {
+        const int idx = take_waiter(heap, kind, name);
+        if (idx < 0) return false;
+        auto& rt = runtime[static_cast<std::size_t>(idx)];
+        rt.waiting = false;
+        rt.reconsider_pending = true;
+        rt.wait_kind.clear();
+        rt.wait_name.clear();
+        push_ready(idx);
+        ++scheduler_wakeups;
+        return true;
+    };
+    auto first_blocker = [&](int idx) -> std::pair<std::string, std::string> {
+        const auto& rt = runtime[static_cast<std::size_t>(idx)];
+        (void)rt;
+        const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
+        for (const auto& name : def.exclusive_resources) {
+            const auto cap = named_capacity.find(name);
+            const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
+            if (capacity < 1 || active_exclusive.count(name) || (used_named[name] > 0))
+                return {"exclusive", name};
+        }
+        for (const auto& item : def.resources.named) {
+            if (active_exclusive.count(item.first)) return {"named", item.first};
+            const auto cap = named_capacity.find(item.first);
+            const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
+            if (used_named[item.first] + item.second > capacity) return {"named", item.first};
+        }
+        const long long memory = def.resources.memory_mb;
+        if (memory_budget > 0 && running > 0 && used_memory + memory > memory_budget)
+            return {"memory", {}};
+        const int cpu = def.resources.cpu;
+        if (running > 0 && used_cpu + cpu > cpu_budget) return {"cpu", {}};
+        return {"", {}};
+    };
+    auto block_ready_task = [&](int idx, const std::pair<std::string, std::string>& blocker) {
+        auto& rt = runtime[static_cast<std::size_t>(idx)];
+        rt.state = 1;
+        rt.waiting = true;
+        rt.wait_kind = blocker.first;
+        rt.wait_name = blocker.second;
+        ++scheduler_blocked_enqueues;
+        if (blocker.first == "exclusive") wait_push(wait_exclusive[blocker.second], idx);
+        else if (blocker.first == "named") wait_push(wait_named[blocker.second], idx);
+        else if (blocker.first == "memory") wait_push(wait_memory, idx);
+        else if (blocker.first == "cpu") wait_push(wait_cpu, idx);
     };
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -7011,23 +7194,32 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
 
     for (;;) {
         std::unique_lock<std::mutex> lock(mutex);
-        bool resources_changed = false;
+        ++scheduler_loop_iterations;
+        std::map<std::string, long long> freed_named_amount;
+        std::set<std::string> freed_exclusive;
+        int freed_slots = 0;
         while (!completion_queue.empty()) {
             const int idx = completion_queue.front();
             completion_queue.pop_front();
-            resources_changed = true;
             auto& rt = runtime[static_cast<std::size_t>(idx)];
             const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
             rt.state = 3;
             rt.report.finished_ms = elapsed_ms(run_start);
             --running;
+            ++freed_slots;
             used_cpu -= def.resources.cpu;
             used_memory -= def.resources.memory_mb;
             for (const auto& item : def.resources.named) {
+                freed_named_amount[item.first] += item.second;
                 auto found = used_named.find(item.first);
                 if (found != used_named.end()) found->second -= item.second;
             }
-            for (const auto& name : def.exclusive_resources) active_exclusive.erase(name);
+            for (const auto& name : def.exclusive_resources) {
+                freed_exclusive.insert(name);
+                active_exclusive.erase(name);
+                auto found = used_named.find(name);
+                if (found != used_named.end()) found->second -= 1;
+            }
             ++done_count;
             if (rt.success) {
                 runner.set_result_fingerprint(rt.report.task, rt.result_fp);
@@ -7052,57 +7244,73 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 block_dependents(idx, rt.report.status);
             }
         }
-        if (resources_changed && !blocked_queue.empty()) {
-            ready_queue.insert(ready_queue.end(), blocked_queue.begin(), blocked_queue.end());
-            blocked_queue.clear();
-            std::make_heap(ready_queue.begin(), ready_queue.end(), ready_less);
+        // Wake only tasks waiting for a resource that was actually released.
+        // This avoids reconsidering every blocked task on every completion.
+        if (freed_slots > 0) {
+            for (const auto& name : freed_exclusive) {
+                auto wait_it = wait_exclusive.find(name);
+                if (wait_it != wait_exclusive.end()) {
+                    wake_waiter(wait_it->second, "exclusive", name);
+                    if (wait_it->second.empty()) wait_exclusive.erase(wait_it);
+                }
+                auto named_it = wait_named.find(name);
+                if (named_it != wait_named.end()) {
+                    if (wake_waiter(named_it->second, "named", name) &&
+                        named_it->second.empty())
+                        wait_named.erase(named_it);
+                }
+            }
+            for (const auto& item : freed_named_amount) {
+                auto named_it = wait_named.find(item.first);
+                if (named_it != wait_named.end()) {
+                    for (long long amount = 0; amount < item.second; ++amount) {
+                        if (!wake_waiter(named_it->second, "named", item.first)) break;
+                    }
+                    if (named_it->second.empty()) wait_named.erase(named_it);
+                }
+                auto wait_it = wait_exclusive.find(item.first);
+                if (wait_it != wait_exclusive.end()) {
+                    wake_waiter(wait_it->second, "exclusive", item.first);
+                    if (wait_it->second.empty()) wait_exclusive.erase(wait_it);
+                }
+            }
+            int slots = std::min(freed_slots, workers - running);
+            while (slots > 0) {
+                const int cpu_top = clean_wait_heap(wait_cpu, "cpu", {});
+                const int memory_top = clean_wait_heap(wait_memory, "memory", {});
+                if (cpu_top < 0 && memory_top < 0) break;
+                bool pick_cpu = memory_top < 0;
+                if (cpu_top >= 0 && memory_top >= 0) {
+                    pick_cpu = node_score[static_cast<std::size_t>(cpu_top)] >=
+                               node_score[static_cast<std::size_t>(memory_top)];
+                }
+                if (pick_cpu) wake_waiter(wait_cpu, "cpu", {});
+                else wake_waiter(wait_memory, "memory", {});
+                --slots;
+            }
         }
         if (build_cancel::requested()) cancelled_state = true;
 
         if (!cancelled_state && !fail_fast_stop) {
             while (running < workers && !ready_queue.empty()) {
                 int chosen = -1;
-                std::vector<int> deferred;
                 while (!ready_queue.empty()) {
                     std::pop_heap(ready_queue.begin(), ready_queue.end(), ready_less);
                     const int idx = ready_queue.back();
                     ready_queue.pop_back();
-                    if (runtime[static_cast<std::size_t>(idx)].state != 1) continue;
-                    const auto& def = *graph.nodes[static_cast<std::size_t>(idx)].definition;
-                    const int cpu = def.resources.cpu;
-                    const long long memory = def.resources.memory_mb;
-                    const bool cpu_ok = used_cpu + cpu <= cpu_budget || running == 0;
-                    const bool memory_ok = memory_budget <= 0 ||
-                                           used_memory + memory <= memory_budget || running == 0;
-                    bool named_ok = true;
-                    if (cpu_ok && memory_ok) {
-                        for (const auto& name : def.exclusive_resources) {
-                            const auto cap = named_capacity.find(name);
-                            const long long capacity = cap == named_capacity.end() ? 1 : cap->second;
-                            if (capacity < 1 || active_exclusive.count(name) || (used_named[name] > 0)) {
-                                named_ok = false;
-                                break;
-                            }
-                        }
-                        if (named_ok) {
-                            for (const auto& item : def.resources.named) {
-                                if (active_exclusive.count(item.first)) { named_ok = false; break; }
-                                const auto cap = named_capacity.find(item.first);
-                                const long long capacity = cap == named_capacity.end() ? 0 : cap->second;
-                                if (used_named[item.first] + item.second > capacity) {
-                                    named_ok = false;
-                                    break;
-                                }
-                            }
-                        }
-                    } else {
-                        named_ok = false;
+                    ++scheduler_heap_ops;
+                    auto& rt = runtime[static_cast<std::size_t>(idx)];
+                    if (rt.state != 1 || rt.waiting) continue;
+                    if (rt.reconsider_pending) {
+                        ++scheduler_reconsiderations;
+                        rt.reconsider_pending = false;
                     }
-                    if (named_ok) { chosen = idx; break; }
-                    deferred.push_back(idx);
-                }
-                if (!deferred.empty()) {
-                    blocked_queue.insert(blocked_queue.end(), deferred.begin(), deferred.end());
+                    const auto blocker = first_blocker(idx);
+                    if (blocker.first.empty()) {
+                        chosen = idx;
+                        break;
+                    }
+                    block_ready_task(idx, blocker);
                 }
                 if (chosen < 0) break;
                 const int idx = chosen;
@@ -7116,8 +7324,10 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                 used_memory += def.resources.memory_mb;
                 for (const auto& item : def.resources.named)
                     used_named[item.first] += item.second;
-                for (const auto& name : def.exclusive_resources)
+                for (const auto& name : def.exclusive_resources) {
                     active_exclusive.insert(name);
+                    used_named[name] += 1;
+                }
                 work_queue.push_back(idx);
             }
             // Work may have been queued after workers entered their wait;
@@ -7141,6 +7351,18 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
                     }
                 }
                 if (!any_ready) {
+                    bool woke = false;
+                    for (auto& item : wait_exclusive) {
+                        if (wake_waiter(item.second, "exclusive", item.first)) { woke = true; break; }
+                    }
+                    if (!woke) {
+                        for (auto& item : wait_named) {
+                            if (wake_waiter(item.second, "named", item.first)) { woke = true; break; }
+                        }
+                    }
+                    if (!woke && wake_waiter(wait_cpu, "cpu", {})) woke = true;
+                    if (!woke && wake_waiter(wait_memory, "memory", {})) woke = true;
+                    if (woke) continue;
                     fill_remaining(false);
                     if (done_count >= node_count) break;
                 }
@@ -7205,7 +7427,8 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             std::string prune_error;
             const auto prune_result = runner.cache().prune(
                 max_bytes, false, prune_error,
-                [] { return build_cancel::active() && build_cancel::requested(); });
+                [] { return build_cancel::active() && build_cancel::requested(); },
+                true);
             if (!prune_error.empty()) {
                 if (prune_error == "cancelled") cancelled_state = true;
                 else runner.diagnostic("automatic task cache prune failed: " + prune_error);
@@ -7335,6 +7558,16 @@ int run_tasks_command(int argc, char** argv, const char* self_executable) {
             phases["remote_lookup_ms"] = static_cast<double>(remote_lookup);
             phases["remote_publish_ms"] = static_cast<double>(remote_publish);
             profile["phases"] = phases;
+            {
+                json::Document sched = json::Document::make_object();
+                sched["loop_iterations"] = static_cast<double>(scheduler_loop_iterations);
+                sched["heap_operations"] = static_cast<double>(scheduler_heap_ops);
+                sched["blocked_enqueues"] = static_cast<double>(scheduler_blocked_enqueues);
+                sched["wakeups"] = static_cast<double>(scheduler_wakeups);
+                sched["blocked_reconsiderations"] =
+                    static_cast<double>(scheduler_reconsiderations);
+                profile["scheduler"] = sched;
+            }
             if (runner.remote_active()) {
                 const auto stats = runner.remote_stats();
                 json::Document remote = json::Document::make_object();

@@ -504,6 +504,10 @@ bool write_staged_file(const fs::path& temp, const TaskCache& cache, const Outpu
 
 } // namespace
 
+std::string file_metadata_signature(const fs::path& path) {
+    return input_hash_signature(path);
+}
+
 bool SharedInputHashCache::lookup(const std::string& key, const std::string& signature,
                                   CachedFileHash& value) {
     std::lock_guard<std::mutex> guard(mutex_);

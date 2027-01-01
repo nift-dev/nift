@@ -61,6 +61,7 @@ class NiftMcp:
         self.root = root
         self.nift = nift
         self.allow_run = allow_run
+        self._doc_lines_cache: dict[tuple[str, int, int], list[str]] = {}
 
     def invoke(self, args, timeout=120):
         env = os.environ.copy()
@@ -162,7 +163,17 @@ class NiftMcp:
             for candidate in candidates:
                 if not candidate.is_file():
                     continue
-                lines = candidate.read_text(errors="replace").splitlines()
+                try:
+                    stat = candidate.stat()
+                except OSError:
+                    continue
+                cache_key = (str(candidate), stat.st_mtime_ns, stat.st_size)
+                lines = self._doc_lines_cache.get(cache_key)
+                if lines is None:
+                    lines = candidate.read_text(errors="replace").splitlines()
+                    self._doc_lines_cache = {k: v for k, v in self._doc_lines_cache.items()
+                                             if k[0] != str(candidate)}
+                    self._doc_lines_cache[cache_key] = lines
                 for index, line in enumerate(lines):
                     if query and query in line.lower():
                         start = max(0, index - 1)

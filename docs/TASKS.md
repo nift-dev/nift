@@ -983,11 +983,12 @@ Add `--profile=FILE` or `--trace FILE` to emit a structured profile and/or Chrom
 
 ## Restoration and fingerprint performance
 
-- Manifest validation is O(paths × depth) instead of pairwise O(n²) heap/path comparison; this reduces 20,000-artifact restoration overhead substantially.
+- Manifest validation is O(paths × depth) instead of pairwise O(n²) heap/path comparison; radix-sorted conflict checks and bounded iterative glob matching remove quadratic/exponential path-pattern work; this reduces 20,000-artifact restoration overhead substantially.
 - Independent artifacts materialize through a bounded worker pool (`task-restore-workers`, default `min(4, hardware_concurrency)`) with unique atomic temporaries; stale removal, directory creation and final validation keep existing contracts.
 - Existing outputs matching verified local state/mtime/size/mode (or content hash when state is unavailable/changed) are not rewritten; selective repair only stages missing/corrupted artifacts.
 - Linux copy-on-write reflinks (`FICLONE`) clone objects into independent writable files where supported; fallback copies stream with SHA-256 verification. Cache objects are never hardlinked.
-- Input directory scans, glob expansion, file hashes, environment-independent document hashes and external-input digests are shared between compatible tasks within one invocation; caches are invalidated before/after any task execution or output restoration. Preserved-mtime edits across invocations are detected by content hashing. Shared hashes are never trusted across invocations for correctness decisions.
+- Input directory scans, glob expansion, file hashes, environment-independent document hashes and external-input digests are shared between compatible tasks within one invocation; immutable input snapshots and pre-serialized input key bytes avoid repeated metadata copying and key reconstruction without changing the cache-key format. Lockfile slice digests are memoized by lockfile/project manifest metadata signatures and invalidate on relevant content changes. Caches are invalidated before/after any task execution or output restoration where needed. Preserved-mtime edits across invocations are detected by content hashing. Shared hashes are never trusted across invocations for correctness decisions.
+- Automatic pruning records a dirty marker on cache publication and a limit-bound state file after successful maintenance. Clean incremental runs with no publication skip the full cache rescan while preserving the configured size bound; a publication or limit change triggers maintenance. Manual `nift cache prune` remains an authoritative full scan.
 - Toolchain probes are single-flight deduplicated per context within an invocation; declared persistent probes avoid repeated interpreter/compiler startup when dependencies are unchanged.
 
 ## v4.25 cache compatibility
@@ -1145,7 +1146,7 @@ Make and Ninja adapters infer targets/tasks from build files; the Nift website a
 
 ## Reliability, retries and scheduling
 
-Task fields `retries` (0–100) and `retryDelayMs` (0–60000) retry a failed local command; `attempts` appears in JSON reports when greater than one. Persistent services support `restart` (`on-failure` default, `always`, `never`) and `restartDelayMs`. `nift watch` keeps persistent services alive across watch cycles (fingerprint-keyed reuse, restart policy on crash, dependency task cache generations updated when a service restarts); Linux inotify watches dynamically added directories, reconciles queue overflow through full snapshots, falls back to polling on watch-limit exhaustion or `NIFT_WATCH_POLL=1`, and `NIFT_WATCH_MAX_WATCHES` bounds watch count. Duration-aware scheduling uses historical execution durations stored in `.nift/tasks/durations.json` as a secondary priority together with critical-path depth and resource demand. `--shard INDEX/TOTAL` selects a balanced subset of `splitTests` parts using historical durations; an empty shard fails explicitly.
+Task fields `retries` (0–100) and `retryDelayMs` (0–60000) retry a failed local command; `attempts` appears in JSON reports when greater than one. Persistent services support `restart` (`on-failure` default, `always`, `never`) and `restartDelayMs`. `nift watch` keeps persistent services alive across watch cycles (fingerprint-keyed reuse, restart policy on crash, dependency task cache generations updated when a service restarts); Linux inotify watches dynamically added directories, reconciles queue overflow through full snapshots, falls back to polling on watch-limit exhaustion or `NIFT_WATCH_POLL=1`, and `NIFT_WATCH_MAX_WATCHES` bounds watch count. Duration-aware scheduling uses historical execution durations stored in `.nift/tasks/durations.json` as a secondary priority together with critical-path depth and resource demand. Resource-constrained scheduling keeps blocked tasks in resource-specific waiter heaps and wakes only tasks waiting for a released exclusive/named resource or a freed CPU/memory/worker slot, instead of reconsidering every blocked task on every completion. `--profile` reports scheduler loop iterations, heap operations, blocked enqueues, selective wakeups and blocked-task reconsiderations. `--shard INDEX/TOTAL` selects a balanced subset of `splitTests` parts using historical durations; an empty shard fails explicitly.
 
 ## Dependency intelligence and adapters
 
@@ -1162,3 +1163,22 @@ Jobs carry `priority`, `criticalPath`, `maxAttempts`, required `capabilities`, `
 ## Filesystem and JSON hardening
 
 Direct publication checks write/close errors (including delayed `close` errors), handles short writes and `EINTR`, retries directory creation if a cached parent vanished, and validates cached POSIX directory identities on mutating lookups so renamed/replaced directories cannot silently redirect output. Atomic writes remove partial temporaries and preserve previous contents on failure. JSON parser adversarial coverage includes malformed UTF-8, escapes, surrogates, control characters, truncation and large strings; runtime JSON conversion moves values without deep copies.
+
+
+## v4.26 scalability and infrastructure hardening notes
+
+Fast deterministic scalability guards live in `tests/v426_scalability.py`
+(`make test-v426-scalability`); dedicated-host component workloads live in
+`benchmarks/component_scaling_v426.py`; manifest scaling and differential tests
+live in `benchmarks/manifest_validation_v426.py` and
+`tests/v426_manifest_validation.cpp`. The self-hosted coordinator indexes
+pending jobs and expires leases from a heap with HTTP/1.1 keep-alive and atomic
+state persistence. The optional MCP server caches parsed documentation lines by
+file mtime/size; ordinary Nift commands remain independent and MCP execution is
+still opt-in. Persistent HTTPS transport pooling remains deferred: POSIX HTTP
+connections are pooled in-process, while HTTPS uses verified `curl` per request
+to retain proxy/CA semantics. The post-v4.26 authoritative roadmap
+(`docs/handover/ROADMAP.md`) records three planned future campaigns: persistent
+task-engine daemon, hermetic execution and sandboxing, and continuous
+self-improvement orchestration. They are not v4.26 capabilities. Campaign status
+is tracked in `docs/evidence/v4.26-scalability-checklist.md`.

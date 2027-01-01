@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import heapq
 import hmac
 import json
 import os
@@ -60,7 +61,9 @@ class Coordinator:
         self.max_artifact_bytes = max_artifact_bytes
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
-        self.jobs_by_key: dict[tuple[str, str], str] = {}
+        self.jobs_by_key: dict[tuple[str, str, str], str] = {}
+        self.pending_jobs: set[str] = set()
+        self.lease_heap: list[tuple[float, str]] = []
         self.workers: dict[str, dict] = {}
         root.mkdir(parents=True, exist_ok=True)
         self.state_path = root / "coordinator-state.json"
@@ -88,6 +91,8 @@ class Coordinator:
                     record["lease_expires"] = 0
                     record["attempts"] = int(record.get("attempts", 0)) + 1
                 self.jobs[str(job_id)] = record
+                if record.get("status") == "pending":
+                    self.pending_jobs.add(str(job_id))
                 if isinstance(record.get("key"), str):
                     self.jobs_by_key[(record["project"], record["key"],
                                       str(record.get("sourceRevision", "")))] = str(job_id)
@@ -163,21 +168,27 @@ class Coordinator:
         return False
 
     def expire_leases(self, now: float) -> None:
-        for job in self.jobs.values():
-            if job["status"] == "running" and job.get("lease_expires", 0) <= now:
-                attempts = job.get("attempts", 0) + 1
-                job["attempts"] = attempts
-                job["worker"] = None
-                job["lease"] = None
-                job["lease_expires"] = 0
-                max_attempts = max(1, int(job.get("maxAttempts", 3)))
-                if attempts >= max_attempts:
-                    job["status"] = "failed"
-                    job["finished"] = now
-                    job["exitCode"] = 1
-                    job["error"] = "job lease expired after maximum attempts"
-                else:
-                    job["status"] = "pending"
+        while self.lease_heap and self.lease_heap[0][0] <= now:
+            expiry, job_id = heapq.heappop(self.lease_heap)
+            job = self.jobs.get(job_id)
+            if not job or job.get("status") != "running":
+                continue
+            if float(job.get("lease_expires", 0)) != float(expiry):
+                continue
+            attempts = job.get("attempts", 0) + 1
+            job["attempts"] = attempts
+            job["worker"] = None
+            job["lease"] = None
+            job["lease_expires"] = 0
+            max_attempts = max(1, int(job.get("maxAttempts", 3)))
+            if attempts >= max_attempts:
+                job["status"] = "failed"
+                job["finished"] = now
+                job["exitCode"] = 1
+                job["error"] = "job lease expired after maximum attempts"
+            else:
+                job["status"] = "pending"
+                self.pending_jobs.add(job_id)
 
     def artifact_path(self, project: str, sha: str) -> Path:
         return self.root / "projects" / project / "artifacts" / sha[:2] / sha
@@ -185,7 +196,7 @@ class Coordinator:
 
 def make_handler(coord: Coordinator, verbose: bool = False):
     class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.0"
+        protocol_version = "HTTP/1.1"
         server_version = "NiftCoordinator/1.0"
 
         def log_message(self, fmt, *args):
@@ -433,6 +444,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     }
                     coord.jobs[job_id] = record
                     coord.jobs_by_key[(project, body["key"], source_revision)] = job_id
+                    coord.pending_jobs.add(job_id)
                     coord.save_state()
                     self.send_json(201, record)
                 return
@@ -473,6 +485,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     record["resultOutputs"] = body.get("outputs", [])
                     record["finished"] = now
                     record["error"] = str(body.get("error", ""))
+                    coord.pending_jobs.discard(job_id)
                     coord.save_state()
                     self.send_json(200, {"ok": True, "status": record["status"]})
                 return
@@ -528,7 +541,9 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     worker_caps = set(worker.get("capabilities", []) or [])
                     worker_named = worker.get("named", {}) or {}
                     candidates = sorted(
-                        (r for r in coord.jobs.values() if r["status"] == "pending"),
+                        (coord.jobs[job_id] for job_id in coord.pending_jobs
+                         if job_id in coord.jobs and
+                         coord.jobs[job_id].get("status") == "pending"),
                         key=lambda r: (-int(r.get("priority", 0)),
                                        -int(r.get("criticalPath", 0)),
                                        float(r.get("submitted", 0)),
@@ -555,6 +570,9 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         record["worker"] = worker_id
                         record["lease"] = str(uuid.uuid4())
                         record["lease_expires"] = now + coord.lease_seconds
+                        coord.pending_jobs.discard(str(record.get("id", "")))
+                        heapq.heappush(coord.lease_heap,
+                                       (float(record["lease_expires"]), str(record.get("id", ""))))
                         assignment = record
                         coord.save_state()
                         break
@@ -589,6 +607,8 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         self.send_json(403, {"error": "forbidden"})
                         return
                     record["lease_expires"] = now + coord.lease_seconds
+                    heapq.heappush(coord.lease_heap,
+                                   (float(record["lease_expires"]), str(record.get("id", job_id))))
                     self.send_json(200, {"ok": True, "leaseExpires": record["lease_expires"]})
                 return
             self.send_json(404, {"error": "not found"})

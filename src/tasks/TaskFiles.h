@@ -20,6 +20,7 @@ bool input_paths_for_task(const std::vector<std::string>& patterns, const std::s
 
 std::string host_platform_signature();
 std::string file_mtime_signature(const std::filesystem::path& path);
+std::string file_metadata_signature(const std::filesystem::path& path);
 
 struct CachedFileHash {
     std::string signature;

@@ -536,6 +536,45 @@ bool TaskCache::load_manifest(const std::string& key, CacheManifest& manifest,
     return load_manifest_at(entry_path(key), key, manifest, error);
 }
 
+namespace {
+void mark_cache_dirty(const fs::path& root) {
+    std::error_code ec;
+    fs::create_directories(root / "v1", ec);
+    if (ec) return;
+    std::ofstream out(root / "v1" / "cache-dirty", std::ios::binary | std::ios::trunc);
+    if (out) out << "1\n";
+}
+bool read_auto_prune_state(const fs::path& root, long long& limit, bool& all_namespaces) {
+    std::ifstream in(root / "v1" / "auto-prune-state");
+    if (!in) return false;
+    std::string key;
+    long long value = 0;
+    bool ok = false;
+    while (in >> key >> value) {
+        if (key == "limit") { limit = value; ok = true; }
+        else if (key == "all") all_namespaces = (value != 0);
+    }
+    return ok;
+}
+void write_auto_prune_state(const fs::path& root, long long limit, bool all_namespaces) {
+    std::error_code ec;
+    fs::create_directories(root / "v1", ec);
+    if (ec) return;
+    const fs::path temp = root / "v1" / "auto-prune-state.tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) return;
+        out << "limit " << limit << "\nall " << (all_namespaces ? 1 : 0) << "\n";
+    }
+    fs::rename(temp, root / "v1" / "auto-prune-state", ec);
+    if (ec) {
+        fs::remove(temp, ec);
+        return;
+    }
+    fs::remove(root / "v1" / "cache-dirty", ec);
+}
+}
+
 bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error) const {
     if (!valid_sha256_hex(manifest.key)) { error = "invalid cache key"; return false; }
     if (!ensure_layout(error)) return false;
@@ -543,6 +582,7 @@ bool TaskCache::write_manifest(const CacheManifest& manifest, std::string& error
         error = "cannot write task cache manifest";
         return false;
     }
+    mark_cache_dirty(root_);
     return true;
 }
 
@@ -744,6 +784,7 @@ bool TaskCache::install_verified_object(const fs::path& source,
         error = "cannot publish cache object: " + ec.message();
         return false;
     }
+    mark_cache_dirty(root_);
     return true;
 }
 
@@ -1002,7 +1043,8 @@ TaskCache::VerifyResult TaskCache::verify(bool include_objects, bool all_namespa
 
 TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces,
                                         std::string& error,
-                                        const std::function<bool()>& cancelled) const {
+                                        const std::function<bool()>& cancelled,
+                                        bool automatic) const {
     PruneResult result;
     error.clear();
     const auto is_cancelled = [&]() { return cancelled && cancelled(); };
@@ -1012,6 +1054,18 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
         if (!error.empty()) return result;
         if (!maintenance.lock(maintenance_lock_path(), LockMode::Exclusive, cancelled, error))
             return result;
+    }
+    const long long requested_limit = max_bytes >= 0 ? max_bytes : max_bytes_;
+    if (automatic && !all_namespaces && requested_limit > 0) {
+        std::error_code state_ec;
+        const bool dirty = fs::exists(root_ / "v1" / "cache-dirty", state_ec);
+        long long recorded_limit = -1;
+        bool recorded_all = true;
+        if (!dirty && read_auto_prune_state(root_, recorded_limit, recorded_all) &&
+            !recorded_all && recorded_limit == requested_limit) {
+            result.skipped = true;
+            return result;
+        }
     }
     struct EntryInfo {
         std::string namespace_id;
@@ -1175,6 +1229,7 @@ TaskCache::PruneResult TaskCache::prune(long long max_bytes, bool all_namespaces
         error = "cannot scan task cache: " + ec.message();
         return result;
     }
+    write_auto_prune_state(root_, effective_limit, all_namespaces);
     return result;
 }
 
@@ -1188,6 +1243,11 @@ bool TaskCache::clean(bool all_namespaces, std::string& error,
         if (!error.empty()) return false;
         if (!maintenance.lock(maintenance_lock_path(), LockMode::Exclusive, cancelled, error))
             return false;
+    }
+    {
+        std::error_code state_ec;
+        fs::remove(root_ / "v1" / "cache-dirty", state_ec);
+        fs::remove(root_ / "v1" / "auto-prune-state", state_ec);
     }
     std::error_code ec;
     const fs::path root_versions = root_ / "v1";

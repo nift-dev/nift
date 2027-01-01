@@ -125,3 +125,85 @@ ownership changes. Current [checkpoint](../evidence/cp410-capture-frame/README.m
 The historical sort-first authorization above was superseded by the accepted
 v4.10 implementation campaign (`../evidence/cp410-implementation-final/report.md`).
 It is not current authorization to implement architecture changes.
+
+
+## v4.26 current development status and planned post-v4.26 campaigns
+
+The v4.26 development branch (`v4.26-infrastructure`) is an in-progress
+pre-release candidate; it is not a published release. The implementation
+includes the dependency-aware task runner, shared caches, named/exclusive
+resources, watch mode, persistent managed services, remote caching,
+self-hosted distributed execution, optional MCP inspection and the v4.26
+scalability hardening tracked in `../../docs/evidence/v4.26-scalability-checklist.md`.
+Release certification requires the readiness gate in that checklist to pass;
+no tag, merge or publication may be inferred from an intermediate commit.
+
+The following are **planned future development campaigns, not capabilities
+implemented in v4.26**. They require separate design review and evidence.
+
+### Campaign A — Persistent task-engine daemon (Priority: High)
+
+**Objectives and motivation.** Avoid repeated configuration parsing, graph
+construction, filesystem scanning and CLI process startup in repeated agentic
+feedback loops while retaining ordinary Nift's independent execution model.
+**Current prerequisites.** Native task graph/fingerprint/state code, workspace
+indexes, remote cache protocol, watch snapshots, optional MCP server.
+**Proposed architecture.** Optional, explicitly started, workspace-scoped
+daemon holding parsed configuration, dependency graph, incremental filesystem
+and fingerprint indexes, reusable worker pool, optional persistent task queue
+and machine-wide resource coordination; multiple concurrent CLI/MCP clients
+talk over an authenticated local transport. Ordinary invocations must continue
+to work with no daemon and no mandatory background service for website builds.
+Explicit workspace isolation/authentication, stale/interrupted state recovery
+and no hidden task/cache semantic changes are required contracts.
+**Benchmark opportunities.** Repeated agentic inspect/build/test loops and
+multi-client graph queries versus per-invocation startup.
+**Open decisions.** Socket/transport and credential model, cache ownership,
+version/compatibility handshake, Windows/macOS/BSD lifecycle.
+**Dependencies.** Task graph/fingerprint APIs, watch indexing, resource
+scheduler, MCP read-only tools.
+
+### Campaign B — Hermetic execution and sandboxing (Priority: High)
+
+**Objectives and motivation.** Optional execution isolation beyond filesystem
+observation and strict declarations (especially for untrusted agent work).
+**Current prerequisites.** Dependency modes (`strict`/`audit`/`observed`),
+filesystem auditing, process launch/control, deterministic task environment.
+**Proposed architecture.** Compose practical OS facilities and external
+adapters rather than implementing a whole sandbox framework: read-only source
+trees, declared writable outputs, temporary-dir isolation, network policy,
+resource limits, capability declarations, Linux namespace/seccomp-style
+options plus platform-specific adapters (containers/VMs as adapters). Verified
+hermeticity and execution provenance must be observable; successful filesystem
+auditing alone is not sandboxing. Preserve lightweight, technology-agnostic
+architecture and optional use.
+**Benchmark opportunities.** Launch/isolation overhead, throughput on real
+C++/Python/JS build workloads, denial/error paths and provenance verification.
+**Open decisions.** Default non-isolated fallback, capability vocabulary,
+Linux mechanism selection, Windows/macOS/FreeBSD adapter boundaries.
+**Dependencies.** Process launch abstraction, service/watch lifecycle,
+filesystem contract and cache provenance/signature fields.
+
+### Campaign C — Continuous self-improvement orchestration / RSI (Priority: Strategic)
+
+**Objectives and motivation.** Let Nift orchestrate continuously operating
+coding-agent improvement loops as ordinary task graphs and scripts where
+possible. **Current prerequisites.** Task dependencies, retries, cache,
+resources, workspaces, checkpoints/state, MCP inspection, distributed workers.
+**Proposed architecture.** Representative loop: detect opportunity → agent
+proposes implementation → create isolated candidate → run affected builds and
+tests → verify correctness/performance → accept or reject → retain verified
+result or restore baseline → repeat. Capabilities may include conditional and
+event-triggered tasks, recurring workflows, durable/resumable checkpoints,
+Git-worktree candidate isolation, acceptance/rejection gates, rollback,
+performance/regression tracking, time/expenditure budgets, execution history
+and human approval boundaries. Nift should orchestrate agents and verification
+tools, not become a coding agent. Real-world experiments must precede
+first-class features; some parts should remain ordinary scripts/task graphs.
+**Benchmark opportunities.** End-to-end improvement-loop latency, verified
+acceptance accuracy, rollback/recovery, resource and budget enforcement.
+**Open decisions.** Which orchestration primitives deserve native support,
+approval/capability policy, candidate lifecycle, external agent integrations.
+**Dependencies.** Campaign A for fast repeated loops, optional Campaign B for
+isolated untrusted candidates, existing retries/worktrees/cache/state and
+roadmap verification gates.

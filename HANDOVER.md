@@ -22,10 +22,17 @@ cold 26.2 s → 1.96 s after digest key change vs v4.25 24.6 s; 20k remote resto
 `docs/evidence/release-4.26.0/`; campaign handover:
 `/home/nick/Repositories/nift/v426-work/HANDOVER.md`.
 
-Outstanding release blockers: no Linode credentials available for two-machine/website
-3%-CI certification; Windows/macOS/FreeBSD/ARM/32-bit certification not run; independent
-external reviews not performed; Turborepo/Nx/Ninja/Just competitive refresh not run. No
-tag/push/merge/publication; installed v4.25 executable untouched.
+Release certification is currently PAUSED pending completion of the v4.26
+algorithmic scalability and infrastructure hardening campaign. Intermediate
+website Round 18 evidence is preserved in `/home/nick/Repositories/nift/v426-work/release-r18/`
+and must not be treated as final certification for a later commit. The live
+checklist is `docs/evidence/v4.26-scalability-checklist.md`; the authoritative
+roadmap with the three planned post-v4.26 campaigns (persistent task-engine
+daemon, hermetic execution/sandboxing, continuous self-improvement
+orchestration) is `docs/handover/ROADMAP.md`. No tag, merge, publication or
+package promotion has occurred from this candidate branch. Ordinary Nift
+invocations must remain independently executable; none of the planned
+campaigns is implemented or mandatory in v4.26.
 
 This is the entry point for humans and coding agents developing Nift. Read the
 project `README.md` for user-facing usage; read this file before changing the
