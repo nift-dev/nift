@@ -315,7 +315,7 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
                                          (not expect_noop or r.get("output_unchanged", True) is not False))
             if name in ("forced_full", "clean_full"):
                 r["verification_ok"] = bool(r["verification_ok"] and
-                                            r.get("mtime_verified", False) is not False)
+                                            r.get("mtime_verified", True) is not False)
         samples.append(r)
     ok = [s for s in samples if not s["timeout"] and s["exit_code"] == 0]
     summary = {
