@@ -11,7 +11,12 @@ def sha256(p):
 
 def extract(archive, out):
     if zipfile.is_zipfile(archive):
-        with zipfile.ZipFile(archive) as z: z.extractall(out)
+        with zipfile.ZipFile(archive) as z:
+            for name in z.namelist():
+                target = (out / name).resolve()
+                if not str(target).startswith(str(out.resolve()) + os.sep) and target != out.resolve():
+                    raise RuntimeError("unsafe zip member: " + name)
+                z.extract(name, out)
     else:
         with tarfile.open(archive, "r:*") as t: t.extractall(out, filter="data")
 
@@ -23,6 +28,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", required=True); ap.add_argument("--archive", required=True)
     ap.add_argument("--provenance", required=True); ap.add_argument("--out", required=True)
+    ap.add_argument("--version", default="4.26.0")
     args = ap.parse_args()
     archive = pathlib.Path(args.archive); provenance = json.loads(pathlib.Path(args.provenance).read_text())
     out = {"schema": "nift-exact-artifact-certification-v1", "target": args.target,
@@ -52,7 +58,7 @@ def main():
             def check(name, ok, detail=None):
                 out["tests"][name] = {"ok": bool(ok), "detail": detail}
                 if not ok: errors.append(f"{name} failed: {detail}")
-            rc, so, se = run([str(binary), "--version"], td); check("version", rc == 0 and "Nift v" in so, (rc, so, se))
+            rc, so, se = run([str(binary), "--version"], td); check("version", rc == 0 and so.strip() == f"Nift v{args.version}", (rc, so, se))
             rc, so, se = run([str(binary), "eval", "40+2"], td); check("runtime_eval", rc == 0 and so.strip() == "42", (rc, so, se))
             site = td / "site"; (site / ".nift").mkdir(parents=True); (site / "content").mkdir(); (site / "templates").mkdir()
             (site / ".nift/config.json").write_text(json.dumps({"config": {"content-dir": "content/", "output-dir": "public/", "default-template": "templates/t.html", "incremental-mode": "modified"}}))

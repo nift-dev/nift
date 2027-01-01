@@ -105,7 +105,8 @@ def cmd_build(args):
     return 0
 
 def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_commit, expected_tree,
-                    expected_tag, required_targets, required_evidence, require_reviews=False):
+                    expected_tag, required_targets, required_evidence, require_reviews=False,
+                    require_git_tag=False, repo_dir=None):
     errors = []
     try:
         m = json.loads(pathlib.Path(manifest_path).read_text())
@@ -120,6 +121,13 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
     if tree != expected_tree: errors.append(f"final certified source tree {tree} != expected {expected_tree}")
     if m.get("testing_basis_revision") != commit: errors.append("testing basis revision differs from final certified revision")
     if m.get("release_tag_target_revision") != commit: errors.append("release tag target revision differs from certified revision")
+    if require_git_tag:
+        import subprocess
+        try:
+            out = subprocess.check_output(["git", "-C", repo_dir or ".", "rev-list", "-n", "1", expected_tag], text=True, stderr=subprocess.DEVNULL).strip()
+            if out != commit: errors.append(f"Git tag {expected_tag} resolves to {out}, not certified revision {commit}")
+        except Exception as exc:
+            errors.append(f"cannot resolve expected release tag {expected_tag}: {exc}")
     if not m.get("release_candidate"): errors.append("release_candidate identifier missing")
     arts = m.get("release_artifacts")
     if not isinstance(arts, list) or not arts:
@@ -163,18 +171,33 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
     evidence = m.get("certification_evidence", [])
     if not isinstance(evidence, list): evidence = []
     evidence_names = {}
+    by_archive = {a.get("archive_sha256"): a for a in arts}
     for ev in evidence:
         if not isinstance(ev, dict): continue
+        gate = ev.get("gate") or ev.get("workflow") or ""
         if ev.get("commit") != commit:
-            errors.append(f"certification evidence from another source revision: {ev.get('gate') or ev.get('workflow')} commit={ev.get('commit')}")
+            errors.append(f"certification evidence from another source revision: {gate} commit={ev.get('commit')}")
             continue
         if ev.get("status") not in ("success", "passed", "ok"):
-            errors.append(f"certification evidence not successful: {ev.get('gate') or ev.get('workflow')} status={ev.get('status')}")
+            errors.append(f"certification evidence not successful: {gate} status={ev.get('status')}")
             continue
-        if ev.get("archive_sha256") and ev.get("archive_sha256") not in {a.get("archive_sha256") for a in arts}:
-            errors.append(f"certification evidence references another artifact: {ev.get('gate') or ev.get('workflow')}")
+        if gate.startswith("exact_artifact_certification"):
+            if not ev.get("archive_sha256") or ev.get("archive_sha256") not in by_archive:
+                errors.append(f"exact artifact evidence not bound to a certified archive: {gate}")
+                continue
+            art = by_archive[ev["archive_sha256"]]
+            if ev.get("executable_sha256") and ev.get("executable_sha256") != art.get("executable_sha256"):
+                errors.append(f"exact artifact evidence executable hash mismatch: {gate}")
+                continue
+        elif gate == "cpu_compatibility":
+            linux = [a for a in arts if a.get("platform") == "linux-x86_64"]
+            if not linux or ev.get("binary_sha256") != linux[0].get("executable_sha256"):
+                errors.append("cpu_compatibility evidence is not bound to the certified Linux executable")
+                continue
+        elif ev.get("archive_sha256") and ev.get("archive_sha256") not in by_archive:
+            errors.append(f"certification evidence references another artifact: {gate}")
             continue
-        evidence_names[ev.get("gate") or ev.get("workflow")] = ev
+        evidence_names[gate] = ev
     for gate in [x.strip() for x in (required_evidence or "").split(",") if x.strip()]:
         if gate not in evidence_names:
             errors.append(f"missing mandatory certification evidence: {gate}")
@@ -195,7 +218,7 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
 def cmd_verify(args):
     errors, m = verify_manifest(args.manifest, args.artifacts_dir, args.version, args.commit,
                                 args.tree, args.tag, args.required_targets, args.required_evidence,
-                                args.require_reviews)
+                                args.require_reviews, args.require_git_tag, args.repo_dir)
     if errors:
         for e in errors: print("FAIL:", e, file=sys.stderr)
         return 1
@@ -222,6 +245,7 @@ def main():
     v.add_argument("--version", required=True); v.add_argument("--commit", required=True); v.add_argument("--tree", required=True)
     v.add_argument("--tag", required=True); v.add_argument("--required-targets", default="")
     v.add_argument("--required-evidence", default=""); v.add_argument("--require-reviews", action="store_true")
+    v.add_argument("--require-git-tag", action="store_true"); v.add_argument("--repo-dir", default="")
     v.add_argument("--out", default="")
     args = ap.parse_args()
     if args.command == "build-manifest": return cmd_build(args)

@@ -220,7 +220,8 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
 #if defined(__linux__) && defined(__GLIBC__) && !defined(NIFT_PROCESS_TEST_HOOKS) && \
     (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
         if (specs.size() == 1 && !capture && specs[0].use_posix_spawn &&
-            !specs[0].foreground_terminal && specs[0].raw_command_line.empty()) {
+            !specs[0].foreground_terminal && specs[0].raw_command_line.empty() &&
+            specs[0].program.find('/') != std::string::npos) {
             const ProcessSpec& spec = specs[0];
             posix_spawn_file_actions_t actions;
             posix_spawnattr_t attr;
@@ -237,7 +238,9 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
             };
             if (!actions_initialised || !attr_initialised) { add_error(errno, "posix_spawn setup failed"); break; }
             int action_error = 0;
-            if (!spec.stdin_path.empty())
+            if (!spec.cwd.empty())
+                action_error = posix_spawn_file_actions_addchdir_np(&actions, spec.cwd.c_str());
+            if (!action_error && !spec.stdin_path.empty())
                 action_error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO,
                     spec.stdin_path.c_str(), O_RDONLY, 0);
             if (!action_error && !spec.stdout_path.empty())
@@ -250,19 +253,14 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
                 action_error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
                     spec.stderr_path.c_str(),
                     O_WRONLY | O_CREAT | (spec.append_stderr ? O_APPEND : O_TRUNC), 0666);
-            if (!action_error && !spec.cwd.empty())
-                action_error = posix_spawn_file_actions_addchdir_np(&actions, spec.cwd.c_str());
             if (!action_error && spec.own_process_group) {
                 action_error = posix_spawnattr_setpgroup(&attr, 0);
                 if (!action_error) action_error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
             }
             if (action_error) { add_error(action_error, "posix_spawn file setup failed"); break; }
             pid_t spawned = -1;
-            const int spawn_error = spec.program.find('/') != std::string::npos
-                ? posix_spawn(&spawned, spec.program.c_str(), &actions, &attr,
-                              prepared[0].argv.data(), prepared[0].envp.data())
-                : posix_spawnp(&spawned, spec.program.c_str(), &actions, &attr,
-                               prepared[0].argv.data(), prepared[0].envp.data());
+            const int spawn_error = posix_spawn(&spawned, spec.program.c_str(), &actions, &attr,
+                                                prepared[0].argv.data(), prepared[0].envp.data());
             cleanup_spawn();
             if (spawn_error != 0) {
                 r.error = "cannot execute " + spec.program + ": " + std::strerror(spawn_error);

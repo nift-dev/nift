@@ -295,9 +295,129 @@ jobs:
           name: reproducibility
           path: reproducibility.json
 
+  certify-artifacts:
+    name: certify exact release archive (${{ matrix.target }})
+    needs: [unix, windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+          - target: macos-arm64
+            runner: macos-latest
+          - target: macos-x86_64
+            runner: macos-26-intel
+          - target: windows-x86_64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ${{ matrix.target }}
+          path: candidate
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-provenance-${{ matrix.target }}
+          path: candidate
+      - name: Certify exact executable extracted from archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find candidate -maxdepth 1 -type f \( -name 'nift-*.tar.gz' -o -name 'nift-*.zip' \) | head -1)"
+          test -n "$archive"
+          python3 scripts/certify_release_artifact.py --target "${{ matrix.target }}" \
+            --archive "$archive" --provenance "candidate/release-provenance-${{ matrix.target }}.json" \
+            --out "certify-${{ matrix.target }}.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: certify-${{ matrix.target }}
+          path: certify-${{ matrix.target }}.json
+
+  cpu-compatibility:
+    name: CPU compatibility gate (exact Linux archive)
+    needs: [unix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: linux-x86_64
+          path: candidate
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-provenance-linux-x86_64
+          path: candidate
+      - name: Install QEMU user-mode
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: CPU compatibility certification
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf extracted && mkdir extracted
+          archive="$(find candidate -maxdepth 1 -type f -name 'nift-*.tar.gz' | head -1)"
+          test -n "$archive"
+          tar -xzf "$archive" -C extracted
+          binary="$(find extracted -type f -name nift -perm -u+x | head -1)"
+          test -n "$binary"
+          python3 scripts/cpu_compatibility.py --binary "$binary" --build-negative-probe \
+            --require-metadata-only-rejection --out cpu-compatibility.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cpu-compatibility
+          path: cpu-compatibility.json
+
+  candidate-manifest:
+    name: build immutable release candidate manifest
+    needs: [certify-artifacts, cpu-compatibility]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: candidate
+          pattern: "{linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64,release-provenance-*,certify-*,cpu-compatibility}"
+          merge-multiple: true
+      - name: Build candidate manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then version="${{ inputs.version }}"; fi
+          evidence_args=()
+          for f in candidate/certify-*.json; do
+            [ -f "$f" ] && evidence_args+=(--evidence "$f")
+          done
+          if [ -f candidate/cpu-compatibility.json ]; then
+            python3 -c "import json,os; d=json.load(open('candidate/cpu-compatibility.json')); json.dump({'gate':'cpu_compatibility','status':'passed' if d.get('ok') else 'failed','commit':os.environ['GITHUB_SHA'],'binary_sha256':d.get('binary',{}).get('sha256'),'cpus':{k:v.get('ok') for k,v in d.get('cpus',{}).items()},'negative_controls_detected':all(x.get('detected') for x in d.get('negative_controls',[]))}, open('candidate/cpu-compatibility-evidence.json','w'), indent=2)"
+            evidence_args+=(--evidence candidate/cpu-compatibility-evidence.json)
+          fi
+          python3 scripts/release_candidate.py build-manifest --version "$version" \
+            --tag "v$version" --candidate-id "rc-${{ github.run_id }}-${GITHUB_SHA:0:12}" \
+            --provenance "candidate/release-provenance-*.json" --artifacts-dir candidate \
+            --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
+            "${evidence_args[@]}" --run-id "${{ github.run_id }}" --workflow "Release artifacts" \
+            --event "${{ github.event_name }}" --ref "${{ github.ref }}" \
+            --out V426_RELEASE_CANDIDATE_MANIFEST.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-candidate-manifest
+          path: V426_RELEASE_CANDIDATE_MANIFEST.json
+
   publish:
     if: github.event_name == 'push'
-    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility]
+    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility, certify-artifacts, cpu-compatibility, candidate-manifest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -339,6 +459,20 @@ jobs:
             --artifacts-dir dist --expected-commit "$GITHUB_SHA" \
             --expected-tree "$(git rev-parse HEAD^{tree})" \
             --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-candidate-manifest
+          path: candidate
+      - name: Verify immutable candidate manifest and exact artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          python3 scripts/release_candidate.py verify --manifest candidate/V426_RELEASE_CANDIDATE_MANIFEST.json \
+            --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" \
+            --tree "$(git rev-parse HEAD^{tree})" --tag "${GITHUB_REF_NAME}" \
+            --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
+            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility"
       - name: Create checksums
         working-directory: dist
         run: sha256sum nift-* > SHA256SUMS
@@ -373,9 +507,44 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag "${title_args[@]}" --notes-file "$NOTES"
 
+  verify-published:
+    name: Verify published release assets against certified manifest
+    if: github.event_name == 'push'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-candidate-manifest
+          path: candidate
+      - name: Download public release assets independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf public-assets && mkdir public-assets
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir public-assets
+      - name: Verify public assets match certified manifest byte-for-byte
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          python3 scripts/release_candidate.py verify --manifest candidate/V426_RELEASE_CANDIDATE_MANIFEST.json \
+            --artifacts-dir public-assets --version "$version" --commit "$GITHUB_SHA" \
+            --tree "$(git rev-parse HEAD^{tree})" --tag "${GITHUB_REF_NAME}" \
+            --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
+            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility" \
+            --out published-artifact-verification.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: published-artifact-verification
+          path: published-artifact-verification.json
+
   rehearse:
     if: github.event_name == 'workflow_dispatch'
-    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility]
+    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility, certify-artifacts, cpu-compatibility, candidate-manifest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -426,6 +595,29 @@ jobs:
             --artifacts-dir dist --expected-commit "$GITHUB_SHA" \
             --expected-tree "$(git rev-parse HEAD^{tree})" \
             --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-candidate-manifest
+          path: candidate
+      - name: Verify rehearsal candidate manifest and run release integrity negative controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          python3 scripts/release_candidate.py verify --manifest candidate/V426_RELEASE_CANDIDATE_MANIFEST.json \
+            --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" \
+            --tree "$(git rev-parse HEAD^{tree})" --tag "v$version" \
+            --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
+            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility"
+          python3 scripts/release_integrity_controls.py --manifest candidate/V426_RELEASE_CANDIDATE_MANIFEST.json \
+            --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" \
+            --tag "v$version" --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
+            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility" \
+            --out negative-controls.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-integrity-negative-controls
+          path: negative-controls.json
       - name: Build rehearsal checksum manifest and validate exact asset set
         shell: bash
         run: |

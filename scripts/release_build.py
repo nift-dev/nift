@@ -30,12 +30,12 @@ def sanitized_environment(target, entry):
     for key in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "LDLIBS",
                 "MAKEFLAGS", "MFLAGS", "ARCHFLAGS", "SDKROOT", "CPATH", "C_INCLUDE_PATH",
                 "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH",
-                "CFLAGS_EXTRA", "CXXFLAGS_EXTRA"):
+                "CFLAGS_EXTRA", "CXXFLAGS_EXTRA", "SOURCE_DATE_EPOCH"):
         env.pop(key, None)
     flags = contract_flags(entry)
     env.update({"CC": entry["cc"], "CXX": entry["cxx"], "LC_ALL": "C", "TZ": "UTC", **flags})
     epoch = git_value(["show", "-s", "--format=%ct", "HEAD"])
-    if epoch.isdigit(): env.setdefault("SOURCE_DATE_EPOCH", epoch)
+    if epoch.isdigit(): env["SOURCE_DATE_EPOCH"] = epoch
     return env, flags
 
 def write_github_env(path, env, flags, entry):
@@ -61,10 +61,18 @@ def main():
     if args.target not in contract.get("targets", {}):
         print(f"FAIL: target {args.target} is not in release build contract", file=sys.stderr); return 1
     entry = contract["targets"][args.target]
-    if platform.system().lower() != entry["os"].replace("macos", "darwin"):
-        # allow Linux/WSL host for linux targets, Windows via msys Python is Windows
-        if not (entry["os"] == "linux" and platform.system().lower() == "linux"):
-            print(f"FAIL: target {args.target} requires host OS {entry['os']}, got {platform.system()}", file=sys.stderr); return 1
+    host_system = platform.system().lower()
+    host_ok = host_system == entry["os"].replace("macos", "darwin")
+    if entry["os"] == "windows" and (host_system.startswith("msys") or host_system.startswith("cygwin")):
+        host_ok = True
+    if not host_ok:
+        print(f"FAIL: target {args.target} requires host OS {entry['os']}, got {platform.system()}", file=sys.stderr); return 1
+    host_machine = platform.machine().lower()
+    expected_arch = entry.get("arch", "").lower()
+    if expected_arch in ("x86_64", "amd64") and host_machine not in ("x86_64", "amd64"):
+        print(f"FAIL: target {args.target} arch {expected_arch} does not match host {host_machine}", file=sys.stderr); return 1
+    if expected_arch in ("arm64", "aarch64") and host_machine not in ("arm64", "aarch64"):
+        print(f"FAIL: target {args.target} arch {expected_arch} does not match host {host_machine}", file=sys.stderr); return 1
     env, flags = sanitized_environment(args.target, entry)
     compiler = run([entry["cxx"], "--version"], env=env)
     version_line = compiler.splitlines()[0] if compiler else ""

@@ -36,6 +36,7 @@
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 #ifndef _WIN32
 extern char** environ;
@@ -952,19 +953,21 @@ static GraphResult build_graph(const Config& config, const std::vector<std::stri
         node.definition = &config.tasks.at(name);
         node.parent = parent;
         node.is_root = is_root;
-        for (const auto& dep : node.definition->depends_on)
-            if (std::find(node.deps.begin(), node.deps.end(), dep) == node.deps.end())
-                node.deps.push_back(dep);
+        std::unordered_set<std::string> seen_deps;
+        seen_deps.reserve(node.definition->depends_on.size() +
+                          node.definition->depends_on_content.size() +
+                          node.definition->services.size());
+        auto add_dep = [&](const std::string& dep) {
+            if (seen_deps.insert(dep).second) node.deps.push_back(dep);
+        };
+        for (const auto& dep : node.definition->depends_on) add_dep(dep);
         for (const auto& dep : node.definition->depends_on_content) {
-            if (std::find(node.deps.begin(), node.deps.end(), dep) == node.deps.end())
-                node.deps.push_back(dep);
+            add_dep(dep);
             if (std::find(node.content_deps.begin(), node.content_deps.end(), dep) ==
                 node.content_deps.end())
                 node.content_deps.push_back(dep);
         }
-        for (const auto& service : node.definition->services)
-            if (std::find(node.deps.begin(), node.deps.end(), service) == node.deps.end())
-                node.deps.push_back(service);
+        for (const auto& service : node.definition->services) add_dep(service);
         const int idx = static_cast<int>(result.nodes.size());
         result.nodes.push_back(std::move(node));
         result.index[name] = idx;
@@ -1042,9 +1045,7 @@ static GraphResult build_graph(const Config& config, const std::vector<std::stri
     for (auto& node : result.nodes) {
         for (const auto& dep : node.deps) {
             const int dep_idx = result.index.at(dep);
-            auto& dependents = result.nodes[static_cast<std::size_t>(dep_idx)].dependents;
-            if (std::find(dependents.begin(), dependents.end(), node.name) == dependents.end())
-                dependents.push_back(node.name);
+            result.nodes[static_cast<std::size_t>(dep_idx)].dependents.push_back(node.name);
         }
     }
     result.ok = true;
