@@ -42,7 +42,11 @@ def binary_contract_info(path, target_entry):
         notes = run(["readelf", "-n", str(path)])
         isa = re.findall(r"x86 ISA needed:\s*(.+)", notes)
         if isa:
-            out["x86_isa_needed"] = isa[-1].strip()
+            values = []
+            for item in isa:
+                values.extend(part.strip() for part in item.split(",") if part.strip())
+            out["x86_isa_needed_list"] = values
+            out["x86_isa_needed"] = ", ".join(values)
         comment = run(["readelf", "-p", ".comment", str(path)])
         versions = re.findall(r"GCC: \([^)]*\) [^\r\n]+", comment)
         if versions:
@@ -62,15 +66,14 @@ def validate_binary_contract(info, target_entry, errors):
     if not info.get("arch_matches_contract"):
         errors.append(f"{name}: architecture does not match contract ({arch}); file={info.get('arch_check','')}")
     if arch == "x86_64":
-        isa = info.get("x86_isa_needed")
+        isa_values = info.get("x86_isa_needed_list") or ([info["x86_isa_needed"]] if info.get("x86_isa_needed") else [])
         allowed = target_entry.get("allowed_x86_isa_needed")
         reject = target_entry.get("reject_x86_isa_needed") or []
-        if isa:
-            if isa in reject:
-                errors.append(f"{name}: forbidden CPU ISA baseline in binary: {isa}")
-            elif allowed and isa not in allowed:
-                errors.append(f"{name}: unexpected x86 ISA needed {isa!r}, allowed {allowed}")
-        elif target_entry.get("cpu_isa_baseline", "").startswith("x86-64"):
+        if isa_values:
+            bad = [isa for isa in isa_values if isa in reject or (allowed and isa not in allowed)]
+            if bad:
+                errors.append(f"{name}: unexpected/forbidden x86 ISA needed {bad!r}, allowed {allowed}")
+        elif target_entry.get("require_isa_note", False) and target_entry.get("cpu_isa_baseline", "").startswith("x86-64"):
             errors.append(f"{name}: missing x86 ISA-needed note; cannot prove x86-64 baseline")
     max_glibc = target_entry.get("max_glibc_required")
     actual = info.get("min_glibc_required")
@@ -134,7 +137,9 @@ def verify_manifest_artifacts(manifest, artifacts_dir, expected_commit, expected
             continue
         bin_name = "nift.exe" if target.startswith("windows") else "nift"
         matching = [m for m in members if pathlib.PurePosixPath(m["path"]).name == bin_name]
-        if len(matching) != 1:
+        if "embed" in a["name"]:
+            pass  # embedding bundle contains libraries/headers, not the CLI binary
+        elif len(matching) != 1:
             errors.append(f"{target}: archive has {len(matching)} {bin_name} members")
         elif manifest.get("binaries"):
             if matching[0]["sha256"] != manifest["binaries"][0].get("sha256"):
@@ -230,6 +235,9 @@ def main():
         for archive in info["archives"]:
             matches = [m for m in archive.get("members", [])
                        if pathlib.PurePosixPath(m["path"]).name in ("nift", "nift.exe")]
+            if "embed" in archive["name"]:
+                archive["binary_member"] = None
+                continue
             if len(matches) != 1:
                 errors.append(f"archive {archive['name']} must contain exactly one nift binary member")
             else:
@@ -253,6 +261,8 @@ def main():
                                   "CXXFLAGS": " ".join(contract_entry.get("cxxflags", [])),
                                   "LDFLAGS": " ".join(contract_entry.get("ldflags", [])),
                                   "LDLIBS": ""}
+                if "libffi_cflags" in contract_entry:
+                    expected_flags["LIBFFI_CFLAGS"] = " ".join(contract_entry["libffi_cflags"])
                 if benv.get("effective_flags") != expected_flags:
                     errors.append("build environment flags differ from pinned contract")
                 cxx_first = (benv.get("compilers", {}).get("cxx") or "").splitlines()

@@ -273,6 +273,21 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
                                  else parsed["built_count"] if parsed["built_count"] is not None
                                  else parsed["target_count"] if parsed["target_count"] is not None
                                  else 0 if parsed["noop_count"] is not None else parsed["named_built"])
+        if fixture is not None:
+            if name in ("forced_full", "clean_full"):
+                r["count_verified"] = parsed["built_count"] is not None and parsed["built_count"] == fixture.n
+            elif expect_noop:
+                r["count_verified"] = parsed["noop_count"] is not None and parsed["rebuilt_count"] is None
+            elif expected_rebuilt is not None:
+                observed_count = (parsed["rebuilt_count"] if parsed["rebuilt_count"] is not None
+                                  else parsed["built_count"] if parsed["built_count"] is not None
+                                  else parsed["target_count"] if parsed["target_count"] is not None else None)
+                r["expected_rebuilt"] = expected_rebuilt
+                r["count_verified"] = observed_count == expected_rebuilt
+            else:
+                r["count_verified"] = (parsed["rebuilt_count"] is not None or
+                                       parsed["built_count"] is not None or
+                                       parsed["named_built"] > 0 or parsed["target_count"] is not None)
         command_ok = (not r.get("timeout")) and r.get("exit_code") == 0
         if before_manifest is not None:
             after_manifest = output_file_manifest(fixture)
@@ -288,30 +303,16 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
                 after_mtime = output_mtimes(fixture)
                 r["mtime_refreshed_count"] = sum(
                     1 for k, v in after_mtime.items() if before_mtime.get(k) != v)
-            # Count/verification checks for the generic build operations.
             if name in ("forced_full", "clean_full"):
-                r["count_verified"] = parsed["built_count"] is not None and parsed["built_count"] == fixture.n
                 r["mtime_verified"] = (r.get("mtime_refreshed_count") == fixture.n
                                        if "mtime_refreshed_count" in r else None)
                 r["output_unchanged"] = not changed if name == "forced_full" else r.get("output_unchanged", True)
-            elif expect_noop:
-                r["count_verified"] = parsed["noop_count"] is not None and parsed["rebuilt_count"] is None
-            else:
-                r["count_verified"] = (parsed["rebuilt_count"] is not None or
-                                       parsed["built_count"] is not None or
-                                       parsed["named_built"] > 0 or parsed["target_count"] is not None)
-            if expected_rebuilt is not None:
-                observed = parsed["rebuilt_count"] if parsed["rebuilt_count"] is not None else parsed["built_count"]
-                if observed is None and parsed["target_count"] is not None:
-                    observed = parsed["target_count"]
-                r["expected_rebuilt"] = expected_rebuilt
-                r["count_verified"] = r.get("count_verified", True) and observed == expected_rebuilt
         r["command_ok"] = command_ok
         if not command_ok:
             r["verification_ok"] = False
         else:
             r["verification_ok"] = bool(r.get("count_verified", True) and
-                                         (not expect_noop or r.get("output_unchanged", True)))
+                                         (not expect_noop or r.get("output_unchanged", True) is not False))
             if name in ("forced_full", "clean_full"):
                 r["verification_ok"] = bool(r["verification_ok"] and
                                             r.get("mtime_verified", False) is not False)

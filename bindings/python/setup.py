@@ -46,6 +46,7 @@ CABI_SOURCES = [
     "native/src/Hooks.cpp",
     "native/src/ProjectInfo.cpp",
     "native/src/ProjectRead.cpp",
+    "native/src/tasks/TaskModel.cpp",
     "native/src/ProjectState.cpp",
     "native/src/WatchList.cpp",
     "native/src/BuildProgress.cpp",

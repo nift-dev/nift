@@ -205,3 +205,6 @@ tests/v422_tracked_cache_compat.py	detected	-	print("SKIP v422 tracked-cache V5 
 tests/v423_authoritative_fast.py	detected	-	print("SKIP v423 authoritative fast validation: POSIX-only fast path")
 tests/v424_targeted_scaling.py	detected	-	print("SKIP v424 targeted scaling on Windows (POSIX authoritative page-cache path)")
 tests/v425_task_runner.py	justified	POSIX-only integration suite; portable tests/v425_task_runner_crossplatform.py runs on Windows	print("SKIP: v425 task runner POSIX integration suite")
+tests/v426_task_runner.py	justified	fixture source text, not a skip of a required assertion	p.write("src/sub/skip.txt", "changed-skip")
+tests/v426_task_runner.py	justified	fixture source text, not a skip of a required assertion	p.write("src/sub/skip.txt", "skip")
+tests/v426_task_runner.py	justified	optional baseline binary absent from this local environment; not an assertion skip	print("SKIP legacy cache compat (no baseline binary)")

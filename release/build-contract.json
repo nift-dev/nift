@@ -6,17 +6,48 @@
       "os": "linux",
       "arch": "x86_64",
       "cpu_isa_baseline": "x86-64-baseline",
-      "allowed_x86_isa_needed": ["x86-64-baseline", "x86-64"],
-      "reject_x86_isa_needed": ["x86-64-v2", "x86-64-v3", "x86-64-v4"],
+      "allowed_x86_isa_needed": [
+        "x86-64-baseline",
+        "x86-64"
+      ],
+      "reject_x86_isa_needed": [
+        "x86-64-v2",
+        "x86-64-v3",
+        "x86-64-v4"
+      ],
       "cc": "gcc",
       "cxx": "g++",
       "compiler_version_regex": "^g\\+\\+ \\(.*\\) 15\\.2\\.0(\\s|$)",
-      "cflags": ["-std=c99", "-O2", "-Wall", "-Wextra", "-pedantic", "-march=x86-64", "-mtune=generic"],
-      "cxxflags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-pedantic", "-pthread", "-march=x86-64", "-mtune=generic"],
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
       "ldflags": [],
       "min_glibc_required": "2.38",
       "max_glibc_required": "2.38",
-      "min_os": "Linux x86_64 with glibc 2.38 or newer"
+      "min_os": "Linux x86_64 with glibc 2.38 or newer",
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations",
+        "-march=x86-64",
+        "-mtune=generic"
+      ]
     },
     "linux-arm64": {
       "os": "linux",
@@ -25,25 +56,78 @@
       "cc": "gcc",
       "cxx": "g++",
       "compiler_version_regex": "^g\\+\\+ \\(.*\\) 15\\.2\\.0(\\s|$)",
-      "cflags": ["-std=c99", "-O2", "-Wall", "-Wextra", "-pedantic"],
-      "cxxflags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-pedantic", "-pthread"],
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic"
+      ],
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread"
+      ],
       "ldflags": [],
       "max_glibc_required": "2.38",
-      "min_os": "Linux arm64 with glibc 2.38 or newer"
+      "min_os": "Linux arm64 with glibc 2.38 or newer",
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations"
+      ]
     },
     "macos-x86_64": {
       "os": "macos",
       "arch": "x86_64",
       "cpu_isa_baseline": "x86-64-baseline",
-      "allowed_x86_isa_needed": ["x86-64-baseline", "x86-64"],
-      "reject_x86_isa_needed": ["x86-64-v2", "x86-64-v3", "x86-64-v4"],
+      "allowed_x86_isa_needed": [
+        "x86-64-baseline",
+        "x86-64"
+      ],
+      "reject_x86_isa_needed": [
+        "x86-64-v2",
+        "x86-64-v3",
+        "x86-64-v4"
+      ],
       "cc": "cc",
       "cxx": "c++",
       "compiler_version_regex": "^Apple clang version 1[56789]\\.|^clang version 1[56789]\\.",
-      "cflags": ["-std=c99", "-O2", "-Wall", "-Wextra", "-pedantic", "-arch", "x86_64", "-mmacosx-version-min=13.0"],
-      "cxxflags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-pedantic", "-pthread", "-arch", "x86_64", "-mmacosx-version-min=13.0"],
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-arch",
+        "x86_64",
+        "-mmacosx-version-min=13.0"
+      ],
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread",
+        "-arch",
+        "x86_64",
+        "-mmacosx-version-min=13.0"
+      ],
       "ldflags": [],
-      "min_os": "macOS 13 or newer (x86_64)"
+      "min_os": "macOS 13 or newer (x86_64)",
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations",
+        "-arch",
+        "x86_64",
+        "-mmacosx-version-min=13.0"
+      ],
+      "require_isa_note": false
     },
     "macos-arm64": {
       "os": "macos",
@@ -52,24 +136,88 @@
       "cc": "cc",
       "cxx": "c++",
       "compiler_version_regex": "^Apple clang version 1[56789]\\.|^clang version 1[56789]\\.",
-      "cflags": ["-std=c99", "-O2", "-Wall", "-Wextra", "-pedantic", "-arch", "arm64", "-mmacosx-version-min=13.0"],
-      "cxxflags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-pedantic", "-pthread", "-arch", "arm64", "-mmacosx-version-min=13.0"],
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-arch",
+        "arm64",
+        "-mmacosx-version-min=13.0"
+      ],
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread",
+        "-arch",
+        "arm64",
+        "-mmacosx-version-min=13.0"
+      ],
       "ldflags": [],
-      "min_os": "macOS 13 or newer (arm64)"
+      "min_os": "macOS 13 or newer (arm64)",
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations",
+        "-arch",
+        "arm64",
+        "-mmacosx-version-min=13.0"
+      ],
+      "require_isa_note": false
     },
     "windows-x86_64": {
       "os": "windows",
       "arch": "x86_64",
       "cpu_isa_baseline": "x86-64-baseline",
-      "allowed_x86_isa_needed": ["x86-64-baseline", "x86-64"],
-      "reject_x86_isa_needed": ["x86-64-v2", "x86-64-v3", "x86-64-v4"],
+      "allowed_x86_isa_needed": [
+        "x86-64-baseline",
+        "x86-64"
+      ],
+      "reject_x86_isa_needed": [
+        "x86-64-v2",
+        "x86-64-v3",
+        "x86-64-v4"
+      ],
       "cc": "gcc",
       "cxx": "g++",
-      "compiler_version_regex": "^g\\+\\+ \\(.*\\) 15\\.[0-9]+\\.[0-9]+(\\s|$)",
-      "cflags": ["-std=c99", "-O2", "-Wall", "-Wextra", "-pedantic", "-march=x86-64", "-mtune=generic"],
-      "cxxflags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-pedantic", "-pthread", "-march=x86-64", "-mtune=generic"],
-      "ldflags": ["-static", "-static-libgcc", "-static-libstdc++"],
-      "min_os": "Windows 10 or newer (x86_64), self-contained MinGW runtime"
+      "compiler_version_regex": "^(?:.*-)?g\\+\\+ .*15\\.[0-9]+\\.[0-9]+(\\s|$)",
+      "cflags": [
+        "-std=c99",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "cxxflags": [
+        "-std=c++17",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-pedantic",
+        "-pthread",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "ldflags": [
+        "-static",
+        "-static-libgcc",
+        "-static-libstdc++"
+      ],
+      "min_os": "Windows 10 or newer (x86_64), self-contained MinGW runtime",
+      "libffi_cflags": [
+        "-O2",
+        "-fPIC",
+        "-Wno-deprecated-declarations",
+        "-march=x86-64",
+        "-mtune=generic"
+      ],
+      "require_isa_note": false
     }
   }
 }

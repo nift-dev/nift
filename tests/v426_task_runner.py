@@ -20,6 +20,68 @@ def check(cond, msg):
         print("FAIL:", msg, flush=True)
 
 
+PYTEST_SHIM = r"""#!/usr/bin/env python3
+import importlib.util, pathlib, sys, traceback, xml.etree.ElementTree as ET
+args = sys.argv[1:]
+junit = None
+targets = []
+i = 0
+while i < len(args):
+    a = args[i]
+    if a.startswith("--junitxml="):
+        junit = a.split("=", 1)[1]
+    elif a == "--junitxml" and i + 1 < len(args):
+        i += 1; junit = args[i]
+    elif a == "-p" and i + 1 < len(args):
+        i += 1
+    elif a.startswith("-"):
+        pass
+    else:
+        targets.append(a)
+    i += 1
+files = []
+for t in targets:
+    p = pathlib.Path(t)
+    if p.is_dir():
+        files.extend(sorted(p.rglob("test_*.py")))
+    elif p.exists():
+        files.append(p)
+cases = []
+failures = 0
+for f in files:
+    ns = {"__name__": f.stem, "__file__": str(f)}
+    try:
+        exec(compile(f.read_text(), str(f), "exec"), ns)
+        for name, fn in sorted(ns.items()):
+            if name.startswith("test_") and callable(fn):
+                try:
+                    fn()
+                    cases.append((f, name, None))
+                except Exception as exc:
+                    failures += 1
+                    cases.append((f, name, f"{type(exc).__name__}: {exc}"))
+    except Exception as exc:
+        failures += 1
+        cases.append((f, "collection", f"{type(exc).__name__}: {exc}"))
+if junit:
+    suite = ET.Element("testsuite", name="pytest", tests=str(len(cases)),
+                       failures=str(failures), errors="0", skipped="0")
+    for f, name, err in cases:
+        tc = ET.SubElement(suite, "testcase", classname=f.stem, name=name)
+        if err:
+            fe = ET.SubElement(tc, "failure", message=err)
+            fe.text = err
+    path = pathlib.Path(junit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(suite).write(path, encoding="utf-8", xml_declaration=True)
+print(f"{len(cases) - failures} passed, {failures} failed")
+sys.exit(1 if failures else 0)
+"""
+
+def install_pytest_shim(project):
+    project.write("bin/pytest", PYTEST_SHIM, mode=0o755)
+    return str(project.root / "bin")
+
 class Project:
     def __init__(self, root=None, git=False):
         self.tmp = None
@@ -2316,15 +2378,18 @@ def test_round7_fingerprints_observed_splitting():
         # pytest splitTests equivalence with unsplit suite (pass and fail cases)
         pt = Project()
         try:
+            pytest_bin = install_pytest_shim(pt)
+            pytest_env = {"PYTHONDONTWRITEBYTECODE": "1",
+                          "PATH": pytest_bin + os.pathsep + os.environ.get("PATH", "")}
             pt.write("tests/test_a.py", "def test_a():\n    assert 1 == 1\n")
             pt.write("tests/test_b.py", "def test_b():\n    assert 2 == 2\n")
             pt.config({
                 "unsplit": {"command": "pytest -q -p no:cacheprovider tests",
                             "inputs": ["tests/**", "!**/__pycache__/**"],
-                            "env": {"PYTHONDONTWRITEBYTECODE": "1"}, "cache": True},
+                            "env": pytest_env, "cache": True},
                 "split": {"splitTests": {"framework": "pytest",
                                          "patterns": ["tests/test_*.py"]},
-                          "env": {"PYTHONDONTWRITEBYTECODE": "1"}, "cache": True},
+                          "env": pytest_env, "cache": True},
             })
             _, du = pt.json_run(["run", "unsplit", "--json"])
             _, dsp = pt.json_run(["run", "split", "--json"])
@@ -3198,6 +3263,9 @@ def test_round11_test_orchestration():
     # failure attribution, inventory tracking and historical duration caching.
     p = Project()
     try:
+        pytest_bin = install_pytest_shim(p)
+        pytest_env = {"PYTHONDONTWRITEBYTECODE": "1",
+                      "PATH": pytest_bin + os.pathsep + os.environ.get("PATH", "")}
         p.write("run_test.sh", "#!/bin/sh\nitem=\"$1\"; junit=\"$2\"; json=\"$3\"\n"
                 "mkdir -p \"$(dirname \"$junit\")\" \"$(dirname \"$json\")\"\n"
                 "pytest -q -p no:cacheprovider --junitxml=\"$junit\" \"$item\"\n"
@@ -3211,7 +3279,7 @@ def test_round11_test_orchestration():
             "split": {
                 "command": "sh run_test.sh {item} {junit} {json}",
                 "inputs": ["{item}", "run_test.sh"],
-                "env": {"PYTHONDONTWRITEBYTECODE": "1"},
+                "env": pytest_env,
                 "splitTests": {
                     "framework": "pytest", "patterns": ["tests/test_*.py"],
                     "junit": "reports/junit-{slug}.xml",

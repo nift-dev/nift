@@ -38,6 +38,7 @@
 #include <unordered_map>
 
 #ifndef _WIN32
+extern char** environ;
 #include <limits.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -1600,6 +1601,7 @@ bool Runner::start_service_process(const std::string& task_name, const std::stri
 }
 
 void Runner::cancel_service(ServiceHandle& service) {
+    (void)service;
 #ifndef _WIN32
     if (service.exited || service.pid <= 0) return;
     ::kill(static_cast<pid_t>(-service.pid), SIGTERM);
@@ -1657,6 +1659,7 @@ void Runner::stop_service_for_pid(long long pid) {
 }
 
 bool Runner::check_service_failures(std::string& error) const {
+    (void)error;
     std::lock_guard<std::mutex> guard(services_mutex_);
 #ifndef _WIN32
     for (const auto& service : services_) {
@@ -4484,6 +4487,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
     const Clock::time_point execute_start = Clock::now();
     if (!distributed_executed) {
         int attempts = 1;
+#ifndef _WIN32
+        spec.use_posix_spawn = true;
+#endif
         result = nift_run_process(spec, false, false);
         while ((!result.launched || result.exit_code != 0) &&
                attempts <= task.retries && !is_cancelled() &&
@@ -5805,6 +5811,9 @@ int run_legacy_fast_path(const fs::path& root, const TaskDefinition& task,
     spec.cwd = root;
     set_task_stack_environment(spec.env, child_stack);
     spec.foreground_terminal = true;
+#ifndef _WIN32
+    spec.use_posix_spawn = true;
+#endif
     const ProcessResult result = nift_run_process(spec, false, false);
     if (!result.launched) {
         if (!result.error.empty()) console::error(result.error);
@@ -7633,25 +7642,36 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         for (auto& item : child_args) raw.push_back(const_cast<char*>(item.c_str()));
         return run_tasks_command(static_cast<int>(raw.size()), raw.data(), self_executable);
     };
-    int last_exit = run_cycle();
-    long long runs = 1;
-    if (last_exit == 130 || last_exit == 143) return last_exit;
-    if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) return last_exit;
     std::map<std::string, std::string> baseline;
     std::size_t watched = 0;
     if (!build_watch_snapshot(root, options, baseline, watched, error)) {
         console::error(error);
         return 1;
     }
-    if (!options.json)
-        std::cerr << console::dim("nift: watching " + std::to_string(watched) +
-                                  " files; press Ctrl-C to stop") << "\n";
 #ifdef __linux__
     const fs::path cache_root = root / ".nift" / "task-cache";
     const int watch_fd = setup_watch_inotify(root, cache_root);
 #else
     const int watch_fd = -1;
+    (void)watch_fd;
 #endif
+    int last_exit = run_cycle();
+    long long runs = 1;
+    if (last_exit == 130 || last_exit == 143) {
+#ifdef __linux__
+        if (watch_fd >= 0) close(watch_fd);
+#endif
+        return last_exit;
+    }
+    if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) {
+#ifdef __linux__
+        if (watch_fd >= 0) close(watch_fd);
+#endif
+        return last_exit;
+    }
+    if (!options.json)
+        std::cerr << console::dim("nift: watching " + std::to_string(watched) +
+                                  " files; press Ctrl-C to stop") << "\n";
     while (!build_cancel::requested()) {
 #ifdef __linux__
         wait_watch_event(watch_fd, options.watch_interval_ms);

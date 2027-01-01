@@ -51,6 +51,7 @@ SOURCES="
   src/Hooks.cpp
   src/ProjectInfo.cpp
   src/ProjectRead.cpp
+  src/tasks/TaskModel.cpp
   src/ProjectState.cpp
   src/WatchList.cpp
   src/BuildProgress.cpp

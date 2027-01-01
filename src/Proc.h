@@ -25,6 +25,10 @@ struct ProcessSpec {
     // Run in a separate POSIX process group so cancellation can terminate the
     // whole task tree even on platforms without /proc descendant discovery.
     bool own_process_group=false;
+    // POSIX/Linux optimisation: use posix_spawn (vfork-based in glibc) instead
+    // of fork for single-stage non-capturing launches. Defaults off so all
+    // process-contract fault paths keep using the historical fork implementation.
+    bool use_posix_spawn=false;
     // Windows only: a pre-built CreateProcess command line (used by the task
     // runner for cmd.exe, whose quoting is not the C runtime's argv quoting).
     std::string raw_command_line;

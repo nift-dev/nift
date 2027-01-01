@@ -17,10 +17,13 @@ def git_value(args):
         return ""
 
 def contract_flags(entry):
-    return {"CFLAGS": " ".join(entry.get("cflags", [])),
-            "CXXFLAGS": " ".join(entry.get("cxxflags", [])),
-            "LDFLAGS": " ".join(entry.get("ldflags", [])),
-            "LDLIBS": ""}
+    flags = {"CFLAGS": " ".join(entry.get("cflags", [])),
+             "CXXFLAGS": " ".join(entry.get("cxxflags", [])),
+             "LDFLAGS": " ".join(entry.get("ldflags", [])),
+             "LDLIBS": ""}
+    if "libffi_cflags" in entry:
+        flags["LIBFFI_CFLAGS"] = " ".join(entry["libffi_cflags"])
+    return flags
 
 def sanitized_environment(target, entry):
     env = os.environ.copy()
@@ -38,7 +41,7 @@ def sanitized_environment(target, entry):
 def write_github_env(path, env, flags, entry):
     with open(path, "a", encoding="utf-8") as f:
         f.write(f"CC={env['CC']}\nCXX={env['CXX']}\n")
-        for key in ("CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "SOURCE_DATE_EPOCH"):
+        for key in ("CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "LIBFFI_CFLAGS", "SOURCE_DATE_EPOCH"):
             if key in env: f.write(f"{key}={env[key]}\n")
         f.write("MAKEFLAGS=\n")
 
@@ -89,14 +92,14 @@ def main():
             "ld": run(["ld", "--version"], env=env),
             "make": run(["make", "--version"], env=env),
         },
-        "sanitized_env": {k: env.get(k, "") for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "LDLIBS", "SOURCE_DATE_EPOCH")},
+        "sanitized_env": {k: env.get(k, "") for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "LDLIBS", "LIBFFI_CFLAGS", "SOURCE_DATE_EPOCH")},
     }
     if args.write_github_env:
         write_github_env(args.write_github_env, env, flags, entry)
     if args.write_shell_env:
         import shlex
         lines = [f"export CC={shlex.quote(env['CC'])}", f"export CXX={shlex.quote(env['CXX'])}"]
-        for key in ("CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "SOURCE_DATE_EPOCH"):
+        for key in ("CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "LIBFFI_CFLAGS", "SOURCE_DATE_EPOCH"):
             if key in env: lines.append(f"export {key}={shlex.quote(env[key])}")
         lines.append("unset MAKEFLAGS MFLAGS ARCHFLAGS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH LD_PRELOAD LD_LIBRARY_PATH")
         pathlib.Path(args.write_shell_env).write_text("\n".join(lines) + "\n")

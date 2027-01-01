@@ -260,8 +260,15 @@ public:
         }
         int fd = -1;
         for (struct addrinfo* ai = results; ai != nullptr; ai = ai->ai_next) {
+#ifdef SOCK_CLOEXEC
             fd = ::socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+#else
+            fd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+#endif
             if (fd < 0) continue;
+#ifndef SOCK_CLOEXEC
+            (void)::fcntl(fd, F_SETFD, FD_CLOEXEC);
+#endif
             const int flags = ::fcntl(fd, F_GETFL, 0);
             if (flags >= 0) ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
             int rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);

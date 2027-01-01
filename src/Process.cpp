@@ -216,7 +216,66 @@ ProcessResult nift_run_pipeline(const std::vector<ProcessSpec>& specs,bool captu
     // child over a close-on-exec pipe). r.launched means every stage exec'd.
     std::string exec_error;
     std::vector<std::string> stage_errors(specs.size());
-    for(size_t i=0;i<specs.size();++i){int pp[2]={-1,-1};if(i+1<specs.size()&&(nift_process_test_fail("pipe",i)||!nift_process_pipe(pp))){r.error="pipe failed";break;}int report[2]={-1,-1};if(!nift_process_pipe(report))report[0]=report[1]=-1;const bool fail_in=nift_process_test_fail("dup2-in",i), fail_out=nift_process_test_fail("dup2-out",i), fail_err=nift_process_test_fail("dup2-err",i);pid_t pid=nift_process_test_fail("fork",i)?-1:fork();if(pid<0){if(pp[0]>=0)close(pp[0]);if(pp[1]>=0)close(pp[1]);if(report[0]>=0)close(report[0]);if(report[1]>=0)close(report[1]);r.error="fork failed";break;}if(pid==0){
+    for(size_t i=0;i<specs.size();++i){
+#if defined(__linux__) && defined(__GLIBC__) && !defined(NIFT_PROCESS_TEST_HOOKS) && \
+    (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+        if (specs.size() == 1 && !capture && specs[0].use_posix_spawn &&
+            !specs[0].foreground_terminal && specs[0].raw_command_line.empty()) {
+            const ProcessSpec& spec = specs[0];
+            posix_spawn_file_actions_t actions;
+            posix_spawnattr_t attr;
+            bool actions_initialised = posix_spawn_file_actions_init(&actions) == 0;
+            bool attr_initialised = posix_spawnattr_init(&attr) == 0;
+            auto cleanup_spawn = [&]() {
+                if (actions_initialised) posix_spawn_file_actions_destroy(&actions);
+                if (attr_initialised) posix_spawnattr_destroy(&attr);
+            };
+            auto add_error = [&](int code, const char* what) {
+                cleanup_spawn();
+                r.error = std::string(what) + ": " + std::strerror(code);
+                return;
+            };
+            if (!actions_initialised || !attr_initialised) { add_error(errno, "posix_spawn setup failed"); break; }
+            int action_error = 0;
+            if (!spec.stdin_path.empty())
+                action_error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO,
+                    spec.stdin_path.c_str(), O_RDONLY, 0);
+            if (!action_error && !spec.stdout_path.empty())
+                action_error = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO,
+                    spec.stdout_path.c_str(),
+                    O_WRONLY | O_CREAT | (spec.append_stdout ? O_APPEND : O_TRUNC), 0666);
+            if (!action_error && spec.merge_stderr)
+                action_error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+            else if (!action_error && !spec.stderr_path.empty())
+                action_error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
+                    spec.stderr_path.c_str(),
+                    O_WRONLY | O_CREAT | (spec.append_stderr ? O_APPEND : O_TRUNC), 0666);
+            if (!action_error && !spec.cwd.empty())
+                action_error = posix_spawn_file_actions_addchdir_np(&actions, spec.cwd.c_str());
+            if (!action_error && spec.own_process_group) {
+                action_error = posix_spawnattr_setpgroup(&attr, 0);
+                if (!action_error) action_error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+            }
+            if (action_error) { add_error(action_error, "posix_spawn file setup failed"); break; }
+            pid_t spawned = -1;
+            const int spawn_error = spec.program.find('/') != std::string::npos
+                ? posix_spawn(&spawned, spec.program.c_str(), &actions, &attr,
+                              prepared[0].argv.data(), prepared[0].envp.data())
+                : posix_spawnp(&spawned, spec.program.c_str(), &actions, &attr,
+                               prepared[0].argv.data(), prepared[0].envp.data());
+            cleanup_spawn();
+            if (spawn_error != 0) {
+                r.error = "cannot execute " + spec.program + ": " + std::strerror(spawn_error);
+                break;
+            }
+            if (spec.own_process_group) setpgid(spawned, spawned);
+            nift_process_test_child(spawned);
+            pids.push_back(spawned);
+            r.launched = true;
+            continue;
+        }
+#endif
+        int pp[2]={-1,-1};if(i+1<specs.size()&&(nift_process_test_fail("pipe",i)||!nift_process_pipe(pp))){r.error="pipe failed";break;}int report[2]={-1,-1};if(!nift_process_pipe(report))report[0]=report[1]=-1;const bool fail_in=nift_process_test_fail("dup2-in",i), fail_out=nift_process_test_fail("dup2-out",i), fail_err=nift_process_test_fail("dup2-err",i);pid_t pid=nift_process_test_fail("fork",i)?-1:fork();if(pid<0){if(pp[0]>=0)close(pp[0]);if(pp[1]>=0)close(pp[1]);if(report[0]>=0)close(report[0]);if(report[1]>=0)close(report[1]);r.error="fork failed";break;}if(pid==0){
             if (report[0] >= 0) close(report[0]);
             if(specs[i].foreground_terminal||specs[i].own_process_group)setpgid(0,0);
             if (!specs[i].cwd.empty() && chdir(specs[i].cwd.c_str()) != 0) PreparedProcessPOSIX::fail_exec(report[1],PreparedProcessPOSIX::ExecSetup,errno,126,PreparedProcessPOSIX::SetupChdir);
