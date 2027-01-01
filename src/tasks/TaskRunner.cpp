@@ -7172,9 +7172,16 @@ std::string watch_path_signature(const fs::path& path) {
 #ifndef _WIN32
     struct stat info {};
     if (::stat(path.c_str(), &info) != 0) return "missing";
-    return std::to_string(info.st_size) + ":" + std::to_string(info.st_mtim.tv_sec) + ":" +
-           std::to_string(info.st_mtim.tv_nsec) + ":" + std::to_string(info.st_ctim.tv_sec) + ":" +
-           std::to_string(info.st_ctim.tv_nsec) + ":" + std::to_string(info.st_mode);
+#ifdef __APPLE__
+    const auto& mtime = info.st_mtimespec;
+    const auto& ctime = info.st_ctimespec;
+#else
+    const auto& mtime = info.st_mtim;
+    const auto& ctime = info.st_ctim;
+#endif
+    return std::to_string(info.st_size) + ":" + std::to_string(mtime.tv_sec) + ":" +
+           std::to_string(mtime.tv_nsec) + ":" + std::to_string(ctime.tv_sec) + ":" +
+           std::to_string(ctime.tv_nsec) + ":" + std::to_string(info.st_mode);
 #else
     std::error_code ec;
     const auto status = fs::symlink_status(path, ec);
@@ -8892,7 +8899,39 @@ bool ensure_gitignore_line(const std::string& line) {
 
 } // namespace
 
-bool handles_task_command(const std::string& command) {
+bool handles_task_command(int argc, char** argv) {
+    const std::string command = argc > 1 && argv && argv[1] ? argv[1] : "";
+    if (command == "watch") {
+        // Preserve the historical website `nift watch <directory> [ext] [template] [out]`
+        // command while keeping `nift watch [options] <task>...` as the task watcher.
+        bool task_option = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string arg = argv[i] ? argv[i] : "";
+            if (!arg.empty() && arg[0] == '-') { task_option = true; break; }
+        }
+        if (!task_option) {
+            if (argc >= 4) {
+                const std::string second = argv[3] ? argv[3] : "";
+                if (!second.empty() && second[0] == '.') return false; // legacy extension argument
+                if (argc >= 5) return false; // legacy template/output arguments
+            }
+            // Prefer a declared task of the same name over an existing directory.
+            std::string config_error;
+            Config config;
+            bool config_loaded = false;
+            const fs::path root = find_task_root(config, config_loaded, config_error);
+            if (!root.empty() && !config.tasks.empty()) {
+                if (argc > 2 && argv[2] && config.tasks.count(argv[2])) return true;
+            }
+            if (argc == 3 && argv[2]) {
+                const std::string arg = argv[2];
+                std::error_code ec;
+                if (arg.find('/') != std::string::npos || arg.find('\\') != std::string::npos ||
+                    (!arg.empty() && arg.back() == '/') || fs::is_directory(fs::path(arg), ec))
+                    return false;
+            }
+        }
+    }
     return command == "tasks" || command == "cache" || command == "watch" ||
            command == "projects" || command == "graph" || command == "explain" ||
            command == "prune" || command == "worker" || command == "external-manifest";

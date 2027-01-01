@@ -8,6 +8,8 @@
 #include <regex>
 #include <string>
 
+struct Config;
+
 namespace nift::tasks {
 
 bool parse_task_table(const json::Document& table,
@@ -15,6 +17,8 @@ bool parse_task_table(const json::Document& table,
                              std::string& error);
 
 namespace detail {
+bool parse_project_task_config(const json::Document& document, const json::Document& value,
+                               ::Config& config, std::string& error);
 bool contains_nul(const std::string& value);
 bool has_command_word(const std::string& command);
 bool read_string(const json::Document& d, const std::string& context,

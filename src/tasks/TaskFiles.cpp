@@ -175,11 +175,18 @@ std::string input_hash_signature(const fs::path& path) {
     struct stat info {};
     if (::stat(path.c_str(), &info) != 0) return {};
     if (!S_ISREG(info.st_mode)) return {};
+#ifdef __APPLE__
+    const auto& mtime = info.st_mtimespec;
+    const auto& ctime = info.st_ctimespec;
+#else
+    const auto& mtime = info.st_mtim;
+    const auto& ctime = info.st_ctim;
+#endif
     return std::to_string(static_cast<long long>(info.st_size)) + ":" +
-           std::to_string(static_cast<long long>(info.st_mtim.tv_sec)) + ":" +
-           std::to_string(static_cast<long long>(info.st_mtim.tv_nsec)) + ":" +
-           std::to_string(static_cast<long long>(info.st_ctim.tv_sec)) + ":" +
-           std::to_string(static_cast<long long>(info.st_ctim.tv_nsec)) + ":" +
+           std::to_string(static_cast<long long>(mtime.tv_sec)) + ":" +
+           std::to_string(static_cast<long long>(mtime.tv_nsec)) + ":" +
+           std::to_string(static_cast<long long>(ctime.tv_sec)) + ":" +
+           std::to_string(static_cast<long long>(ctime.tv_nsec)) + ":" +
            std::to_string(static_cast<unsigned long long>(info.st_ino)) + ":" +
            std::to_string(static_cast<unsigned long long>(info.st_dev)) + ":" +
            std::to_string(static_cast<unsigned long long>(info.st_mode & 07777));

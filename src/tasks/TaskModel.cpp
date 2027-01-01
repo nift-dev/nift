@@ -1,4 +1,5 @@
 #include "TaskModel.h"
+#include "Types.h"
 
 #include <cctype>
 
@@ -138,7 +139,8 @@ bool parse_pattern_list(const json::Document& d, const std::string& context,
 
 bool parse_task_definition(const std::string& name, const json::Document& value,
                                   TaskDefinition& task, std::string& error) {
-    task = TaskDefinition{};
+    TaskDefinition fresh;
+    task = std::move(fresh);
     task.name = name;
     const std::string context = "task '" + name + "'";
     if (!value.is_object()) {
@@ -1099,6 +1101,132 @@ bool parse_workspace_config(const json::Document* value, WorkspaceConfig& worksp
         std::map<std::string, long long> ignored;
         if (!parse_resource_capacities(&(*value)["resources"], ignored, error)) return false;
     }
+    return true;
+}
+
+bool parse_project_task_config(const json::Document& document, const json::Document& value,
+                               ::Config& config, std::string& error) {
+    auto task_section = [&](const char* key) -> const json::Document* {
+        const bool in_config = value.has(key);
+        const bool in_top = document.has(key);
+        if (in_config && in_top) {
+            error = std::string(key) + " must be declared either in the config object or at the top level, not both";
+            return nullptr;
+        }
+        if (in_config) return &value[key];
+        if (in_top) return &document[key];
+        return nullptr;
+    };
+    auto section_failed = [&]() { return !error.empty(); };
+    const json::Document* input_sets_doc = task_section("inputSets");
+    if (section_failed()) return false;
+    const json::Document* output_sets_doc = task_section("outputSets");
+    if (section_failed()) return false;
+    const json::Document* toolchains_doc = task_section("toolchains");
+    if (section_failed()) return false;
+    const json::Document* external_doc = task_section("externalInputs");
+    if (section_failed()) return false;
+    const json::Document* workspace_doc = task_section("workspace");
+    if (section_failed()) return false;
+    const json::Document* resources_doc = task_section("resources");
+    if (section_failed()) return false;
+    if (!parse_string_table(input_sets_doc, "inputSets", config.input_sets, error) ||
+        !parse_string_table(output_sets_doc, "outputSets", config.output_sets, error) ||
+        !expand_pattern_sets(config.input_sets, "inputSets", error) ||
+        !expand_pattern_sets(config.output_sets, "outputSets", error)) {
+        return false;
+    }
+    auto validate_set_patterns = [&](const std::map<std::string, std::vector<std::string>>& sets,
+                                     const char* label, bool outputs) -> bool {
+        for (const auto& set_entry : sets) {
+            for (const auto& item : set_entry.second) {
+                if (item.empty() || item.front() == '@') {
+                    error = std::string(label) + " '" + set_entry.first + "' has an unresolved reference";
+                    return false;
+                }
+                const bool excluded = item.front() == '!';
+                const std::string body = excluded ? item.substr(1) : item;
+                std::string normalized;
+                if (body.empty() || !normalize_relative_pattern(body, normalized)) {
+                    error = std::string(label) + " '" + set_entry.first + "' entry '" + item +
+                            "' must be a relative path within the project";
+                    return false;
+                }
+                if (outputs && is_private_task_path(normalized)) {
+                    error = std::string(label) + " '" + set_entry.first + "' output '" + item +
+                            "' cannot refer to Nift or Git metadata";
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (!validate_set_patterns(config.input_sets, "inputSets", false) ||
+        !validate_set_patterns(config.output_sets, "outputSets", true) ||
+        !resolve_task_pattern_sets(config.tasks, config.input_sets, config.output_sets, error) ||
+        !parse_toolchains(toolchains_doc, config.toolchains, error) ||
+        !parse_external_inputs(external_doc, config.external_inputs, error) ||
+        !parse_workspace_config(workspace_doc, config.workspace, error) ||
+        !parse_resource_capacities(resources_doc, config.resource_capacities, error)) {
+        return false;
+    }
+    for (const auto& entry : config.toolchains) {
+        for (const auto& ref : entry.second.external_inputs)
+            if (!config.external_inputs.count(ref)) {
+                error = "toolchain '" + entry.first + "' references unknown external input '" + ref + "'";
+                return false;
+            }
+    }
+    if (!config.toolchains.empty() || !config.external_inputs.empty()) {
+        for (const auto& entry : config.tasks) {
+            for (const auto& ref : entry.second.toolchain_refs)
+                if (!config.toolchains.count(ref)) {
+                    error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
+                    return false;
+                }
+            for (const auto& ref : entry.second.external_inputs)
+                if (!config.external_inputs.count(ref)) {
+                    error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
+                    return false;
+                }
+        }
+    }
+    if (config.workspace.enabled) {
+        if (workspace_doc != nullptr && workspace_doc->has("resources")) {
+            if (!parse_resource_capacities(
+                    &(*workspace_doc)["resources"], config.workspace_resource_capacities, error))
+                return false;
+        }
+        if (!resolve_task_pattern_sets(
+                config.workspace.tasks, config.input_sets, config.output_sets, error))
+            return false;
+    }
+    auto validate_named_resources = [&](const std::map<std::string, TaskDefinition>& table) -> bool {
+        for (const auto& entry : table) {
+            for (const auto& resource : entry.second.resources.named) {
+                if (!config.resource_capacities.count(resource.first) &&
+                    !config.workspace_resource_capacities.count(resource.first)) {
+                    error = "task '" + entry.first + "' has unknown resource '" + resource.first + "'";
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (config.resource_capacities.empty() && config.workspace_resource_capacities.empty()) {
+        // Keep the v4.25 diagnostic text for undeclared named resources.
+        for (auto& entry : config.tasks) {
+            if (!entry.second.resources.named.empty()) {
+                error = "task '" + entry.first + "' has unknown resource '" +
+                        entry.second.resources.named.begin()->first + "'";
+                return false;
+            }
+        }
+    } else if (!validate_named_resources(config.tasks) ||
+               !validate_named_resources(config.workspace.tasks)) {
+        return false;
+    }
+
     return true;
 }
 

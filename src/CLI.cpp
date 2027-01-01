@@ -3323,7 +3323,7 @@ int run_cli(int argc, char** argv) {
         return 0;
     }
     if (command == "run") return run_named_task(argc, argv);
-    if (nift::tasks::handles_task_command(command))
+    if (nift::tasks::handles_task_command(argc, argv))
         return nift::tasks::run_task_command(argc, argv, argc > 0 ? argv[0] : nullptr);
     if (command == "init") {
         InitOptions options;
