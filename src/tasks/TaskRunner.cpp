@@ -8029,7 +8029,12 @@ int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_ro
                               IN_MODIFY | IN_ATTRIB | IN_CREATE | IN_DELETE |
                               IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE) >= 0) {
             ++added;
-        } else if (errno == ENOSPC || errno == ENOMEM) {
+        } else if (errno == ENOSPC || errno == ENOMEM || errno == EACCES || errno == EPERM) {
+            limit_reached = true;
+            break;
+        } else if (errno == ENOENT || errno == ENOTDIR) {
+            continue;
+        } else {
             limit_reached = true;
             break;
         }
@@ -8170,16 +8175,35 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         std::cerr << console::dim("nift: watching " + std::to_string(watched) +
                                   " files; press Ctrl-C to stop") << "\n";
     bool polling_fallback = watch_fd < 0;
+    bool force_scan = true;
     while (!build_cancel::requested()) {
         bool overflow = false;
         bool event_due = true;
 #ifdef __linux__
-        if (!polling_fallback)
+        if (polling_fallback) {
+            if (!build_cancel::interruptible_sleep_ms(options.watch_interval_ms)) break;
+            event_due = true;
+        } else if (force_scan) {
+            force_scan = false;
+            event_due = true;
+        } else {
             event_due = wait_watch_event(watch_fd, options.watch_interval_ms, overflow);
+        }
 #else
-        event_due = build_cancel::interruptible_sleep_ms(options.watch_interval_ms);
+        if (!build_cancel::interruptible_sleep_ms(options.watch_interval_ms)) break;
+        event_due = true;
 #endif
         if (!event_due && !overflow) continue;
+#ifdef __linux__
+        if (watch_fd >= 0) {
+            const fs::path watch_cache_root = root / ".nift" / "task-cache";
+            if (refresh_watch_inotify(watch_fd, root, watch_cache_root) < 0) {
+                polling_fallback = true;
+                if (!options.json)
+                    std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
+            }
+        }
+#endif
         std::map<std::string, std::string> current;
         std::size_t current_count = 0;
         std::string snapshot_error;
@@ -8196,26 +8220,15 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         if (!build_watch_snapshot(root, options, settled, settled_count, snapshot_error))
             continue;
         // Baseline remains the exact input state seen before executing. Any
-        // change arriving during execution therefore remains detectable and
-        // triggers another cycle instead of being absorbed by a refreshed
-        // post-build snapshot.
+        // change arriving during execution, including files in newly created
+        // directories, is rechecked by force_scan on the next iteration.
         baseline = std::move(settled);
         if (!options.json)
             std::cerr << console::dim("nift: change detected; rerunning tasks") << "\n";
         last_exit = run_cycle();
         ++runs;
+        force_scan = true;
         if (last_exit == 130 || last_exit == 143) return last_exit;
-#ifdef __linux__
-        if (watch_fd >= 0) {
-            const fs::path watch_cache_root = root / ".nift" / "task-cache";
-            int refreshed = refresh_watch_inotify(watch_fd, root, watch_cache_root);
-            if (refreshed < 0) {
-                polling_fallback = true;
-                if (!options.json)
-                    std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
-            }
-        }
-#endif
         if (options.watch_max_runs > 0 && runs >= options.watch_max_runs) {
 #ifdef __linux__
             if (watch_fd >= 0) close(watch_fd);

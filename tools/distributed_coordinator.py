@@ -167,13 +167,22 @@ class Coordinator:
         if self.journal_path.exists():
             try:
                 raw_bytes = self.journal_path.read_bytes()
-                text = raw_bytes.decode("utf-8")
             except Exception as exc:
                 raise CoordinatorPersistenceError(
                     f"cannot read coordinator journal: {exc}") from exc
-            lines = text.split("\n")
-            tail = lines.pop() if lines else ""
-            for line in lines:
+            last_newline = raw_bytes.rfind(b"\n")
+            if last_newline == -1:
+                complete_bytes = b""
+                tail = raw_bytes
+            else:
+                complete_bytes = raw_bytes[:last_newline + 1]
+                tail = raw_bytes[last_newline + 1:]
+            try:
+                text = complete_bytes.decode("utf-8")
+            except Exception as exc:
+                raise CoordinatorPersistenceError(
+                    f"cannot decode coordinator journal: {exc}") from exc
+            for line in text.splitlines():
                 if not line.strip():
                     continue
                 try:
@@ -190,18 +199,17 @@ class Coordinator:
                     continue
                 self._apply_journal_events(payload["events"])
                 self._journal_seq = record_seq
-            # A final unterminated line can only be an unacknowledged torn write;
-            # a valid complete JSON tail is still applied defensively if newer.
-            if tail.strip():
+            if tail:
+                # An unterminated tail is an unacknowledged torn write. Remove it
+                # before any future append so it can never corrupt the next line.
                 try:
-                    payload = json.loads(tail)
-                    if isinstance(payload, dict) and isinstance(payload.get("events"), list):
-                        record_seq = int(payload.get("seq", 0))
-                        if record_seq > self._journal_seq:
-                            self._apply_journal_events(payload["events"])
-                            self._journal_seq = record_seq
-                except Exception:
-                    pass
+                    with open(self.journal_path, "r+b") as handle:
+                        handle.truncate(len(complete_bytes))
+                        (os.fdatasync(handle.fileno()) if hasattr(os, "fdatasync")
+                         else os.fsync(handle.fileno()))
+                except OSError as exc:
+                    raise CoordinatorPersistenceError(
+                        f"cannot truncate torn coordinator journal tail: {exc}") from exc
         # Crash recovery: any running lease from a prior process is retried,
         # and the normalization is journaled so repeated restarts do not keep
         # incrementing attempts for the same interruption.
@@ -209,11 +217,19 @@ class Coordinator:
         for job_id, record in self.jobs.items():
             if record.get("status") == "running":
                 updated = dict(record)
-                updated["status"] = "pending"
+                attempts = int(updated.get("attempts", 0)) + 1
+                updated["attempts"] = attempts
                 updated["worker"] = None
                 updated["lease"] = None
                 updated["lease_expires"] = 0
-                updated["attempts"] = int(updated.get("attempts", 0)) + 1
+                max_attempts = max(1, int(updated.get("maxAttempts", 3)))
+                if attempts >= max_attempts:
+                    updated["status"] = "failed"
+                    updated["finished"] = time.time()
+                    updated["exitCode"] = 1
+                    updated["error"] = "job lease expired after maximum attempts"
+                else:
+                    updated["status"] = "pending"
                 self.jobs[job_id] = updated
                 normalized.append({"t": "job", "id": job_id, "record": updated})
         if normalized:

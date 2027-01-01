@@ -659,6 +659,20 @@ int run_worker_command(int argc, char** argv) {
         const std::string job_id = job.has("id") && job["id"].is_string() ? job["id"].string : "";
         const std::string project = job.has("project") && job["project"].is_string() ? job["project"].string : "default";
         const std::string lease = job.has("lease") && job["lease"].is_string() ? job["lease"].string : "";
+        const std::string command = job.has("command") && job["command"].is_string() ? job["command"].string : "";
+        const std::string job_cwd = job.has("cwd") && job["cwd"].is_string() ? job["cwd"].string : "";
+        if (!job_cwd.empty()) {
+            const fs::path relative_cwd(job_cwd);
+            bool safe_cwd = !relative_cwd.is_absolute();
+            for (const auto& part : relative_cwd)
+                if (part == "..") safe_cwd = false;
+            if (!safe_cwd) {
+                std::cerr << "worker: rejected unsafe job cwd '" << job_cwd << "'\n";
+                ++jobs_done;
+                if (max_jobs > 0 && jobs_done >= max_jobs) return 0;
+                continue;
+            }
+        }
         // Start lease heartbeats before source download/extraction so slow
         // preparation cannot outlive the lease unnoticed.
         std::atomic<bool> heartbeat_stop{false};
@@ -685,8 +699,6 @@ int run_worker_command(int argc, char** argv) {
                 }
             }
         });
-        const std::string command = job.has("command") && job["command"].is_string() ? job["command"].string : "";
-        const std::string job_cwd = job.has("cwd") && job["cwd"].is_string() ? job["cwd"].string : "";
         const fs::path log_dir = root / ".nift" / "tasks" / "tmp";
         fs::create_directories(log_dir, ec);
         fs::path job_base = root;
@@ -788,18 +800,7 @@ int run_worker_command(int argc, char** argv) {
                     ", worker has " + (local_revision.empty() ? std::string("no git checkout") : local_revision) + ")";
         }
         fs::path cwd = job_base;
-        if (!job_cwd.empty()) {
-            const fs::path relative_cwd(job_cwd);
-            bool safe_cwd = !relative_cwd.is_absolute();
-            for (const auto& part : relative_cwd)
-                if (part == "..") safe_cwd = false;
-            if (!safe_cwd) {
-                std::cerr << "worker: rejected unsafe job cwd '" << job_cwd << "'\n";
-                if (!isolated_workspace.empty()) fs::remove_all(isolated_workspace, ec);
-                continue;
-            }
-            cwd = job_base / relative_cwd;
-        }
+        if (!job_cwd.empty()) cwd = job_base / fs::path(job_cwd);
         const fs::path out_log = log_dir / ("worker-out-" + std::to_string(process_id()) + "-" +
                                            std::to_string(jobs_done));
         const fs::path err_log = log_dir / ("worker-err-" + std::to_string(process_id()) + "-" +

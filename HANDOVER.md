@@ -14,7 +14,7 @@ polyglot adapters, dynamic task expansion/test splitting, workspace pruning, Lin
 filesystem auditing/inference, self-hosted lease-based distributed execution with a
 native worker and optional MCP stdio server.
 
-Verification: v4.26 suite **491 checks**, v4.25 suite **718**, portable cross-platform
+Verification: v4.26 suite **890 checks** (v4.26 scalability 6 plus adversarial 9 guards), v4.25 suite **718**, portable cross-platform
 **95** on Linux; commands/config/version guards pass; website modified/hash/hybrid
 byte-equivalent with bidirectional state reuse; CERN actual verify dependsOnContent
 cold 26.2 s → 1.96 s after digest key change vs v4.25 24.6 s; 20k remote restore
@@ -693,7 +693,7 @@ remain untouched.
 
 Implemented and committed completion features on `v4.26-infrastructure` on top of `81c2f604`: targeted filesystem fault tests and fixes (short/EINTR/ENOSPC/close errors, atomic write preservation, stale cached directory safety with read fast path), JSON adversarial coverage and move-conversion for inject values, full CERN 31,671-route reproduction and Linode certification (0 verification issues; byte-identical output; consistently faster than rebuilt v4.25; warm ~10 s on 4-vCPU Linode, local ~3.4 s), dedicated-host website 30/60-block wall/CPU/RSS certification (output equal; median CI <=3%; RSS +5–9% caveat), lockfile slices for npm/pnpm/Yarn/Bun/Cargo/Python/Go/.NET/Maven/Gradle, script adapters with cache, source-level boundaries, pnpm pruning and real npm prune/ci/build, distributed source distribution/isolated workspaces/capabilities/named resources/priority/critical path/restart/retry/idempotent completion, genuine multi-machine Linode scaling 7.17/5.10/4.20 s with 1/2/3 workers plus killed-worker and coordinator-restart recovery, persistent HTTP connection pooling with proxy proof and cross-machine 20k remote restore (7.29 s), JUnit/JSON test aggregation with failure attribution and duration-aware balanced sharding, CTest/GoogleTest/.NET discovery, retries, watch-persistent services/restart policies/dynamic inotify/polling/watch limits, heap-based scheduler fix (10k unchanged 18 s -> 0.52 s), and competitive benchmarks against pinned Make/Ninja/Just/Turborepo/Nx.
 
-Verification: v4.26 task runner **870 checks**, v4.25 **718**, portable **95**, filesystem fault suite pass, JSON adversarial pass, commands/config/version guard pass. Evidence in `docs/evidence/release-4.26.0/` including `V426_COMPLETION_REPORT.md`, `V425_ARTIFACT_DISCREPANCY.md`, `website_cert_linode_final.json`, `verify-linode-final.json`, `dist_multi_results.json`, `remote_cross_machine.json`, `task_scaling_v426.json`, `competitive_*`.
+Verification: v4.26 task runner **890 checks**, v4.25 **718**, portable **95**, filesystem fault suite pass, JSON adversarial pass, commands/config/version guard pass. Evidence in `docs/evidence/release-4.26.0/` including `V426_COMPLETION_REPORT.md`, `V425_ARTIFACT_DISCREPANCY.md`, `website_cert_linode_final.json`, `verify-linode-final.json`, `dist_multi_results.json`, `remote_cross_machine.json`, `task_scaling_v426.json`, `competitive_*`.
 
 Remaining external blockers: Windows/macOS/FreeBSD/ARM/32-bit build/native certification unavailable in this environment; independent external reviews not available; website RSS +5–9% and tiny-process startup overhead from code growth remain improvement items; CERN Linode <8 s stretch not reached (warm ~9.7–10.2 s). Windows persistent services remain explicit unsupported diagnostic. All v4.26-owned Linodes are deleted after evidence collection.
 
@@ -710,11 +710,14 @@ fallback for legacy/corrupt/outdated state, global invalidation for
 all-namespace prune/clean, atomic state updates under the existing maintenance
 lock, and pre-publication dirty marking. Permanent regression coverage is in
 `tests/v426_scalability.py`. The preceding certification campaign on
-`e4eb1b8c` was cancelled; Round 19 website evidence remains bound to the
-identical executable SHA-256 and is rebound only to the unchanged executable
-after the corrected commit (archive hashes always reflect the final commit).
-The supplementary local scaling and maintenance records are preserved in
-`/home/nick/Repositories/nift/v426-work/release-r19/reconciliation/`.
+`e4eb1b8c` was cancelled; each executable-changing fix requires fresh
+exact-binary website evidence. Round 20 website evidence is bound to the earlier
+`638553cb`/`cb2e2755...` executable and is not reused for later candidates.
+The supplementary local scaling and maintenance records are preserved under
+`release-r20/reconciliation/` and `release-r22/reconciliation/`. Subsequent
+adversarial review fixes (coordinator torn-tail journal recovery, worker unsafe
+cwd termination, watch polling/new-directory detection, checkpoint/lease
+durability fail-safe) require fresh final-candidate evidence and recertification.
 Persistent HTTPS pooling/matched HTTP-HTTPS benchmarking, shared parsed
 lockfiles/dependency-closure memoisation, overlapping fingerprint-set memoisation,
 million-file watch testing, larger distributed campaigns and broad real-world

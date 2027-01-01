@@ -464,6 +464,55 @@ def test_coordinator_durability_fault_injection():
     finally:
         shutil.rmtree(root,ignore_errors=True)
 
+
+def test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import distributed_coordinator as dc
+    root=pathlib.Path(tempfile.mkdtemp(prefix="coord-torn-"))
+    try:
+        tokens={"admin":[("rw",("*",))]}
+        c=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
+        def rec(i):
+            return {"id":i,"project":"p","key":i*64,"task":"t","command":"true","cwd":"",
+                    "platform":"p","env":{},"envMode":"inherit","outputs":[],"minCpus":1,
+                    "minMemoryMb":0.0,"namedResources":{},"capabilities":[],"priority":0,
+                    "criticalPath":0,"maxAttempts":2,"sourceRevision":"","sourceArtifact":"",
+                    "sourceSize":0,"timeoutSeconds":30,"status":"pending","worker":None,
+                    "lease":None,"lease_expires":0,"attempts":0,"submitted":time.time(),
+                    "finished":None,"exitCode":None,"stdout":"","stderr":"",
+                    "resultOutputs":[],"error":""}
+        c.commit_new_job("j1",rec("j1"))
+        with open(root/"coordinator-journal.jsonl","ab") as f:
+            f.write(b'{"seq":999,"events":[{"t":"job"')  # torn unterminated tail
+        c2=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
+        check("j1" in c2.jobs, "torn-tail recovery lost acknowledged job")
+        c2.commit_new_job("j2",rec("j2"))
+        c3=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
+        check("j1" in c3.jobs and "j2" in c3.jobs,
+              "append after torn tail corrupted journal")
+    finally: shutil.rmtree(root,ignore_errors=True)
+    # Worker unsafe cwd must reject the job without aborting/terminating.
+    root=pathlib.Path(tempfile.mkdtemp(prefix="worker-cwd-"))
+    try:
+        job={"id":"bad-cwd","project":"p","lease":"lease-cwd",
+             "command":"mkdir -p out && echo bad > out/result","cwd":"../escape",
+             "platform":"linux-x86_64","env":{},"envMode":"strict","timeoutSeconds":4,
+             "outputs":["out/result"]}
+        mock=MockCoordinator({
+            ("POST","/v1/workers/register"):(200,{"worker":{"id":"w"}},None),
+            ("POST","/v1/workers/w/poll"):(200,{"job":job,"leaseSeconds":30},None),
+            ("POST","/v1/workers/w/heartbeat"):(200,{"ok":True},None),
+            ("POST","/v1/projects/p/jobs/bad-cwd/complete"):(200,{"ok":True},None),
+        })
+        try:
+            work=root/"w"; work.mkdir()
+            proc=run_worker(mock.url,work,timeout=12)
+            check(proc.returncode>=0 and "unsafe job cwd" in proc.stderr and
+                  "terminate called" not in proc.stderr,
+                  f"unsafe cwd crashed worker: rc={proc.returncode} err={proc.stderr[:300]}")
+        finally: mock.stop()
+    finally: shutil.rmtree(root,ignore_errors=True)
+
 def test_watch_change_during_execution():
     root=pathlib.Path(tempfile.mkdtemp(prefix="watch-change-"))
     try:
@@ -503,6 +552,62 @@ def test_watch_change_during_execution():
             except subprocess.TimeoutExpired: proc.kill(); proc.wait()
     finally: shutil.rmtree(root,ignore_errors=True)
 
+
+def test_watch_polling_fallback_and_new_directory_during_run():
+    # Polling fallback must sleep at the configured interval rather than
+    # busy-spinning whole-tree snapshots.
+    root=pathlib.Path(tempfile.mkdtemp(prefix="watch-poll-"))
+    try:
+        (root/".nift").mkdir(); (root/"src").mkdir()
+        for i in range(500):
+            d=root/"src"/f"d{i%20}"; d.mkdir(parents=True,exist_ok=True); (d/f"f{i}.txt").write_text("x")
+        (root/".nift/config.json").write_text(json.dumps({"config":{"tasks":{"build":{
+            "command":"true","inputs":["src/**"],"cache":False}}}}))
+        e=os.environ.copy(); e["NIFT_BIN"]=NIFT; e["NIFT_WATCH_POLL"]="1"
+        proc=subprocess.Popen([NIFT,"watch","--roots","build","--watch-interval-ms","500",
+                               "--watch-debounce-ms","20"],cwd=root,env=e,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                              start_new_session=True)
+        try:
+            time.sleep(1.2)
+            stat=pathlib.Path(f"/proc/{proc.pid}/stat").read_text().split()
+            ticks=int(stat[13])+int(stat[14]); hz=os.sysconf("SC_CLK_TCK")
+            cpu_s=ticks/hz
+            check(cpu_s<0.6, f"polling fallback busy-spun at {cpu_s:.2f}s CPU in 1.2s")
+        finally:
+            os.killpg(proc.pid, signal.SIGINT)
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+    finally: shutil.rmtree(root,ignore_errors=True)
+    # New directory created/changed during execution must not lose the event.
+    root=pathlib.Path(tempfile.mkdtemp(prefix="watch-newdir-"))
+    try:
+        (root/".nift").mkdir(); (root/"src").mkdir()
+        (root/"src/in.txt").write_text("v1")
+        cmd="sh -c 'echo run >> runs.log; cp src/in.txt out.txt; touch started.flag; sleep 0.8'"
+        (root/".nift/config.json").write_text(json.dumps({"config":{"tasks":{"build":{
+            "command":cmd,"inputs":["src/**"],"outputs":["out.txt"],"cache":False}}}}))
+        e=os.environ.copy(); e["NIFT_BIN"]=NIFT
+        proc=subprocess.Popen([NIFT,"watch","--roots","build","--watch-interval-ms","50",
+                               "--watch-debounce-ms","10"],cwd=root,env=e,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                              start_new_session=True)
+        try:
+            deadline=time.time()+8
+            while time.time()<deadline and not (root/"started.flag").exists(): time.sleep(.02)
+            (root/"src/newdir").mkdir(); (root/"src/newdir/new.txt").write_text("new")
+            deadline=time.time()+8
+            while time.time()<deadline:
+                if len((root/"runs.log").read_text().splitlines())>=2: break
+                time.sleep(.05)
+            check(len((root/"runs.log").read_text().splitlines())>=2,
+                  "new directory event during execution was lost")
+        finally:
+            os.killpg(proc.pid, signal.SIGINT)
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+    finally: shutil.rmtree(root,ignore_errors=True)
+
 def main():
     tests=[("coordinator persistence and corruption",test_coordinator_persistence_and_corruption),
            ("coordinator platform and capacity",test_coordinator_platform_and_capacity_matching),
@@ -510,7 +615,9 @@ def main():
            ("coordinator journal restart lease fencing",test_coordinator_journal_restart_and_lease_fencing),
            ("coordinator checkpoint order and running index",test_coordinator_checkpoint_order_and_running_index),
            ("coordinator durability fault injection",test_coordinator_durability_fault_injection),
-           ("watch change during execution",test_watch_change_during_execution)]
+           ("watch change during execution",test_watch_change_during_execution),
+           ("coordinator torn tail and worker unsafe cwd",test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd),
+           ("watch polling fallback and new directory",test_watch_polling_fallback_and_new_directory_during_run)]
     failures=[]
     for name,fn in tests:
         print("===",name,flush=True)

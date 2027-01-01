@@ -220,6 +220,6 @@ distributed execution campaigns beyond the measured 120-task/3-worker run; and
 real-world v4.26 task-runner comparisons against OpenCode/Silverback
 repositories, Turborepo and Nx (to be scheduled after release). Operation-count
 scaling checks and namespace-maintenance fixtures are recorded externally in
-the release-r19 reconciliation evidence; they distinguish implementation
+the release-r20/release-r22 reconciliation evidence; they distinguish implementation
 complete, correctness verified, limited-scale performance benchmarked, and
 explicitly deferred work.
