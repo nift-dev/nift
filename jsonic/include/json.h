@@ -422,7 +422,7 @@ private:
                 if (finished() || peek() != '"') fail("expected quoted object key");
                 std::string key = parse_string();
                 if (reject_duplicates) {
-                    if (buckets.empty() && result.object.size() < 16) {
+                    if (buckets.empty() && result.object.size() < 64) {
                         if (result.has(key)) fail("duplicate object key '" + key + "'");
                     } else {
                         if (buckets.empty() || (result.object.size() + 1) * 4 >= buckets.size() * 3) {
