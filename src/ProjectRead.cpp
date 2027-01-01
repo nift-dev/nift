@@ -352,127 +352,142 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         return false;
     }
 
-    auto task_section = [&](const char* key) -> const json::Document* {
-        const bool in_config = value.has(key);
-        const bool in_top = document.has(key);
-        if (in_config && in_top) {
-            error = std::string(key) + " must be declared either in the config object or at the top level, not both";
+    bool has_task_declarations = task_table != nullptr;
+    if (!has_task_declarations) {
+        for (const char* key : {"inputSets", "outputSets", "toolchains", "externalInputs", "workspace", "resources"})
+            if (value.has(key) || document.has(key)) { has_task_declarations = true; break; }
+    }
+    if (has_task_declarations) {
+        auto task_section = [&](const char* key) -> const json::Document* {
+            const bool in_config = value.has(key);
+            const bool in_top = document.has(key);
+            if (in_config && in_top) {
+                error = std::string(key) + " must be declared either in the config object or at the top level, not both";
+                return nullptr;
+            }
+            if (in_config) return &value[key];
+            if (in_top) return &document[key];
             return nullptr;
+        };
+        auto section_failed = [&]() { return !error.empty(); };
+        const json::Document* input_sets_doc = task_section("inputSets");
+        if (section_failed()) return false;
+        const json::Document* output_sets_doc = task_section("outputSets");
+        if (section_failed()) return false;
+        const json::Document* toolchains_doc = task_section("toolchains");
+        if (section_failed()) return false;
+        const json::Document* external_doc = task_section("externalInputs");
+        if (section_failed()) return false;
+        const json::Document* workspace_doc = task_section("workspace");
+        if (section_failed()) return false;
+        const json::Document* resources_doc = task_section("resources");
+        if (section_failed()) return false;
+        if (!nift::tasks::detail::parse_string_table(input_sets_doc, "inputSets", config.input_sets, error) ||
+            !nift::tasks::detail::parse_string_table(output_sets_doc, "outputSets", config.output_sets, error) ||
+            !nift::tasks::detail::expand_pattern_sets(config.input_sets, "inputSets", error) ||
+            !nift::tasks::detail::expand_pattern_sets(config.output_sets, "outputSets", error)) {
+            return false;
         }
-        if (in_config) return &value[key];
-        if (in_top) return &document[key];
-        return nullptr;
-    };
-    auto section_failed = [&]() { return !error.empty(); };
-    const json::Document* input_sets_doc = task_section("inputSets");
-    if (section_failed()) return false;
-    const json::Document* output_sets_doc = task_section("outputSets");
-    if (section_failed()) return false;
-    const json::Document* toolchains_doc = task_section("toolchains");
-    if (section_failed()) return false;
-    const json::Document* external_doc = task_section("externalInputs");
-    if (section_failed()) return false;
-    const json::Document* workspace_doc = task_section("workspace");
-    if (section_failed()) return false;
-    const json::Document* resources_doc = task_section("resources");
-    if (section_failed()) return false;
-    if (!nift::tasks::detail::parse_string_table(input_sets_doc, "inputSets", config.input_sets, error) ||
-        !nift::tasks::detail::parse_string_table(output_sets_doc, "outputSets", config.output_sets, error) ||
-        !nift::tasks::detail::expand_pattern_sets(config.input_sets, "inputSets", error) ||
-        !nift::tasks::detail::expand_pattern_sets(config.output_sets, "outputSets", error)) {
-        return false;
-    }
-    auto validate_set_patterns = [&](const std::map<std::string, std::vector<std::string>>& sets,
-                                     const char* label, bool outputs) -> bool {
-        for (const auto& set_entry : sets) {
-            for (const auto& item : set_entry.second) {
-                if (item.empty() || item.front() == '@') {
-                    error = std::string(label) + " '" + set_entry.first + "' has an unresolved reference";
-                    return false;
-                }
-                const bool excluded = item.front() == '!';
-                const std::string body = excluded ? item.substr(1) : item;
-                std::string normalized;
-                if (body.empty() || !nift::tasks::normalize_relative_pattern(body, normalized)) {
-                    error = std::string(label) + " '" + set_entry.first + "' entry '" + item +
-                            "' must be a relative path within the project";
-                    return false;
-                }
-                if (outputs && nift::tasks::is_private_task_path(normalized)) {
-                    error = std::string(label) + " '" + set_entry.first + "' output '" + item +
-                            "' cannot refer to Nift or Git metadata";
-                    return false;
+        auto validate_set_patterns = [&](const std::map<std::string, std::vector<std::string>>& sets,
+                                         const char* label, bool outputs) -> bool {
+            for (const auto& set_entry : sets) {
+                for (const auto& item : set_entry.second) {
+                    if (item.empty() || item.front() == '@') {
+                        error = std::string(label) + " '" + set_entry.first + "' has an unresolved reference";
+                        return false;
+                    }
+                    const bool excluded = item.front() == '!';
+                    const std::string body = excluded ? item.substr(1) : item;
+                    std::string normalized;
+                    if (body.empty() || !nift::tasks::normalize_relative_pattern(body, normalized)) {
+                        error = std::string(label) + " '" + set_entry.first + "' entry '" + item +
+                                "' must be a relative path within the project";
+                        return false;
+                    }
+                    if (outputs && nift::tasks::is_private_task_path(normalized)) {
+                        error = std::string(label) + " '" + set_entry.first + "' output '" + item +
+                                "' cannot refer to Nift or Git metadata";
+                        return false;
+                    }
                 }
             }
+            return true;
+        };
+        if (!validate_set_patterns(config.input_sets, "inputSets", false) ||
+            !validate_set_patterns(config.output_sets, "outputSets", true) ||
+            !nift::tasks::detail::resolve_task_pattern_sets(config.tasks, config.input_sets, config.output_sets, error) ||
+            !nift::tasks::detail::parse_toolchains(toolchains_doc, config.toolchains, error) ||
+            !nift::tasks::detail::parse_external_inputs(external_doc, config.external_inputs, error) ||
+            !nift::tasks::detail::parse_workspace_config(workspace_doc, config.workspace, error) ||
+            !nift::tasks::detail::parse_resource_capacities(resources_doc, config.resource_capacities, error)) {
+            return false;
         }
-        return true;
-    };
-    if (!validate_set_patterns(config.input_sets, "inputSets", false) ||
-        !validate_set_patterns(config.output_sets, "outputSets", true) ||
-        !nift::tasks::detail::resolve_task_pattern_sets(config.tasks, config.input_sets, config.output_sets, error) ||
-        !nift::tasks::detail::parse_toolchains(toolchains_doc, config.toolchains, error) ||
-        !nift::tasks::detail::parse_external_inputs(external_doc, config.external_inputs, error) ||
-        !nift::tasks::detail::parse_workspace_config(workspace_doc, config.workspace, error) ||
-        !nift::tasks::detail::parse_resource_capacities(resources_doc, config.resource_capacities, error)) {
-        return false;
-    }
-    for (const auto& entry : config.toolchains) {
-        for (const auto& ref : entry.second.external_inputs)
-            if (!config.external_inputs.count(ref)) {
-                error = "toolchain '" + entry.first + "' references unknown external input '" + ref + "'";
-                return false;
-            }
-    }
-    if (!config.toolchains.empty() || !config.external_inputs.empty()) {
-        for (const auto& entry : config.tasks) {
-            for (const auto& ref : entry.second.toolchain_refs)
-                if (!config.toolchains.count(ref)) {
-                    error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
-                    return false;
-                }
+        for (const auto& entry : config.toolchains) {
             for (const auto& ref : entry.second.external_inputs)
                 if (!config.external_inputs.count(ref)) {
-                    error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
+                    error = "toolchain '" + entry.first + "' references unknown external input '" + ref + "'";
                     return false;
                 }
         }
-    }
-    if (config.workspace.enabled) {
-        if (workspace_doc != nullptr && workspace_doc->has("resources")) {
-            if (!nift::tasks::detail::parse_resource_capacities(
-                    &(*workspace_doc)["resources"], config.workspace_resource_capacities, error))
+        if (!config.toolchains.empty() || !config.external_inputs.empty()) {
+            for (const auto& entry : config.tasks) {
+                for (const auto& ref : entry.second.toolchain_refs)
+                    if (!config.toolchains.count(ref)) {
+                        error = "task '" + entry.first + "' references unknown toolchain '" + ref + "'";
+                        return false;
+                    }
+                for (const auto& ref : entry.second.external_inputs)
+                    if (!config.external_inputs.count(ref)) {
+                        error = "task '" + entry.first + "' references unknown external input '" + ref + "'";
+                        return false;
+                    }
+            }
+        }
+        if (config.workspace.enabled) {
+            if (workspace_doc != nullptr && workspace_doc->has("resources")) {
+                if (!nift::tasks::detail::parse_resource_capacities(
+                        &(*workspace_doc)["resources"], config.workspace_resource_capacities, error))
+                    return false;
+            }
+            if (!nift::tasks::detail::resolve_task_pattern_sets(
+                    config.workspace.tasks, config.input_sets, config.output_sets, error))
                 return false;
         }
-        if (!nift::tasks::detail::resolve_task_pattern_sets(
-                config.workspace.tasks, config.input_sets, config.output_sets, error))
+        auto validate_named_resources = [&](const std::map<std::string, nift::tasks::TaskDefinition>& table) -> bool {
+            for (const auto& entry : table) {
+                for (const auto& resource : entry.second.resources.named) {
+                    if (!config.resource_capacities.count(resource.first) &&
+                        !config.workspace_resource_capacities.count(resource.first)) {
+                        error = "task '" + entry.first + "' has unknown resource '" + resource.first + "'";
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        if (config.resource_capacities.empty() && config.workspace_resource_capacities.empty()) {
+            // Keep the v4.25 diagnostic text for undeclared named resources.
+            for (auto& entry : config.tasks) {
+                if (!entry.second.resources.named.empty()) {
+                    error = "task '" + entry.first + "' has unknown resource '" +
+                            entry.second.resources.named.begin()->first + "'";
+                    return false;
+                }
+            }
+        } else if (!validate_named_resources(config.tasks) ||
+                   !validate_named_resources(config.workspace.tasks)) {
             return false;
-    }
-    auto validate_named_resources = [&](const std::map<std::string, nift::tasks::TaskDefinition>& table) -> bool {
-        for (const auto& entry : table) {
-            for (const auto& resource : entry.second.resources.named) {
-                if (!config.resource_capacities.count(resource.first) &&
-                    !config.workspace_resource_capacities.count(resource.first)) {
-                    error = "task '" + entry.first + "' has unknown resource '" + resource.first + "'";
-                    return false;
-                }
-            }
         }
-        return true;
-    };
-    if (config.resource_capacities.empty() && config.workspace_resource_capacities.empty()) {
-        // Keep the v4.25 diagnostic text for undeclared named resources.
-        for (auto& entry : config.tasks) {
-            if (!entry.second.resources.named.empty()) {
-                error = "task '" + entry.first + "' has unknown resource '" +
-                        entry.second.resources.named.begin()->first + "'";
-                return false;
-            }
-        }
-    } else if (!validate_named_resources(config.tasks) ||
-               !validate_named_resources(config.workspace.tasks)) {
-        return false;
-    }
 
+    } else {
+        config.input_sets.clear();
+        config.output_sets.clear();
+        config.toolchains.clear();
+        config.external_inputs.clear();
+        config.workspace = nift::tasks::WorkspaceConfig{};
+        config.resource_capacities.clear();
+        config.workspace_resource_capacities.clear();
+    }
     if (value.has("task-cache-dir")) {
         if (!value["task-cache-dir"].is_string() || value["task-cache-dir"].string.empty() ||
             value["task-cache-dir"].string.find('\0') != std::string::npos) {
@@ -713,7 +728,7 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
 
     // Unknown config keys fail loudly, exactly like the CLI: a project must
     // never believe a setting is honoured when it is not.
-    static const std::unordered_set<std::string> known_config_keys = {
+    static constexpr std::string_view known_config_keys[] = {
         "content-dir", "content-ext", "output-dir", "output-ext",
         "default-template", "incremental-mode", "template-engine", "build-threads",
         "contracts", "minify-exts", "schemas", "taxonomies", "strict-values", "optional-content", "no-warn", "tasks",
@@ -731,7 +746,8 @@ bool load_config(const fs::path& root, Config& config, std::string& error) {
         "pre build", "post build", "pre build -all", "post build -all", "pre build --auto", "post build --auto", "pre build --repair", "post build --repair",
     };
     for (const auto& entry : value.object) {
-        if (!known_config_keys.count(entry.first)) {
+        if (std::find(std::begin(known_config_keys), std::end(known_config_keys),
+                      std::string_view(entry.first)) == std::end(known_config_keys)) {
             error = "unknown config key '" + entry.first + "'";
             return false;
         }

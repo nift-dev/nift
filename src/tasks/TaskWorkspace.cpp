@@ -1373,7 +1373,8 @@ bool check_source_level_boundaries(const fs::path& root, const ::Config& config,
                     if (!other.package_name.empty()) {
                         if (project.adapter == "js" || extension_in(ext, {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"})) {
                             matched = spec == other.package_name ||
-                                      spec.compare(0, other.package_name.size() + 1, other.package_name + "/") == 0 && spec.size() > other.package_name.size();
+                                      (spec.compare(0, other.package_name.size() + 1, other.package_name + "/") == 0 &&
+                                       spec.size() > other.package_name.size());
                         } else if (ext == ".py") {
                             const std::string top = spec.substr(0, spec.find('.'));
                             matched = normalize_python_name(top) == normalize_python_name(other.package_name) ||

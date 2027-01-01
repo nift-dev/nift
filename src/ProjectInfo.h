@@ -563,7 +563,8 @@ private:
     std::uint64_t current_hash_cached(const std::filesystem::path& dependency) const;
     void reset_build_caches();
     void invalidate_output_caches(const std::filesystem::path& path);
-    void refresh_hash_once(const std::filesystem::path& dependency);
+    void refresh_hash_once(const std::filesystem::path& dependency,
+                           const std::uint64_t* known_hash = nullptr);
     bool write_page_info(const TrackedInfo& info, const std::set<std::string>& dependencies, const std::set<std::string>& reqs, std::size_t pagination_pages, const std::map<std::string,std::string>& snapshots, const SidecarObservation* observation = nullptr,
                          const ReadObservations* observed = nullptr,
                          const struct PageSiteRecord* site = nullptr,

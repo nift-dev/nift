@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse, hashlib, json, math, os, pathlib, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 TIME_BIN = shutil.which("/usr/bin/time") or "/usr/bin/time"
+MEASURE_BIN = None
+VERIFY_MANIFEST_MAX_PAGES = 100000
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -25,29 +27,67 @@ def sha256(path):
 def run_measured(cmd, cwd, timeout=1800, env=None):
     tf = pathlib.Path(tempfile.mktemp(prefix="nift-time-", suffix=".txt"))
     start = time.perf_counter()
-    p = subprocess.Popen([TIME_BIN, "-v", "-o", str(tf), *cmd], cwd=cwd,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                         env=env, start_new_session=True)
     timed_out = False
+    err = ""
+    out = ""
+    if MEASURE_BIN:
+        p = subprocess.Popen([MEASURE_BIN, str(tf), *[str(x) for x in cmd]], cwd=cwd,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             env=env, start_new_session=True)
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try: os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+            except ProcessLookupError: pass
+            out, err = p.communicate()
+        wall = time.perf_counter() - start
+        exit_code = None if timed_out else p.returncode
+        stats = {}
+        if tf.exists():
+            try:
+                parts = tf.read_text().strip().split()
+                if len(parts) >= 5:
+                    stats = {"seconds": float(parts[0]), "user_seconds": float(parts[1]),
+                             "system_seconds": float(parts[2]), "peak_rss_kib": int(parts[3]),
+                             "exit_code": int(parts[4])}
+            except Exception:
+                stats = {}
+            try: tf.unlink()
+            except OSError: pass
+        if not stats:
+            stats = {"seconds": round(wall, 6), "user_seconds": None, "system_seconds": None,
+                     "peak_rss_kib": None, "exit_code": exit_code}
+        stats.update({
+            "seconds": round(stats.get("seconds", wall), 6) if not timed_out else round(wall, 6),
+            "user_seconds": stats.get("user_seconds"),
+            "system_seconds": stats.get("system_seconds"),
+            "peak_rss_kib": stats.get("peak_rss_kib"),
+            "exit_code": None if timed_out else stats.get("exit_code", exit_code),
+            "timeout": timed_out,
+            "timeout_s": timeout if timed_out else None,
+            "stderr_tail": (err or "")[-1200:],
+            "stdout_tail": (out or "")[-4000:],
+        })
+        return stats
+    p = subprocess.Popen([TIME_BIN, "-v", "-o", str(tf), *[str(x) for x in cmd]], cwd=cwd,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         env=env, start_new_session=True)
     try:
-        _, err = p.communicate(timeout=timeout)
+        out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        try:
-            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        _, err = p.communicate()
+        try: os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+        except ProcessLookupError: pass
+        out, err = p.communicate()
     wall = time.perf_counter() - start
     text = tf.read_text(errors="replace") if tf.exists() else ""
-    try:
-        tf.unlink()
-    except OSError:
-        pass
+    try: tf.unlink()
+    except OSError: pass
     def field(pattern, cast=float):
         m = re.search(pattern, text)
         return cast(m.group(1)) if m else None
-    result = {
+    return {
         "seconds": round(wall, 6),
         "user_seconds": field(r"User time \(seconds\):\s*([\d.]+)"),
         "system_seconds": field(r"System time \(seconds\):\s*([\d.]+)"),
@@ -56,8 +96,8 @@ def run_measured(cmd, cwd, timeout=1800, env=None):
         "timeout": timed_out,
         "timeout_s": timeout if timed_out else None,
         "stderr_tail": (err or "")[-1200:],
+        "stdout_tail": (out or "")[-4000:],
     }
-    return result
 
 def force_newer(path, stamp=None):
     # Make modified-mode detection deterministic without leaving a future mtime:
@@ -68,11 +108,12 @@ def force_newer(path, stamp=None):
     os.utime(path, ns=(int(stamp * 1e9), int(stamp * 1e9)))
 
 class Fixture:
-    def __init__(self, root: pathlib.Path, n: int, pattern="realistic", with_hook=False):
+    def __init__(self, root: pathlib.Path, n: int, pattern="realistic", with_hook=False, incremental_mode="modified"):
         self.root = root
         self.n = n
         self.pattern = pattern
         self.with_hook = with_hook
+        self.incremental_mode = incremental_mode
         self.pages = []
         self._build_fixture()
 
@@ -82,7 +123,7 @@ class Fixture:
             d.mkdir(parents=True, exist_ok=True)
         (r/".nift/config.json").write_text(json.dumps({"config":{
             "content-dir":"content/","content-ext":".html","output-dir":"public/","output-ext":".html",
-            "default-template":"templates/family-0.html","build-threads":-1,"incremental-mode":"modified","minify-exts":[]}},
+            "default-template":"templates/family-0.html","build-threads":-1,"incremental-mode":self.incremental_mode,"minify-exts":[]}},
             separators=(",",":")))
         if self.pattern == "simple":
             (r/"templates/family-0.html").write_text("<!doctype html><html><head><title>$[title]</title></head><body>@content</body></html>")
@@ -181,13 +222,97 @@ class Fixture:
                 p.write_text(text[:marker])
                 os.utime(p, ns=(int(old * 1e9), int(old * 1e9)))
 
-def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, out_dir=None, before=None):
+def parse_build_output(text):
+    def first(pattern):
+        m = re.search(pattern, text or "", re.MULTILINE)
+        return int(m.group(1)) if m else None
+    return {
+        "noop_count": first(r"(\d+) tracked files? (?:is|are) up to date"),
+        "rebuilt_count": first(r"(\d+) files? rebuilt successfully"),
+        "built_count": first(r"(\d+) files? built successfully"),
+        "target_count": first(r"all (\d+) specified files built successfully"),
+        "named_built": len(re.findall(r"^built\s+\S+\s*$", text or "", re.MULTILINE)),
+    }
+
+def output_file_manifest(fixture):
+    out = {}
+    for p in sorted((fixture.root / "public").rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(fixture.root).as_posix()
+            h = hashlib.sha256()
+            with open(p, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            out[rel] = h.hexdigest()
+    return out
+
+def output_mtimes(fixture):
+    out = {}
+    for p in sorted((fixture.root / "public").rglob("*")):
+        if p.is_file():
+            out[p.relative_to(fixture.root).as_posix()] = p.stat().st_mtime_ns
+    return out
+
+def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, out_dir=None, before=None,
+           expected_rebuilt=None, expect_noop=False, verify_manifest=True):
     samples = []
     for i in range(sample):
         if before is not None:
             before(i)
+        before_manifest = None
+        before_mtime = None
+        if fixture is not None and verify_manifest and fixture.n <= VERIFY_MANIFEST_MAX_PAGES:
+            before_manifest = output_file_manifest(fixture)
+            if expect_noop or name in ("forced_full", "clean_full"):
+                before_mtime = output_mtimes(fixture)
         r = run_measured(cmd, cwd, timeout=timeout)
         r["sample"] = i + 1
+        parsed = parse_build_output(r.get("stdout_tail", ""))
+        r.update(parsed)
+        r["observed_rebuilt"] = (parsed["rebuilt_count"] if parsed["rebuilt_count"] is not None
+                                 else parsed["built_count"] if parsed["built_count"] is not None
+                                 else parsed["target_count"] if parsed["target_count"] is not None
+                                 else 0 if parsed["noop_count"] is not None else parsed["named_built"])
+        command_ok = (not r.get("timeout")) and r.get("exit_code") == 0
+        if before_manifest is not None:
+            after_manifest = output_file_manifest(fixture)
+            changed = []
+            for key in sorted(before_manifest.keys() | after_manifest.keys()):
+                if before_manifest.get(key) != after_manifest.get(key):
+                    changed.append(key)
+            r["changed_output_count"] = len(changed)
+            r["changed_outputs_sample"] = changed[:20]
+            if expect_noop:
+                r["output_unchanged"] = not changed
+            if before_mtime is not None and name in ("forced_full", "clean_full"):
+                after_mtime = output_mtimes(fixture)
+                r["mtime_refreshed_count"] = sum(
+                    1 for k, v in after_mtime.items() if before_mtime.get(k) != v)
+            # Count/verification checks for the generic build operations.
+            if name in ("forced_full", "clean_full"):
+                r["count_verified"] = parsed["built_count"] is not None and parsed["built_count"] == fixture.n
+                r["mtime_verified"] = r.get("mtime_refreshed_count") == fixture.n
+                r["output_unchanged"] = not changed if name == "forced_full" else r.get("output_unchanged", True)
+            elif expect_noop:
+                r["count_verified"] = parsed["noop_count"] is not None and parsed["rebuilt_count"] is None
+            else:
+                r["count_verified"] = (parsed["rebuilt_count"] is not None or
+                                       parsed["built_count"] is not None or
+                                       parsed["named_built"] > 0 or parsed["target_count"] is not None)
+            if expected_rebuilt is not None:
+                observed = parsed["rebuilt_count"] if parsed["rebuilt_count"] is not None else parsed["built_count"]
+                if observed is None and parsed["target_count"] is not None:
+                    observed = parsed["target_count"]
+                r["expected_rebuilt"] = expected_rebuilt
+                r["count_verified"] = r.get("count_verified", True) and observed == expected_rebuilt
+        r["command_ok"] = command_ok
+        if not command_ok:
+            r["verification_ok"] = False
+        else:
+            r["verification_ok"] = bool(r.get("count_verified", True) and
+                                         (not expect_noop or r.get("output_unchanged", True)))
+            if name in ("forced_full", "clean_full"):
+                r["verification_ok"] = bool(r["verification_ok"] and r.get("mtime_verified", False))
         samples.append(r)
     ok = [s for s in samples if not s["timeout"] and s["exit_code"] == 0]
     summary = {
@@ -199,12 +324,16 @@ def run_op(name, cmd, cwd, timeout, sample=1, equivalence=False, fixture=None, o
         "timeout": any(s["timeout"] for s in samples),
         "timeout_count": sum(1 for s in samples if s["timeout"]),
         "success": bool(ok),
+        "all_commands_ok": all(s.get("command_ok") for s in samples),
+        "all_verified": all(s.get("verification_ok") for s in samples),
+        "rebuilt_counts": [s.get("observed_rebuilt") for s in samples],
+        "noop_counts": [s.get("noop_count") for s in samples],
     }
     if equivalence and fixture is not None:
         inc_manifest = fixture.output_manifest()
         inc_metadata = fixture.metadata_manifest()
         # Compare against a forced full rebuild (same tracked/config state).
-        full = run_measured([args.nift, "build", "--all"], fixture.root, timeout=timeout)
+        full = run_measured([nift_path, "build", "--all"], fixture.root, timeout=timeout)
         full_manifest = fixture.output_manifest()
         full_metadata = fixture.metadata_manifest()
         full_ok = not full["timeout"] and full["exit_code"] == 0
@@ -221,6 +350,8 @@ def main():
     global args
     ap = argparse.ArgumentParser()
     ap.add_argument("--nift", required=True)
+    ap.add_argument("--measure", default="")
+    ap.add_argument("--incremental-mode", choices=["modified", "hash", "hybrid"], default="modified")
     ap.add_argument("--pages", default="100,1000,4000,10000")
     ap.add_argument("--pattern", choices=["simple", "realistic"], default="realistic")
     ap.add_argument("--samples", type=int, default=1)
@@ -233,9 +364,12 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--work-dir", default=None)
-    ap.add_argument("--operations", default="clean_full,forced_full,noop,status,single_update,ten_update,hundred_update,shared_template,shared_nested,asset_update,add_page,remove_page,track_batch,dirty_proportions,worker_scaling")
+    ap.add_argument("--operations", default="clean_full,forced_full,noop,status,targeted,single_update,ten_update,hundred_update,shared_template,shared_nested,asset_update,add_page,remove_page,track_batch,missing_output,dirty_proportions,worker_scaling")
     args = ap.parse_args()
+    global MEASURE_BIN, nift_path
+    MEASURE_BIN = os.path.abspath(args.measure) if args.measure else None
     nift = str(pathlib.Path(args.nift).resolve())
+    nift_path = nift
     sizes = [int(x) for x in args.pages.split(",") if x.strip()]
     ops = [x.strip() for x in args.operations.split(",") if x.strip()]
     proportions = [float(x) for x in args.dirty_proportions.split(",") if x.strip()]
@@ -246,27 +380,47 @@ def main():
     results = {"nift": nift, "nift_sha256": sha256(nift), "version": version,
                "host": {"platform": os.uname().sysname, "kernel": os.uname().release, "cpu": os.uname().machine,
                         "logical_cpus": os.cpu_count(), "loadavg": os.getloadavg()},
-               "pattern": args.pattern, "samples": args.samples, "results": {}}
+               "pattern": args.pattern, "incremental_mode": args.incremental_mode,
+               "measure": MEASURE_BIN, "samples": args.samples, "results": {}}
     try:
         for n in sizes:
             print(f"=== fixture {n} pages ({args.pattern}) ===", flush=True)
             root = work_root / f"site-{n}"
             if root.exists(): shutil.rmtree(root)
-            fx = Fixture(root, n, args.pattern, args.with_hook)
+            fx = Fixture(root, n, args.pattern, args.with_hook, args.incremental_mode)
             site = {}
             timeout = args.timeout
             eq = args.equivalence and n <= args.equivalence_max_pages
             if "clean_full" in ops:
                 fx.cleanup_derived(include_metadata=True)
-                site["clean_full"] = run_op("clean_full", [nift, "build", "--all"], root, timeout, sample=args.samples)
+                site["clean_full"] = run_op("clean_full", [nift, "build", "--all"], root, timeout, sample=args.samples,
+                                        equivalence=eq, fixture=fx, expect_noop=False)
             # Ensure a built baseline for subsequent operations.
             run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "forced_full" in ops:
-                site["forced_full"] = run_op("forced_full", [nift, "build", "--all"], root, timeout, sample=args.samples)
+                site["forced_full"] = run_op("forced_full", [nift, "build", "--all"], root, timeout, sample=args.samples,
+                                             fixture=fx, expect_noop=True)
             if "noop" in ops:
-                site["noop"] = run_op("noop", [nift, "build"], root, timeout, sample=args.samples)
+                site["noop"] = run_op("noop", [nift, "build"], root, timeout, sample=args.samples,
+                                      fixture=fx, expect_noop=True)
             if "status" in ops:
                 site["status"] = run_op("status", [nift, "status"], root, timeout, sample=args.samples)
+            if "targeted" in ops:
+                tgt = fx.page(123 % n)
+                def prepare_target(sample_index, tgt=tgt):
+                    cp = root / tgt["content"]
+                    cp.write_text(f"<h1>Targeted {sample_index}</h1>\n<h2>{time.time_ns()}</h2>\n")
+                    force_newer(cp)
+                    return [f"public/{tgt['name']}.html"]
+                def verify_target(sample_index, tgt=tgt, prep=None):
+                    out = root / f"public/{tgt['name']}.html"
+                    return out.is_file() and f"Targeted {sample_index}" in out.read_text()
+                site["targeted"] = run_op("targeted", [nift, "build", tgt["name"]], root, timeout,
+                                          sample=args.samples, equivalence=eq, fixture=fx,
+                                          before=prepare_target, expected_rebuilt=1)
+                # restore canonical content for later operations
+                cp = root / tgt["content"]; cp.write_text(f"<h1>Page {tgt['index']}</h1><p>content {tgt['index']}</p>\n")
+                run_measured([nift, "build", "--all"], root, timeout=timeout)
             for label, count in (("single_update", 1), ("ten_update", min(10, n)), ("hundred_update", min(100, n))):
                 if label not in ops: continue
                 idxs = [((i + 1) * n // (count + 2)) % n for i in range(count)]
@@ -275,7 +429,8 @@ def main():
                     fx.restore_content(idxs)
                     fx.mutate_content(idxs, f"{label}-{sample_index}")
                 site[label] = run_op(label, [nift, "build"], root, timeout, sample=args.samples,
-                                     equivalence=eq, fixture=fx, before=prepare_content)
+                                     equivalence=eq, fixture=fx, before=prepare_content,
+                                     expected_rebuilt=len(idxs))
                 if eq and not site[label]["equivalence"]["equal"]:
                     site[label]["equivalence"]["failure"] = "incremental output differs from forced full"
                 fx.restore_content(idxs)
@@ -287,7 +442,8 @@ def main():
                     tpl.write_text(orig + f"<!-- shared-template-update-{sample_index} -->\n")
                     force_newer(tpl)
                 site["shared_template"] = run_op("shared_template", [nift, "build"], root, timeout,
-                                                 sample=args.samples, equivalence=eq, fixture=fx, before=prepare_template)
+                                                 sample=args.samples, equivalence=eq, fixture=fx, before=prepare_template,
+                                                 expected_rebuilt=max(1, (n + 3) // 4))
                 tpl.write_text(orig); force_newer(tpl)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "shared_nested" in ops and args.pattern == "realistic":
@@ -296,7 +452,8 @@ def main():
                 def prepare_nested(sample_index, tpl=tpl, orig=orig):
                     tpl.write_text(orig + f"<!-- nested-update-{sample_index} -->\n"); force_newer(tpl)
                 site["shared_nested"] = run_op("shared_nested", [nift, "build"], root, timeout,
-                                               sample=args.samples, equivalence=eq, fixture=fx, before=prepare_nested)
+                                               sample=args.samples, equivalence=eq, fixture=fx, before=prepare_nested,
+                                               expected_rebuilt=n)
                 tpl.write_text(orig); force_newer(tpl)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "asset_update" in ops and args.pattern == "realistic":
@@ -305,7 +462,7 @@ def main():
                 def prepare_asset(sample_index, asset=asset, orig=orig):
                     asset.write_text(orig + f"/* asset update {sample_index} */\n"); force_newer(asset)
                 site["asset_update"] = run_op("asset_update", [nift, "build"], root, timeout, sample=args.samples,
-                                               equivalence=eq, fixture=fx, before=prepare_asset)
+                                               equivalence=eq, fixture=fx, before=prepare_asset, expect_noop=True)
                 asset.write_text(orig); force_newer(asset)
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
             if "add_page" in ops:
@@ -350,7 +507,8 @@ def main():
                     added.append({"index": idx, "name": name, "template": "templates/family-0.html", "content": content_rel,
                                   "output": f"public/{name}.html"})
                 fx.pages.extend(added); fx.write_tracking()
-                site["track_batch"] = run_op("track_batch", [nift, "build"], root, timeout, sample=1)
+                site["track_batch"] = run_op("track_batch", [nift, "build"], root, timeout, sample=1,
+                                             fixture=fx, expected_rebuilt=batch)
                 site["track_batch"]["added_pages"] = batch
                 # cleanup
                 for p in added: (root/p["content"]).unlink(missing_ok=True)
@@ -362,6 +520,13 @@ def main():
                     except OSError: pass
                 fx.pages = fx.pages[:base]; fx.write_tracking()
                 run_measured([nift, "build", "--all"], root, timeout=timeout)
+            if "missing_output" in ops and n > 0:
+                victim = fx.page(321 % n)
+                def prepare_missing(sample_index, victim=victim):
+                    (root / f"public/{victim['name']}.html").unlink(missing_ok=True)
+                site["missing_output"] = run_op("missing_output", [nift, "build"], root, timeout,
+                                                sample=args.samples, equivalence=eq, fixture=fx,
+                                                before=prepare_missing, expected_rebuilt=1)
             if proportions and "dirty_proportions" in ops:
                 dirty = []
                 for pct in proportions:
@@ -373,7 +538,9 @@ def main():
                         idxs = list(range(k))
                     fx.mutate_content(idxs, f"dirty-{pct}")
                     res = run_op(f"dirty_{pct}pct", [nift, "build"], root, timeout, sample=1,
-                                 equivalence=(eq and pct in (0, 1, 100)), fixture=fx)
+                                 equivalence=(eq and pct in (0, 1, 100)), fixture=fx,
+                                 expect_noop=(len(idxs) == 0),
+                                 expected_rebuilt=None if len(idxs) == 0 else len(idxs))
                     res["dirty_pages"] = len(idxs)
                     dirty.append(res)
                     # Reset to a clean full build before the next proportion.

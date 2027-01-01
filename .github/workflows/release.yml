@@ -104,9 +104,11 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version }}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Build and smoke test
+      - name: Build and smoke test (pinned release contract)
+        shell: bash
         run: |
-          make -j2
+          python3 scripts/release_build.py --target "${{ matrix.platform }}" \
+            --contract release/build-contract.json --out build-environment.json -- make -j2
           ./nift version
       - name: Stage archive
         shell: bash
@@ -117,6 +119,15 @@ jobs:
           mkdir "$root"
           cp nift README.md LICENSE THIRD_PARTY_NOTICES.md "$root/"
           tar -czf "$root.tar.gz" "$root"
+      - name: Record and validate release provenance
+        shell: bash
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          python3 scripts/release_provenance.py --target "${{ matrix.platform }}" \
+            --contract release/build-contract.json --build-environment build-environment.json \
+            --require-clean-source --binary nift \
+            --archive "nift-$version-${{ matrix.platform }}.tar.gz" \
+            --version "$version" --out "release-provenance-${{ matrix.platform }}.json"
       - name: Rehearse extracted archive (native runner)
         shell: bash
         run: |
@@ -132,6 +143,10 @@ jobs:
         with:
           name: ${{ matrix.platform }}
           path: nift-*.tar.gz
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-provenance-${{ matrix.platform }}
+          path: release-provenance-${{ matrix.platform }}.json
 
   windows:
     needs: validate_version_consistency
@@ -149,11 +164,12 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version }}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Build and stage archive
+      - name: Build and stage archive (pinned release contract)
         shell: msys2 {0}
         run: |
           make warnings-check
-          make -j2 LDFLAGS='-static -static-libgcc -static-libstdc++'
+          PY="$(command -v python3 || command -v python)"; "$PY" scripts/release_build.py --target windows-x86_64 \
+            --contract release/build-contract.json --out build-environment.json -- make -j2
           if objdump -p nift.exe | sed -n 's/.*DLL Name: //p' | grep -Eiq '^(libgcc|libstdc\+\+|libwinpthread)'; then
             echo "Windows release executable still depends on a MinGW runtime DLL" >&2
             exit 1
@@ -164,6 +180,15 @@ jobs:
           mkdir "$root"
           cp nift.exe README.md LICENSE THIRD_PARTY_NOTICES.md "$root/"
           powershell.exe -NoProfile -Command "Compress-Archive -Path '$root' -DestinationPath '$root.zip'"
+      - name: Record and validate release provenance
+        shell: msys2 {0}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          PY="$(command -v python3 || command -v python)"; "$PY" scripts/release_provenance.py --target windows-x86_64 \
+            --contract release/build-contract.json --build-environment build-environment.json \
+            --require-clean-source --binary nift.exe \
+            --archive "nift-$version-windows-x86_64.zip" \
+            --version "$version" --out "release-provenance-windows-x86_64.json"
       - name: Rehearse extracted archive (native runner)
         shell: bash
         run: |
@@ -193,6 +218,10 @@ jobs:
         with:
           name: windows-x86_64
           path: nift-*.zip
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-provenance-windows-x86_64
+          path: release-provenance-windows-x86_64.json
 
   installer-preflight:
     needs: validate_version_consistency
@@ -237,9 +266,38 @@ jobs:
           sh -n /tmp/public-install.sh
           echo "PUBLIC_INSTALLER_MATCH=1"
 
+  reproducibility:
+    name: Independent Linux reproducibility check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+      - name: Build same commit twice in independent checkouts and compare binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/repro-a /tmp/repro-b
+          git clone --quiet --no-local "$GITHUB_WORKSPACE" /tmp/repro-a
+          git clone --quiet --no-local "$GITHUB_WORKSPACE" /tmp/repro-b
+          for d in /tmp/repro-a /tmp/repro-b; do
+            git -C "$d" checkout --quiet "$GITHUB_SHA"
+            ( cd "$d" && python3 scripts/release_build.py --target linux-x86_64 \
+                --contract release/build-contract.json --out build-environment.json -- make -j2 >/dev/null )
+          done
+          a="$(sha256sum /tmp/repro-a/nift | cut -d' ' -f1)"
+          b="$(sha256sum /tmp/repro-b/nift | cut -d' ' -f1)"
+          test "$a" = "$b" || { echo "FAIL: independent rebuilds differ: $a vs $b" >&2; exit 1; }
+          printf '{\n  "schema": "nift-reproducibility-v1",\n  "commit": "%s",\n  "sha256": "%s",\n  "independent_builds": 2,\n  "identical": true\n}\n' "$GITHUB_SHA" "$a" > reproducibility.json
+          cat reproducibility.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: reproducibility
+          path: reproducibility.json
+
   publish:
     if: github.event_name == 'push'
-    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract]
+    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -268,6 +326,19 @@ jobs:
           # Keep the package-source certification manifest in its separate artifact.
           pattern: "{linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64}"
           merge-multiple: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: cert
+          pattern: "release-provenance-*"
+          merge-multiple: true
+      - name: Verify release assets against certified provenance manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release_provenance.py --verify-manifests cert/*.json \
+            --artifacts-dir dist --expected-commit "$GITHUB_SHA" \
+            --expected-tree "$(git rev-parse HEAD^{tree})" \
+            --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64
       - name: Create checksums
         working-directory: dist
         run: sha256sum nift-* > SHA256SUMS
@@ -304,7 +375,7 @@ jobs:
 
   rehearse:
     if: github.event_name == 'workflow_dispatch'
-    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract]
+    needs: [unix, windows, installer-preflight, public-installer-preflight, warnings, package-ecosystem-contract, reproducibility]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -342,6 +413,19 @@ jobs:
           # Keep the package-source certification manifest in its separate artifact.
           pattern: "{linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64}"
           merge-multiple: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: cert
+          pattern: "release-provenance-*"
+          merge-multiple: true
+      - name: Verify rehearsal assets against certified provenance manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release_provenance.py --verify-manifests cert/*.json \
+            --artifacts-dir dist --expected-commit "$GITHUB_SHA" \
+            --expected-tree "$(git rev-parse HEAD^{tree})" \
+            --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64
       - name: Build rehearsal checksum manifest and validate exact asset set
         shell: bash
         run: |

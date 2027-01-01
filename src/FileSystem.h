@@ -122,6 +122,8 @@ bool move_path(const std::filesystem::path& from, const std::filesystem::path& t
 std::filesystem::path hash_file_path(const std::filesystem::path& root, const std::filesystem::path& path);
 bool stored_hash_changed(const std::filesystem::path& root, const std::filesystem::path& path);
 bool write_stored_hash(const std::filesystem::path& root, const std::filesystem::path& path);
+bool write_stored_hash(const std::filesystem::path& root, const std::filesystem::path& path,
+                       std::uint64_t hash);
 #ifdef NIFT_TEST_FILESYSTEM_FAULTS
 void test_filesystem_reset_faults();
 void test_filesystem_set_write_chunk_limit(std::size_t limit);

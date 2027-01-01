@@ -420,7 +420,6 @@ PersistentHttpResult persistent_http_request(
             return result;
         }
         std::string buffer;
-        bool eof = false;
         std::string header_error;
         bool ok = true;
         std::size_t header_end = std::string::npos;
@@ -1411,6 +1410,13 @@ bool RemoteCacheClient::get_objects_pack_to_cache(
             error = "cannot read remote pack response";
             return false;
         }
+        struct PackItem {
+            std::string digest;
+            std::uint64_t declared = 0;
+            std::string bytes;
+        };
+        std::vector<PackItem> items;
+        items.reserve(chunk.size());
         std::set<std::string> remaining;
         for (const auto& item : chunk) remaining.insert(item.first);
         bool pack_ok = true;
@@ -1455,69 +1461,20 @@ bool RemoteCacheClient::get_objects_pack_to_cache(
                 pack_ok = false;
                 break;
             }
-            const fs::path temp = temp_dir_ / ("pack-object-" + digest.substr(0, 16) + "-" +
-                                               std::to_string(request_counter_.load()) + "-" +
-                                               std::to_string(current_process_id()));
-            {
-                std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-                if (!out) {
-                    pack_error = "cannot write remote pack object temporary file";
-                    pack_ok = false;
-                    break;
-                }
-                nift::crypto::Sha256 hasher;
-                std::vector<char> buffer(64 * 1024);
-                std::uint64_t remaining_bytes = declared;
-                while (remaining_bytes > 0) {
-                    const std::streamsize want = static_cast<std::streamsize>(
-                        std::min<std::uint64_t>(remaining_bytes, buffer.size()));
-                    in.read(buffer.data(), want);
-                    const std::streamsize got = in.gcount();
-                    if (got <= 0) {
-                        pack_error = "truncated remote pack response";
-                        pack_ok = false;
-                        break;
-                    }
-                    hasher.update(buffer.data(), static_cast<std::size_t>(got));
-                    out.write(buffer.data(), got);
-                    remaining_bytes -= static_cast<std::uint64_t>(got);
-                }
-                out.close();
-                std::error_code remove_ec;
-                if (!pack_ok || !out) {
-                    fs::remove(temp, remove_ec);
-                    if (pack_ok) { pack_error = "cannot write remote pack object"; pack_ok = false; }
-                    break;
-                }
-                if (nift::crypto::sha256_hex(hasher.finish()) != digest) {
-                    fs::remove(temp, remove_ec);
-                    pack_error = "remote cache artifact failed integrity verification: " + digest;
-                    pack_ok = false;
-                    {
-                        std::lock_guard<std::mutex> guard(known_mutex_);
-                        damaged_objects_.insert(digest);
-                        known_objects_.erase(digest);
-                    }
-                    break;
-                }
-                if (!cache.install_verified_object(temp, digest, declared, pack_error)) {
-                    fs::remove(temp, remove_ec);
+            PackItem item;
+            item.digest = digest;
+            item.declared = declared;
+            item.bytes.resize(static_cast<std::size_t>(declared));
+            if (declared > 0) {
+                in.read(item.bytes.data(), static_cast<std::streamsize>(declared));
+                if (in.gcount() != static_cast<std::streamsize>(declared)) {
+                    pack_error = "truncated remote pack response";
                     pack_ok = false;
                     break;
                 }
             }
             remaining.erase(digest);
-            bytes_downloaded += declared;
-            {
-                std::lock_guard<std::mutex> guard(stats_mutex_);
-                ++stats_.objects_downloaded;
-                stats_.bytes_downloaded += declared;
-            }
-            {
-                std::lock_guard<std::mutex> guard(known_mutex_);
-                known_objects_.insert(digest);
-                damaged_objects_.erase(digest);
-            }
+            items.push_back(std::move(item));
         }
         in.close();
         fs::remove(response_file, ignored);
@@ -1525,6 +1482,97 @@ bool RemoteCacheClient::get_objects_pack_to_cache(
         if (!remaining.empty()) {
             error = "remote pack response omitted objects";
             return false;
+        }
+        if (!items.empty()) {
+            const unsigned worker_count = std::min<unsigned>(
+                8, std::max<unsigned>(1, std::thread::hardware_concurrency()));
+            const unsigned use_workers = std::min<unsigned>(
+                worker_count, static_cast<unsigned>(items.size()));
+            std::atomic<std::size_t> next{0};
+            std::atomic<bool> failed{false};
+            std::atomic<std::uint64_t> chunk_bytes{0};
+            std::atomic<std::uint64_t> chunk_objects{0};
+            std::mutex failure_mutex;
+            std::string first_error;
+            auto fail = [&](const std::string& message) {
+                std::lock_guard<std::mutex> guard(failure_mutex);
+                if (first_error.empty()) first_error = message;
+                failed.store(true);
+            };
+            auto pack_worker = [&]() {
+                for (;;) {
+                    if (failed.load(std::memory_order_relaxed) || (cancel_check_ && cancel_check_()))
+                        return;
+                    const std::size_t index = next.fetch_add(1, std::memory_order_relaxed);
+                    if (index >= items.size()) return;
+                    const PackItem& item = items[index];
+                    const fs::path temp = temp_dir_ / ("pack-object-" +
+                        item.digest.substr(0, 16) + "-" +
+                        std::to_string(request_counter_.load()) + "-" +
+                        std::to_string(current_process_id()) + "-" +
+                        std::to_string(index));
+                    {
+                        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+                        if (!out) {
+                            fail("cannot write remote pack object temporary file");
+                            return;
+                        }
+                        if (!item.bytes.empty())
+                            out.write(item.bytes.data(),
+                                      static_cast<std::streamsize>(item.bytes.size()));
+                        out.close();
+                        if (!out) {
+                            std::error_code remove_ec;
+                            fs::remove(temp, remove_ec);
+                            fail("cannot write remote pack object");
+                            return;
+                        }
+                    }
+                    nift::crypto::Sha256 hasher;
+                    if (!item.bytes.empty())
+                        hasher.update(item.bytes.data(), item.bytes.size());
+                    std::error_code remove_ec;
+                    if (nift::crypto::sha256_hex(hasher.finish()) != item.digest) {
+                        fs::remove(temp, remove_ec);
+                        {
+                            std::lock_guard<std::mutex> guard(known_mutex_);
+                            damaged_objects_.insert(item.digest);
+                            known_objects_.erase(item.digest);
+                        }
+                        fail("remote cache artifact failed integrity verification: " + item.digest);
+                        return;
+                    }
+                    std::string install_error;
+                    if (!cache.install_verified_object(temp, item.digest, item.declared, install_error)) {
+                        fs::remove(temp, remove_ec);
+                        fail(install_error.empty() ? "cannot install remote cache object" : install_error);
+                        return;
+                    }
+                    chunk_objects.fetch_add(1, std::memory_order_relaxed);
+                    chunk_bytes.fetch_add(item.declared, std::memory_order_relaxed);
+                    {
+                        std::lock_guard<std::mutex> guard(known_mutex_);
+                        known_objects_.insert(item.digest);
+                        damaged_objects_.erase(item.digest);
+                    }
+                }
+            };
+            std::vector<std::thread> pool;
+            pool.reserve(use_workers);
+            for (unsigned t = 0; t < use_workers; ++t) pool.emplace_back(pack_worker);
+            for (auto& thread : pool) thread.join();
+            if (failed.load()) {
+                error = first_error.empty() ? "cannot install remote pack objects" : first_error;
+                return false;
+            }
+            const std::uint64_t installed_objects = chunk_objects.load();
+            const std::uint64_t installed_bytes = chunk_bytes.load();
+            bytes_downloaded += installed_bytes;
+            {
+                std::lock_guard<std::mutex> guard(stats_mutex_);
+                stats_.objects_downloaded += installed_objects;
+                stats_.bytes_downloaded += installed_bytes;
+            }
         }
         start = end;
     }

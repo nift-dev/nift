@@ -66,6 +66,10 @@ void test_filesystem_fail_open_after(long long calls, int error_number) {
     test_open_errno.store(error_number, std::memory_order_relaxed);
 }
 #endif
+struct DirFdLookup {
+    int fd = -1;
+    const char* base = nullptr;
+};
 #ifndef _WIN32
 namespace {
 // Thread-local directory-fd acceleration for repeated lookups in the same
@@ -128,10 +132,6 @@ static bool dir_identity_matches(const std::string& parent, std::uint64_t dev, s
            static_cast<std::uint64_t>(current.st_dev) == dev &&
            static_cast<std::uint64_t>(current.st_ino) == ino;
 }
-struct DirFdLookup {
-    int fd = -1;
-    const char* base = nullptr;
-};
 static inline std::uint64_t dir_hash(std::string_view s) {
     const char* data = s.data();
     const std::size_t size = s.size();
@@ -698,15 +698,9 @@ bool replace_file_atomic(const fs::path& temp, const fs::path& path) {
     fs::remove(temp, cleanup);
     return false;
 #else
-    // Temp and destination are siblings, so one cached directory fd lets
-    // renameat avoid walking the full parent path for every page.
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    if (dir.fd >= 0) {
-        const DirFdLookup temp_dir = thread_dir_fd_cache().lookup(temp.c_str());
-        if (temp_dir.fd == dir.fd && ::renameat(dir.fd, temp_dir.base, dir.fd, dir.base) == 0) return true;
-        thread_dir_fd_cache().invalidate(path.c_str());
-        thread_dir_fd_cache().invalidate(temp.c_str());
-    }
+    // Writes resolve destination paths directly. Cached directory descriptors
+    // are reserved for high-volume read/stat lookups; bypassing them here
+    // preserves stale-directory correctness without a per-write identity stat.
     std::error_code error;
     fs::rename(temp, path, error);
     if (!error) return true;
@@ -717,109 +711,115 @@ bool replace_file_atomic(const fs::path& temp, const fs::path& path) {
 
 static bool write_temp_file(const fs::path& temp, const std::string& contents) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(temp.c_str());
-    if (dir.fd >= 0) {
-        int fd;
+    int fd;
 #ifdef NIFT_TEST_FILESYSTEM_FAULTS
-        const long long fail_open = test_open_fail_after.load();
-        if (fail_open >= 0) {
-            if (fail_open == 0) { errno = test_open_errno.load(); return false; }
-            test_open_fail_after.fetch_sub(1);
-        }
-#endif
-        fd = open_cached_or_path(temp.c_str(), dir, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-        if (fd < 0 && (errno == ENOENT || errno == ENOTDIR)) {
-            // A cached "parent already exists" decision can become stale when
-            // another process/user removes or replaces the directory. Recreate
-            // and retry once rather than failing the write.
-            std::error_code parent_ec;
-            fs::create_directories(temp.parent_path(), parent_ec);
-            if (!parent_ec || fs::is_directory(temp.parent_path(), parent_ec)) {
-                const DirFdLookup fresh_dir = thread_dir_fd_cache().lookup(temp.c_str());
-                fd = open_cached_or_path(temp.c_str(), fresh_dir,
-                                         O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-            }
-        }
-#ifdef NIFT_TEST_FILESYSTEM_FAULTS
-        if (fd < 0 && test_open_fail_after.load() == -1 && test_open_errno.load() != 0)
-            errno = test_open_errno.load();
-#endif
-        if (fd < 0) return false;
-        std::size_t offset = 0;
-        while (offset < contents.size()) {
-            std::size_t wanted = contents.size() - offset;
-#ifdef NIFT_TEST_FILESYSTEM_FAULTS
-            const long long fail_after = test_write_fail_after.load();
-            if (fail_after >= 0) {
-                if (fail_after == 0) { ::close(fd); errno = test_write_errno.load(); return false; }
-                test_write_fail_after.fetch_sub(1);
-            }
-            const unsigned long long chunk = test_write_chunk_limit.load();
-            if (chunk > 0 && wanted > chunk) wanted = static_cast<std::size_t>(chunk);
-            const long long eintr_after = test_write_eintr_after.load();
-            if (eintr_after >= 0) {
-                if (eintr_after == 0) { test_write_eintr_after.store(-1); errno = EINTR; continue; }
-                test_write_eintr_after.fetch_sub(1);
-            }
-#endif
-            const ssize_t n = ::write(fd, contents.data() + offset, wanted);
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) { ::close(fd); return false; }
-            offset += static_cast<std::size_t>(n);
-        }
-        bool close_ok = true;
-#ifdef NIFT_TEST_FILESYSTEM_FAULTS
-        const long long fail_close = test_close_fail_after.load();
-        if (fail_close >= 0) {
-            if (fail_close == 0) { ::close(fd); errno = test_close_errno.load(); return false; }
-            test_close_fail_after.fetch_sub(1);
-        }
-#endif
-        if (::close(fd) != 0) close_ok = false;
-        return close_ok;
+    const long long fail_open = test_open_fail_after.load();
+    if (fail_open >= 0) {
+        if (fail_open == 0) { errno = test_open_errno.load(); return false; }
+        test_open_fail_after.fetch_sub(1);
     }
 #endif
+    auto open_temp = [&]() {
+        int opened;
+        do opened = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        while (opened < 0 && errno == EINTR);
+        return opened;
+    };
+    fd = open_temp();
+    if (fd < 0 && (errno == ENOENT || errno == ENOTDIR)) {
+        std::error_code parent_ec;
+        fs::create_directories(temp.parent_path(), parent_ec);
+        if (!parent_ec || fs::is_directory(temp.parent_path(), parent_ec)) fd = open_temp();
+    }
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+    if (fd < 0 && test_open_fail_after.load() == -1 && test_open_errno.load() != 0)
+        errno = test_open_errno.load();
+#endif
+    if (fd < 0) return false;
+    std::size_t offset = 0;
+    while (offset < contents.size()) {
+        std::size_t wanted = contents.size() - offset;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+        const long long fail_after = test_write_fail_after.load();
+        if (fail_after >= 0) {
+            if (fail_after == 0) { ::close(fd); errno = test_write_errno.load(); return false; }
+            test_write_fail_after.fetch_sub(1);
+        }
+        const unsigned long long chunk = test_write_chunk_limit.load();
+        if (chunk > 0 && wanted > chunk) wanted = static_cast<std::size_t>(chunk);
+        const long long eintr_after = test_write_eintr_after.load();
+        if (eintr_after >= 0) {
+            if (eintr_after == 0) { test_write_eintr_after.store(-1); errno = EINTR; continue; }
+            test_write_eintr_after.fetch_sub(1);
+        }
+#endif
+        const ssize_t n = ::write(fd, contents.data() + offset, wanted);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ::close(fd); return false; }
+        offset += static_cast<std::size_t>(n);
+    }
+    bool close_ok = true;
+#ifdef NIFT_TEST_FILESYSTEM_FAULTS
+    const long long fail_close = test_close_fail_after.load();
+    if (fail_close >= 0) {
+        if (fail_close == 0) { ::close(fd); errno = test_close_errno.load(); return false; }
+        test_close_fail_after.fetch_sub(1);
+    }
+#endif
+    if (::close(fd) != 0) close_ok = false;
+    return close_ok;
+#else
     std::ofstream file(temp, std::ios::binary | std::ios::trunc);
     if (!file) return false;
     file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
     file.close();
     return bool(file);
+#endif
 }
-
-static bool file_contents_equal(const fs::path& path, const std::string& contents) {
+static bool file_contents_equal(const fs::path& path, const std::string& contents,
+                                bool* readonly_out = nullptr) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    struct stat info{};
-    if (stat_cached_or_path(path.c_str(), dir, info) != 0 || !S_ISREG(info.st_mode)) return false;
-    if (info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) != contents.size()) return false;
-    if (contents.empty()) return true;
-    const int fd = open_cached_or_path(path.c_str(), dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    const int fd = [&]() {
+        int opened;
+        do opened = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+        while (opened < 0 && errno == EINTR);
+        return opened;
+    }();
     if (fd < 0) return false;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
+    struct stat info{};
+    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) return false;
+    if (info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) != contents.size()) return false;
+    if (readonly_out) *readonly_out = (info.st_mode & S_IWUSR) == 0;
+    if (contents.empty()) return true;
     constexpr std::size_t chunk_size = 65536;
     std::array<char, chunk_size> buffer{};
     std::size_t offset = 0;
     while (offset < contents.size()) {
         const std::size_t wanted = std::min(chunk_size, contents.size() - offset);
-        std::size_t got = 0;
-        while (got < wanted) {
-            const ssize_t n = ::read(fd, buffer.data() + got, wanted - got);
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) return false;
-            got += static_cast<std::size_t>(n);
-        }
-        if (std::memcmp(buffer.data(), contents.data() + offset, wanted) != 0) return false;
-        offset += wanted;
+        ssize_t n;
+        do n = ::read(fd, buffer.data(), wanted);
+        while (n < 0 && errno == EINTR);
+        if (n <= 0) return false;
+        const std::size_t got = static_cast<std::size_t>(n);
+        if (std::memcmp(buffer.data(), contents.data() + offset, got) != 0) return false;
+        offset += got;
     }
     char extra = 0;
-    return ::read(fd, &extra, 1) == 0;
+    ssize_t extra_read;
+    do extra_read = ::read(fd, &extra, 1);
+    while (extra_read < 0 && errno == EINTR);
+    return extra_read == 0;
 #else
     std::error_code error;
     if (!fs::is_regular_file(path, error) || error) return false;
     const auto size = fs::file_size(path, error);
     if (error || size != contents.size()) return false;
+    if (readonly_out) {
+        const auto permissions = fs::status(path, error).permissions();
+        *readonly_out = !error && (permissions & fs::perms::owner_write) == fs::perms::none;
+    }
     if (contents.empty()) return true;
-
     std::ifstream file(path, std::ios::binary);
     if (!file) return false;
     constexpr std::size_t chunk_size = 8192;
@@ -835,20 +835,16 @@ static bool file_contents_equal(const fs::path& path, const std::string& content
     return true;
 #endif
 }
-
 // Stamp "now" using the same clock the filesystem uses for ordinary writes.
 // A user-space clock (std::chrono) can run up to one kernel tick ahead of the
 // coarse clock that stamps file modifications, so a source edited just after a
 // build would otherwise look older than the build metadata and be missed by
 // modified-mode incremental builds (Runtime 2.0 CP01).
-bool refresh_modified_time_now(const fs::path& path) {
+static bool refresh_modified_time_now_impl(const fs::path& path) {
 #ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    int rc = dir.fd >= 0 ? ::utimensat(dir.fd, dir.base, nullptr, 0) : ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
-    if (rc != 0 && dir.fd >= 0) {
-        rc = ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
-        if (rc == 0) thread_dir_fd_cache().invalidate(path.c_str());
-    }
+    int rc;
+    do rc = ::utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
+    while (rc != 0 && errno == EINTR);
     return rc == 0;
 #else
     // NTFS stamps ordinary writes from the coarse system clock
@@ -866,6 +862,9 @@ bool refresh_modified_time_now(const fs::path& path) {
     CloseHandle(handle);
     return ok != 0;
 #endif
+}
+bool refresh_modified_time_now(const fs::path& path) {
+    return refresh_modified_time_now_impl(path);
 }
 
 bool write_file(const fs::path& path, const std::string& contents) {
@@ -893,26 +892,10 @@ static bool apply_mode(const fs::path& path, fs::perms mode) {
     return !error;
 #else
     const auto bits = static_cast<unsigned>(mode & fs::perms::all);
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    int rc = dir.fd >= 0 ? ::fchmodat(dir.fd, dir.base, static_cast<mode_t>(bits), 0) : ::chmod(path.c_str(), bits);
-    if (rc != 0 && dir.fd >= 0) {
-        rc = ::chmod(path.c_str(), bits);
-        if (rc == 0) thread_dir_fd_cache().invalidate(path.c_str());
-    }
+    int rc;
+    do rc = ::chmod(path.c_str(), static_cast<mode_t>(bits));
+    while (rc != 0 && errno == EINTR);
     return rc == 0;
-#endif
-}
-
-static bool is_readonly(const fs::path& path) {
-#ifndef _WIN32
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
-    struct stat info{};
-    if (stat_cached_or_path(path.c_str(), dir, info) != 0) return false;
-    return (info.st_mode & S_IWUSR) == 0;
-#else
-    std::error_code error;
-    const fs::perms permissions = fs::status(path, error).permissions();
-    return !error && (permissions & fs::perms::owner_write) == fs::perms::none;
 #endif
 }
 
@@ -925,8 +908,9 @@ bool write_readonly_file(const fs::path& path, const std::string& contents, fs::
     // mode while avoiding filesystem churn. Any content change still takes the
     // transactional path below and therefore retains last-good interruption
     // safety. If touching is unsupported, fall back to the transactional write.
-    if (file_contents_equal(path, contents)) {
-        if ((is_readonly(path) || apply_mode(path, mode)) && refresh_modified_time_now(path)) return true;
+    bool readonly = false;
+    if (file_contents_equal(path, contents, &readonly)) {
+        if ((readonly || apply_mode(path, mode)) && refresh_modified_time_now_impl(path)) return true;
     }
     const fs::path temp = temporary_sibling(path);
     if (!write_temp_file(temp, contents)) {
@@ -1001,7 +985,6 @@ bool write_readonly_files(const std::vector<std::pair<fs::path, std::string>>& f
     cleanup();
     return true;
 }
-
 // CP3 direct in-place write. In-place truncation of an existing read-only
 // output fails on POSIX, so make it writable first (the historical direct-write
 // retry). A crash mid-write can leave a truncated file; that is the documented
@@ -1020,11 +1003,11 @@ bool write_direct_file(const fs::path& path, const std::string& contents, fs::pe
     if (recover_stale_temporaries) remove_stale_temporaries(path);
 #ifndef _WIN32
     const auto open_for_write = [&](fs::perms creation_mode) {
-        const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str());
         const mode_t bits = static_cast<mode_t>(creation_mode & fs::perms::all);
-        return dir.fd >= 0
-            ? openat(dir.fd, dir.base, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits)
-            : ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits);
+        int fd;
+        do fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, bits);
+        while (fd < 0 && errno == EINTR);
+        return fd;
     };
     int fd = open_for_write(mode == fs::perms::unknown
         ? (fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read)
@@ -1139,7 +1122,7 @@ bool path_exists_native(const fs::path::value_type* path) {
     std::error_code error;
     return fs::exists(fs::path(path), error);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
     struct stat info {};
     return stat_cached_or_path(path, dir, info) == 0;
 #endif
@@ -1345,7 +1328,7 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
     result.mtime.seconds = static_cast<std::int64_t>(ticks / 10000000ull) - 11644473600ll;
     result.mtime.nanoseconds = static_cast<std::uint32_t>((ticks % 10000000ull) * 100ull);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
     struct stat info{};
     if (stat_cached_or_path(path, dir, info) != 0) {
         result.error = std::error_code(errno, std::generic_category());
@@ -1377,7 +1360,7 @@ DependencyStatus dependency_status_native(const char* path, std::size_t length) 
     return dependency_status_native(fs::path(std::string(path, length)).c_str());
 #else
     DependencyStatus result;
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, length);
+    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, length, false);
     struct stat info{};
     if (stat_cached_or_path(path, dir, info) != 0) {
         result.error = std::error_code(errno, std::generic_category());
@@ -1616,8 +1599,18 @@ bool stored_hash_changed(const fs::path& root, const fs::path& path) {
     return stored_hash != hash_path(path);
 }
 
+bool write_stored_hash(const fs::path& root, const fs::path& path, std::uint64_t hash) {
+    const fs::path target = hash_file_path(root, path);
+    const std::string text = std::to_string(hash) + "\n";
+    if (file_exists(target)) {
+        const auto existing = read_file_checked(target);
+        if (existing && *existing == text) return true;
+    }
+    return write_file(target, text);
+}
+
 bool write_stored_hash(const fs::path& root, const fs::path& path) {
-    return write_file(hash_file_path(root, path), std::to_string(hash_path(path)) + "\n");
+    return write_stored_hash(root, path, hash_path(path));
 }
 
 } // namespace filesystem

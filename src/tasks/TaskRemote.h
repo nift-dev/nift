@@ -92,7 +92,6 @@ private:
     std::string token_;
     std::string signing_key_;
     bool token_loaded_ = false;
-    bool signing_key_loaded_ = false;
     mutable std::mutex stats_mutex_;
     mutable Stats stats_;
     std::function<bool()> cancel_check_;

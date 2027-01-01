@@ -289,6 +289,7 @@ bool parse_nonnegative_long(const std::string& text, long long& out) {
 }
 
 fs::path find_task_root(Config& loaded_config, bool& config_loaded, std::string& error) {
+    (void)error;
     config_loaded = false;
     std::error_code error_code;
     fs::path path = fs::absolute(fs::current_path(), error_code);
@@ -1000,8 +1001,15 @@ struct WatchServiceRecord {
     int generation = 1;
 };
 
-std::mutex watch_service_mutex;
-std::map<std::string, WatchServiceRecord> watch_service_records;
+struct WatchServiceState {
+    std::mutex mutex;
+    std::map<std::string, WatchServiceRecord> records;
+};
+
+WatchServiceState& watch_service_state() {
+    static WatchServiceState state;
+    return state;
+}
 
 std::string watch_service_key(const fs::path& root, const std::string& task) {
     return root.lexically_normal().generic_string() + "\x1f" + task;
@@ -1014,9 +1022,9 @@ bool watch_services_enabled() {
 
 int watch_service_generation(const fs::path& root, const std::string& task) {
     if (!watch_services_enabled()) return 0;
-    std::lock_guard<std::mutex> guard(watch_service_mutex);
-    auto found = watch_service_records.find(watch_service_key(root, task));
-    return found == watch_service_records.end() ? 0 : found->second.generation;
+    std::lock_guard<std::mutex> guard(watch_service_state().mutex);
+    auto found = watch_service_state().records.find(watch_service_key(root, task));
+    return found == watch_service_state().records.end() ? 0 : found->second.generation;
 }
 
 void terminate_watch_service_process(long long pid) {
@@ -1040,12 +1048,12 @@ void terminate_watch_service_process(long long pid) {
 void stop_watch_services_for_root(const fs::path& root) {
     std::vector<WatchServiceRecord> records;
     {
-        std::lock_guard<std::mutex> guard(watch_service_mutex);
+        std::lock_guard<std::mutex> guard(watch_service_state().mutex);
         const std::string prefix = root.lexically_normal().generic_string() + "\x1f";
-        for (auto it = watch_service_records.begin(); it != watch_service_records.end();) {
+        for (auto it = watch_service_state().records.begin(); it != watch_service_state().records.end();) {
             if (it->first.rfind(prefix, 0) == 0) {
                 records.push_back(it->second);
-                it = watch_service_records.erase(it);
+                it = watch_service_state().records.erase(it);
             } else ++it;
         }
     }
@@ -1560,10 +1568,10 @@ void Runner::stop_service_for_pid(long long pid) {
         if (!it->exited) cancel_service(*it);
         services_.erase(it);
         if (watch_services_enabled()) {
-            std::lock_guard<std::mutex> watch_guard(watch_service_mutex);
-            for (auto record = watch_service_records.begin();
-                 record != watch_service_records.end();) {
-                if (record->second.pid == pid) record = watch_service_records.erase(record);
+            std::lock_guard<std::mutex> watch_guard(watch_service_state().mutex);
+            for (auto record = watch_service_state().records.begin();
+                 record != watch_service_state().records.end();) {
+                if (record->second.pid == pid) record = watch_service_state().records.erase(record);
                 else ++record;
             }
         }
@@ -3354,9 +3362,9 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
             bool policy_failure = false;
             std::string policy_message;
             {
-                std::lock_guard<std::mutex> guard(watch_service_mutex);
-                auto found = watch_service_records.find(registry_key);
-                if (found != watch_service_records.end()) {
+                std::lock_guard<std::mutex> guard(watch_service_state().mutex);
+                auto found = watch_service_state().records.find(registry_key);
+                if (found != watch_service_state().records.end()) {
                     old_pid = found->second.pid;
                     next_generation = found->second.generation + 1;
 #ifndef _WIN32
@@ -3390,7 +3398,7 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                 "' exited with status 0; restart policy is on-failure";
                         } else {
                             if (old_alive) terminate_pid = old_pid;
-                            watch_service_records.erase(found);
+                            watch_service_state().records.erase(found);
                             restart_existing = true;
                         }
                     }
@@ -3419,13 +3427,13 @@ EvalResult Runner::execute_node(const GraphNode& node, const GraphResult& graph,
                                        service_pid, service_log, service_error))
                 return finish_failure(service_error, 1, "failed");
             if (watch_mode) {
-                std::lock_guard<std::mutex> guard(watch_service_mutex);
+                std::lock_guard<std::mutex> guard(watch_service_state().mutex);
                 WatchServiceRecord record;
                 record.pid = service_pid;
                 record.log_path = service_log;
                 record.fingerprint = service_fingerprint;
                 record.generation = next_generation;
-                watch_service_records[registry_key] = std::move(record);
+                watch_service_state().records[registry_key] = std::move(record);
             }
             out.report.service_pid = service_pid;
             out.report.service_log = service_log.lexically_relative(root_).generic_string();
@@ -8076,6 +8084,7 @@ namespace {
 void rewrite_pruned_root_manifests(const fs::path& root, const fs::path& out,
                                    const std::vector<std::string>& selected_paths,
                                    std::vector<std::string>& warnings) {
+    (void)root;
     std::error_code ec;
     // JavaScript workspaces + package-lock v2/v3 closure pruning.
     const fs::path package_json = out / "package.json";

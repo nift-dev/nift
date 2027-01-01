@@ -3573,7 +3573,7 @@ filesystem::DependencyStatus ProjectInfo::cached_dependency_status(std::string_v
     return status;
 }
 
-void ProjectInfo::refresh_hash_once(const fs::path& dependency) {
+void ProjectInfo::refresh_hash_once(const fs::path& dependency, const std::uint64_t* known_hash) {
     const fs::path normalized = dependency.lexically_normal();
     const fs::path content_root = (root / config.content_dir).lexically_normal();
     const fs::path relative_to_content = normalized.lexically_relative(content_root);
@@ -3588,7 +3588,8 @@ void ProjectInfo::refresh_hash_once(const fs::path& dependency) {
         std::lock_guard<std::mutex> lock(hash_mutex_);
         if (!refreshed_hashes_.insert(key).second) return;
     }
-    filesystem::write_stored_hash(root, normalized);
+    if (known_hash) filesystem::write_stored_hash(root, normalized, *known_hash);
+    else filesystem::write_stored_hash(root, normalized);
 }
 
 void ProjectInfo::reload_identity_catalogue() {
@@ -6464,7 +6465,18 @@ bool ProjectInfo::build_one_attempt(TrackedInfo& info, std::optional<BuildError>
     if (config.incremental_mode != "modified") {
         for (const auto& dependency : result.dependencies) {
             const fs::path dependency_path = root / dependency;
-            if (filesystem::path_exists(dependency_path)) refresh_hash_once(dependency_path);
+            if (!filesystem::path_exists(dependency_path)) continue;
+            const auto known = hashing ? snapshots.find(dependency) : decltype(snapshots)::const_iterator{};
+            if (hashing && known != snapshots.end()) {
+                char* end = nullptr;
+                const std::uint64_t parsed = static_cast<std::uint64_t>(std::strtoull(known->second.c_str(), &end, 10));
+                if (end != known->second.c_str() && *end == '\0')
+                    refresh_hash_once(dependency_path, &parsed);
+                else
+                    refresh_hash_once(dependency_path);
+            } else {
+                refresh_hash_once(dependency_path);
+            }
         }
     }
 
