@@ -66,308 +66,22 @@ void test_filesystem_fail_open_after(long long calls, int error_number) {
     test_open_errno.store(error_number, std::memory_order_relaxed);
 }
 #endif
-struct DirFdLookup {
-    int fd = -1;
-    const char* base = nullptr;
-    const char* parent_path = nullptr;
-    std::uint64_t dev = 0;
-    std::uint64_t ino = 0;
-};
+void clear_thread_dir_fd_cache() {}
+
 #ifndef _WIN32
 namespace {
-// Thread-local directory-fd acceleration for repeated lookups in the same
-// parent directory. Large generated projects often place hundreds of thousands
-// of pages in one flat directory (public/id/object/...): resolving the whole
-// absolute path with stat/open on every page repeatedly walks the same parent
-// path and can dominate incremental and full builds. A bounded two-hit cache
-// of directory fds lets read/open/stat use openat/fstatat with the basename
-// once a parent is demonstrably reused. High-fan-out trees (for example 256
-// Smithsonian shard directories) must not evict/reopen on every lookup: when
-// the per-thread or process open-fd budget is exhausted, callers fall back to
-// the ordinary path without opening or closing a descriptor. Unique-per-page
-// directories also never open, so this does not penalise layouts such as
-// artic-style /artworks/<id>/<slug>.
-static std::atomic<int> dir_fd_cache_open_count{0};
-int dir_fd_cache_open_budget() {
-    static const int budget = [] {
-        int value = 768;
-        struct rlimit limit {};
-        if (::getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
-            const std::uint64_t soft = static_cast<std::uint64_t>(limit.rlim_cur);
-            const std::uint64_t half = std::max<std::uint64_t>(1, soft / 2);
-            if (half < static_cast<std::uint64_t>(value)) value = static_cast<int>(half);
-        }
-        return value;
-    }();
-    return budget;
-}
-struct CachedDirFd {
-    std::string parent;
-    int fd = -1;
-    std::uint64_t last_used = 0;
-    std::uint64_t dev = 0;
-    std::uint64_t ino = 0;
-    CachedDirFd() = default;
-    CachedDirFd(std::string p, int f, std::uint64_t used, std::uint64_t d = 0, std::uint64_t i = 0)
-        : parent(std::move(p)), fd(f), last_used(used), dev(d), ino(i) {}
-    CachedDirFd(const CachedDirFd&) = delete;
-    CachedDirFd& operator=(const CachedDirFd&) = delete;
-    CachedDirFd(CachedDirFd&& other) noexcept
-        : parent(std::move(other.parent)), fd(other.fd), last_used(other.last_used), dev(other.dev), ino(other.ino) { other.fd = -1; }
-    CachedDirFd& operator=(CachedDirFd&& other) noexcept {
-        if (this != &other) {
-            if (fd >= 0) { ::close(fd); dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); }
-            parent = std::move(other.parent); fd = other.fd; last_used = other.last_used;
-            dev = other.dev; ino = other.ino; other.fd = -1;
-        }
-        return *this;
-    }
-    ~CachedDirFd() { if (fd >= 0) { ::close(fd); dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); } }
-};
-// A cached directory descriptor must not silently write into an unlinked or
-// replaced directory. Revalidate the path identity on each hit; if the path
-// now names a different inode, drop the stale descriptor and let the caller
-// fall back to the full path (which then becomes the fresh cached identity).
-static bool dir_identity_matches(const std::string& parent, std::uint64_t dev, std::uint64_t ino) {
-    struct stat current {};
-    if (::stat(parent.c_str(), &current) != 0) return false;
-    return S_ISDIR(current.st_mode) &&
-           static_cast<std::uint64_t>(current.st_dev) == dev &&
-           static_cast<std::uint64_t>(current.st_ino) == ino;
-}
-static inline std::uint64_t dir_hash(std::string_view s) {
-    const char* data = s.data();
-    const std::size_t size = s.size();
-    std::uint64_t h = 0x243f6a8885a308d3ull ^
-        (static_cast<std::uint64_t>(size) * 0x9e3779b97f4a7c15ull);
-    std::size_t i = 0;
-    while (i + 8 <= size) {
-        std::uint64_t word = 0;
-        std::memcpy(&word, data + i, sizeof(word));
-        word ^= word >> 33;
-        word *= 0xff51afd7ed558ccdull;
-        word ^= word >> 33;
-        h ^= word;
-        h = (h << 27) | (h >> 37);
-        h = h * 5 + 0x52dce729ull;
-        i += 8;
-    }
-    if (i < size) {
-        std::uint64_t tail = 0;
-        std::memcpy(&tail, data + i, size - i);
-        tail ^= tail >> 33;
-        tail *= 0xc4ceb9fe1a85ec53ull;
-        tail ^= tail >> 33;
-        h ^= tail;
-    }
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdull;
-    h ^= h >> 33;
-    return h;
-}
-// Process-wide generation bumped whenever a project/open/render lifecycle
-// invalidates directory-fd reuse. Each thread discards its own cached fds when
-// it next observes a newer generation, so worker threads cannot retain fds
-// from a replaced or reopened project directory.
-static std::atomic<std::uint64_t> dir_fd_generation{1};
-class ThreadDirFdCache {
-public:
-    ~ThreadDirFdCache() { clear(); }
-    void clear() {
-        for (auto& entry : entries_) if (entry.second.fd >= 0) { ::close(entry.second.fd); entry.second.fd = -1; dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); }
-        entries_.clear();
-        seen_.clear();
-        last_valid_ = false;
-        last_fd_ = -1;
-        last_dev_ = 0;
-        last_ino_ = 0;
-    }
-    void invalidate(const char* path) {
-        if (!path) return;
-        dir_fd_generation.fetch_add(1, std::memory_order_relaxed);
-        const char* slash = std::strrchr(path, '/');
-        if (!slash || slash == path || !slash[1]) return;
-        const std::string_view parent(path, static_cast<std::size_t>(slash - path));
-        auto it = entries_.find(dir_hash(parent));
-        if (it != entries_.end() && it->second.parent.size() == parent.size() &&
-            std::memcmp(it->second.parent.data(), parent.data(), parent.size()) == 0) {
-            if (it->second.fd == last_fd_) { last_valid_ = false; last_fd_ = -1; last_dev_ = 0; last_ino_ = 0; }
-            if (it->second.fd >= 0) { ::close(it->second.fd); it->second.fd = -1; dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); }
-            entries_.erase(it);
-        }
-    }
-    DirFdLookup lookup(const char* path, bool validate = true) {
-        if (!path) return {};
-        return lookup(path, std::strlen(path), validate);
-    }
-    DirFdLookup lookup(const char* path, std::size_t length, bool validate = true) {
-        const std::uint64_t generation = dir_fd_generation.load(std::memory_order_relaxed);
-        if (generation != generation_) {
-            clear();
-            generation_ = generation;
-        }
-        if (!path || length == 0) return {};
-        const char* const end = path + length;
-        if (last_valid_ && last_parent_.size() < length && last_parent_.size() + 1 < length &&
-            path[last_parent_.size()] == '/' &&
-            std::memcmp(path, last_parent_.data(), last_parent_.size()) == 0 &&
-            std::memchr(path + last_parent_.size() + 1, '/',
-                        length - last_parent_.size() - 1) == nullptr) {
-            if (!validate || dir_identity_matches(last_parent_, last_dev_, last_ino_))
-                return {last_fd_, path + last_parent_.size() + 1, last_parent_.c_str(), last_dev_, last_ino_};
-            const std::uint64_t stale_hash = dir_hash(last_parent_);
-            auto stale = entries_.find(stale_hash);
-            if (stale != entries_.end()) {
-                if (stale->second.fd >= 0) {
-                    ::close(stale->second.fd);
-                    stale->second.fd = -1;
-                    dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed);
-                }
-                entries_.erase(stale);
-            }
-            last_valid_ = false;
-            last_fd_ = -1;
-            last_dev_ = 0;
-            last_ino_ = 0;
-        }
-        const char* slash = end;
-        while (slash > path) {
-            --slash;
-            if (*slash == '/') break;
-        }
-        if (slash == end || slash == path || slash + 1 == end) return {};
-        const std::string_view parent(path, static_cast<std::size_t>(slash - path));
-        const std::uint64_t h = dir_hash(parent);
-        auto found = entries_.find(h);
-        if (found != entries_.end()) {
-            if (found->second.parent.size() == parent.size() &&
-                std::memcmp(found->second.parent.data(), parent.data(), parent.size()) == 0) {
-                if (validate && !dir_identity_matches(found->second.parent, found->second.dev, found->second.ino)) {
-                    if (found->second.fd >= 0) {
-                        ::close(found->second.fd);
-                        found->second.fd = -1;
-                        dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed);
-                    }
-                    entries_.erase(found);
-                    if (last_valid_ && last_fd_ < 0) { last_valid_ = false; last_fd_ = -1; }
-                    return {};
-                }
-                found->second.last_used = ++clock_;
-                remember_last(found->second.parent, found->second.fd, found->second.dev, found->second.ino);
-                return {found->second.fd, slash + 1, found->second.parent.c_str(), found->second.dev, found->second.ino};
-            }
-            return {};
-        }
-        // Record first sighting without paying an open; only parents seen twice
-        // are promoted. Cap the sighting table so an all-unique tree allocates
-        // bounded memory and then takes the ordinary path every time.
-        if (seen_.size() >= 2048) seen_.clear();
-        auto [it, inserted] = seen_.emplace(h, static_cast<unsigned char>(1));
-        if (inserted) return {};
-        if (it->second < 2) it->second = 2;
-        if (entries_.size() >= 128) return {};
-        if (dir_fd_cache_open_count.fetch_add(1, std::memory_order_relaxed) >= dir_fd_cache_open_budget()) {
-            dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed);
-            return {};
-        }
-        int fd;
-        do fd = ::open(std::string(parent).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        while (fd < 0 && errno == EINTR);
-        if (fd < 0) { dir_fd_cache_open_count.fetch_sub(1, std::memory_order_relaxed); return {}; }
-        struct stat info {};
-        std::uint64_t dev = 0, ino = 0;
-        if (::fstat(fd, &info) == 0) {
-            dev = static_cast<std::uint64_t>(info.st_dev);
-            ino = static_cast<std::uint64_t>(info.st_ino);
-        }
-        auto inserted_entry = entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_, dev, ino});
-        remember_last(std::string(parent), fd, dev, ino);
-        return {fd, slash + 1, inserted_entry.first->second.parent.c_str(), dev, ino};
-    }
-private:
-    void remember_last(std::string_view parent, int fd, std::uint64_t dev = 0, std::uint64_t ino = 0) {
-        if (last_valid_ && last_fd_ == fd && last_parent_.size() == parent.size()) return;
-        last_parent_.assign(parent.data(), parent.size());
-        last_fd_ = fd;
-        last_dev_ = dev;
-        last_ino_ = ino;
-        last_valid_ = true;
-    }
-    std::unordered_map<std::uint64_t, CachedDirFd> entries_;
-    std::unordered_map<std::uint64_t, unsigned char> seen_;
-    std::string last_parent_;
-    int last_fd_ = -1;
-    std::uint64_t last_dev_ = 0;
-    std::uint64_t last_ino_ = 0;
-    bool last_valid_ = false;
-    std::uint64_t clock_ = 0;
-    std::uint64_t generation_ = 0;
-};
-static ThreadDirFdCache& thread_dir_fd_cache() { return nift::tls::owned<ThreadDirFdCache>(); }
-
-static bool cached_dir_parent_unchanged(const DirFdLookup& dir) {
-    if (dir.fd < 0) return true;
-    if (!dir.parent_path) return false;
-    struct stat current {};
-    if (::stat(dir.parent_path, &current) != 0) return false;
-    return S_ISDIR(current.st_mode) &&
-           static_cast<std::uint64_t>(current.st_dev) == dir.dev &&
-           static_cast<std::uint64_t>(current.st_ino) == dir.ino;
-}
-
-static int open_cached_or_path(const char* path, const DirFdLookup& dir, int flags, mode_t mode = 0) {
+int nift_open_path(const char* path, int flags, mode_t mode = 0) {
     int fd;
-    if (dir.fd >= 0) {
-        do fd = ::openat(dir.fd, dir.base, flags, mode); while (fd < 0 && errno == EINTR);
-        if (fd >= 0) {
-            // Validate the directory path identity around the openat. If the
-            // parent was renamed/replaced/deleted (or raced with this open),
-            // discard the cached descriptor and resolve by full path so reads
-            // and stats observe the current path namespace, not a stale inode.
-            if (cached_dir_parent_unchanged(dir)) return fd;
-            ::close(fd);
-            do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
-            if (fd >= 0) thread_dir_fd_cache().invalidate(path);
-            return fd;
-        }
-        // A cached directory fd can be stale after its directory was removed
-        // or replaced. Fall back to the full path; only discard the cached fd
-        // when the path fallback succeeds, so ordinary missing-file probes do
-        // not defeat the directory cache.
-        do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
-        if (fd >= 0) thread_dir_fd_cache().invalidate(path);
-        return fd;
-    }
     do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
     return fd;
 }
-
-static int stat_cached_or_path(const char* path, const DirFdLookup& dir, struct stat& info) {
+int nift_stat_path(const char* path, struct stat& info) {
     int rc;
-    if (dir.fd >= 0) {
-        do rc = ::fstatat(dir.fd, dir.base, &info, 0); while (rc != 0 && errno == EINTR);
-        if (rc == 0) {
-            if (cached_dir_parent_unchanged(dir)) return 0;
-            do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
-            if (rc == 0) thread_dir_fd_cache().invalidate(path);
-            return rc;
-        }
-        do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
-        if (rc == 0) thread_dir_fd_cache().invalidate(path);
-        return rc;
-    }
     do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
     return rc;
 }
 }
 #endif
-
-void clear_thread_dir_fd_cache() {
-#ifndef _WIN32
-    dir_fd_generation.fetch_add(1, std::memory_order_relaxed);
-    thread_dir_fd_cache().clear();
-#endif
-}
 
 std::string read_file(const fs::path& path) {
     return read_file_checked(path).value_or(std::string());
@@ -377,8 +91,7 @@ std::optional<std::string> read_file_checked_native(const fs::path::value_type* 
 #ifdef _WIN32
     return read_file_checked(fs::path(path));
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
-    const int fd = open_cached_or_path(path, dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    const int fd = nift_open_path(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile { int fd; ~CloseFile() { ::close(fd); } } close_file{fd};
     struct stat status{};
@@ -420,8 +133,7 @@ std::optional<std::string> read_file_checked(const fs::path& path) {
     // a path stat plus ifstream setup per metadata/content read, this prevents
     // a file replacement between type check and open from producing an empty
     // or unrelated read under parallel renders.
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path.c_str(), false);
-    const int fd = open_cached_or_path(path.c_str(), dir, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    const int fd = nift_open_path(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (fd < 0) return std::nullopt;
     struct CloseFile {
         int fd;
@@ -1150,9 +862,8 @@ bool path_exists_native(const fs::path::value_type* path) {
     std::error_code error;
     return fs::exists(fs::path(path), error);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
     struct stat info {};
-    return stat_cached_or_path(path, dir, info) == 0;
+    return nift_stat_path(path, info) == 0;
 #endif
 }
 
@@ -1356,9 +1067,8 @@ DependencyStatus dependency_status_native(const fs::path::value_type* path) {
     result.mtime.seconds = static_cast<std::int64_t>(ticks / 10000000ull) - 11644473600ll;
     result.mtime.nanoseconds = static_cast<std::uint32_t>((ticks % 10000000ull) * 100ull);
 #else
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, false);
     struct stat info{};
-    if (stat_cached_or_path(path, dir, info) != 0) {
+    if (nift_stat_path(path, info) != 0) {
         result.error = std::error_code(errno, std::generic_category());
         return result;
     }
@@ -1388,9 +1098,9 @@ DependencyStatus dependency_status_native(const char* path, std::size_t length) 
     return dependency_status_native(fs::path(std::string(path, length)).c_str());
 #else
     DependencyStatus result;
-    const DirFdLookup dir = thread_dir_fd_cache().lookup(path, length, false);
+    std::string terminated(path, length);
     struct stat info{};
-    if (stat_cached_or_path(path, dir, info) != 0) {
+    if (nift_stat_path(terminated.c_str(), info) != 0) {
         result.error = std::error_code(errno, std::generic_category());
         return result;
     }
