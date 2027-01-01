@@ -1,6 +1,3 @@
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC optimize("Os")
-#endif
 #include "FeatureFlags.h"
 #include "ProcessEnvironment.h"
 #include "Hooks.h"
