@@ -69,6 +69,9 @@ void test_filesystem_fail_open_after(long long calls, int error_number) {
 struct DirFdLookup {
     int fd = -1;
     const char* base = nullptr;
+    const char* parent_path = nullptr;
+    std::uint64_t dev = 0;
+    std::uint64_t ino = 0;
 };
 #ifndef _WIN32
 namespace {
@@ -211,7 +214,7 @@ public:
             std::memchr(path + last_parent_.size() + 1, '/',
                         length - last_parent_.size() - 1) == nullptr) {
             if (!validate || dir_identity_matches(last_parent_, last_dev_, last_ino_))
-                return {last_fd_, path + last_parent_.size() + 1};
+                return {last_fd_, path + last_parent_.size() + 1, last_parent_.c_str(), last_dev_, last_ino_};
             const std::uint64_t stale_hash = dir_hash(last_parent_);
             auto stale = entries_.find(stale_hash);
             if (stale != entries_.end()) {
@@ -251,7 +254,7 @@ public:
                 }
                 found->second.last_used = ++clock_;
                 remember_last(found->second.parent, found->second.fd, found->second.dev, found->second.ino);
-                return {found->second.fd, slash + 1};
+                return {found->second.fd, slash + 1, found->second.parent.c_str(), found->second.dev, found->second.ino};
             }
             return {};
         }
@@ -277,9 +280,9 @@ public:
             dev = static_cast<std::uint64_t>(info.st_dev);
             ino = static_cast<std::uint64_t>(info.st_ino);
         }
-        entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_, dev, ino});
+        auto inserted_entry = entries_.emplace(h, CachedDirFd{std::string(parent), fd, ++clock_, dev, ino});
         remember_last(std::string(parent), fd, dev, ino);
-        return {fd, slash + 1};
+        return {fd, slash + 1, inserted_entry.first->second.parent.c_str(), dev, ino};
     }
 private:
     void remember_last(std::string_view parent, int fd, std::uint64_t dev = 0, std::uint64_t ino = 0) {
@@ -302,11 +305,31 @@ private:
 };
 static ThreadDirFdCache& thread_dir_fd_cache() { return nift::tls::owned<ThreadDirFdCache>(); }
 
+static bool cached_dir_parent_unchanged(const DirFdLookup& dir) {
+    if (dir.fd < 0) return true;
+    if (!dir.parent_path) return false;
+    struct stat current {};
+    if (::stat(dir.parent_path, &current) != 0) return false;
+    return S_ISDIR(current.st_mode) &&
+           static_cast<std::uint64_t>(current.st_dev) == dir.dev &&
+           static_cast<std::uint64_t>(current.st_ino) == dir.ino;
+}
+
 static int open_cached_or_path(const char* path, const DirFdLookup& dir, int flags, mode_t mode = 0) {
     int fd;
     if (dir.fd >= 0) {
         do fd = ::openat(dir.fd, dir.base, flags, mode); while (fd < 0 && errno == EINTR);
-        if (fd >= 0) return fd;
+        if (fd >= 0) {
+            // Validate the directory path identity around the openat. If the
+            // parent was renamed/replaced/deleted (or raced with this open),
+            // discard the cached descriptor and resolve by full path so reads
+            // and stats observe the current path namespace, not a stale inode.
+            if (cached_dir_parent_unchanged(dir)) return fd;
+            ::close(fd);
+            do fd = ::open(path, flags, mode); while (fd < 0 && errno == EINTR);
+            if (fd >= 0) thread_dir_fd_cache().invalidate(path);
+            return fd;
+        }
         // A cached directory fd can be stale after its directory was removed
         // or replaced. Fall back to the full path; only discard the cached fd
         // when the path fallback succeeds, so ordinary missing-file probes do
@@ -323,7 +346,12 @@ static int stat_cached_or_path(const char* path, const DirFdLookup& dir, struct 
     int rc;
     if (dir.fd >= 0) {
         do rc = ::fstatat(dir.fd, dir.base, &info, 0); while (rc != 0 && errno == EINTR);
-        if (rc == 0) return 0;
+        if (rc == 0) {
+            if (cached_dir_parent_unchanged(dir)) return 0;
+            do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
+            if (rc == 0) thread_dir_fd_cache().invalidate(path);
+            return rc;
+        }
         do rc = ::stat(path, &info); while (rc != 0 && errno == EINTR);
         if (rc == 0) thread_dir_fd_cache().invalidate(path);
         return rc;

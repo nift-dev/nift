@@ -79,6 +79,10 @@ jobs:
         with:
           go-version-file: bindings/go/go.mod
           cache: false
+      - name: Ensure baseline x86-64 development toolchain
+        if: matrix.target == 'linux-x86_64'
+        shell: bash
+        run: bash scripts/ensure_baseline_linux_toolchain.sh
       - name: Prepare pinned release build environment
         shell: bash
         run: |

@@ -203,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--token", default=os.environ.get("GITHUB_TOKEN", ""))
     parser.add_argument("--require-rehearsal", action="store_true")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--out", default="", help="write machine-readable evidence JSON")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -222,6 +223,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Release certification guard: repo={args.repo} commit={args.commit} version={args.version or 'n/a'}")
     for row in rows:
         print(f"  {'PASS' if row['ok'] else 'FAIL'}  {row['workflow']}  {row['conclusion']}  {row['run_url']}")
+    if args.out:
+        import pathlib, time
+        pathlib.Path(args.out).write_text(json.dumps({
+            "gate": "source_level_certification",
+            "status": "passed" if not failures else "failed",
+            "commit": args.commit,
+            "version": args.version or "",
+            "require_rehearsal": args.require_rehearsal,
+            "workflows": rows,
+            "failures": failures,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }, indent=2, sort_keys=True) + "\n")
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}", file=sys.stderr)

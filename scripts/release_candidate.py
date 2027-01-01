@@ -1,21 +1,80 @@
 #!/usr/bin/env python3
 """Immutable release candidate manifest and fail-closed eligibility verification."""
 from __future__ import annotations
-import argparse, hashlib, json, os, pathlib, sys, time
+import argparse, glob as globmod, hashlib, json, os, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import release_provenance as prov
 
 SCHEMA = "nift-release-candidate-manifest-v1"
+PASS_STATUSES = ("success", "passed", "ok")
+REVIEW_ROLES = {
+    "release_engineering": "release_engineering",
+    "release-engineering": "release_engineering",
+    "release engineering": "release_engineering",
+    "correctness_performance": "correctness_performance",
+    "correctness-and-performance": "correctness_performance",
+    "correctness and performance": "correctness_performance",
+}
 
 def sha256_file(p):
     return prov.sha256_file(pathlib.Path(p))
+
+def canonical_candidate_id(commit, artifacts):
+    h = hashlib.sha256()
+    h.update(commit.encode())
+    for a in sorted(artifacts, key=lambda x: (x.get("platform", ""), x.get("archive", ""))):
+        h.update(a.get("platform", "").encode()); h.update(b"\0")
+        h.update(a.get("archive", "").encode()); h.update(b"\0")
+        h.update(a.get("archive_sha256", "").encode()); h.update(b"\0")
+        h.update(a.get("executable_sha256", "").encode()); h.update(b"\0")
+    return f"rc-{commit[:12]}-{h.hexdigest()[:12]}"
+
+def attach_evidence_files(ev, evidence_dir, label):
+    if evidence_dir is None:
+        return [], []
+    files = ev.get("raw_evidence") or ev.get("evidence_files") or []
+    if isinstance(files, str):
+        files = [files]
+    errors = []
+    out = []
+    base = pathlib.Path(evidence_dir).resolve()
+    for item in files:
+        name = item.get("path") if isinstance(item, dict) else item
+        if not name or pathlib.PurePosixPath(str(name)).is_absolute() or ".." in pathlib.PurePosixPath(str(name)).parts:
+            errors.append(f"{label}: invalid raw evidence path {name!r}")
+            continue
+        fp = (base / name).resolve()
+        if base != fp and base not in fp.parents:
+            errors.append(f"{label}: raw evidence path escapes evidence directory: {name}")
+            continue
+        if not fp.is_file():
+            errors.append(f"{label}: raw evidence missing: {name}")
+            continue
+        digest = sha256_file(fp)
+        if isinstance(item, dict) and item.get("sha256") and item["sha256"] != digest:
+            errors.append(f"{label}: raw evidence hash mismatch: {name}")
+            continue
+        out.append({"path": str(name), "sha256": digest})
+    return errors, out
+
+def load_evidence_items(source, evidence_dir):
+    if evidence_dir:
+        index = pathlib.Path(evidence_dir) / "evidence.json"
+        if index.is_file():
+            source = str(index)
+    val = json.loads(pathlib.Path(source).read_text())
+    if isinstance(val, list):
+        return val
+    if isinstance(val, dict) and "certification_evidence" in val:
+        return val["certification_evidence"]
+    return [val]
 
 def cmd_build(args):
     provenance_files = []
     for pattern in args.provenance:
         p = pathlib.Path(pattern)
         if p.is_file(): provenance_files.append(p)
-        else: provenance_files.extend(sorted(pathlib.Path().glob(pattern)))
+        else: provenance_files.extend(pathlib.Path(x) for x in sorted(globmod.glob(pattern)))
     if not provenance_files:
         print("FAIL: no provenance manifests supplied", file=sys.stderr); return 1
     artifacts = []
@@ -41,10 +100,8 @@ def cmd_build(args):
             if "embed" in a.get("name", ""): continue
             primary = a; break
         if primary is None and target != "linux-x86_64":
-            # Linux packaging provenance may contain only embed bundle; release artifacts must include archive.
             primary = next((a for a in archives if not a.get("name", "").startswith("nift-embed-")), None)
         if primary is None:
-            # For provenance supplied from packaging jobs, synthesize no release artifact; require explicit archive.
             print(f"FAIL: {target} provenance has no release archive; supply release provenance", file=sys.stderr); return 1
         archive_path = pathlib.Path(args.artifacts_dir) / primary["name"]
         if not archive_path.is_file():
@@ -59,7 +116,7 @@ def cmd_build(args):
             "executable_bytes": b.get("bytes"),
             "x86_isa_needed": b.get("x86_isa_needed_list") or ([b["x86_isa_needed"]] if b.get("x86_isa_needed") else []),
             "minimum_os": b.get("minimum_os", ""),
-            "candidate_id": args.candidate_id,
+            "candidate_id": "",
             "provenance_manifest": pf.name,
             "provenance_sha256": sha256_file(pf),
         })
@@ -68,22 +125,62 @@ def cmd_build(args):
         missing = [t for t in args.require_targets.split(",") if t and t not in seen]
         if missing:
             print(f"FAIL: missing provenance for targets: {missing}", file=sys.stderr); return 1
+    commit = common_commit or ""
+    candidate_id = args.candidate_id or canonical_candidate_id(commit, artifacts)
+    for a in artifacts:
+        a["candidate_id"] = candidate_id
     evidence = []
+    if args.evidence_dir or args.evidence_index:
+        source = args.evidence_index or str(pathlib.Path(args.evidence_dir) / "evidence.json")
+        if args.evidence_dir and not pathlib.Path(source).is_file():
+            print(f"FAIL: evidence index missing: {source}", file=sys.stderr); return 1
+        if pathlib.Path(source).is_file():
+            evidence.extend(load_evidence_items(source, args.evidence_dir))
     if args.evidence:
         for item in args.evidence:
-            val = json.loads(pathlib.Path(item).read_text())
-            if isinstance(val, list): evidence.extend(val)
-            elif isinstance(val, dict) and "certification_evidence" in val: evidence.extend(val["certification_evidence"])
-            else: evidence.append(val)
+            evidence.extend(load_evidence_items(item, None))
+    fixed = []
+    for ev in evidence:
+        if not isinstance(ev, dict):
+            print("FAIL: evidence record is not an object", file=sys.stderr); return 1
+        ev = dict(ev)
+        ev.setdefault("commit", commit)
+        ev["candidate_id"] = candidate_id
+        if args.evidence_dir:
+            errs, files = attach_evidence_files(ev, args.evidence_dir, "evidence")
+            if errs:
+                for e in errs: print("FAIL:", e, file=sys.stderr)
+                return 1
+            if files: ev["evidence_files"] = files
+        fixed.append(ev)
+    evidence = fixed
     reviews = []
-    if args.reviews:
-        reviews = json.loads(pathlib.Path(args.reviews).read_text())
+    reviews_source = args.reviews
+    if not reviews_source and args.reviews_dir:
+        reviews_source = str(pathlib.Path(args.reviews_dir) / "reviews.json")
+        if not pathlib.Path(reviews_source).is_file():
+            print(f"FAIL: reviews file missing: {reviews_source}", file=sys.stderr); return 1
+    if reviews_source:
+        reviews = json.loads(pathlib.Path(reviews_source).read_text())
+    fixed_reviews = []
+    for r in reviews:
+        if not isinstance(r, dict):
+            print("FAIL: review record is not an object", file=sys.stderr); return 1
+        r = dict(r)
+        r["candidate_id"] = candidate_id
+        if args.reviews_dir:
+            errs, files = attach_evidence_files(r, args.reviews_dir, "review")
+            if errs:
+                for e in errs: print("FAIL:", e, file=sys.stderr)
+                return 1
+            if files: r["evidence_files"] = files
+        fixed_reviews.append(r)
+    reviews = fixed_reviews
     version = args.version or "4.26.0"
-    commit = common_commit or ""
     manifest = {
         "schema": SCHEMA,
         "version": version,
-        "release_candidate": args.candidate_id or f"rc-{args.run_id or 'local'}-{commit[:12]}",
+        "release_candidate": candidate_id,
         "testing_basis_revision": commit,
         "final_certified_source_revision": commit,
         "final_certified_source_tree": common_tree or "",
@@ -101,12 +198,72 @@ def cmd_build(args):
         },
     }
     pathlib.Path(args.out).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    print(json.dumps({"ok": True, "out": args.out, "targets": sorted(seen), "artifacts": len(artifacts)}))
+    print(json.dumps({"ok": True, "out": args.out, "targets": sorted(seen), "artifacts": len(artifacts), "release_candidate": candidate_id}))
     return 0
+
+def _artifact_by_platform(arts, platform):
+    matches = [a for a in arts if a.get("platform") == platform]
+    return matches[0] if len(matches) == 1 else None
+
+def _bind_platform_artifact(ev, arts, platform, errors, label, require_archive=True, require_binary=True):
+    art = _artifact_by_platform(arts, platform)
+    if art is None:
+        errors.append(f"{label}: platform {platform!r} is not a certified artifact")
+        return None
+    arch = ev.get("archive_sha256")
+    exe = ev.get("executable_sha256") or ev.get("binary_sha256")
+    if require_archive:
+        if arch != art.get("archive_sha256"):
+            errors.append(f"{label}: archive hash is not bound to the certified {platform} artifact")
+    if require_binary:
+        if exe != art.get("executable_sha256"):
+            errors.append(f"{label}: executable hash is not bound to the certified {platform} artifact")
+    return art
+
+def _verify_raw_binding(ev, label, evidence_dir, require_files, errors):
+    files = ev.get("evidence_files")
+    if not files:
+        if require_files:
+            errors.append(f"{label}: missing verified raw evidence files")
+        return
+    if not evidence_dir:
+        if require_files:
+            errors.append(f"{label}: evidence directory not supplied for raw evidence verification")
+        return
+    base = pathlib.Path(evidence_dir).resolve()
+    texts = []
+    for item in files:
+        name = item.get("path") if isinstance(item, dict) else None
+        expected = item.get("sha256") if isinstance(item, dict) else None
+        if not name:
+            errors.append(f"{label}: malformed evidence_files entry"); continue
+        if pathlib.PurePosixPath(name).is_absolute() or ".." in pathlib.PurePosixPath(name).parts:
+            errors.append(f"{label}: invalid raw evidence path {name!r}"); continue
+        fp = (base / name).resolve()
+        if base != fp and base not in fp.parents:
+            errors.append(f"{label}: raw evidence path escapes evidence directory: {name}"); continue
+        if not fp.is_file():
+            errors.append(f"{label}: raw evidence missing: {name}"); continue
+        digest = sha256_file(fp)
+        if not expected or digest != expected:
+            errors.append(f"{label}: raw evidence hash mismatch: {name}"); continue
+        try:
+            texts.append(fp.read_text(errors="replace"))
+        except Exception as exc:
+            errors.append(f"{label}: cannot read raw evidence {name}: {exc}")
+    if not texts:
+        errors.append(f"{label}: no readable raw evidence files")
+        return
+    combined = "\n".join(texts)
+    for field in ("commit", "archive_sha256", "executable_sha256", "binary_sha256"):
+        value = ev.get(field)
+        if value and value not in combined:
+            errors.append(f"{label}: raw evidence does not contain {field}={value}")
 
 def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_commit, expected_tree,
                     expected_tag, required_targets, required_evidence, require_reviews=False,
-                    require_git_tag=False, repo_dir=None):
+                    require_git_tag=False, repo_dir=None, evidence_dir=None,
+                    require_evidence_files=False):
     errors = []
     try:
         m = json.loads(pathlib.Path(manifest_path).read_text())
@@ -128,7 +285,8 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
             if out != commit: errors.append(f"Git tag {expected_tag} resolves to {out}, not certified revision {commit}")
         except Exception as exc:
             errors.append(f"cannot resolve expected release tag {expected_tag}: {exc}")
-    if not m.get("release_candidate"): errors.append("release_candidate identifier missing")
+    candidate_id = m.get("release_candidate")
+    if not candidate_id: errors.append("release_candidate identifier missing")
     arts = m.get("release_artifacts")
     if not isinstance(arts, list) or not arts:
         errors.append("release_artifacts missing"); arts = []
@@ -138,7 +296,7 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
         if not target: errors.append("artifact missing platform"); continue
         if target in seen: errors.append(f"duplicate platform artifact: {target}")
         seen.add(target)
-        if a.get("candidate_id") != m.get("release_candidate"):
+        if a.get("candidate_id") != candidate_id:
             errors.append(f"{target}: artifact candidate id mismatch (substitution)")
         if a.get("expired") is True:
             errors.append(f"{target}: artifact is expired")
@@ -175,29 +333,95 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
     for ev in evidence:
         if not isinstance(ev, dict): continue
         gate = ev.get("gate") or ev.get("workflow") or ""
+        label = f"certification evidence {gate or '<unnamed>'}"
         if ev.get("commit") != commit:
-            errors.append(f"certification evidence from another source revision: {gate} commit={ev.get('commit')}")
+            errors.append(f"{label}: source revision mismatch commit={ev.get('commit')}")
             continue
-        if ev.get("status") not in ("success", "passed", "ok"):
-            errors.append(f"certification evidence not successful: {gate} status={ev.get('status')}")
+        if ev.get("candidate_id") != candidate_id:
+            errors.append(f"{label}: candidate id mismatch {ev.get('candidate_id')!r} != {candidate_id!r}")
             continue
+        if ev.get("status") not in PASS_STATUSES:
+            errors.append(f"{label}: not successful status={ev.get('status')}")
+            continue
+        if gate in evidence_names:
+            errors.append(f"{label}: duplicate evidence gate")
+            continue
+        ok = True
         if gate.startswith("exact_artifact_certification"):
-            if not ev.get("archive_sha256") or ev.get("archive_sha256") not in by_archive:
-                errors.append(f"exact artifact evidence not bound to a certified archive: {gate}")
-                continue
-            art = by_archive[ev["archive_sha256"]]
-            if ev.get("executable_sha256") and ev.get("executable_sha256") != art.get("executable_sha256"):
-                errors.append(f"exact artifact evidence executable hash mismatch: {gate}")
-                continue
+            suffix = gate[len("exact_artifact_certification_"):] if gate.startswith("exact_artifact_certification_") else ""
+            platform = ev.get("platform") or ev.get("target") or suffix
+            if not suffix or platform != suffix:
+                errors.append(f"{label}: platform/gate mismatch"); ok = False
+            else:
+                _bind_platform_artifact(ev, arts, platform, errors, label)
+                tests = ev.get("tests")
+                if not isinstance(tests, dict) or not tests:
+                    errors.append(f"{label}: missing exact-artifact test results"); ok = False
+                elif not all(isinstance(v, dict) and v.get("ok") is True for v in tests.values()):
+                    errors.append(f"{label}: exact-artifact test failure recorded"); ok = False
         elif gate == "cpu_compatibility":
-            linux = [a for a in arts if a.get("platform") == "linux-x86_64"]
-            if not linux or ev.get("binary_sha256") != linux[0].get("executable_sha256"):
-                errors.append("cpu_compatibility evidence is not bound to the certified Linux executable")
-                continue
-        elif ev.get("archive_sha256") and ev.get("archive_sha256") not in by_archive:
-            errors.append(f"certification evidence references another artifact: {gate}")
-            continue
-        evidence_names[gate] = ev
+            platform = ev.get("platform") or "linux-x86_64"
+            if platform != "linux-x86_64":
+                errors.append(f"{label}: CPU compatibility evidence platform must be linux-x86_64"); ok = False
+            else:
+                _bind_platform_artifact(ev, arts, platform, errors, label)
+                cpus = ev.get("cpus")
+                if not isinstance(cpus, dict) or not cpus or not all(v is True for v in cpus.values()):
+                    errors.append(f"{label}: not all CPU profiles passed"); ok = False
+                if ev.get("negative_controls_detected") is not True:
+                    errors.append(f"{label}: CPU negative control not detected"); ok = False
+        elif gate in ("website_generator_performance", "website_generator_memory", "task_runner_performance"):
+            platform = ev.get("platform") or "linux-x86_64"
+            if platform != "linux-x86_64":
+                errors.append(f"{label}: platform must be linux-x86_64"); ok = False
+            else:
+                _bind_platform_artifact(ev, arts, platform, errors, label)
+            verification = ev.get("verification")
+            if not isinstance(verification, dict) or not verification:
+                errors.append(f"{label}: missing verification details"); ok = False
+            elif not all(v is True for v in verification.values()):
+                errors.append(f"{label}: verification detail not all true: {verification}"); ok = False
+        elif gate == "task_runner_correctness":
+            platform = ev.get("platform") or "linux-x86_64"
+            if platform != "linux-x86_64":
+                errors.append(f"{label}: platform must be linux-x86_64"); ok = False
+            else:
+                _bind_platform_artifact(ev, arts, platform, errors, label)
+            checks = ev.get("checks_passed")
+            failures = ev.get("checks_failed")
+            if not isinstance(checks, int) or checks <= 0:
+                errors.append(f"{label}: checks_passed must be positive"); ok = False
+            if failures != 0:
+                errors.append(f"{label}: checks_failed must be 0"); ok = False
+        elif gate == "source_level_certification":
+            wfs = ev.get("workflows")
+            if not isinstance(wfs, list) or not wfs:
+                errors.append(f"{label}: missing mandatory workflow results"); ok = False
+            else:
+                for w in wfs:
+                    if not isinstance(w, dict) or w.get("ok") is not True or w.get("tested_commit") != commit or not w.get("run_url"):
+                        errors.append(f"{label}: workflow result incomplete or unsuccessful: {w}"); ok = False
+        elif gate == "distribution_certification":
+            platform = ev.get("platform") or "linux-x86_64"
+            art = _bind_platform_artifact(ev, arts, platform, errors, label)
+            if art is not None:
+                exe = art.get("executable_sha256")
+                for field in ("fresh_install_binary_sha256", "upgrade_to_binary_sha256", "installer_rehearsal_executable_sha256"):
+                    if ev.get(field) != exe:
+                        errors.append(f"{label}: {field} does not match certified executable {exe}"); ok = False
+            for field in ("fresh_install_passed", "upgrade_passed", "installer_checksum_negative_control_passed"):
+                if ev.get(field) is not True:
+                    errors.append(f"{label}: {field} not true"); ok = False
+        else:
+            if ev.get("archive_sha256") and ev.get("archive_sha256") not in by_archive:
+                errors.append(f"{label}: references another artifact")
+                ok = False
+            if ev.get("binary_sha256") and not any(ev["binary_sha256"] == a.get("executable_sha256") for a in arts):
+                errors.append(f"{label}: binary hash matches no certified artifact")
+                ok = False
+        if ok:
+            _verify_raw_binding(ev, label, evidence_dir, require_evidence_files, errors)
+            evidence_names[gate] = ev
     for gate in [x.strip() for x in (required_evidence or "").split(",") if x.strip()]:
         if gate not in evidence_names:
             errors.append(f"missing mandatory certification evidence: {gate}")
@@ -206,19 +430,43 @@ def verify_manifest(manifest_path, artifacts_dir, expected_version, expected_com
         if not isinstance(reviews, list) or len(reviews) < 2:
             errors.append("at least two independent reviews are required")
         else:
+            roles = set()
+            expected_arch = {a.get("archive_sha256") for a in arts}
+            expected_exe = {a.get("executable_sha256") for a in arts}
             for idx, r in enumerate(reviews):
+                label = f"independent review {idx}"
                 if not isinstance(r, dict) or r.get("status") not in ("pass", "passed", "approved"):
-                    errors.append(f"independent review {idx} is not passed/approved")
-                elif r.get("commit") and r.get("commit") != commit:
-                    errors.append(f"independent review {idx} is for a different revision")
-                elif not r.get("findings_resolved", True):
-                    errors.append(f"independent review {idx} has unresolved findings")
+                    errors.append(f"{label} is not passed/approved"); continue
+                raw_role = str(r.get("review") or r.get("role") or r.get("kind") or "").strip().lower().replace(" ", "_")
+                role = REVIEW_ROLES.get(raw_role) or REVIEW_ROLES.get(raw_role.replace("_", "-"))
+                if not role:
+                    errors.append(f"{label} has missing/unknown independent review role {raw_role!r}"); continue
+                if role in roles:
+                    errors.append(f"{label} duplicates review role {role}"); continue
+                roles.add(role)
+                if r.get("commit") != commit:
+                    errors.append(f"{label} is for a different revision")
+                if r.get("candidate_id") != candidate_id:
+                    errors.append(f"{label} is for a different candidate")
+                if not r.get("findings_resolved", True):
+                    errors.append(f"{label} has unresolved findings")
+                ra = set(r.get("archive_hashes") or [])
+                rexe = set(r.get("executable_hashes") or [])
+                if ra != expected_arch:
+                    errors.append(f"{label} archive hash set does not match certified artifacts")
+                if rexe != expected_exe:
+                    errors.append(f"{label} executable hash set does not match certified artifacts")
+                _verify_raw_binding(r, label, evidence_dir, require_evidence_files, errors)
+            missing_roles = {"release_engineering", "correctness_performance"} - roles
+            if missing_roles:
+                errors.append(f"missing independent review roles: {sorted(missing_roles)}")
     return errors, m
 
 def cmd_verify(args):
     errors, m = verify_manifest(args.manifest, args.artifacts_dir, args.version, args.commit,
                                 args.tree, args.tag, args.required_targets, args.required_evidence,
-                                args.require_reviews, args.require_git_tag, args.repo_dir)
+                                args.require_reviews, args.require_git_tag, args.repo_dir,
+                                args.evidence_dir, args.require_evidence_files)
     if errors:
         for e in errors: print("FAIL:", e, file=sys.stderr)
         return 1
@@ -240,12 +488,15 @@ def main():
     b.add_argument("--run-id", default=""); b.add_argument("--workflow", default=""); b.add_argument("--event", default=""); b.add_argument("--ref", default="")
     b.add_argument("--require-targets", default=""); b.add_argument("--evidence", action="append", default=[])
     b.add_argument("--reviews", default="")
+    b.add_argument("--evidence-dir", default=""); b.add_argument("--evidence-index", default="")
+    b.add_argument("--reviews-dir", default="")
     v = sub.add_parser("verify")
     v.add_argument("--manifest", required=True); v.add_argument("--artifacts-dir", required=True)
     v.add_argument("--version", required=True); v.add_argument("--commit", required=True); v.add_argument("--tree", required=True)
     v.add_argument("--tag", required=True); v.add_argument("--required-targets", default="")
     v.add_argument("--required-evidence", default=""); v.add_argument("--require-reviews", action="store_true")
     v.add_argument("--require-git-tag", action="store_true"); v.add_argument("--repo-dir", default="")
+    v.add_argument("--evidence-dir", default=""); v.add_argument("--require-evidence-files", action="store_true")
     v.add_argument("--out", default="")
     args = ap.parse_args()
     if args.command == "build-manifest": return cmd_build(args)

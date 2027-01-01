@@ -98,6 +98,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Ensure baseline x86-64 development toolchain
+        if: matrix.platform == 'linux-x86_64'
+        shell: bash
+        run: bash scripts/ensure_baseline_linux_toolchain.sh
       - name: Resolve version
         id: version
         shell: bash
@@ -115,10 +119,11 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           test "$(./nift version | sed -E 's/^Nift v([^ ]+).*/\1/')" = "$version"
-          root="nift-$version-${{ matrix.platform }}"
-          mkdir "$root"
-          cp nift README.md LICENSE THIRD_PARTY_NOTICES.md "$root/"
-          tar -czf "$root.tar.gz" "$root"
+          python3 scripts/pack_release_archive.py --platform "${{ matrix.platform }}" \
+            --version "$version" --binary ./nift \
+            --output "nift-$version-${{ matrix.platform }}.tar.gz" \
+            --mtime "$(git show -s --format=%ct HEAD)" \
+            README.md LICENSE THIRD_PARTY_NOTICES.md
       - name: Record and validate release provenance
         shell: bash
         run: |
@@ -176,10 +181,11 @@ jobs:
           fi
           version="${{ steps.version.outputs.version }}"
           test "$(./nift.exe version | sed -E 's/^Nift v([^ ]+).*/\1/')" = "$version"
-          root="nift-$version-windows-x86_64"
-          mkdir "$root"
-          cp nift.exe README.md LICENSE THIRD_PARTY_NOTICES.md "$root/"
-          powershell.exe -NoProfile -Command "Compress-Archive -Path '$root' -DestinationPath '$root.zip'"
+          PY="$(command -v python3 || command -v python)"; "$PY" scripts/pack_release_archive.py \
+            --platform windows-x86_64 --version "$version" --binary ./nift.exe \
+            --output "nift-$version-windows-x86_64.zip" \
+            --mtime "$(git show -s --format=%ct HEAD)" \
+            README.md LICENSE THIRD_PARTY_NOTICES.md
       - name: Record and validate release provenance
         shell: msys2 {0}
         run: |
@@ -273,6 +279,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 1
+      - name: Ensure baseline x86-64 development toolchain
+        shell: bash
+        run: bash scripts/ensure_baseline_linux_toolchain.sh
       - name: Build same commit twice in independent checkouts and compare binary
         shell: bash
         run: |
@@ -379,6 +388,8 @@ jobs:
     name: build immutable release candidate manifest
     needs: [certify-artifacts, cpu-compatibility]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -389,31 +400,52 @@ jobs:
           path: candidate
           pattern: "{linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64,release-provenance-*,certify-*,cpu-compatibility}"
           merge-multiple: true
-      - name: Build candidate manifest
+      - name: Fetch exact-candidate certification evidence (separate evidence branch)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin v4.26-evidence:refs/remotes/origin/v4.26-evidence
+          rm -rf candidate-evidence && mkdir -p candidate-evidence
+          git archive origin/v4.26-evidence "evidence/$GITHUB_SHA" | tar -x -C candidate-evidence --strip-components=2
+          test -f candidate-evidence/evidence.json
+          test -f candidate-evidence/reviews.json
+      - name: Require mandatory source-level certification on the exact commit
         shell: bash
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then version="${{ inputs.version }}"; fi
-          evidence_args=()
-          for f in candidate/certify-*.json; do
-            [ -f "$f" ] && evidence_args+=(--evidence "$f")
-          done
-          if [ -f candidate/cpu-compatibility.json ]; then
-            python3 -c "import json,os; d=json.load(open('candidate/cpu-compatibility.json')); json.dump({'gate':'cpu_compatibility','status':'passed' if d.get('ok') else 'failed','commit':os.environ['GITHUB_SHA'],'binary_sha256':d.get('binary',{}).get('sha256'),'cpus':{k:v.get('ok') for k,v in d.get('cpus',{}).items()},'negative_controls_detected':all(x.get('detected') for x in d.get('negative_controls',[]))}, open('candidate/cpu-compatibility-evidence.json','w'), indent=2)"
-            evidence_args+=(--evidence candidate/cpu-compatibility-evidence.json)
-          fi
+          python3 scripts/check_release_certification.py \
+            --version "$version" --repo "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA" --token "$GH_TOKEN" \
+            --out candidate/source-certification.json
+      - name: Build candidate manifest with bound raw evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then version="${{ inputs.version }}"; fi
+          python3 scripts/prepare_candidate_evidence.py \
+            --artifacts-dir candidate --evidence-dir candidate-evidence \
+            --source-evidence candidate/source-certification.json \
+            --commit "$GITHUB_SHA" --out candidate/current-evidence.json
           python3 scripts/release_candidate.py build-manifest --version "$version" \
-            --tag "v$version" --candidate-id "rc-${{ github.run_id }}-${GITHUB_SHA:0:12}" \
+            --tag "v$version" \
             --provenance "candidate/release-provenance-*.json" --artifacts-dir candidate \
             --require-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
-            "${evidence_args[@]}" --run-id "${{ github.run_id }}" --workflow "Release artifacts" \
+            --evidence candidate/current-evidence.json \
+            --evidence-dir candidate-evidence --reviews-dir candidate-evidence \
+            --run-id "${{ github.run_id }}" --workflow "Release artifacts" \
             --event "${{ github.event_name }}" --ref "${{ github.ref }}" \
             --out V426_RELEASE_CANDIDATE_MANIFEST.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: release-candidate-manifest
           path: V426_RELEASE_CANDIDATE_MANIFEST.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-certification-evidence
+          path: candidate-evidence/
 
   publish:
     if: github.event_name == 'push'
@@ -426,6 +458,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.ref }}
+      - name: Fetch release tag history for tag-target verification
+        shell: bash
+        run: git fetch --tags --force origin
       - name: Require exact-candidate pre-release certification and rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
@@ -463,6 +498,10 @@ jobs:
         with:
           name: release-candidate-manifest
           path: candidate
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-certification-evidence
+          path: evidence
       - name: Verify immutable candidate manifest and exact artifacts
         shell: bash
         run: |
@@ -472,7 +511,9 @@ jobs:
             --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" \
             --tree "$(git rev-parse HEAD^{tree})" --tag "${GITHUB_REF_NAME}" \
             --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
-            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility"
+            --required-evidence "source_level_certification,exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility,website_generator_performance,website_generator_memory,task_runner_performance,task_runner_correctness,distribution_certification" \
+            --require-reviews --evidence-dir evidence --require-evidence-files \
+            --require-git-tag --repo-dir .
       - name: Create checksums
         working-directory: dist
         run: sha256sum nift-* > SHA256SUMS
@@ -514,10 +555,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Fetch release tag history for tag-target verification
+        shell: bash
+        run: git fetch --tags --force origin
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: release-candidate-manifest
           path: candidate
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-certification-evidence
+          path: evidence
       - name: Download public release assets independently
         env:
           GH_TOKEN: ${{ github.token }}
@@ -535,7 +583,9 @@ jobs:
             --artifacts-dir public-assets --version "$version" --commit "$GITHUB_SHA" \
             --tree "$(git rev-parse HEAD^{tree})" --tag "${GITHUB_REF_NAME}" \
             --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
-            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility" \
+            --required-evidence "source_level_certification,exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility,website_generator_performance,website_generator_memory,task_runner_performance,task_runner_correctness,distribution_certification" \
+            --require-reviews --evidence-dir evidence --require-evidence-files \
+            --require-git-tag --repo-dir . \
             --out published-artifact-verification.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -599,6 +649,10 @@ jobs:
         with:
           name: release-candidate-manifest
           path: candidate
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release-certification-evidence
+          path: evidence
       - name: Verify rehearsal candidate manifest and run release integrity negative controls
         shell: bash
         run: |
@@ -608,11 +662,13 @@ jobs:
             --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" \
             --tree "$(git rev-parse HEAD^{tree})" --tag "v$version" \
             --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
-            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility"
+            --required-evidence "source_level_certification,exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility,website_generator_performance,website_generator_memory,task_runner_performance,task_runner_correctness,distribution_certification" \
+            --require-reviews --evidence-dir evidence --require-evidence-files
           python3 scripts/release_integrity_controls.py --manifest candidate/V426_RELEASE_CANDIDATE_MANIFEST.json \
             --artifacts-dir dist --version "$version" --commit "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" \
             --tag "v$version" --required-targets linux-x86_64,macos-arm64,macos-x86_64,windows-x86_64 \
-            --required-evidence "exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility" \
+            --required-evidence "source_level_certification,exact_artifact_certification_linux-x86_64,exact_artifact_certification_macos-arm64,exact_artifact_certification_macos-x86_64,exact_artifact_certification_windows-x86_64,cpu_compatibility,website_generator_performance,website_generator_memory,task_runner_performance,task_runner_correctness,distribution_certification" \
+            --require-reviews --evidence-dir evidence --require-evidence-files \
             --out negative-controls.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

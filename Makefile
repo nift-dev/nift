@@ -2995,7 +2995,10 @@ test-runtime2-r5-r10: $(TARGET)
 # controls: each NIFT_READ_LIMIT_MUTANT build must fail read_limit_controls.py, the unmutated one pass.
 .PHONY: test-runtime2-read-limit-mutants
 test-runtime2-read-limit-mutants: $(TARGET) $(LIBFFI_A)
-	READ_LIMIT_OBJECTS="$(CLI_OBJECTS) $(LIBFFI_A)" READ_LIMIT_CPPFLAGS="$(PRODUCTION_GUARD) $(CPPFLAGS)" CXX="$(CXX)" \
+	READ_LIMIT_OBJECTS="$(CLI_OBJECTS) $(LIBFFI_A)" READ_LIMIT_CPPFLAGS="$(PRODUCTION_GUARD) $(CPPFLAGS)" \
+	READ_LIMIT_CXXFLAGS="$(CXXFLAGS)" READ_LIMIT_LDFLAGS="$(LDFLAGS)" \
+	READ_LIMIT_LDLIBS="$(filter-out $(LIBFFI_A),$(LDLIBS))" READ_LIMIT_CLI_MANIFEST="$(CLI_MANIFEST)" \
+	READ_LIMIT_STRIP="$(STRIP)" CXX="$(CXX)" \
 		bash tests/runtime2/read_limit_mutants.sh
 test-runtime2-host-deps: test-runtime2-read-limit-mutants
 

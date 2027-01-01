@@ -55,7 +55,7 @@
       "cpu_isa_baseline": "armv8-a",
       "cc": "gcc",
       "cxx": "g++",
-      "compiler_version_regex": "^g\\+\\+ \\(.*\\) 15\\.2\\.0(\\s|$)",
+      "compiler_version_regex": "^g\\+\\+ \\(.*\\) (13\\.3\\.0|15\\.2\\.0)(\\s|$)",
       "cflags": [
         "-std=c99",
         "-O2",
@@ -95,7 +95,7 @@
       ],
       "cc": "cc",
       "cxx": "c++",
-      "compiler_version_regex": "^Apple clang version 1[56789]\\.|^clang version 1[56789]\\.",
+      "compiler_version_regex": "^Apple clang version (1[5-9]|2[0-9])\\.|^clang version (1[5-9]|2[0-9])\\.",
       "cflags": [
         "-std=c99",
         "-O2",
@@ -135,7 +135,7 @@
       "cpu_isa_baseline": "armv8-a",
       "cc": "cc",
       "cxx": "c++",
-      "compiler_version_regex": "^Apple clang version 1[56789]\\.|^clang version 1[56789]\\.",
+      "compiler_version_regex": "^Apple clang version (1[5-9]|2[0-9])\\.|^clang version (1[5-9]|2[0-9])\\.",
       "cflags": [
         "-std=c99",
         "-O2",

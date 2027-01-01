@@ -23,7 +23,11 @@ set -u -o pipefail
 objects=${READ_LIMIT_OBJECTS:?the Makefile passes the CLI objects}
 CPPFLAGS=${READ_LIMIT_CPPFLAGS:?the Makefile passes CPPFLAGS}
 CXX=${CXX:-g++}
-CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pedantic -pthread"
+CXXFLAGS=${READ_LIMIT_CXXFLAGS:?the Makefile passes CXXFLAGS}
+LDFLAGS=${READ_LIMIT_LDFLAGS:-}
+LDLIBS=${READ_LIMIT_LDLIBS:--ldl}
+CLI_MANIFEST=${READ_LIMIT_CLI_MANIFEST:-}
+STRIP=${READ_LIMIT_STRIP:-strip}
 OUT=.build/read-limit-mutants
 rm -rf "$OUT"; mkdir -p "$OUT"
 export PYTHONDONTWRITEBYTECODE=1
@@ -54,8 +58,11 @@ build() {  # build N: the mutated objects and binary in $OUT/N
          else link+=("$obj"); fi ;;
     esac
   done
-  $CXX $CXXFLAGS "${link[@]}" -ldl "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
+  $CXX $CXXFLAGS $LDFLAGS "${link[@]}" $CLI_MANIFEST $LDLIBS "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
     { tail -20 "$dir/build.log"; fail "mutant $n: link failed (harness failure)"; }
+  case "$(basename "$CXX")" in
+    g++|c++) $STRIP "$dir/nift" >>"$dir/build.log" 2>&1 || { tail -20 "$dir/build.log"; fail "mutant $n: strip failed"; } ;;
+  esac
 }
 
 build 0

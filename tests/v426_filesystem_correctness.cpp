@@ -214,6 +214,36 @@ int main(int argc, char** argv) {
           "atomic overwrite failure keeps old bytes");
     filesystem::test_filesystem_reset_faults();
 
+    // Read/stat cached directory descriptors must not observe stale inodes
+    // after rename, replacement or deletion (website generator filesystem contract).
+    const fs::path read_parent = root / "read-stale";
+    const fs::path read_old = root / "read-stale-old";
+    fs::create_directories(read_parent);
+    const fs::path read_file_path = read_parent / "page.txt";
+    check(filesystem::write_direct_file(read_file_path, "old-read", user_mode, false), "read stale fixture old");
+    std::string read_contents;
+    check(read_all(read_file_path, read_contents) && read_contents == "old-read", "read stale fixture read 1");
+    check(read_all(read_file_path, read_contents) && read_contents == "old-read", "read stale fixture read 2");
+    (void)filesystem::dependency_status(read_file_path);
+    check(filesystem::path_exists_native(read_file_path.c_str()), "read stale fixture exists");
+    std::error_code read_rename_ec;
+    fs::rename(read_parent, read_old, read_rename_ec);
+    check(!read_rename_ec, "read stale rename parent");
+    fs::create_directories(read_parent);
+    check(filesystem::write_direct_file(read_file_path, "new-read", user_mode, false), "read stale fixture new");
+    check(read_all(read_file_path, read_contents) && read_contents == "new-read",
+          "read after directory replacement resolves new inode");
+    auto new_status = filesystem::dependency_status(read_file_path);
+    check(new_status.exists && new_status.is_regular, "stat after directory replacement finds new inode");
+    check(read_all(read_old / "page.txt", read_contents) && read_contents == "old-read",
+          "old directory contents remain untouched");
+    fs::remove_all(read_parent);
+    check(!filesystem::path_exists_native(read_file_path.c_str()),
+          "stat after deleted cached directory reports missing");
+    check(!read_all(read_file_path, read_contents),
+          "read after deleted cached directory reports missing");
+    fs::remove_all(read_old, ec);
+
     fs::remove_all(root, ec);
     if (failures) {
         std::cerr << failures << " filesystem correctness checks failed\n";
