@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+env:
+  NIFT_VM: "0"
 jobs:
   callable:
     strategy:
@@ -21,7 +24,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make diffutils mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils python mingw-w64-ucrt-x86_64-gcc
       - name: Build native CLI and actual-instance ownership proof
         if: runner.os != 'Windows'
         run: |

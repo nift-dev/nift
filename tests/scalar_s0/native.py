@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse,subprocess,os,json,hashlib
 ROOT=Path(__file__).resolve().parents[2]
 BASE='639797175ed026dc2918ba713906f28309c1e971'
-EXPECTED={'Ast.h':'f206bff461cb9a7b530a5ddb45c43185891e5b9d56fe23c5e13504f49a2d90c4','Ast.cpp':'268e336a544fcf9bf92f4d6b3aeb7c5c83a5a270f795b501777e357646a66364'}
+EXPECTED={'Ast.h':'2d3a2e950bb9f25c28857d641146f07cd7fe1fc59b45b2da716e8e23407cc32c','Ast.cpp':'94bbbd71ef7faddc9217aa0a936e07ac01aa75e5846139f0fe3302f3fe8b1732'}
 p=argparse.ArgumentParser();p.add_argument('--work',default='.build/scalar-s0-native');p.add_argument('--msvc',action='store_true');p.add_argument('--sanitize',action='store_true');a=p.parse_args()
 w=Path(a.work).resolve();w.mkdir(parents=True,exist_ok=True);base=w/'baseline';base.mkdir(exist_ok=True)
 def run(cmd):

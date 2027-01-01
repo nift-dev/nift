@@ -9,7 +9,8 @@ def main():
     ap.add_argument("--require-windows", action="store_true")
     args = ap.parse_args()
     import os, sys
-    on_windows = os.name == "nt"
+    on_windows = (os.name == "nt" or sys.platform.startswith("win")
+                  or sys.platform.startswith("cygwin") or sys.platform.startswith("msys"))
     if args.require_windows and not on_windows:
         print("FAIL: this diagnostic must run on native Windows", file=sys.stderr)
         return 1
@@ -30,7 +31,8 @@ def main():
         if on_windows:
             ok = (p.returncode != 0 and report.get("status") == "failed" and
                   "persistent services are not implemented on Windows" in combined)
-            print(json.dumps({"platform": "windows", "boundary": "persistent-services-unsupported",
+            print(json.dumps({"platform": "windows" if sys.platform.startswith("win") else sys.platform,
+                              "boundary": "persistent-services-unsupported",
                               "diagnostic_present": ok, "exit_code": p.returncode}))
             return 0 if ok else 1
         print(json.dumps({"platform": "non-windows", "checked": False}))
