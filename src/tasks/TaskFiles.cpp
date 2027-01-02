@@ -132,7 +132,8 @@ std::string static_prefix_of(const std::string& pattern) {
 
 bool match_pattern_with_ancestors(const std::string& pattern, const std::string& path) {
     const auto pat = split_segments(pattern);
-    const auto segments = string_views(split_segments(path));
+    const auto raw_segments = split_segments(path);
+    const auto segments = string_views(raw_segments);
     for (std::size_t end = 1; end <= segments.size(); ++end) {
         if (match_segments_dp(pat, segments, end)) return true;
     }
