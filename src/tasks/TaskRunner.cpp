@@ -8225,8 +8225,8 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
     if (!options.json)
         std::cerr << console::dim("nift: watching " + std::to_string(watched) +
                                   " files; press Ctrl-C to stop") << "\n";
-    bool polling_fallback = watch_fd < 0;
-    bool force_scan = true;
+    [[maybe_unused]] bool polling_fallback = watch_fd < 0;
+    [[maybe_unused]] bool force_scan = true;
     while (!build_cancel::requested()) {
         bool overflow = false;
         bool event_due = true;

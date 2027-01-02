@@ -807,7 +807,7 @@ int run_worker_command(int argc, char** argv) {
                                            std::to_string(jobs_done));
         const std::string env_mode = job.has("envMode") && job["envMode"].is_string()
             ? job["envMode"].string : "inherit";
-        long long task_timeout = 300;
+        [[maybe_unused]] long long task_timeout = 300;
         if (job.has("timeoutSeconds") && job["timeoutSeconds"].is_number() &&
             job["timeoutSeconds"].num > 0)
             task_timeout = static_cast<long long>(job["timeoutSeconds"].num);
