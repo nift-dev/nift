@@ -781,3 +781,12 @@ cycles, rejection of expired lease renewals, and recovery from injected
 checkpoint failures without per-heartbeat retry storms. Randomised differential
 testing passed 20 seeds x 3,000 ops plus two 10,000-op seeds with deterministic
 clock injection. Adversarial guards now total 13.
+
+
+## R25 performance hardening
+
+Coordinator eligibility-group priority heaps avoid O(n log n) rescanning of
+ineligible jobs per poll. Single-positive-pattern input scans avoid redundant
+pattern-map copies, reducing large-input/watch peak memory. Independent
+wall/monotonic clock differential tests pass 20 x 3,000 operations plus 10,000-op
+runs; adversarial guards remain 13/13.

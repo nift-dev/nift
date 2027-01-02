@@ -1233,7 +1233,8 @@ is tracked in `docs/evidence/v4.26-scalability-checklist.md`.
   (POSIX flock/Windows file lock) acquired before recovery/mutation; a second
   coordinator process refuses to start and forced termination releases ownership.
   Lease timestamps are calculated inside the critical section and skip
-  checkpoints on lease/heartbeat mutations; slow durability cannot return an
+  checkpointing under lease/heartbeat mutations (bounded by event-count and
+  monotonic elapsed-time triggers with retry backoff); slow durability cannot return an
   already-expired lease. Coordinator state/journal durability uses sequence
   watermarks, atomic replacement, fail-safe on unrecoverable persistence errors.
 - Watch mode watches the project root itself, declared external input roots
@@ -1277,3 +1278,14 @@ lifetime after persistence; insufficient assignments are durably requeued and
 not acknowledged. Adversarial guards cover sustained heartbeat-only traffic,
 backward/forward clock changes, checkpoint failures/backoff, slow persistence,
 ownership locks, torn-tail recovery and external/root watch paths (13 groups).
+
+
+## R25 final performance hardening
+
+Coordinator pending queues are grouped by complete eligibility profile (project,
+platform, capabilities, named resources, CPU/memory requirements), eliminating
+repeated scans/pop-reinsert of whole ineligible groups during worker polling
+while preserving global priority order. Shared input scanning skips duplicate
+pattern-map copy/cache work for single-positive-pattern tasks, reducing peak
+memory in watch/large-input workloads. Monotonic and wall clocks remain separate
+and independently injectable; checkpoint retry backoff uses monotonic time.

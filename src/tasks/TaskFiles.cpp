@@ -946,10 +946,13 @@ bool collect_inputs(const fs::path& root, const TaskDefinition& task,
         if (!pattern_is_exclusion(ex)) continue;
         append_key_part(exclusion_key, ex);
     }
+    std::size_t positive_patterns = 0;
+    for (const auto& pattern : task.inputs)
+        if (!pattern_is_exclusion(pattern)) ++positive_patterns;
     for (const auto& pattern : task.inputs) {
         if (pattern_is_exclusion(pattern)) continue;
         const std::string body = pattern_body(pattern);
-        if (pattern_cache != nullptr) {
+        if (pattern_cache != nullptr && positive_patterns > 1) {
             std::string key;
             append_key_part(key, root.generic_string());
             append_key_part(key, excluded_cache_root.generic_string());

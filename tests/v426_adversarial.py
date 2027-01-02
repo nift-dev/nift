@@ -532,9 +532,7 @@ def test_coordinator_sustained_heartbeat_monotonic_checkpoint_and_clock_jumps():
         st,j2=call("POST","/v1/projects/p/jobs",{"key":"hb2","task":"t","command":"true","platform":"linux-x86_64"})
         st,r2=call("POST","/v1/workers/w/poll",{"platform":"linux-x86_64"})
         job2=r2.get("job")
-        if not job2:
-            # Expired first job may be reassigned; use it.
-            job2=r2.get("job")
+        check(job2 is not None, f"no job available for checkpoint failure verification: {r2}")
         if job2:
             lease2=job2["lease"]; id2=job2["id"]
             c.checkpoint=checkpoint_fail

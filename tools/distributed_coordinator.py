@@ -182,14 +182,24 @@ class Coordinator:
                 float(record.get("submitted", 0)),
                 str(record.get("id", "")))
 
+    @staticmethod
+    def _job_group_key(record: dict) -> tuple:
+        named = record.get("namedResources", {}) or {}
+        return (str(record.get("project", "")),
+                str(record.get("platform", "") or ""),
+                tuple(sorted(str(c) for c in (record.get("capabilities", []) or []))),
+                tuple(sorted((str(k), int(v)) for k, v in named.items())),
+                max(1, int(record.get("minCpus", 1))),
+                float(record.get("minMemoryMb", 0.0) or 0.0))
+
     def _enqueue_pending(self, job_id: str) -> None:
         record = self.jobs.get(job_id)
         if not record or record.get("status") != "pending":
             self.pending_jobs.discard(job_id)
             return
         self.pending_jobs.add(job_id)
-        platform = str(record.get("platform", "") or "")
-        heapq.heappush(self.pending_heaps.setdefault(platform, []),
+        group = self._job_group_key(record)
+        heapq.heappush(self.pending_heaps.setdefault(group, []),
                        (*self._job_sort_key(record), job_id))
 
     def _rebuild_indexes(self) -> None:
@@ -668,51 +678,64 @@ class Coordinator:
 
     def lease_next(self, worker: dict, worker_id: str, worker_platform: str,
                    token: str | None, now: float) -> dict | None:
-        keys = [worker_platform]
-        if worker_platform:
-            keys.append("")
-        else:
-            keys = [""]
+        try:
+            worker_cpus = int(worker.get("cpus", 0) or 0)
+            worker_memory = float(worker.get("memoryMb", 0.0) or 0.0)
+        except Exception:
+            return None
+        worker_caps = set(worker.get("capabilities", []) or [])
+        worker_named = worker.get("named", {}) or {}
         candidates = []
-        held: list[tuple[str, tuple]] = []
-        for key in keys:
-            heap = self.pending_heaps.get(key)
-            if not heap:
+        for group, heap in list(self.pending_heaps.items()):
+            project, platform, caps, named_req, min_cpus, min_memory = group
+            if platform and platform != worker_platform:
+                continue
+            if not self.project_allowed(token, "worker", project):
+                continue
+            if min_cpus > worker_cpus or (min_memory > 0 and
+               (worker_memory <= 0 or min_memory > worker_memory)):
+                continue
+            if any(cap not in worker_caps for cap in caps):
+                continue
+            named_ok = True
+            for name, amount in named_req:
+                try:
+                    if amount > int(worker_named.get(name, 0)):
+                        named_ok = False
+                        break
+                except Exception:
+                    named_ok = False
+                    break
+            if not named_ok:
                 continue
             while heap:
                 entry = heap[0]
                 job_id = entry[-1]
                 record = self.jobs.get(job_id)
                 if (not record or record.get("status") != "pending" or
-                        str(record.get("platform", "") or "") != key):
+                        self._job_group_key(record) != group):
                     heapq.heappop(heap)
                     continue
-                if not self.eligible(record, worker, worker_platform, token):
-                    held.append((key, heapq.heappop(heap)))
-                    continue
-                candidates.append((entry, key))
+                candidates.append((entry, group))
                 break
+            if not heap:
+                self.pending_heaps.pop(group, None)
         if not candidates:
-            for key, entry in held:
-                heapq.heappush(self.pending_heaps.setdefault(key, []), entry)
             return None
         candidates.sort(key=lambda item: item[0])
-        entry, key = candidates[0]
+        entry, group = candidates[0]
         job_id = entry[-1]
-        heap = self.pending_heaps.get(key, [])
-        # The chosen candidate is the current top of its heap because all
-        # ineligible entries were temporarily popped into `held`.
+        heap = self.pending_heaps.get(group, [])
         if heap and heap[0] == entry:
             heapq.heappop(heap)
         else:
-            # Defensive fallback if a concurrent mutation reordered the heap.
             try:
                 heap.remove(entry)
                 heapq.heapify(heap)
             except ValueError:
                 pass
-        for held_key, held_entry in held:
-            heapq.heappush(self.pending_heaps.setdefault(held_key, []), held_entry)
+        if not heap:
+            self.pending_heaps.pop(group, None)
         record = self.jobs.get(job_id)
         if not record:
             return None
@@ -724,11 +747,8 @@ class Coordinator:
         try:
             self.commit_jobs({job_id: updated})
         except Exception:
-            heapq.heappush(self.pending_heaps.setdefault(key, []), entry)
+            heapq.heappush(self.pending_heaps.setdefault(group, []), entry)
             raise
-        # Slow durable writes must not produce an already-expired/insufficient
-        # lease response. Requeue durably and return no assignment instead of
-        # looping renewals indefinitely.
         required_remaining = min(1.0, self.lease_seconds * 0.5)
         if updated["lease_expires"] - self.now() <= max(0.001, required_remaining):
             requeued = dict(updated)
