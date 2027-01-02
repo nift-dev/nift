@@ -10,7 +10,9 @@ set -u -o pipefail
 objects=${TLS_OBJECTS:?the Makefile passes the CLI objects}
 CPPFLAGS=${TLS_CPPFLAGS:?the Makefile passes CPPFLAGS}
 CXX=${CXX:-g++}
-CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pedantic -pthread"
+CXXFLAGS=${TLS_CXXFLAGS:--std=c++17 -O2 -Wall -Wextra -pedantic -pthread}
+LDFLAGS=${TLS_LDFLAGS:-}
+STRIP=${TLS_STRIP:-strip}
 OUT=.build/tls-mutants
 TU=src/rt/handles/table.cpp
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -29,8 +31,12 @@ build() {
       *) link+=("$obj") ;;
     esac
   done
-  $CXX $CXXFLAGS "${link[@]}" -ldl "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
+  $CXX $CXXFLAGS $LDFLAGS "${link[@]}" -ldl "${libs[@]}" -o "$dir/nift" >>"$dir/build.log" 2>&1 ||
     { tail -20 "$dir/build.log"; fail "mutant $n: link failed (harness failure)"; }
+  if [ "$(basename "$CXX")" = "g++" ] || [ "$(basename "$CXX")" = "c++" ]; then
+    "$STRIP" "$dir/nift" >>"$dir/build.log" 2>&1 ||
+      { tail -20 "$dir/build.log"; fail "mutant $n: strip failed (harness failure)"; }
+  fi
 }
 build 0
 cmp -s "$OUT/0/table.o" "${TU%.cpp}.o" || fail "the control object differs from production's (rebuild nift first)"

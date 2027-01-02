@@ -472,7 +472,8 @@ test-runtime2-tls-destructors: $(TARGET) $(THREAD_OWNED_UNIT)
 	python3 -B tests/runtime2/tls_destructors.py --nift "$(CURDIR)/$(TARGET)" --objects $(filter %.o,$(CLI_OBJECTS))
 	ASAN_OPTIONS=detect_leaks=1 "$(THREAD_OWNED_UNIT)"
 test-runtime2-tls-mutants: $(TARGET) $(LIBFFI_A)
-	TLS_OBJECTS="$(CLI_OBJECTS) $(LIBFFI_A)" TLS_CPPFLAGS="$(PRODUCTION_GUARD) $(CPPFLAGS)" CXX="$(CXX)" \
+	TLS_OBJECTS="$(CLI_OBJECTS) $(LIBFFI_A)" TLS_CPPFLAGS="$(PRODUCTION_GUARD) $(CPPFLAGS)" \
+		TLS_CXXFLAGS="$(CXXFLAGS)" TLS_LDFLAGS="$(LDFLAGS)" TLS_STRIP="$(STRIP)" CXX="$(CXX)" \
 		bash tests/runtime2/tls_mutants.sh
 test-runtime2-tls-destructors: test-runtime2-tls-mutants
 test-rt-memory-c1: test-runtime2-tls-destructors
