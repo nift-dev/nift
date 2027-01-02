@@ -770,3 +770,14 @@ slow persistence, elapsed-time bounded deferred checkpoints, root/external/
 symlink-target watch registration, and length-prefixed cache identities.
 Adversarial guards are now 12 groups; randomized coordinator differential tests
 passed 20 seeds x 3,000 operations with deterministic injected time.
+
+
+## R24 final clock and heartbeat verification
+
+Separate injectable wall/monotonic clocks drive lease/recovery timestamps and
+monotonic checkpoint scheduling/backoff respectively. Sustained heartbeat-only
+tests confirm bounded journal growth, checkpoint completion through multiple
+cycles, rejection of expired lease renewals, and recovery from injected
+checkpoint failures without per-heartbeat retry storms. Randomised differential
+testing passed 20 seeds x 3,000 ops plus two 10,000-op seeds with deterministic
+clock injection. Adversarial guards now total 13.

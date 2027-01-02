@@ -1263,3 +1263,17 @@ traffic. Watch registers the project root, external input roots (including
 nearest existing ancestors for missing paths), and symlink target directories,
 so external/root-level/new-directory changes do not require unrelated in-tree
 events. All invocation cache identities use length-prefixed components.
+
+
+## R24 monotonic checkpoint and sustained heartbeat hardening
+
+Coordinator uses separate injectable wall and monotonic clocks: lease timestamps
+and persisted recovery remain wall-clock based; checkpoint intervals and retry
+backoff use monotonic elapsed time so wall-clock jumps cannot defer or storm
+checkpoints. Checkpoints are bounded by event count and monotonic interval even
+under heartbeat-only traffic, and failed checkpoints apply bounded exponential
+backoff. Successful heartbeat/lease responses verify sufficient remaining lease
+lifetime after persistence; insufficient assignments are durably requeued and
+not acknowledged. Adversarial guards cover sustained heartbeat-only traffic,
+backward/forward clock changes, checkpoint failures/backoff, slow persistence,
+ownership locks, torn-tail recovery and external/root watch paths (13 groups).

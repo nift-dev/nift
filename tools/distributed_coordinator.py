@@ -68,7 +68,7 @@ class Coordinator:
     def __init__(self, root: Path, tokens: dict[str, list[tuple[str, tuple[str, ...]]]],
                  lease_seconds: float = 60.0, max_artifact_bytes: int = 256 * 1024 * 1024,
                  checkpoint_events: int = 10000, checkpoint_interval_seconds: float = 300.0,
-                 clock=None):
+                 clock=None, monotonic_clock=None):
         self.root = root
         self.tokens = tokens
         self.lease_seconds = lease_seconds
@@ -76,7 +76,10 @@ class Coordinator:
         self.checkpoint_events = max(1, int(checkpoint_events))
         self.checkpoint_interval_seconds = max(0.0, float(checkpoint_interval_seconds))
         self.clock = clock if clock is not None else time.time
-        self._last_checkpoint_time = self.now()
+        self.monotonic_clock = monotonic_clock if monotonic_clock is not None else time.monotonic
+        self._last_checkpoint_monotonic = self.monotonic()
+        self._checkpoint_failures = 0
+        self._checkpoint_retry_not_before = 0.0
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
         self.jobs_by_key: dict[tuple[str, str, str], str] = {}
@@ -168,6 +171,9 @@ class Coordinator:
 
     def now(self) -> float:
         return float(self.clock())
+
+    def monotonic(self) -> float:
+        return float(self.monotonic_clock())
 
     @staticmethod
     def _job_sort_key(record: dict) -> tuple:
@@ -448,17 +454,26 @@ class Coordinator:
 
     def _maybe_checkpoint(self) -> None:
         if self._journal_records <= 0:
-            self._last_checkpoint_time = self.now()
+            self._last_checkpoint_monotonic = self.monotonic()
+            return
+        now_mono = self.monotonic()
+        if now_mono < self._checkpoint_retry_not_before:
             return
         due_events = self._journal_records >= self.checkpoint_events
         due_time = (self.checkpoint_interval_seconds > 0 and
-                    self.now() - self._last_checkpoint_time >= self.checkpoint_interval_seconds)
+                    max(0.0, now_mono - self._last_checkpoint_monotonic) >=
+                    self.checkpoint_interval_seconds)
         if not due_events and not due_time:
             return
         try:
             self.checkpoint()
-            self._last_checkpoint_time = self.now()
+            self._last_checkpoint_monotonic = self.monotonic()
+            self._checkpoint_failures = 0
+            self._checkpoint_retry_not_before = 0.0
         except CoordinatorPersistenceError as exc:
+            self._checkpoint_failures += 1
+            backoff = min(60.0, 2.0 * (2 ** min(self._checkpoint_failures - 1, 5)))
+            self._checkpoint_retry_not_before = self.monotonic() + backoff
             sys.stderr.write(f"coordinator checkpoint failed (journal retained): {exc}\n")
 
     def checkpoint(self) -> None:

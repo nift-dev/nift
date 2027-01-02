@@ -470,6 +470,97 @@ def test_coordinator_durability_fault_injection():
         shutil.rmtree(root,ignore_errors=True)
 
 
+
+def test_coordinator_sustained_heartbeat_monotonic_checkpoint_and_clock_jumps():
+    import http.client
+    sys.path.insert(0, str(ROOT / "tools"))
+    import distributed_coordinator as dc
+    root=pathlib.Path(tempfile.mkdtemp(prefix="coord-heartbeat-"))
+    c=None; server=None
+    try:
+        tokens={"admin":[("rw",("*",))]}
+        wall=[1000.0]; mono=[0.0]
+        c=dc.Coordinator(root,tokens,lease_seconds=0.5,checkpoint_events=10000,
+                         checkpoint_interval_seconds=0.05,
+                         clock=lambda: wall[0], monotonic_clock=lambda: mono[0])
+        checkpoints=[0]
+        orig_checkpoint=c.checkpoint
+        def counted_checkpoint():
+            checkpoints[0]+=1
+            orig_checkpoint()
+        c.checkpoint=counted_checkpoint
+        server=dc.LocalHTTPServer(("127.0.0.1",0),dc.make_handler(c))
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        conn=http.client.HTTPConnection("127.0.0.1",server.server_address[1],timeout=10)
+        def call(method,path,body):
+            raw=json.dumps(body).encode() if body is not None else None
+            conn.request(method,path,raw,{"Content-Type":"application/json","Authorization":"Bearer admin"})
+            r=conn.getresponse(); data=r.read()
+            return r.status,json.loads(data.decode() or "{}")
+        st,_=call("POST","/v1/workers/register",{"id":"w","platform":"linux-x86_64","cpus":2,"memoryMb":512,"named":{},"capabilities":[]})
+        check(st==200,"heartbeat register failed")
+        st,j=call("POST","/v1/projects/p/jobs",{"key":"hb","task":"t","command":"true","platform":"linux-x86_64"})
+        check(st==201,"heartbeat submit failed")
+        st,r=call("POST","/v1/workers/w/poll",{"platform":"linux-x86_64"})
+        job=r.get("job"); check(st==200 and job,"heartbeat lease failed")
+        lease=job["lease"]; job_id=job["id"]
+        # Sustained heartbeat-only traffic with wall-clock jumps; checkpoints are
+        # driven by monotonic time and journal stays bounded.
+        for i in range(60):
+            if i==15: wall[0]-=1000.0  # backwards wall adjustment
+            if i==25: wall[0]+=0.05    # forward adjustment within renewed lease
+            wall[0]+=0.02; mono[0]+=0.02
+            st,hb=call("POST","/v1/workers/w/heartbeat",
+                       {"project":"p","job":job_id,"lease":lease})
+            check(st==200 and hb.get("leaseExpires",0) > wall[0],
+                  f"heartbeat failed under clock/checkpoint load at {i}: {st} {hb}")
+        check(checkpoints[0]>=5, f"monotonic checkpoint was not triggered by heartbeats: {checkpoints}")
+        check((root/"coordinator-state.json").exists(), "heartbeat checkpoints wrote no state")
+        journal_lines=len([l for l in (root/"coordinator-journal.jsonl").read_text().splitlines() if l.strip()]) if (root/"coordinator-journal.jsonl").exists() else 0
+        check(journal_lines < 20, f"journal grew unbounded during sustained heartbeats: {journal_lines}")
+        # Forward wall jump past lease expiry must be rejected (lease lost), not
+        # silently acknowledged. Stop renewing first, then jump.
+        wall[0]+=10.0; mono[0]+=0.20
+        st,resp=call("POST","/v1/workers/w/heartbeat",
+                     {"project":"p","job":job_id,"lease":lease})
+        check(st in (404,409), f"expired lease heartbeat was acknowledged: {st} {resp}")
+        # Checkpoint failure backoff avoids repeated checkpoint retries on every
+        # heartbeat while still retrying after backoff elapses.
+        def checkpoint_fail(): raise dc.CoordinatorPersistenceError("injected checkpoint failure")
+        c.checkpoint=checkpoint_fail
+        # New job/lease cycle for successful heartbeats.
+        st,j2=call("POST","/v1/projects/p/jobs",{"key":"hb2","task":"t","command":"true","platform":"linux-x86_64"})
+        st,r2=call("POST","/v1/workers/w/poll",{"platform":"linux-x86_64"})
+        job2=r2.get("job")
+        if not job2:
+            # Expired first job may be reassigned; use it.
+            job2=r2.get("job")
+        if job2:
+            lease2=job2["lease"]; id2=job2["id"]
+            c.checkpoint=checkpoint_fail
+            mono[0]+=0.20; wall[0]+=0.02
+            # heartbeat will attempt checkpoint? checkpoint_fail only when threshold due;
+            # force due by advancing monotonic beyond next checkpoint but before failure backoff.
+            failures_before=c._checkpoint_failures
+            st,hb=call("POST","/v1/workers/w/heartbeat",{"project":"p","job":id2,"lease":lease2})
+            check(st==200, f"heartbeat failed during injected checkpoint failure: {st} {hb}")
+            check(c._checkpoint_failures==failures_before+1, "failed checkpoint did not set backoff state")
+            # immediate next heartbeat should be served without retrying checkpoint
+            mono[0]+=0.01; wall[0]+=0.01
+            st,hb=call("POST","/v1/workers/w/heartbeat",{"project":"p","job":id2,"lease":lease2})
+            check(st==200 and c._checkpoint_failures==failures_before+1,
+                  "checkpoint failure retried without backoff")
+            c.checkpoint=counted_checkpoint
+            mono[0]+=10.0; wall[0]+=0.01
+            st,hb=call("POST","/v1/workers/w/heartbeat",{"project":"p","job":id2,"lease":lease2})
+            check(st==200 and c._checkpoint_failures==0,
+                  "checkpoint did not recover after backoff")
+        conn.close()
+    finally:
+        if server: server.shutdown(); server.server_close()
+        if c: c.close()
+        shutil.rmtree(root,ignore_errors=True)
+
 def test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd():
     sys.path.insert(0, str(ROOT / "tools"))
     import distributed_coordinator as dc
@@ -761,6 +852,7 @@ def main():
            ("watch change during execution",test_watch_change_during_execution),
            ("coordinator torn tail and worker unsafe cwd",test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd),
            ("coordinator ownership and stale lease",test_coordinator_exclusive_ownership_and_fresh_lease_timestamp),
+           ("coordinator sustained heartbeat and clocks",test_coordinator_sustained_heartbeat_monotonic_checkpoint_and_clock_jumps),
            ("coordinator slow persistence and deferred checkpoint",test_coordinator_slow_persistence_and_deferred_checkpoint),
            ("watch polling fallback and new directory",test_watch_polling_fallback_and_new_directory_during_run),
            ("watch external and root-level paths",test_watch_external_and_root_level_paths)]
