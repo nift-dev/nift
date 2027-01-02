@@ -578,6 +578,410 @@ def test_cache_fault_injection_and_global_accounting():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _load_coordinator_module():
+    import importlib.util
+    path = pathlib.Path(__file__).resolve().parents[1] / "tools" / "distributed_coordinator.py"
+    spec = importlib.util.spec_from_file_location("distributed_coordinator_scalability", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _coord_record(job_id, **overrides):
+    record = {
+        "id": job_id, "project": "p", "key": job_id, "task": "t", "command": "true",
+        "cwd": "", "platform": "linux-x86_64", "env": {}, "envMode": "inherit",
+        "outputs": [], "minCpus": 1, "minMemoryMb": 0.0, "namedResources": {},
+        "capabilities": [], "priority": 0, "criticalPath": 0, "maxAttempts": 3,
+        "sourceRevision": "", "sourceArtifact": "", "sourceSize": 0,
+        "timeoutSeconds": 300, "status": "pending", "worker": None, "lease": None,
+        "lease_expires": 0, "attempts": 0, "submitted": 0.0, "finished": None,
+        "exitCode": None, "stdout": "", "stderr": "", "resultOutputs": [], "error": "",
+    }
+    record.update(overrides)
+    return record
+
+
+def _coord_worker(worker_id, token_hash, **overrides):
+    worker = {
+        "id": worker_id, "platform": "p1", "cpus": 4, "memoryMb": 512,
+        "named": {}, "capabilities": [], "heartbeat": 0,
+        "token_hash": token_hash, "namespaces": ["*"], "registered": 0.0,
+    }
+    worker.update(overrides)
+    return worker
+
+
+def _record_matches_worker(record, worker, worker_platform, token, coord):
+    if not coord.project_allowed(token, "worker", record["project"]):
+        return False
+    platform = str(record.get("platform", "") or "")
+    if platform and platform != worker_platform:
+        return False
+    if max(1, int(record.get("minCpus", 1))) > int(worker.get("cpus", 0) or 0):
+        return False
+    need_mem = float(record.get("minMemoryMb", 0.0) or 0.0)
+    have_mem = float(worker.get("memoryMb", 0.0) or 0.0)
+    if need_mem > 0 and (have_mem <= 0 or need_mem > have_mem):
+        return False
+    caps = set(worker.get("capabilities", []) or [])
+    if any(cap not in caps for cap in (record.get("capabilities", []) or [])):
+        return False
+    named = worker.get("named", {}) or {}
+    for name, amount in (record.get("namedResources", {}) or {}).items():
+        if int(amount) > int(named.get(name, 0)):
+            return False
+    return True
+
+
+def test_heterogeneous_coordinator_ordering_and_constraints():
+    import shutil as _shutil
+    import tempfile as _tempfile
+    dc = _load_coordinator_module()
+    root = pathlib.Path(_tempfile.mkdtemp(prefix="nift-coord-het-"))
+    coord = None
+    try:
+        tokens = {"allowed": [("worker", ("projallowed",))],
+                  "denied": [("worker", ("projdenied",))]}
+        coord = dc.Coordinator(root, tokens, lease_seconds=100.0,
+                               checkpoint_events=100000, checkpoint_interval_seconds=0)
+        records = {}
+        for i in range(120):
+            record = _coord_record(
+                f"j{i:04d}", project=("projallowed" if i % 2 == 0 else "projdenied"),
+                platform=("p1" if i % 3 else "p2"),
+                capabilities=(["gpu"] if i % 5 == 0 else []),
+                namedResources=({"slot": 1 + (i % 2)} if i % 3 == 0 else {}),
+                minCpus=1 + (i % 4), minMemoryMb=float((i % 3) * 128),
+                priority=i % 5, criticalPath=i % 3, submitted=float(i))
+            records[record["id"]] = record
+            coord.commit_new_job(record["id"], record)
+        workers = {
+            "w1": (_coord_worker("w1", coord.token_hash("allowed"), capabilities=["gpu"],
+                                 named={"slot": 2}, cpus=4, memoryMb=512), "allowed"),
+            "w2": (_coord_worker("w2", coord.token_hash("allowed"), cpus=1, memoryMb=0), "allowed"),
+            "w3": (_coord_worker("w3", coord.token_hash("denied"), capabilities=["gpu"],
+                                 named={"slot": 2}, platform="p2"), "denied"),
+            "w4": (_coord_worker("w4", coord.token_hash("allowed"), capabilities=["gpu"],
+                                 named={"slot": 2}, platform="p2"), "allowed"),
+            "w5": (_coord_worker("w5", coord.token_hash("denied"), capabilities=["gpu"],
+                                 named={"slot": 2}, platform="p1"), "denied"),
+        }
+        leased = set()
+        for wid, (worker, token) in workers.items():
+            platform = worker["platform"]
+            for _ in range(len(records) + 5):
+                expected = None
+                for record in records.values():
+                    if record["status"] != "pending":
+                        continue
+                    if not _record_matches_worker(record, worker, platform, token, coord):
+                        continue
+                    if expected is None or coord._job_sort_key(record) < coord._job_sort_key(expected):
+                        expected = record
+                got = coord.lease_next(worker, wid, platform, token, 5000.0)
+                if expected is None:
+                    check(got is None, f"leased ineligible job for {wid}: {got and got['id']}")
+                    break
+                check(got is not None and got["id"] == expected["id"],
+                      f"heterogeneous ordering mismatch for {wid}: expected "
+                      f"{expected['id']} got {got and got['id']}")
+                check(got["id"] not in leased, f"duplicate lease for {got['id']}")
+                leased.add(got["id"])
+                records[got["id"]] = got
+                check(_record_matches_worker(got, worker, platform, token, coord),
+                      f"worker {wid} leased an ineligible job")
+        check(leased == set(records), f"some heterogeneous jobs were never leased: "
+              f"{sorted(set(records) - leased)[:5]}")
+        check(not coord.pending_jobs, f"pending index retained leased jobs: {coord.pending_jobs}")
+        check(not coord.pending_heaps, "empty pending heaps were retained")
+        check(not coord._pending_entries, "pending entry cache retained leased jobs")
+        # A feasible group recreated after its heap became empty must be visible
+        # to a worker whose feasibility cache was built while it was absent.
+        fresh_worker = _coord_worker("w4", coord.token_hash("allowed"), cpus=1, memoryMb=0)
+        check(coord.lease_next(fresh_worker, "w4", "p1", "allowed", 5001.0) is None,
+              "unexpected lease with empty pending set")
+        recreated = _coord_record("jnew", project="projallowed", platform="p1",
+                                  submitted=9999.0)
+        coord.commit_new_job("jnew", recreated)
+        got = coord.lease_next(fresh_worker, "w4", "p1", "allowed", 5002.0)
+        check(got is not None and got["id"] == "jnew",
+              "recreated eligibility group was not visible after feasible-cache build")
+    finally:
+        if coord: coord.close()
+        _shutil.rmtree(root, ignore_errors=True)
+
+
+def test_coordinator_concurrent_polling_and_slow_consumer():
+    import http.client
+    import shutil as _shutil
+    import socket
+    import tempfile as _tempfile
+    import threading
+    dc = _load_coordinator_module()
+    root = pathlib.Path(_tempfile.mkdtemp(prefix="nift-coord-concurrent-"))
+    coord = None
+    server = None
+    try:
+        tokens = {"admin": [("rw", ("*",))]}
+        coord = dc.Coordinator(root, tokens, lease_seconds=300.0,
+                               checkpoint_events=1000000, checkpoint_interval_seconds=0)
+        for i in range(60):
+            record = _coord_record(f"{i + 1:032x}", project="p", key=f"job{i}",
+                                   platform="p1", namedResources={"slot": 1},
+                                   capabilities=["gpu"], priority=i % 5,
+                                   submitted=float(i))
+            coord.commit_new_job(record["id"], record)
+        huge_id = f"{1000:032x}"
+        small_id = f"{1001:032x}"
+        coord.jobs[huge_id] = _coord_record(huge_id, project="p", status="done",
+                                            stdout="x" * (6 * 1024 * 1024))
+        coord.jobs[small_id] = _coord_record(small_id, project="p", status="done",
+                                            stdout="small")
+        server = dc.LocalHTTPServer(("127.0.0.1", 0), dc.make_handler(coord))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        class Client:
+            def __init__(self):
+                self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            def req(self, method, path, body=None):
+                raw = json.dumps(body).encode() if body is not None else None
+                self.conn.request(method, path, raw,
+                                  {"Content-Type": "application/json",
+                                   "Authorization": "Bearer admin"})
+                response = self.conn.getresponse()
+                return response.status, json.loads(response.read().decode() or "{}")
+            def close(self):
+                self.conn.close()
+        c0 = Client()
+        for worker_name in ("w0", "w1", "w2", "w3"):
+            st, _ = c0.req("POST", "/v1/workers/register",
+                           {"id": worker_name, "platform": "p1", "cpus": 4,
+                            "memoryMb": 1024, "named": {"slot": 2},
+                            "capabilities": ["gpu"]})
+            check(st == 200, "worker registration failed in concurrent test")
+        c0.close()
+        leased = []
+        errors = []
+        lock = threading.Lock()
+        barrier = threading.Barrier(4)
+        def poll_worker(index):
+            client = Client()
+            try:
+                barrier.wait()
+                for _ in range(30):
+                    st, response = client.req("POST", f"/v1/workers/w{index}/poll",
+                                              {"platform": "p1"})
+                    if st != 200:
+                        with lock: errors.append((st, response))
+                        return
+                    job = response.get("job")
+                    if job:
+                        with lock: leased.append(job)
+            except Exception as exc:
+                with lock: errors.append(str(exc))
+            finally:
+                client.close()
+        threads = [threading.Thread(target=poll_worker, args=(i,)) for i in range(4)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        check(not errors, f"concurrent poll errors: {errors[:3]}")
+        ids = [job["id"] for job in leased]
+        check(len(ids) == 60 and len(set(ids)) == 60,
+              f"concurrent polling did not lease each job exactly once: "
+              f"count={len(ids)} unique={len(set(ids))}")
+        # Slow HTTP consumer on a multi-megabyte response must not block
+        # unrelated coordinator requests.
+        slow = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        except OSError:
+            pass
+        slow.connect(("127.0.0.1", port))
+        slow.sendall((f"GET /v1/projects/p/jobs/{huge_id} HTTP/1.1\r\n"
+                      f"Host: 127.0.0.1:{port}\r\nAuthorization: Bearer admin\r\n"
+                      "Connection: close\r\n\r\n").encode())
+        time.sleep(0.25)
+        fast = Client()
+        t0 = time.perf_counter()
+        st, record = fast.req("GET", f"/v1/projects/p/jobs/{small_id}")
+        elapsed = time.perf_counter() - t0
+        fast.close()
+        slow.close()
+        check(st == 200 and record.get("id") == small_id,
+              f"fast request during slow consumer failed: {st} {record}")
+        check(elapsed < 1.5, f"slow HTTP consumer blocked unrelated request "
+              f"for {elapsed:.3f}s")
+    finally:
+        if server:
+            server.shutdown()
+            server.server_close()
+        if coord:
+            coord.close()
+        _shutil.rmtree(root, ignore_errors=True)
+
+
+def test_coordinator_checkpoint_outside_lock_and_journal_retention():
+    import http.client
+    import shutil as _shutil
+    import tempfile as _tempfile
+    import threading
+    dc = _load_coordinator_module()
+    root = pathlib.Path(_tempfile.mkdtemp(prefix="nift-coord-deferred-"))
+    coord = None
+    server = None
+    try:
+        tokens = {"admin": [("rw", ("*",))]}
+        coord = dc.Coordinator(root, tokens, lease_seconds=300.0,
+                               checkpoint_events=1, checkpoint_interval_seconds=0)
+        original_snapshot = coord._write_snapshot
+        started = threading.Event()
+        def slow_snapshot(jobs=None, workers=None, seq=None):
+            started.set()
+            time.sleep(0.35)
+            return original_snapshot(jobs, workers, seq)
+        coord._write_snapshot = slow_snapshot
+        server = dc.LocalHTTPServer(("127.0.0.1", 0), dc.make_handler(coord))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        def request(client, method, path, body=None):
+            raw = json.dumps(body).encode() if body is not None else None
+            client.request(method, path, raw,
+                           {"Content-Type": "application/json",
+                            "Authorization": "Bearer admin"})
+            response = client.getresponse()
+            return response.status, json.loads(response.read().decode() or "{}")
+        first_client = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        trigger_result = []
+        def trigger():
+            try:
+                trigger_result.append(request(first_client, "POST", "/v1/projects/p/jobs",
+                                              {"key": "first", "task": "t",
+                                               "command": "true", "platform": "p1"}))
+            except Exception as exc:
+                trigger_result.append(str(exc))
+        trigger_thread = threading.Thread(target=trigger)
+        trigger_thread.start()
+        check(started.wait(5.0), "deferred checkpoint did not start")
+        # While the checkpoint snapshot is being written outside the lock, an
+        # unrelated read and a new durable commit must make progress.
+        concurrent = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        t0 = time.perf_counter()
+        st_read, listing = request(concurrent, "GET", "/v1/workers")
+        read_elapsed = time.perf_counter() - t0
+        check(st_read == 200 and read_elapsed < 0.2,
+              f"checkpoint serialization blocked unrelated read for {read_elapsed:.3f}s")
+        t0 = time.perf_counter()
+        st_second, second_record = request(concurrent, "POST", "/v1/projects/p/jobs",
+                                           {"key": "second", "task": "t",
+                                            "command": "true", "platform": "p1"})
+        submit_elapsed = time.perf_counter() - t0
+        check(st_second == 201 and submit_elapsed < 0.2,
+              f"checkpoint serialization blocked concurrent commit for {submit_elapsed:.3f}s")
+        trigger_thread.join(timeout=10)
+        check(trigger_result and trigger_result[0][0] == 201,
+              f"triggering submission failed: {trigger_result}")
+        first_id = trigger_result[0][1]["id"]
+        second_id = second_record["id"]
+        concurrent.close()
+        first_client.close()
+        server.shutdown(); server.server_close(); server = None
+        coord.close(); coord = None
+        reloaded = dc.Coordinator(root, tokens, lease_seconds=300.0,
+                                  checkpoint_events=100000, checkpoint_interval_seconds=0)
+        try:
+            check(first_id in reloaded.jobs and second_id in reloaded.jobs,
+                  "compaction lost a job committed while the snapshot was being written")
+            check(reloaded.jobs[first_id]["key"] == "first" and
+                  reloaded.jobs[second_id]["key"] == "second",
+                  "recovered jobs after concurrent checkpoint have wrong identity")
+            check(reloaded._journal_seq >= 2, "journal sequence did not retain concurrent commit")
+        finally:
+            reloaded.close()
+    finally:
+        if server:
+            server.shutdown(); server.server_close()
+        if coord:
+            coord.close()
+        _shutil.rmtree(root, ignore_errors=True)
+
+
+def test_sustained_heartbeats_multi_worker_checkpoint_cycles():
+    import http.client
+    import shutil as _shutil
+    import tempfile as _tempfile
+    import threading
+    dc = _load_coordinator_module()
+    root = pathlib.Path(_tempfile.mkdtemp(prefix="nift-coord-heartbeats-"))
+    coord = None
+    server = None
+    try:
+        tokens = {"admin": [("rw", ("*",))]}
+        wall = [1000.0]; mono = [0.0]
+        coord = dc.Coordinator(root, tokens, lease_seconds=2.0,
+                               checkpoint_events=50, checkpoint_interval_seconds=0,
+                               clock=lambda: wall[0], monotonic_clock=lambda: mono[0])
+        checkpoints = [0]
+        original_checkpoint = coord.checkpoint
+        def counted_checkpoint():
+            checkpoints[0] += 1
+            original_checkpoint()
+        coord.checkpoint = counted_checkpoint
+        server = dc.LocalHTTPServer(("127.0.0.1", 0), dc.make_handler(coord))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        def call(method, path, body=None):
+            raw = json.dumps(body).encode() if body is not None else None
+            conn.request(method, path, raw,
+                         {"Content-Type": "application/json",
+                          "Authorization": "Bearer admin"})
+            response = conn.getresponse()
+            return response.status, json.loads(response.read().decode() or "{}")
+        workers = []
+        for i in range(10):
+            wid = f"w{i}"
+            st, _ = call("POST", "/v1/workers/register",
+                         {"id": wid, "platform": "p1", "cpus": 2, "memoryMb": 512,
+                          "named": {}, "capabilities": []})
+            check(st == 200, "multi-worker registration failed")
+            st, job = call("POST", "/v1/projects/p/jobs",
+                           {"key": f"hb{i}", "task": "t", "command": "true",
+                            "platform": "p1"})
+            check(st == 201, "multi-worker job submit failed")
+            st, polled = call("POST", f"/v1/workers/{wid}/poll", {"platform": "p1"})
+            assignment = polled.get("job")
+            check(st == 200 and assignment, "multi-worker lease failed")
+            workers.append((wid, "p", assignment["id"], assignment["lease"]))
+        failures = []
+        for cycle in range(12):
+            for wid, project, job_id, lease in workers:
+                mono[0] += 0.02; wall[0] += 0.02
+                st, response = call("POST", f"/v1/workers/{wid}/heartbeat",
+                                    {"project": project, "job": job_id, "lease": lease})
+                if st != 200:
+                    failures.append((st, response))
+        check(not failures, f"sustained heartbeat failed: {failures[:3]}")
+        check(checkpoints[0] >= 2,
+              f"sustained heartbeat did not complete checkpoint cycles: {checkpoints[0]}")
+        journal = root / "coordinator-journal.jsonl"
+        journal_bytes = journal.stat().st_size if journal.exists() else 0
+        check(journal_bytes < 200000,
+              f"sustained heartbeat journal grew without bound: {journal_bytes} bytes")
+        for wid, project, job_id, lease in workers:
+            st, record = call("GET", f"/v1/projects/{project}/jobs/{job_id}")
+            check(st == 200 and record.get("status") == "running" and
+                  record.get("lease") == lease and record.get("worker") == wid,
+                  f"unexpected lease expiry during sustained heartbeats: {st} {record}")
+        conn.close()
+    finally:
+        if server:
+            server.shutdown(); server.server_close()
+        if coord:
+            coord.close()
+        _shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     tests = [
         ("scheduler resource reconsideration bounds", test_scheduler_resource_reconsideration_bounds),
@@ -586,6 +990,10 @@ def main():
         ("incremental pruning against historical cache", test_incremental_pruning_against_historical_cache),
         ("cache namespace isolation", test_cache_namespace_isolation),
         ("cache fault injection and global accounting", test_cache_fault_injection_and_global_accounting),
+        ("heterogeneous coordinator ordering and constraints", test_heterogeneous_coordinator_ordering_and_constraints),
+        ("coordinator concurrent polling and slow consumer", test_coordinator_concurrent_polling_and_slow_consumer),
+        ("coordinator checkpoint outside lock and journal retention", test_coordinator_checkpoint_outside_lock_and_journal_retention),
+        ("sustained heartbeats multi-worker checkpoint cycles", test_sustained_heartbeats_multi_worker_checkpoint_cycles),
     ]
     failures = []
     for name, fn in tests:

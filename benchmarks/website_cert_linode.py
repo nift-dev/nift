@@ -211,12 +211,17 @@ def main():
     }
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     results = {"meta": {"fixture": str(fixture), "pages": pages,
+                        "fixture_tracked_sha256": sha256_file(fixture / ".nift/tracked.json"),
+                        "fixture_config_sha256": sha256_file(fixture / ".nift/config.json"),
                         "binaries": binaries,
                         "binaries_sha256": {k: sha256_file(v) for k, v in binaries.items()},
                         "candidate_commit": args.commit,
                         "modes": modes,
                         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "measure_tool": measure,
+                        "measure_tool_sha256": sha256_file(measure),
+                        "host": {"platform": os.uname().sysname, "release": os.uname().release,
+                                 "machine": os.uname().machine, "cpus": os.cpu_count()},
                         "methodology": "Corrected v4.26 Round-15 harness: every timed invocation uses an explicit build command; rebuilt-page counts are parsed and asserted; public output manifests or mtimes are verified per sample; ABBA paired blocks; wall/CPU/peak RSS via wait4."},
                "modes": {}}
     roots_by_mode = {}
@@ -315,9 +320,9 @@ def main():
             mode_out["targeted"] = run_paired("targeted", roots, binaries, labels, args.targeted_blocks,
                                               prep_target, ("build", target_name), verify_target, measure, pages)
             # restore targeted page for subsequent sections
-            for root in roots.values():
+            for lab, root in roots.items():
                 (root / f"content/{target_name}.html").write_bytes(original["content_target"])
-                r = subprocess.run([binaries["candidate"], "build", target_name], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                r = subprocess.run([binaries[lab], "build", target_name], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if r.returncode != 0: raise SystemExit("post-targeted restore failed")
 
         # single edit
@@ -358,9 +363,9 @@ def main():
                         "command": ["build"]}
             mode_out["template_edit"] = run_paired("template_edit", roots, binaries, labels,
                                                     args.template_blocks, prep_template, ("build",), verify_template, measure, pages)
-            for root in roots.values():
+            for lab, root in roots.items():
                 (root / "templates/template.html").write_bytes(original["template"])
-                r = subprocess.run([binaries["candidate"], "build", "--all"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                r = subprocess.run([binaries[lab], "build", "--all"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if r.returncode != 0: raise SystemExit("post-template restore failed")
                 canonical = manifest(roots["candidate"], include_mtime=True)
             canonical_by_mode[mode] = canonical
@@ -386,11 +391,11 @@ def main():
                                                              args.delete_blocks, prep_delete, ("build",), verify_delete, measure, pages)
 
         # full build (after restoring canonical sources/output via --all once outside timing)
-        for root in roots.values():
+        for lab, root in roots.items():
             (root / f"content/{edit_name}.html").write_bytes(original["content_edit"])
             (root / f"content/{target_name}.html").write_bytes(original["content_target"])
             if original["template"] is not None: (root / "templates/template.html").write_bytes(original["template"])
-            rr = subprocess.run([binaries["candidate"], "build", "--all"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            rr = subprocess.run([binaries[lab], "build", "--all"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if rr.returncode != 0: raise SystemExit("pre-full normalise failed")
         canonical = manifest(roots["candidate"], include_mtime=True)
         canonical_hash = tree_hash(roots["candidate"])["sha256"]
@@ -420,7 +425,15 @@ def main():
         print(f"finished mode {mode}", flush=True)
     all_verified = True
     output_equivalence = True
+    explicit_build_commands = True
+    rebuilt_counts_checked = True
+    unnecessary_mutations_checked = True
+    dependency_state_checked = True
+    modes_seen = 0
     for mode, data in results["modes"].items():
+        modes_seen += 1
+        canonical = data.get("canonical_tree") or {}
+        dependency_state_checked = dependency_state_checked and bool(canonical)
         output_equivalence = output_equivalence and bool(data.get("output_tree_equality", {}).get("candidate_equals_baseline"))
         for sec in ("noop", "targeted", "single_edit_incremental", "template_edit", "missing_output_recovery", "full_build"):
             if sec not in data:
@@ -429,13 +442,19 @@ def main():
                 for sample in samples:
                     if not (sample.get("verified") is True and sample.get("command") and sample.get("expected_rebuilt") is not None):
                         all_verified = False
+                    if not (isinstance(sample.get("command"), list) and len(sample.get("command", [])) > 0):
+                        explicit_build_commands = False
+                    if sample.get("rebuilt_count") is None or sample.get("expected_rebuilt") is None:
+                        rebuilt_counts_checked = False
+                    if ("changed_outputs" not in sample) and ("changed_outputs_count" not in sample):
+                        unnecessary_mutations_checked = False
     results["verification"] = {
         "all_samples_verified": all_verified,
         "output_equivalence": output_equivalence,
-        "explicit_build_commands": True,
-        "rebuilt_counts_checked": True,
-        "unnecessary_mutations_checked": True,
-        "dependency_state_checked": True,
+        "explicit_build_commands": explicit_build_commands,
+        "rebuilt_counts_checked": rebuilt_counts_checked,
+        "unnecessary_mutations_checked": unnecessary_mutations_checked,
+        "dependency_state_checked": dependency_state_checked and modes_seen > 0,
     }
     pathlib.Path(args.out).write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     brief = {"meta": results["meta"], "verification": results["verification"], "modes": {}}

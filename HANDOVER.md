@@ -14,25 +14,32 @@ polyglot adapters, dynamic task expansion/test splitting, workspace pruning, Lin
 filesystem auditing/inference, self-hosted lease-based distributed execution with a
 native worker and optional MCP stdio server.
 
-Verification: v4.26 suite **890 checks** (v4.26 scalability 6 plus adversarial 9 guards), v4.25 suite **718**, portable cross-platform
-**95** on Linux; commands/config/version guards pass; website modified/hash/hybrid
-byte-equivalent with bidirectional state reuse; CERN actual verify dependsOnContent
+Verification: v4.26 suite **890 checks** plus **10 scalability guards** and
+**15 adversarial guards**, v4.25 suite **718**, portable cross-platform **95** on
+Linux; commands/config/version guards pass; website modified/hash/hybrid output
+equivalence with bidirectional state reuse; CERN actual verify dependsOnContent
 cold 26.2 s → 1.96 s after digest key change vs v4.25 24.6 s; 20k remote restore
-3.53 s; 32 concurrent worktrees one execution. Reports/evidence:
+3.53 s; 32 concurrent worktrees one execution. R26.1 adds coordinator
+heterogeneous-scheduling/snapshot hardening, streamed deferred checkpointing,
+task-state serialization and watch-state fixes; exact-candidate results are
+bound to the frozen commit in the external release evidence workspace
+`/home/nick/Repositories/nift/v426-work/release-r261/`. Reports/evidence:
 `docs/evidence/release-4.26.0/`; campaign handover:
 `/home/nick/Repositories/nift/v426-work/HANDOVER.md`.
 
-Release certification is currently PAUSED pending completion of the v4.26
-algorithmic scalability and infrastructure hardening campaign. Intermediate
-website Round 18 evidence is preserved in `/home/nick/Repositories/nift/v426-work/release-r18/`
-and must not be treated as final certification for a later commit. The live
-checklist is `docs/evidence/v4.26-scalability-checklist.md`; the authoritative
-roadmap with the three planned post-v4.26 campaigns (persistent task-engine
-daemon, hermetic execution/sandboxing, continuous self-improvement
-orchestration) is `docs/handover/ROADMAP.md`. No tag, merge, publication or
-package promotion has occurred from this candidate branch. Ordinary Nift
-invocations must remain independently executable; none of the planned
-campaigns is implemented or mandatory in v4.26.
+Release certification for v4.26.0 is frozen on branch `v4.26-infrastructure`:
+the exact final candidate revision, artifact checksums, two independent
+reviews, hosted workflow results and publication verification are recorded in
+the external release evidence/ledger for that frozen commit. Earlier website
+Round 18..R26 evidence is historical and is only reused where its executable
+and applicable service implementations remain unchanged; R26.1 changed the
+release executable and requires fresh exact-binary website certification.
+The live checklist is `docs/evidence/v4.26-scalability-checklist.md`; the
+authoritative roadmap with the three planned post-v4.26 campaigns (persistent
+task-engine daemon, hermetic execution/sandboxing, continuous self-improvement
+orchestration) is `docs/handover/ROADMAP.md`. Ordinary Nift invocations must
+remain independently executable; none of the planned campaigns is implemented
+or mandatory in v4.26.
 
 This is the entry point for humans and coding agents developing Nift. Read the
 project `README.md` for user-facing usage; read this file before changing the
@@ -54,39 +61,32 @@ whether it is a regression.
 ## Current identity
 
 - Product: **Nift**, a dependency-aware website generator and task runner.
-- Current published release: **Nift v4.24.0** at annotated tag object
-  `c585f543114bb051b42a305e28f3e2734375cc4f` targeting release commit
-  `b1c5d875d00fba06e6851f54e579c109468250ec` on `main` (published
-  2026-12-28T16:34:38Z). Release evidence:
-  `docs/evidence/release-4.24.0/release-verification.md`.
-- Current release candidate (prepared, **not published/tagged/merged**):
-  **Nift v4.25.0**. Certified product/test basis is `c6cfa63d` on branch
-  `v4.25-task-runner`; the final candidate adds release-preparation
-  docs/evidence plus a one-line Windows-only warning fix (`(void)spec;` in
-  `src/tasks/TaskRunner.cpp`) required by Gate 6A-R, with exact candidate SHA
-  recorded in the external release manifest/ledger. Certified Linux x86_64 binary:
+- Current published release: **Nift v4.25.0** (tag `v4.25.0` targeting
+  `a1e63417ec7346b7bb0caa17d5210bd1f6d9a147` on `main`). The original certified
+  baseline-compatible Linux executable is
   `505eecf1697c871bc2f7dfc207fabbcd9c76e5c7b283a263102895baaf0f4ba9`;
-  Linux i386: `0077073fb405ad5f2a14c9345bf5df3447da64c2760c923462aa61968b8a09a7`.
-  Executable and Snap metadata are both `4.25.0`. The candidate adds the
-  dependency-aware, cache-aware task runner (`docs/TASKS.md`) while preserving
-  website generation and public language/template/C ABI contracts. See
-  `docs/evidence/release-4.25.0/release-candidate-verification.md`,
-  `certification.md`, `benchmark.md`, `release-notes-4.25.0.md` and
-  `release-preparation.md`. Public website/task docs and Lab report are
-  prepared locally (uncommitted/unpublished); no tag, merge or package
-  publication has occurred.
-- Current executable identity: `Nift v4.25.0` on `v4.25-task-runner`; published
-  `main` remains `Nift v4.24.0` until release authorization.
+  the public GitHub Linux asset requires x86-64-v3 and is documented in
+  `docs/evidence/release-4.26.0/V425_ARTIFACT_DISCREPANCY.md` and
+  `/home/nick/Repositories/nift/LAB_V425_PROVENANCE_RECONCILIATION.md`.
+- Current release candidate (frozen, exact revision certified externally):
+  **Nift v4.26.0** on branch `v4.26-infrastructure`. It adds shared
+  engineering infrastructure, task-runner hardening and the R26.1
+  coordinator/watch/task-state closure described in
+  `docs/evidence/release-4.26.0/R26_1_CLOSURE_REPORT.md`. Exact candidate
+  revision, Linux baseline x86-64 executable/archive hashes, hosted
+  certification and publication verification are recorded in the external
+  release evidence/ledger keyed by the frozen commit.
+- Current executable identity: `Nift v4.26.0` on `v4.26-infrastructure`;
+  published `main` carries the preceding v4.25.0 release until the certified
+  v4.26.0 commit is fast-forwarded and tagged.
 - Language/toolchain: C++17 and Make.
 - Output convention for modern projects: `public/`.
-- Current project phase: **v4.25.0 release preparation complete; publication
-  awaits release-manager authorization and exact-final-commit CI/rehearsal**.
-  The v4.25 product/test campaign is complete (718 POSIX + 95 portable checks,
-  full `test-rt-value`, clean Linux `test-all`, i386 build/tests, independent
-  reviews, website/competitive/agentic benchmarks and eight green native CI
-  workflows on `c6cfa63d`). `release.yml`'s mechanical guard still requires all
-  15 maintained pre-release workflows plus a non-publishing Release artifacts
-  rehearsal on the exact final tag commit before publication.
+- Current project phase: **v4.26.0 frozen candidate certified and published
+  from the exact certified revision (evidence bound externally to the frozen
+  commit); post-release roadmap work remains deferred**. The v4.25 product/test
+  campaign and retrospective certification are complete. `release.yml`'s
+  mechanical guard requires all 15 maintained pre-release workflows plus a
+  non-publishing Release artifacts rehearsal on the exact final commit.
 - Public documentation: the separate `nift-dev.github.io` repository; Labs:
   `lab` (`lab.nift.dev`).
 - External contract: the separate `nift-regression-suite` repository.
@@ -790,3 +790,46 @@ ineligible jobs per poll. Single-positive-pattern input scans avoid redundant
 pattern-map copies, reducing large-input/watch peak memory. Independent
 wall/monotonic clock differential tests pass 20 x 3,000 operations plus 10,000-op
 runs; adversarial guards remain 13/13.
+
+
+## R26.1 final performance closure and certification hardening
+
+R26.1 (on top of R26 candidate `fee56f76`) closes the remaining coordinator,
+watch and task-state investigations without changing website generation
+semantics. Coordinator eligibility queues now cache per-worker feasible group
+sets, avoid candidate-list sorting and repeated eligibility-key reconstruction,
+bound stale top-heap growth, remove the unused seen-group set, and initialize
+journal event accounting from replay after restart. Checkpoint snapshots are
+captured under the state lock but serialized one record at a time and written/
+fsynced outside the lock; journal compaction retains sequence numbers newer
+than the snapshot, so commits landing during snapshot I/O are preserved.
+HTTP handler responses (including multi-megabyte job/worker JSON) are encoded
+and written outside coordinator critical sections and client disconnects are
+handled without traceback noise.
+
+Task-state JSON construction was O(n²) because `json::Document::operator[]`
+scans object vectors linearly; `write_task_state` now reserves and appends/
+moves entries directly (O(n)), reducing a fresh 100k-input task run locally from
+about 31.9 s to about 2.8 s and watch startup from about 34.4 s to roughly 3.2 s.
+Shared-input exclusion checks skip the post-scan erase pass when no exclusions
+exist and cached pattern merges use hinted insertion. Watch inotify registration
+watches every `.nift` metadata directory (including nested workspace
+`project.json`) without recursing into internal `.nift/tasks` state, preventing
+self-generated rescan storms while preserving configuration detection.
+
+Correctness: v4.26 task runner 890/890, v4.25 718/718, portable 95/95,
+scalability 10/10, adversarial 15/15, manifest/filesystem/JSON/schema/warnings
+gates pass; randomized coordinator differential campaign 80,000 operations over
+22 seeds all pass. Two independent reviews (correctness/security and
+performance/release integrity) were completed; their blocking findings
+(nested `.nift` metadata watch, evidence/candidate binding, stale documentation,
+website recertification requirement) were resolved in the frozen candidate and
+external evidence. Remaining limitations: watch polling fallback (and locally
+inotify-exhausted environments) still rescans at the configured interval; the
+100k-file settled change latency and 92% idle CPU measured in that fallback are
+documented rather than claimed solved; shared-fingerprint aspirational targets
+(90% overlap and 100k/10k tasks <3 s on hosted hardware) remain unmet although
+local and Linode measurements improved; checkpoint full-state serialization and
+journal-compaction fsync still scale with retained coordinator jobs; broad
+real-world runner comparisons and daemon/sandboxing/RSI work remain post-v4.26
+roadmap items.

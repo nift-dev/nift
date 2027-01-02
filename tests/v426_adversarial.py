@@ -840,6 +840,103 @@ def test_watch_external_and_root_level_paths():
         finally: shutil.rmtree(ext,ignore_errors=True)
     finally: shutil.rmtree(root,ignore_errors=True)
 
+def test_watch_internal_state_writes_do_not_trigger_rebuild():
+    root=pathlib.Path(tempfile.mkdtemp(prefix="watch-internal-state-"))
+    try:
+        (root/"src").mkdir(); (root/"src/in.txt").write_text("v1")
+        (root/".nift").mkdir()
+        cmd=("sh -c 'echo run >> runs.log; cp src/in.txt out.txt'")
+        (root/".nift/config.json").write_text(json.dumps({"config":{
+            "tasks":{"build":{"command":cmd,"inputs":["src/**"],"outputs":["out.txt"],
+                              "cache":False}}}}))
+        e=os.environ.copy(); e["NIFT_BIN"]=NIFT
+        proc=subprocess.Popen([NIFT,"watch","--roots","build","--watch-interval-ms","50",
+                               "--watch-debounce-ms","10"],cwd=root,env=e,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                              start_new_session=True)
+        try:
+            def wait_runs(n, timeout=10):
+                deadline=time.time()+timeout
+                while time.time()<deadline:
+                    p=root/"runs.log"
+                    if p.exists() and len(p.read_text().splitlines())>=n:
+                        return True
+                    time.sleep(0.03)
+                return False
+            check(wait_runs(1), "initial watch-internal-state run did not complete")
+            deadline=time.time()+5
+            while time.time()<deadline and (root/"out.txt").read_text()!="v1": time.sleep(0.03)
+            check((root/"out.txt").read_text()=="v1", "initial watch output wrong")
+            # Internal task state/cache churn must not count as an input change.
+            (root/".nift/tasks").mkdir(parents=True, exist_ok=True)
+            (root/".nift/tasks/probe.tmp").write_text("internal")
+            time.sleep(0.4)
+            check(len((root/"runs.log").read_text().splitlines())==1,
+                  "internal .nift task state write triggered a watch rebuild")
+            (root/"src/in.txt").write_text("v2")
+            check(wait_runs(2), "watch did not rebuild on real input invalidation")
+            deadline=time.time()+5
+            while time.time()<deadline and (root/"out.txt").read_text()!="v2": time.sleep(0.03)
+            check((root/"out.txt").read_text()=="v2", "watch rebuild output stale")
+        finally:
+            os.killpg(proc.pid, signal.SIGINT)
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+    finally:
+        shutil.rmtree(root,ignore_errors=True)
+
+def test_watch_nested_workspace_project_metadata_change():
+    root=pathlib.Path(tempfile.mkdtemp(prefix="watch-workspace-meta-"))
+    try:
+        (root/"apps/a/src").mkdir(parents=True)
+        (root/"apps/a/src/in.txt").write_text("v1")
+        (root/"apps/a/.nift").mkdir()
+        project_meta=root/"apps/a/.nift/project.json"
+        project_meta.write_text(json.dumps({"id":"a"}))
+        (root/".nift").mkdir()
+        cmd="sh -c 'cd apps/a 2>/dev/null || true; echo run >> runs.log'"
+        # Workspace task commands run in the project directory; use a simple
+        # marker written there so nested metadata changes are observable.
+        (root/".nift/config.json").write_text(json.dumps({
+            "tasks": {},
+            "workspace": {
+                "projects": ["apps/*"],
+                "tasks": {"build": {"command": "sh -c 'echo run >> runs.log'",
+                                     "inputs": ["src/**"], "cache": False}}
+            }
+        }))
+        e=os.environ.copy(); e["NIFT_BIN"]=NIFT
+        proc=subprocess.Popen([NIFT,"watch","--roots","build","--watch-interval-ms","50",
+                               "--watch-debounce-ms","10"],cwd=root,env=e,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                              start_new_session=True,text=True)
+        try:
+            runs_log=root/"apps/a/runs.log"
+            def wait_runs(n, timeout=10):
+                deadline=time.time()+timeout
+                while time.time()<deadline:
+                    if runs_log.exists() and len(runs_log.read_text().splitlines())>=n:
+                        return True
+                    time.sleep(0.03)
+                return False
+            check(wait_runs(1), "initial workspace watch run did not complete")
+            time.sleep(0.3)
+            project_meta.write_text(json.dumps({
+                "id":"a",
+                "tasks":{"build":{"command":"sh -c 'echo changed >> runs.log'",
+                                   "inputs":["src/**"],"cache":False}}}))
+            check(wait_runs(2), "nested workspace .nift/project.json change was not observed")
+            deadline=time.time()+5
+            while time.time()<deadline and "changed" not in runs_log.read_text(): time.sleep(0.03)
+            check("changed" in runs_log.read_text(),
+                  "nested workspace metadata change did not update task execution")
+        finally:
+            os.killpg(proc.pid, signal.SIGINT)
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+    finally:
+        shutil.rmtree(root,ignore_errors=True)
+
 def main():
     tests=[("coordinator persistence and corruption",test_coordinator_persistence_and_corruption),
            ("coordinator platform and capacity",test_coordinator_platform_and_capacity_matching),
@@ -853,7 +950,9 @@ def main():
            ("coordinator sustained heartbeat and clocks",test_coordinator_sustained_heartbeat_monotonic_checkpoint_and_clock_jumps),
            ("coordinator slow persistence and deferred checkpoint",test_coordinator_slow_persistence_and_deferred_checkpoint),
            ("watch polling fallback and new directory",test_watch_polling_fallback_and_new_directory_during_run),
-           ("watch external and root-level paths",test_watch_external_and_root_level_paths)]
+           ("watch external and root-level paths",test_watch_external_and_root_level_paths),
+           ("watch internal state writes ignored",test_watch_internal_state_writes_do_not_trigger_rebuild),
+           ("watch nested workspace metadata change",test_watch_nested_workspace_project_metadata_change)]
     failures=[]
     for name,fn in tests:
         print("===",name,flush=True)

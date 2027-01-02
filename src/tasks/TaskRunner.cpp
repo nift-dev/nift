@@ -864,8 +864,9 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
     d["lastDurationMs"] = static_cast<double>(state.last_duration_ms);
     auto save_map = [&](const char* key, const std::map<std::string, std::string>& values) {
         json::Document obj = json::Document::make_object();
-        for (const auto& item : values) obj[item.first] = item.second;
-        d[key] = obj;
+        obj.object.reserve(values.size());
+        for (const auto& item : values) obj.object.emplace_back(item.first, item.second);
+        d[key] = std::move(obj);
     };
     save_map("envHashes", state.env_hashes);
     save_map("envInputHashes", state.env_input_hashes);
@@ -875,6 +876,7 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
     save_map("dependencies", state.dependencies);
     save_map("contentDependencies", state.content_dependencies);
     json::Document inputs = json::Document::make_object();
+    inputs.object.reserve(state.inputs.size());
     for (const auto& item : state.inputs) {
         json::Document value = json::Document::make_object();
         value["type"] = item.second.type;
@@ -885,20 +887,22 @@ bool write_task_state(const fs::path& root, const TaskState& state, std::string&
         } else if (item.second.type == "symlink") {
             value["link"] = item.second.link_target;
         }
-        inputs[item.first] = value;
+        inputs.object.emplace_back(item.first, std::move(value));
     }
-    d["inputs"] = inputs;
+    d["inputs"] = std::move(inputs);
     auto save_string_array = [&](const char* key, const std::vector<std::string>& values) {
         if (values.empty()) return;
         json::Document array = json::Document::make_array();
+        array.array.reserve(values.size());
         for (const auto& item : values) array.push_back(item);
-        d[key] = array;
+        d[key] = std::move(array);
     };
     save_string_array("observedInputs", state.observed_inputs);
     save_string_array("observedOutputs", state.observed_outputs);
     json::Document outputs = json::Document::make_array();
+    outputs.array.reserve(state.outputs.size());
     for (const auto& entry : state.outputs) outputs.push_back(output_entry_to_json(entry, true));
-    d["outputs"] = outputs;
+    d["outputs"] = std::move(outputs);
     if (!save_json_file(state_path(root, state.task), d)) {
         error = "cannot write task state for '" + state.task + "'";
         return false;
@@ -8059,6 +8063,15 @@ int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_ro
                 continue;
             }
             const std::string name = child.filename().string();
+            if (name == ".nift") {
+                // Watch each .nift metadata directory itself (root config and
+                // nested workspace project.json) for configuration changes, but
+                // do not follow internal task-state writes (they are not
+                // watched inputs and would otherwise trigger rescan storms).
+                add_dir(child);
+                it.disable_recursion_pending();
+                continue;
+            }
             if (name == ".git" || name == "node_modules" || name == ".build") {
                 it.disable_recursion_pending();
                 continue;

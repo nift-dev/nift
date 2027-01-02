@@ -940,10 +940,12 @@ bool collect_inputs(const fs::path& root, const TaskDefinition& task,
         key += value;
     };
     std::string exclusion_key;
+    bool has_exclusions = false;
     for (const auto& ex : exclusions) {
         // Only exclusion rules change the effective scan/filter semantics of a
         // positive pattern; positive sibling patterns must not defeat cache reuse.
         if (!pattern_is_exclusion(ex)) continue;
+        has_exclusions = true;
         append_key_part(exclusion_key, ex);
     }
     std::size_t positive_patterns = 0;
@@ -961,7 +963,7 @@ bool collect_inputs(const fs::path& root, const TaskDefinition& task,
             std::shared_ptr<const std::map<std::string, InputEntry>> cached;
             if (pattern_cache->lookup(key, cached)) {
                 for (const auto& item : *cached)
-                    entries.emplace(item.first, item.second);
+                    entries.emplace_hint(entries.end(), item.first, item.second);
                 continue;
             }
             std::map<std::string, InputEntry> pattern_entries;
@@ -979,9 +981,11 @@ bool collect_inputs(const fs::path& root, const TaskDefinition& task,
                                    excluded_cache_root, exclusions, hash_cache))
             return false;
     }
-    for (auto it = entries.begin(); it != entries.end();) {
-        if (path_is_excluded(exclusions, it->first)) it = entries.erase(it);
-        else ++it;
+    if (has_exclusions) {
+        for (auto it = entries.begin(); it != entries.end();) {
+            if (path_is_excluded(exclusions, it->first)) it = entries.erase(it);
+            else ++it;
+        }
     }
     return true;
 }
