@@ -1225,3 +1225,41 @@ is tracked in `docs/evidence/v4.26-scalability-checklist.md`.
   shared parsed lockfile closure memoization, extreme million-file/million-job
   fixtures, and broad real-world competitive runner benchmarks remain explicitly
   deferred/limited rather than claimed complete.
+
+
+## v4.26 R24 pre-certification hardening
+
+- Coordinator storage directories are owned by an exclusive OS-level lock
+  (POSIX flock/Windows file lock) acquired before recovery/mutation; a second
+  coordinator process refuses to start and forced termination releases ownership.
+  Lease timestamps are calculated inside the critical section and skip
+  checkpoints on lease/heartbeat mutations; slow durability cannot return an
+  already-expired lease. Coordinator state/journal durability uses sequence
+  watermarks, atomic replacement, fail-safe on unrecoverable persistence errors.
+- Watch mode watches the project root itself, declared external input roots
+  (including nearest existing ancestor for missing paths) and symlink target
+  directories, refreshes watchers on events/forced reconciliation, and
+  separates polling interval sleep from event mode. External, root-level and
+  newly created directory changes are detected without unrelated in-tree events.
+- All internal invocation cache identities (input snapshots, positive input
+  patterns, toolchains, external scans, lockfiles and watch snapshot entries)
+  use length-prefixed structured components rather than ambiguous delimiters.
+- Correctness addendum: R23 leasing benchmark 5.24 s at 5,000 jobs met the
+  <10 s target; submit 5.37 s narrowly missed <5 s. Watch 100k-file benchmark
+  measures startup + initial execution (max-runs 1), not settled event latency;
+  shared fingerprinting and watch extreme-scale targets remain documented
+  limitations, not regressions.
+
+
+## R24 final lease, ownership and watch hardening
+
+Coordinator storage roots use an exclusive OS ownership lock (second process
+refuses startup). Lease expiry is computed from an injectable clock inside the
+critical section; lease/heartbeat persistence that cannot leave sufficient
+remaining lifetime is rejected/requeued rather than acknowledged as valid.
+Deferred checkpoints are still bounded by both event-count and elapsed-time
+triggers, and journal growth remains bounded under sustained lease/heartbeat
+traffic. Watch registers the project root, external input roots (including
+nearest existing ancestors for missing paths), and symlink target directories,
+so external/root-level/new-directory changes do not require unrelated in-tree
+events. All invocation cache identities use length-prefixed components.

@@ -326,6 +326,7 @@ def test_coordinator_checkpoint_order_and_running_index():
         c.commit_new_job("j1",rec("j1"))
         # checkpoint threshold 1 must include j1, not just its journal record.
         check((root/"coordinator-state.json").exists(), "checkpoint did not run")
+        c.close()
         c2=dc.Coordinator(root,tokens,lease_seconds=10,checkpoint_events=1)
         check("j1" in c2.jobs and c2.jobs["j1"]["status"]=="pending",
               "checkpoint lost acknowledged job before in-memory application")
@@ -432,16 +433,18 @@ def test_coordinator_durability_fault_injection():
         finally:
             os.write=orig_write; os.ftruncate=orig_trunc
         # Restart recovers previously acknowledged jobs despite torn tail.
+        c.close()
         c2=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
         check("ok1" in c2.jobs and "ok2" in c2.jobs and "partial2" not in c2.jobs,
               f"durability recovery state wrong: {sorted(c2.jobs)}")
         # Directory fsync failure must fail closed and enter fail-safe.
+        c2.close()
         c2._persistence_error=None
+        c3=dc.Coordinator(root/"newdir",tokens,lease_seconds=30,checkpoint_events=10000)
         orig_fsync=os.fsync
         def failing_fsync(fd): raise OSError(5,"dir fsync denied")
         os.fsync=failing_fsync
         try:
-            c3=dc.Coordinator(root/"newdir",tokens,lease_seconds=30,checkpoint_events=10000)
             try:
                 c3.commit_new_job("dirfail",rec("dirfail"))
                 check(False,"directory fsync failure was ignored")
@@ -450,6 +453,7 @@ def test_coordinator_durability_fault_injection():
             check(c3._persistence_error is not None, "directory fsync failure did not fail-safe")
         finally:
             os.fsync=orig_fsync
+            c3.close()
         # Checkpoint followed by crash before journal compaction: snapshot seq
         # must prevent replayed older journal records from clobbering state.
         c4=dc.Coordinator(root/"ckpt",tokens,lease_seconds=30,checkpoint_events=10000)
@@ -458,6 +462,7 @@ def test_coordinator_durability_fault_injection():
         c4.commit_jobs({"j1":done})
         snap_seq=c4._journal_seq
         c4._write_snapshot()  # simulate crash after snapshot replace, before journal compaction
+        c4.close()
         c5=dc.Coordinator(root/"ckpt",tokens,lease_seconds=30,checkpoint_events=10000)
         check(c5.jobs["j1"]["status"]=="done" and c5._journal_seq>=snap_seq,
               "checkpoint watermark did not supersede stale journal replay")
@@ -484,9 +489,11 @@ def test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd():
         c.commit_new_job("j1",rec("j1"))
         with open(root/"coordinator-journal.jsonl","ab") as f:
             f.write(b'{"seq":999,"events":[{"t":"job"')  # torn unterminated tail
+        c.close()
         c2=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
         check("j1" in c2.jobs, "torn-tail recovery lost acknowledged job")
         c2.commit_new_job("j2",rec("j2"))
+        c2.close()
         c3=dc.Coordinator(root,tokens,lease_seconds=30,checkpoint_events=10000)
         check("j1" in c3.jobs and "j2" in c3.jobs,
               "append after torn tail corrupted journal")
@@ -512,6 +519,96 @@ def test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd():
                   f"unsafe cwd crashed worker: rc={proc.returncode} err={proc.stderr[:300]}")
         finally: mock.stop()
     finally: shutil.rmtree(root,ignore_errors=True)
+
+
+def test_coordinator_exclusive_ownership_and_fresh_lease_timestamp():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import distributed_coordinator as dc
+    root=pathlib.Path(tempfile.mkdtemp(prefix="coord-owner-"))
+    try:
+        tokens={"admin":[("rw",("*",))]}
+        c=dc.Coordinator(root,tokens,lease_seconds=0.2,checkpoint_events=10000)
+        try:
+            try:
+                dc.Coordinator(root,tokens,lease_seconds=0.2,checkpoint_events=10000)
+                check(False,"second coordinator acquired the same storage root")
+            except dc.CoordinatorPersistenceError:
+                pass
+            def rec(i):
+                return {"id":i,"project":"p","key":i*64,"task":"t","command":"true","cwd":"",
+                        "platform":"p","env":{},"envMode":"inherit","outputs":[],"minCpus":1,
+                        "minMemoryMb":0.0,"namedResources":{},"capabilities":[],"priority":0,
+                        "criticalPath":0,"maxAttempts":2,"sourceRevision":"","sourceArtifact":"",
+                        "sourceSize":0,"timeoutSeconds":30,"status":"pending","worker":None,
+                        "lease":None,"lease_expires":0,"attempts":0,"submitted":time.time(),
+                        "finished":None,"exitCode":None,"stdout":"","stderr":"",
+                        "resultOutputs":[],"error":""}
+            c.commit_new_job("j1",rec("j1"))
+            worker={"id":"w","platform":"p","cpus":2,"memoryMb":512,"named":{},"capabilities":[],
+                    "heartbeat":time.time(),"token_hash":c.token_hash("admin"),"namespaces":["*"]}
+            c.commit_worker("w",worker)
+            # Stale timestamp passed to lease_next must not produce an expired
+            # lease; authoritative expiry is computed inside the operation.
+            leased=c.lease_next(worker,"w","p","admin",time.time()-10.0)
+            check(leased and leased["lease_expires"] > time.time() + 0.1,
+                  f"issued already-expired lease: {leased}")
+        finally:
+            c.close()
+        # Ownership is released after close and state is recoverable.
+        c2=dc.Coordinator(root,tokens,lease_seconds=0.2,checkpoint_events=10000)
+        try:
+            check("j1" in c2.jobs, "ownership recovery lost job")
+        finally:
+            c2.close()
+    finally:
+        shutil.rmtree(root,ignore_errors=True)
+
+
+def test_coordinator_slow_persistence_and_deferred_checkpoint():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import distributed_coordinator as dc
+    root=pathlib.Path(tempfile.mkdtemp(prefix="coord-slow-"))
+    try:
+        tokens={"admin":[("rw",("*",))]}
+        clock_state={"now":1000.0}
+        def clock(): return clock_state["now"]
+        c=dc.Coordinator(root,tokens,lease_seconds=0.05,max_artifact_bytes=256*1024*1024,
+                         checkpoint_events=10000,checkpoint_interval_seconds=0.1,clock=clock)
+        try:
+            def rec(i):
+                return {"id":i,"project":"p","key":i*64,"task":"t","command":"true","cwd":"",
+                        "platform":"p","env":{},"envMode":"inherit","outputs":[],"minCpus":1,
+                        "minMemoryMb":0.0,"namedResources":{},"capabilities":[],"priority":0,
+                        "criticalPath":0,"maxAttempts":3,"sourceRevision":"","sourceArtifact":"",
+                        "sourceSize":0,"timeoutSeconds":30,"status":"pending","worker":None,
+                        "lease":None,"lease_expires":0,"attempts":0,"submitted":clock(),
+                        "finished":None,"exitCode":None,"stdout":"","stderr":"",
+                        "resultOutputs":[],"error":""}
+            c.commit_new_job("j1",rec("j1"))
+            worker={"id":"w","platform":"p","cpus":2,"memoryMb":512,"named":{},"capabilities":[],
+                    "heartbeat":clock(),"token_hash":c.token_hash("admin"),"namespaces":["*"]}
+            c.commit_worker("w",worker)
+            orig_append=c._append_journal
+            def slow_append(events):
+                time.sleep(0.08)
+                clock_state["now"]+=0.08
+                orig_append(events)
+            c._append_journal=slow_append
+            leased=c.lease_next(worker,"w","p","admin",clock())
+            check(leased is None, f"slow persistence issued an expired lease: {leased}")
+            check(c.jobs["j1"]["status"]=="pending", "slow lease assignment was not safely requeued")
+            c._append_journal=orig_append
+            # Deferred checkpoints must still happen on elapsed-time barrier even
+            # for heartbeat/lease frequency commits.
+            c.commit_new_job("j2",rec("j2"))
+            clock_state["now"]+=0.2
+            c.commit_new_job("j3",rec("j3"))
+            check((root/"coordinator-state.json").exists(),
+                  "time-based checkpoint did not bound journal growth")
+        finally:
+            c.close()
+    finally:
+        shutil.rmtree(root,ignore_errors=True)
 
 def test_watch_change_during_execution():
     root=pathlib.Path(tempfile.mkdtemp(prefix="watch-change-"))
@@ -608,6 +705,52 @@ def test_watch_polling_fallback_and_new_directory_during_run():
             except subprocess.TimeoutExpired: proc.kill(); proc.wait()
     finally: shutil.rmtree(root,ignore_errors=True)
 
+
+def test_watch_external_and_root_level_paths():
+    root=pathlib.Path(tempfile.mkdtemp(prefix="watch-ext-"))
+    try:
+        ext=pathlib.Path(tempfile.mkdtemp(prefix="watch-ext-target-"))
+        try:
+            (ext/"sub").mkdir(); (ext/"sub"/"f.txt").write_text("e1")
+            (root/".nift").mkdir(); (root/"src").mkdir()
+            (root/"src/in.txt").write_text("i1"); (root/"root.txt").write_text("r1")
+            cmd=("sh -c 'echo run >> runs.log; cat src/in.txt root.txt "
+                 + str(ext/"sub"/"f.txt") + " > out.txt'")
+            (root/".nift/config.json").write_text(json.dumps({"config":{
+                "externalInputs":{"external":{"path":str(ext)}},
+                "tasks":{"build":{"command":cmd,"inputs":["src/**","root.txt"],
+                                  "externalInputs":["external"],"outputs":["out.txt"],"cache":False}}}}))
+            e=os.environ.copy(); e["NIFT_BIN"]=NIFT
+            proc=subprocess.Popen([NIFT,"watch","--roots","build","--watch-interval-ms","50",
+                                   "--watch-debounce-ms","10"],cwd=root,env=e,
+                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                                  start_new_session=True)
+            try:
+                def wait_runs(n, timeout=8):
+                    deadline=time.time()+timeout
+                    while time.time()<deadline:
+                        if (root/"runs.log").exists() and len((root/"runs.log").read_text().splitlines())>=n:
+                            return True
+                        time.sleep(.05)
+                    return False
+                check(wait_runs(1), "initial external watch run did not complete")
+                (ext/"sub"/"f.txt").write_text("e2")
+                check(wait_runs(2), "external input change was not observed")
+                deadline=time.time()+5
+                while time.time()<deadline and (root/"out.txt").read_text()!="i1r1e2": time.sleep(.05)
+                check((root/"out.txt").read_text()=="i1r1e2", "external change not rebuilt")
+                (root/"root.txt").write_text("r2")
+                check(wait_runs(3), "root-level input change was not observed")
+                deadline=time.time()+5
+                while time.time()<deadline and (root/"out.txt").read_text()!="i1r2e2": time.sleep(.05)
+                check((root/"out.txt").read_text()=="i1r2e2", "root-level change not rebuilt")
+            finally:
+                os.killpg(proc.pid, signal.SIGINT)
+                try: proc.wait(timeout=5)
+                except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+        finally: shutil.rmtree(ext,ignore_errors=True)
+    finally: shutil.rmtree(root,ignore_errors=True)
+
 def main():
     tests=[("coordinator persistence and corruption",test_coordinator_persistence_and_corruption),
            ("coordinator platform and capacity",test_coordinator_platform_and_capacity_matching),
@@ -617,7 +760,10 @@ def main():
            ("coordinator durability fault injection",test_coordinator_durability_fault_injection),
            ("watch change during execution",test_watch_change_during_execution),
            ("coordinator torn tail and worker unsafe cwd",test_coordinator_torn_tail_recovery_and_worker_unsafe_cwd),
-           ("watch polling fallback and new directory",test_watch_polling_fallback_and_new_directory_during_run)]
+           ("coordinator ownership and stale lease",test_coordinator_exclusive_ownership_and_fresh_lease_timestamp),
+           ("coordinator slow persistence and deferred checkpoint",test_coordinator_slow_persistence_and_deferred_checkpoint),
+           ("watch polling fallback and new directory",test_watch_polling_fallback_and_new_directory_during_run),
+           ("watch external and root-level paths",test_watch_external_and_root_level_paths)]
     failures=[]
     for name,fn in tests:
         print("===",name,flush=True)

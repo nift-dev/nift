@@ -745,3 +745,28 @@ limitations are in `/home/nick/Repositories/nift/v426-work/release-r20/reconcili
 and will be consolidated in final release evidence. Future campaign proposals
 (persistent daemon, hermetic execution, continuous self-improvement) remain in
 `docs/handover/ROADMAP.md` and are not part of v4.26.
+
+
+## R24 pre-certification hardening
+
+Exclusive OS ownership locks prevent multiple coordinators sharing a storage
+directory from losing acknowledged jobs; lease expiry is calculated inside the
+critical section (verified with stale contention timestamps); watch mode
+registers the root, external input roots and symlink target directories so
+external/root-level/new-directory changes are noticed without unrelated events;
+and all invocation cache identities use length-prefixed components. Permanent
+coverage is in `tests/v426_adversarial.py` (11 guards) and
+`tests/v426_scalability.py` (6 guards); correctness counts are v4.26 890,
+v4.25 718, cross-platform 95. Remaining scale limitations and honest benchmark
+methodology (watch benchmark measures startup/initial execution) are recorded
+in external release evidence and the roadmap.
+
+
+## R24 lease/ownership/watch hardening
+
+Added exclusive interprocess coordinator ownership locking, injectable-clock
+lease timing with sufficient-remaining-lifetime checks and durable requeue on
+slow persistence, elapsed-time bounded deferred checkpoints, root/external/
+symlink-target watch registration, and length-prefixed cache identities.
+Adversarial guards are now 12 groups; randomized coordinator differential tests
+passed 20 seeds x 3,000 operations with deterministic injected time.

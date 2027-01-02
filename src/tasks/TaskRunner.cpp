@@ -233,6 +233,20 @@ void append_key_u64(std::string& out, std::uint64_t value) {
     for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((value >> (i * 8)) & 0xffu));
 }
 
+std::string encoded_component(const std::string& value) {
+    return std::to_string(value.size()) + ":" + value;
+}
+
+std::string make_cache_key(std::initializer_list<std::string> parts) {
+    std::string key;
+    for (const auto& part : parts) {
+        key += std::to_string(part.size());
+        key.push_back(':');
+        key += part;
+    }
+    return key;
+}
+
 InputSnapshotPtr make_input_snapshot(std::map<std::string, InputEntry> entries) {
     auto snapshot = std::make_shared<InputSnapshot>();
     snapshot->entries = std::move(entries);
@@ -2756,7 +2770,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
         input_task.inputs = def.inputs;
         InputSnapshotPtr ref_snapshot;
         {
-            const std::string cache_key = "toolchain:" + ref;
+            const std::string cache_key = make_cache_key({"toolchain-scan", ref});
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
             const auto cached = input_scan_cache_.find(cache_key);
             if (cached != input_scan_cache_.end()) ref_snapshot = cached->second;
@@ -2772,7 +2786,7 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             }
             ref_snapshot = make_input_snapshot(std::move(ref_inputs));
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
-            input_scan_cache_["toolchain:" + ref] = ref_snapshot;
+            input_scan_cache_[make_cache_key({"toolchain-scan", ref})] = ref_snapshot;
         }
         static const std::map<std::string, InputEntry> empty_ref_inputs;
         const auto& ref_inputs = ref_snapshot ? ref_snapshot->entries : empty_ref_inputs;
@@ -2935,11 +2949,8 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     report.toolchain_ms += elapsed_ms(toolchain_start);
     const Clock::time_point input_start = Clock::now();
     {
-        const std::string cache_key = "task:" + [&]() {
-            std::string key;
-            for (const auto& pattern : task.inputs) { key += pattern; key.push_back('\x1f'); }
-            return key;
-        }();
+        std::string cache_key = encoded_component("task-input-scan");
+        for (const auto& pattern : task.inputs) cache_key += encoded_component(pattern);
         bool cache_hit = false;
         {
             std::lock_guard<std::mutex> guard(input_cache_mutex_);
@@ -2998,14 +3009,12 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
     for (const auto& lockfile : task.lockfile_inputs) {
         const fs::path project_dir = root_ / (task.project_path.empty() ? std::string()
                                                                         : task.project_path);
-        std::string cache_key = lockfile + "\x1f" + task.project_id + "\x1f" +
-                                task.project_path + "\x1f" +
-                                file_metadata_signature(root_ / lockfile);
+        std::string cache_key = make_cache_key({"lockfile-slice", lockfile, task.project_id,
+                                                task.project_path,
+                                                file_metadata_signature(root_ / lockfile)});
         for (const char* manifest : {"package.json", "Cargo.toml", "pyproject.toml"}) {
-            cache_key += "\x1f";
-            cache_key += manifest;
-            cache_key += ":";
-            cache_key += file_metadata_signature(project_dir / manifest);
+            cache_key += make_cache_key({manifest,
+                file_metadata_signature(project_dir / manifest)});
         }
         std::string cached_digest;
         bool cache_hit = false;
@@ -3232,12 +3241,8 @@ bool Runner::compute_fingerprint(const GraphNode& node, const TaskState& previou
             error = "external input '" + ref + "' path does not exist";
             return false;
         }
-        const std::string scan_key = "external:" + ref + "\x1f" +
-            external_root.generic_string() + "\x1f" + [&]() {
-                std::string key;
-                for (const auto& pattern : def.inputs) { key += pattern; key.push_back('\x1f'); }
-                return key;
-            }();
+        std::string scan_key = make_cache_key({"external-scan", ref, external_root.generic_string()});
+        for (const auto& pattern : def.inputs) scan_key += encoded_component(pattern);
         std::map<std::string, InputEntry> entries;
         bool cache_hit = false;
         {
@@ -7784,7 +7789,8 @@ bool watch_path_within(const fs::path& path, const fs::path& base) {
 void scan_watch_patterns(const fs::path& root, const std::vector<std::string>& patterns,
                          const fs::path& cache_root, const Config& config,
                          const std::string& key_prefix, std::map<std::string, std::string>& snapshot,
-                         const std::vector<std::string>* flattened_outputs = nullptr) {
+                         const std::vector<std::string>* flattened_outputs = nullptr,
+                         std::vector<fs::path>* watch_extra = nullptr) {
     std::vector<std::string> local_outputs;
     const std::vector<std::string>* outputs = flattened_outputs;
     if (outputs == nullptr) {
@@ -7800,7 +7806,16 @@ void scan_watch_patterns(const fs::path& root, const std::vector<std::string>& p
         if (is_private_task_path(relative)) return;
         if (watch_path_within(path, cache_root)) return;
         if (owned_output(relative)) return;
-        snapshot[key_prefix + relative] = watch_path_signature(path);
+        snapshot[key_prefix + encoded_component(relative)] = watch_path_signature(path);
+        if (watch_extra != nullptr) {
+            std::error_code link_ec;
+            if (fs::is_symlink(fs::symlink_status(path, link_ec)) && !link_ec) {
+                std::error_code target_ec;
+                const fs::path target = fs::weakly_canonical(path, target_ec);
+                if (!target_ec && target.has_parent_path())
+                    watch_extra->push_back(target.parent_path());
+            }
+        }
     };
     std::error_code ec;
     for (const auto& raw_pattern : patterns) {
@@ -7854,7 +7869,8 @@ void scan_watch_patterns(const fs::path& root, const std::vector<std::string>& p
 
 bool build_watch_snapshot(const fs::path& root, const RunOptions& options,
                           std::map<std::string, std::string>& snapshot, std::size_t& watched_files,
-                          std::string& error) {
+                          std::string& error,
+                          std::vector<fs::path>* watch_extra = nullptr) {
     snapshot.clear();
     watched_files = 0;
     Config config;
@@ -7910,21 +7926,23 @@ bool build_watch_snapshot(const fs::path& root, const RunOptions& options,
             fs::path external_root(resolved);
             if (external_root.is_relative()) external_root = root / external_root;
             external_root = external_root.lexically_normal();
+            if (watch_extra != nullptr) watch_extra->push_back(external_root);
             std::error_code ec;
             if (!fs::exists(external_root, ec)) {
-                snapshot["external:" + ref + ":<missing>"] = "missing";
+                snapshot[make_cache_key({"external", ref, "<missing>"})] = "missing";
                 continue;
             }
             if (!fs::is_directory(external_root, ec)) {
-                snapshot["external:" + ref + ":" +
-                         external_root.filename().generic_string()] =
+                snapshot[make_cache_key({"external", ref,
+                                         external_root.filename().generic_string()})] =
                     watch_path_signature(external_root);
                 continue;
             }
             std::vector<std::string> patterns = def.inputs;
             if (patterns.empty()) patterns.push_back("**");
             scan_watch_patterns(external_root, patterns, fs::path(), config,
-                                "external:" + ref + ":", snapshot, &flattened_outputs);
+                                make_cache_key({"external", ref}), snapshot, &flattened_outputs,
+                                watch_extra);
             }
         }
     }
@@ -7944,7 +7962,7 @@ bool build_watch_snapshot(const fs::path& root, const RunOptions& options,
     for (const auto& file : metadata) {
         const fs::path path = root / file;
         std::error_code ec;
-        if (fs::exists(path, ec)) snapshot["meta:" + file] = watch_path_signature(path);
+        if (fs::exists(path, ec)) snapshot[make_cache_key({"meta", file})] = watch_path_signature(path);
     }
     watched_files = snapshot.size();
     return true;
@@ -8002,7 +8020,8 @@ std::vector<std::string> rewrite_watch_child_args(int argc, char** argv) {
 }
 
 #ifdef __linux__
-int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_root) {
+int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_root,
+                          const std::vector<fs::path>& extra_roots = {}) {
     if (fd < 0) return 0;
     int added = 0;
     int limit = 4096;
@@ -8010,44 +8029,67 @@ int refresh_watch_inotify(int fd, const fs::path& root, const fs::path& cache_ro
         try { limit = std::max(0, std::stoi(configured)); } catch (...) {}
     }
     bool limit_reached = false;
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (!it->is_directory(ec)) continue;
-        const fs::path& dir = it->path();
-        if (!cache_root.empty() && watch_path_within(dir, cache_root)) {
-            it.disable_recursion_pending();
-            continue;
-        }
-        const std::string name = dir.filename().string();
-        if (name == ".git" || name == "node_modules" || name == ".build") {
-            it.disable_recursion_pending();
-            continue;
-        }
-        if (added >= limit) { limit_reached = true; break; }
+    auto add_dir = [&](const fs::path& dir) {
+        if (limit_reached) return;
+        if (added >= limit) { limit_reached = true; return; }
         if (inotify_add_watch(fd, dir.c_str(),
                               IN_MODIFY | IN_ATTRIB | IN_CREATE | IN_DELETE |
                               IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE) >= 0) {
             ++added;
-        } else if (errno == ENOSPC || errno == ENOMEM || errno == EACCES || errno == EPERM) {
+        } else if (errno == ENOSPC || errno == ENOMEM || errno == EACCES ||
+                   errno == EPERM || (errno != ENOENT && errno != ENOTDIR)) {
             limit_reached = true;
-            break;
-        } else if (errno == ENOENT || errno == ENOTDIR) {
-            continue;
-        } else {
-            limit_reached = true;
-            break;
         }
+    };
+    auto watch_tree = [&](const fs::path& start_dir) {
+        std::error_code ec;
+        const auto status = fs::symlink_status(start_dir, ec);
+        if (ec || !fs::exists(status)) return;
+        fs::path dir = start_dir;
+        if (!fs::is_directory(status)) dir = dir.parent_path();
+        if (dir.empty()) return;
+        add_dir(dir);
+        if (limit_reached) return;
+        for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_directory(ec)) continue;
+            const fs::path& child = it->path();
+            if (!cache_root.empty() && watch_path_within(child, cache_root)) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            const std::string name = child.filename().string();
+            if (name == ".git" || name == "node_modules" || name == ".build") {
+                it.disable_recursion_pending();
+                continue;
+            }
+            add_dir(child);
+            if (limit_reached) break;
+        }
+    };
+    watch_tree(root);
+    for (const auto& extra : extra_roots) {
+        if (extra.empty()) continue;
+        fs::path current = extra;
+        std::error_code ec;
+        while (!current.empty() && !fs::exists(current, ec)) {
+            const fs::path parent = current.parent_path();
+            if (parent.empty() || parent == current) { current.clear(); break; }
+            current = parent;
+        }
+        if (!current.empty()) watch_tree(current);
+        if (limit_reached) break;
     }
     return limit_reached ? -1 : added;
 }
 
-int setup_watch_inotify(const fs::path& root, const fs::path& cache_root) {
+int setup_watch_inotify(const fs::path& root, const fs::path& cache_root,
+                        const std::vector<fs::path>& extra_roots = {}) {
     const char* polling = std::getenv("NIFT_WATCH_POLL");
     if (polling != nullptr && *polling && std::string(polling) != "0") return -1;
     const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (fd < 0) return -1;
-    if (refresh_watch_inotify(fd, root, cache_root) <= 0) {
+    if (refresh_watch_inotify(fd, root, cache_root, extra_roots) <= 0) {
         close(fd);
         return -1;
     }
@@ -8141,22 +8183,18 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
     };
     std::map<std::string, std::string> baseline;
     std::size_t watched = 0;
+    std::vector<fs::path> watch_extra_roots;
+    if (!build_watch_snapshot(root, options, baseline, watched, error, &watch_extra_roots)) {
+        console::error(error);
+        return 1;
+    }
 #ifdef __linux__
-    // Register watches before the initial snapshot so changes arriving during
-    // initialisation are queued rather than silently missed.
     const fs::path cache_root = root / ".nift" / "task-cache";
-    const int watch_fd = setup_watch_inotify(root, cache_root);
+    const int watch_fd = setup_watch_inotify(root, cache_root, watch_extra_roots);
 #else
     const int watch_fd = -1;
     (void)watch_fd;
 #endif
-    if (!build_watch_snapshot(root, options, baseline, watched, error)) {
-#ifdef __linux__
-        if (watch_fd >= 0) close(watch_fd);
-#endif
-        console::error(error);
-        return 1;
-    }
     int last_exit = run_cycle();
     long long runs = 1;
     if (last_exit == 130 || last_exit == 143) {
@@ -8197,7 +8235,7 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
 #ifdef __linux__
         if (watch_fd >= 0) {
             const fs::path watch_cache_root = root / ".nift" / "task-cache";
-            if (refresh_watch_inotify(watch_fd, root, watch_cache_root) < 0) {
+            if (refresh_watch_inotify(watch_fd, root, watch_cache_root, watch_extra_roots) < 0) {
                 polling_fallback = true;
                 if (!options.json)
                     std::cerr << console::dim("nift: inotify watch limit reached; continuing with periodic reconciliation") << "\n";
@@ -8207,7 +8245,8 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
         std::map<std::string, std::string> current;
         std::size_t current_count = 0;
         std::string snapshot_error;
-        if (!build_watch_snapshot(root, options, current, current_count, snapshot_error)) {
+        if (!build_watch_snapshot(root, options, current, current_count, snapshot_error,
+                                  &watch_extra_roots)) {
             // Invalid mid-edit configuration: wait for another change and retry.
             continue;
         }
@@ -8217,7 +8256,8 @@ int run_watch_command(int argc, char** argv, const char* self_executable) {
             break;
         std::map<std::string, std::string> settled;
         std::size_t settled_count = 0;
-        if (!build_watch_snapshot(root, options, settled, settled_count, snapshot_error))
+        if (!build_watch_snapshot(root, options, settled, settled_count, snapshot_error,
+                                  &watch_extra_roots))
             continue;
         // Baseline remains the exact input state seen before executing. Any
         // change arriving during execution, including files in newly created

@@ -28,6 +28,14 @@ import os
 import re
 import ssl
 import sys
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 import threading
 import time
 import uuid
@@ -59,12 +67,16 @@ class CoordinatorPersistenceError(RuntimeError):
 class Coordinator:
     def __init__(self, root: Path, tokens: dict[str, list[tuple[str, tuple[str, ...]]]],
                  lease_seconds: float = 60.0, max_artifact_bytes: int = 256 * 1024 * 1024,
-                 checkpoint_events: int = 10000):
+                 checkpoint_events: int = 10000, checkpoint_interval_seconds: float = 300.0,
+                 clock=None):
         self.root = root
         self.tokens = tokens
         self.lease_seconds = lease_seconds
         self.max_artifact_bytes = max_artifact_bytes
         self.checkpoint_events = max(1, int(checkpoint_events))
+        self.checkpoint_interval_seconds = max(0.0, float(checkpoint_interval_seconds))
+        self.clock = clock if clock is not None else time.time
+        self._last_checkpoint_time = self.now()
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
         self.jobs_by_key: dict[tuple[str, str, str], str] = {}
@@ -79,7 +91,83 @@ class Coordinator:
         root.mkdir(parents=True, exist_ok=True)
         self.state_path = root / "coordinator-state.json"
         self.journal_path = root / "coordinator-journal.jsonl"
-        self.load_state()
+        self._ownership_path = root / "coordinator.lock"
+        self._ownership_fd: int | None = None
+        try:
+            self._acquire_ownership()
+            self.load_state()
+        except Exception:
+            self.close()
+            raise
+
+    def _acquire_ownership(self) -> None:
+        try:
+            fd = os.open(self._ownership_path, os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError as exc:
+            raise CoordinatorPersistenceError(
+                f"cannot open coordinator ownership lock: {exc}") from exc
+        try:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError as exc:
+                    raise CoordinatorPersistenceError(
+                        "coordinator storage directory is already owned by another process") from exc
+            elif msvcrt is not None:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    if os.fstat(fd).st_size == 0:
+                        os.write(fd, b"0")
+                        os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                except OSError as exc:
+                    raise CoordinatorPersistenceError(
+                        "coordinator storage directory is already owned by another process") from exc
+            else:
+                raise CoordinatorPersistenceError(
+                    "no supported interprocess file locking mechanism is available")
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, (str(os.getpid()) + "\n").encode())
+            try:
+                os.fsync(fd)
+            except OSError as exc:
+                raise CoordinatorPersistenceError(
+                    f"cannot synchronize coordinator ownership lock: {exc}") from exc
+            self._ownership_fd = fd
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+
+    def close(self) -> None:
+        fd = getattr(self, "_ownership_fd", None)
+        if fd is None:
+            return
+        self._ownership_fd = None
+        try:
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            elif msvcrt is not None:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def now(self) -> float:
+        return float(self.clock())
 
     @staticmethod
     def _job_sort_key(record: dict) -> tuple:
@@ -225,7 +313,7 @@ class Coordinator:
                 max_attempts = max(1, int(updated.get("maxAttempts", 3)))
                 if attempts >= max_attempts:
                     updated["status"] = "failed"
-                    updated["finished"] = time.time()
+                    updated["finished"] = self.now()
                     updated["exitCode"] = 1
                     updated["error"] = "job lease expired after maximum attempts"
                 else:
@@ -359,10 +447,17 @@ class Coordinator:
         self._journal_records += len(events)
 
     def _maybe_checkpoint(self) -> None:
-        if self._journal_records < self.checkpoint_events:
+        if self._journal_records <= 0:
+            self._last_checkpoint_time = self.now()
+            return
+        due_events = self._journal_records >= self.checkpoint_events
+        due_time = (self.checkpoint_interval_seconds > 0 and
+                    self.now() - self._last_checkpoint_time >= self.checkpoint_interval_seconds)
+        if not due_events and not due_time:
             return
         try:
             self.checkpoint()
+            self._last_checkpoint_time = self.now()
         except CoordinatorPersistenceError as exc:
             sys.stderr.write(f"coordinator checkpoint failed (journal retained): {exc}\n")
 
@@ -389,7 +484,7 @@ class Coordinator:
             raise CoordinatorPersistenceError(
                 f"cannot reset coordinator journal: {exc}") from exc
 
-    def commit_jobs(self, updates: dict[str, dict]) -> None:
+    def commit_jobs(self, updates: dict[str, dict], checkpoint: bool = True) -> None:
         if not updates:
             return
         events = [{"t": "job", "id": job_id, "record": record}
@@ -610,12 +705,27 @@ class Coordinator:
         updated["status"] = "running"
         updated["worker"] = worker_id
         updated["lease"] = str(uuid.uuid4())
-        updated["lease_expires"] = now + self.lease_seconds
+        updated["lease_expires"] = self.now() + self.lease_seconds
         try:
             self.commit_jobs({job_id: updated})
         except Exception:
             heapq.heappush(self.pending_heaps.setdefault(key, []), entry)
             raise
+        # Slow durable writes must not produce an already-expired/insufficient
+        # lease response. Requeue durably and return no assignment instead of
+        # looping renewals indefinitely.
+        required_remaining = min(1.0, self.lease_seconds * 0.5)
+        if updated["lease_expires"] - self.now() <= max(0.001, required_remaining):
+            requeued = dict(updated)
+            requeued["status"] = "pending"
+            requeued["worker"] = None
+            requeued["lease"] = None
+            requeued["lease_expires"] = 0
+            try:
+                self.commit_jobs({job_id: requeued}, checkpoint=False)
+            except Exception:
+                pass
+            return None
         return updated
 
     def artifact_path(self, project: str, sha: str) -> Path:
@@ -698,8 +808,8 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                 if not coord.authorized(token, {"submit", "read"}, project):
                     self.send_json(403, {"error": "forbidden"})
                     return
-                now = time.time()
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     record = coord.jobs.get(job_id)
                     if not record or record["project"] != project:
@@ -712,13 +822,13 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                 if not coord.authorized(token, {"read", "submit"}):
                     self.send_json(403, {"error": "forbidden"})
                     return
-                now = time.time()
                 caller_namespaces = []
                 for _role, patterns in coord.tokens.get(token, []):
                     for pattern in patterns:
                         if pattern not in caller_namespaces:
                             caller_namespaces.append(pattern)
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     items = []
                     for worker in coord.workers.values():
@@ -818,7 +928,6 @@ def make_handler(coord: Coordinator, verbose: bool = False):
             except Exception as exc:
                 self.send_json(400, {"error": str(exc)})
                 return
-            now = time.time()
             # Job submit
             match = JOB_RE.match(path)
             if match and match.group(2) is None:
@@ -858,6 +967,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         return
                     clean_named[str(name)] = value
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     existing = coord.jobs_by_key.get((project, body["key"], source_revision))
                     if existing:
@@ -899,6 +1009,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(403, {"error": "forbidden"})
                     return
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     record = coord.jobs.get(job_id)
                     if not record or record["project"] != project:
@@ -943,6 +1054,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(400, {"error": "invalid worker id"})
                     return
                 with coord.lock:
+                    now = coord.now()
                     existing_worker = coord.workers.get(worker_id)
                     if existing_worker is not None and \
                        existing_worker.get("token_hash") != coord.token_hash(token):
@@ -975,6 +1087,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(403, {"error": "forbidden"})
                     return
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     worker = coord.workers.get(worker_id)
                     if worker is None or worker.get("token_hash") != coord.token_hash(token):
@@ -1002,6 +1115,7 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                     self.send_json(403, {"error": "forbidden"})
                     return
                 with coord.lock:
+                    now = coord.now()
                     coord.expire_leases(now)
                     worker = coord.workers.get(worker_id)
                     if worker is None or worker.get("token_hash") != coord.token_hash(token):
@@ -1024,7 +1138,11 @@ def make_handler(coord: Coordinator, verbose: bool = False):
                         return
                     updated = dict(record)
                     updated["lease_expires"] = now + coord.lease_seconds
-                    coord.commit_jobs({job_id: updated})
+                    coord.commit_jobs({job_id: updated}, checkpoint=False)
+                    required_remaining = min(1.0, coord.lease_seconds * 0.5)
+                    if updated["lease_expires"] - coord.now() <= max(0.001, required_remaining):
+                        self.send_json(409, {"error": "lease renewal could not be durably guaranteed"})
+                        return
                     self.send_json(200, {"ok": True, "leaseExpires": updated["lease_expires"]})
                 return
             self.send_json(404, {"error": "not found"})
