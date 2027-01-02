@@ -1,0 +1,33 @@
+{
+  "api_get_status_after_delete": {
+    "115535437": 404,
+    "115535617": 404,
+    "115541868": 404
+  },
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "deleted_instances": [
+    {
+      "id": 115535437,
+      "label": "nift-v426-r26111-cert",
+      "note": "superseded provisioning attempt; deleted before certification"
+    },
+    {
+      "id": 115535617,
+      "label": "nift-v426-r261-cert",
+      "note": "first R26.1 certification host; deleted after evidence retrieval"
+    },
+    {
+      "id": 115541868,
+      "label": "nift-v426-r261b-cert",
+      "note": "final R26.1 certification host; deleted after evidence retrieval"
+    }
+  ],
+  "gate": "infrastructure_cleanup",
+  "note": "Only the dedicated R26.1 Linode instance(s) were deleted; other active campaign instances were not modified.",
+  "other_campaign_instances_untouched": true,
+  "platform": "linux-x86_64",
+  "remaining_r261_instances": [],
+  "schema": "nift-v426-infrastructure-cleanup-v1",
+  "status": "passed",
+  "timestamp": "2027-01-02T07:03:29Z"
+}

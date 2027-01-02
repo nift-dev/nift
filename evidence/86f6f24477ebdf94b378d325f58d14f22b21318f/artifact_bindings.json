@@ -1,0 +1,39 @@
+{
+  "archive_hashes": [
+    "20a1ef387130d22390ebc37f68eedbb27fbf961f5bb718dd28457659fecf9925",
+    "25bb8f8ad89cdaa1734ae692ac7ad6276f8ff8d3b1cacc167a80717c1e2cae72",
+    "342d51c46450f193ffe913417395ab328e55dde2e569b2296fd6ea28625e53d0",
+    "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326"
+  ],
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_hashes": [
+    "1eaeeaa655fd0e4502b281b8b866aa873d3176330bff1421245e51b1856b69d2",
+    "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+    "7632970f498468fae66f4c2c288f2612511abb1b6ac5cc1969bc47d4e1485133",
+    "ed2658c7e70c8c7f17aefba55ad55324a9871be3bbaa992a524ed9a4844e6f35"
+  ],
+  "platform_provenance": {
+    "linux-x86_64": {
+      "archive": "nift-4.26.0-linux-x86_64.tar.gz",
+      "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+      "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426"
+    },
+    "macos-arm64": {
+      "archive": "nift-4.26.0-macos-arm64.tar.gz",
+      "archive_sha256": "342d51c46450f193ffe913417395ab328e55dde2e569b2296fd6ea28625e53d0",
+      "executable_sha256": "1eaeeaa655fd0e4502b281b8b866aa873d3176330bff1421245e51b1856b69d2"
+    },
+    "macos-x86_64": {
+      "archive": "nift-4.26.0-macos-x86_64.tar.gz",
+      "archive_sha256": "25bb8f8ad89cdaa1734ae692ac7ad6276f8ff8d3b1cacc167a80717c1e2cae72",
+      "executable_sha256": "7632970f498468fae66f4c2c288f2612511abb1b6ac5cc1969bc47d4e1485133"
+    },
+    "windows-x86_64": {
+      "archive": "nift-4.26.0-windows-x86_64.zip",
+      "archive_sha256": "20a1ef387130d22390ebc37f68eedbb27fbf961f5bb718dd28457659fecf9925",
+      "executable_sha256": "ed2658c7e70c8c7f17aefba55ad55324a9871be3bbaa992a524ed9a4844e6f35"
+    }
+  },
+  "timestamp": "2027-01-02T07:49:49Z",
+  "tree": "d1bd515048f3dd1a31697ac8f107aa37dc9bcb51"
+}

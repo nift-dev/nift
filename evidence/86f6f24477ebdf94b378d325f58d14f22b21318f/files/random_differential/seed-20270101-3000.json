@@ -1,0 +1,16 @@
+{
+  "elapsed_s": 3.166,
+  "ops": 3000,
+  "parsed": {
+    "final_jobs": 389,
+    "journal_bytes": 1279,
+    "journal_seq": 1140,
+    "ok": true,
+    "ops": 3000,
+    "seed": 20270101
+  },
+  "rc": 0,
+  "seed": 20270101,
+  "stderr": "",
+  "stdout": "{\"seed\": 20270101, \"ops\": 3000, \"ok\": true, \"final_jobs\": 389, \"journal_seq\": 1140, \"journal_bytes\": 1279}"
+}

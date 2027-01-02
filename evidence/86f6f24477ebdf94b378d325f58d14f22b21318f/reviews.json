@@ -1,0 +1,57 @@
+[
+  {
+    "archive_hashes": [
+      "20a1ef387130d22390ebc37f68eedbb27fbf961f5bb718dd28457659fecf9925",
+      "25bb8f8ad89cdaa1734ae692ac7ad6276f8ff8d3b1cacc167a80717c1e2cae72",
+      "342d51c46450f193ffe913417395ab328e55dde2e569b2296fd6ea28625e53d0",
+      "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326"
+    ],
+    "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+    "executable_hashes": [
+      "1eaeeaa655fd0e4502b281b8b866aa873d3176330bff1421245e51b1856b69d2",
+      "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+      "7632970f498468fae66f4c2c288f2612511abb1b6ac5cc1969bc47d4e1485133",
+      "ed2658c7e70c8c7f17aefba55ad55324a9871be3bbaa992a524ed9a4844e6f35"
+    ],
+    "findings_resolved": true,
+    "initial_findings": [
+      "nested workspace .nift/project.json inotify watch regression",
+      "evidence/candidate provenance mismatch"
+    ],
+    "raw_evidence": [
+      "files/review_correctness_security.md"
+    ],
+    "resolution": "Fixed nested .nift metadata directories are watched non-recursively with regression test; all evidence rebuilt/bound to frozen commit, archive and executable including executable-identical commit reconciliation.",
+    "review": "correctness_performance",
+    "status": "passed",
+    "summary": "Independent correctness/security review verified final freeze commit 86f6f244/tree d1bd5150, Linux executable 27d2530f, archive cfa31069, coordinator source 322433b1, nested workspace .nift metadata watch fix, deferred streamed checkpointing/journal retention, slow-consumer response isolation, top-heap bounding, journal replay accounting, exact-artifact 890/718/95 checks, 10/10 scalability guards, 15/15 adversarial guards, two 200k randomized differential campaigns and evidence bindings. Verdict APPROVE; no release-blocking correctness or security defect remains."
+  },
+  {
+    "archive_hashes": [
+      "20a1ef387130d22390ebc37f68eedbb27fbf961f5bb718dd28457659fecf9925",
+      "25bb8f8ad89cdaa1734ae692ac7ad6276f8ff8d3b1cacc167a80717c1e2cae72",
+      "342d51c46450f193ffe913417395ab328e55dde2e569b2296fd6ea28625e53d0",
+      "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326"
+    ],
+    "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+    "executable_hashes": [
+      "1eaeeaa655fd0e4502b281b8b866aa873d3176330bff1421245e51b1856b69d2",
+      "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+      "7632970f498468fae66f4c2c288f2612511abb1b6ac5cc1969bc47d4e1485133",
+      "ed2658c7e70c8c7f17aefba55ad55324a9871be3bbaa992a524ed9a4844e6f35"
+    ],
+    "findings_resolved": true,
+    "initial_findings": [
+      "unbound/stale R26.1 evidence and uncommitted candidate",
+      "website recertification required after executable change",
+      "stale HANDOVER/checklist documentation"
+    ],
+    "raw_evidence": [
+      "files/review_performance_release_integrity.md"
+    ],
+    "resolution": "Frozen candidate and exact evidence rebuilt; hosted website certification on exact executable 27d2530f; harness hardened; docs updated; executable-identical warning-annotation commit 86f6f244 reconciled with byte-identical binary.",
+    "review": "release_engineering",
+    "status": "passed",
+    "summary": "Independent performance/release-integrity review verified exact-artifact website non-regression (3960 verified samples, all modes output-equal; max paired median ratios wall 1.01089, CPU 1.020379, RSS 1.013053; max 95% CI half-width 2.298%), CERN prepared exact output equality 1.309x verifier 0 issues, coordinator 100k heterogeneous/heartbeat/lock-contention evidence, 80,000-op randomized campaign, R26.1 watch/fingerprint limitations, build contract/ISA baseline, provenance manifest, four-platform artifact hashes, documentation/checklist/HANDOVER updates and executable-identical 0b01075e reconciliation. Verdict APPROVE; no release-blocking performance or integrity issue remains."
+  }
+]

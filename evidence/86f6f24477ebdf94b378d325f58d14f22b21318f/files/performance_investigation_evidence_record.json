@@ -1,0 +1,54 @@
+{
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "performance_investigation_evidence",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "summary": {
+    "coordinator": {
+      "baseline_medians_ms": [
+        2.0915,
+        0.1631
+      ],
+      "heartbeat_scales": "10/1000, 100/10000, 100/100000, 1000-simulated/100000; 4 checkpoint cycles each; zero heartbeat failures/lease expiries",
+      "heterogeneous_all_eligible_100k_profiles2000_median_ms": 0.1497,
+      "heterogeneous_mostly_ineligible_100k_median_ms": 0.0014,
+      "lock_contention_first_trial_ms": {
+        "baseline_checkpoint_read_max": 651.782,
+        "baseline_slow_job_max": 1503.05,
+        "candidate_checkpoint_read_max": 13.102,
+        "candidate_slow_job_max": 2.583
+      },
+      "randomized": "80,000 operations across 22 deterministic seeds all passed"
+    },
+    "fingerprint_hosted": {
+      "first_run_outlier_90pct_s": 41.7981,
+      "identical_100k_10k_tasks_s": 7.7959,
+      "identical_100k_1k_tasks_s": 6.9965,
+      "note": "Immediate rerun after a host-noisy first 90% overlap outlier (41.8 s, retained separately) produced 8.28 s; cross-campaign hosted timings vary and remain above <3 s aspirational target; local R26.1 improved vs local baseline.",
+      "overlap_90_10k_1k_s": 8.2774
+    },
+    "source_commit_reconciliation": "R261_EXECUTABLE_IDENTICAL_COMMIT_RECONCILIATION.md",
+    "watch_hosted": {
+      "limitations": "100k startup still above <5 s aspirational target; polling fallback rescans at interval and consumes high idle CPU on 100k trees; inotify mode idle was 0-0.5% on dedicated host.",
+      "r26_reference_s": 23.3558,
+      "settled_inotify_change_latency_s": [
+        4.6159,
+        4.6468
+      ],
+      "settled_inotify_idle_cpu_pct": [
+        0.0,
+        0.0
+      ],
+      "settled_poll_fallback_idle_cpu_pct": [
+        94.479,
+        94.979
+      ],
+      "startup_100k_s": 6.6826,
+      "watch_bench_100k_s": 14.2161
+    },
+    "website_cert": "hosted exact executable 27d2530f; 3960 samples verified; max ratios wall 1.01089 CPU 1.020379 RSS 1.013053; max CI half-width 2.298%"
+  }
+}

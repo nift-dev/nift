@@ -1,0 +1,50 @@
+[
+  {
+    "distribution": "identical",
+    "files": 1000,
+    "tasks": 100,
+    "wall_s": 0.0926
+  },
+  {
+    "distribution": "identical",
+    "files": 10000,
+    "tasks": 1000,
+    "wall_s": 0.7204
+  },
+  {
+    "distribution": "identical",
+    "files": 100000,
+    "tasks": 1000,
+    "wall_s": 9.8897
+  },
+  {
+    "distribution": "identical",
+    "files": 100000,
+    "tasks": 10000,
+    "wall_s": 10.4742
+  },
+  {
+    "distribution": "90pct_overlap",
+    "files": 1000,
+    "tasks": 100,
+    "wall_s": 0.1344
+  },
+  {
+    "distribution": "90pct_overlap",
+    "files": 10000,
+    "tasks": 1000,
+    "wall_s": 41.7981
+  },
+  {
+    "distribution": "50pct_overlap",
+    "files": 10000,
+    "tasks": 1000,
+    "wall_s": 0.2886
+  },
+  {
+    "distribution": "disjoint",
+    "files": 10000,
+    "tasks": 1000,
+    "wall_s": 0.0722
+  }
+]

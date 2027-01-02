@@ -1,0 +1,12 @@
+{
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "large_website_scaling_exact",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "summary": {
+    "gate": "hierarchy no-op + dirty lifecycle + single update"
+  }
+}

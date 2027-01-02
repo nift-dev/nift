@@ -1,0 +1,268 @@
+{
+  "coordinator": "/home/nick/Repositories/nift/v426-work/dev/tools/distributed_coordinator.py",
+  "coordinator_commit": "1cf151e1e385562f5eabfac958c0cacfd935c00f",
+  "coordinator_sha256": "322433b1df0bbd97cbdf432ac2059b74a07f473a3e04fe955103add0f9c97ad1",
+  "failure_backoff": {
+    "checkpoint_attempt_count": 2,
+    "checkpoint_attempts_log": [
+      {
+        "dur_s": 0.0003,
+        "error": "CoordinatorPersistenceError: cannot persist coordinator state: [Errno 21] Is a directory: '/home/nick/Repositories/nift/v426-work/bench-tmp/hb-fail-ti_m29n6/coordinator-state.tmp'",
+        "ok": false
+      },
+      {
+        "dur_s": 0.0154,
+        "error": "",
+        "ok": true
+      }
+    ],
+    "failed_checkpoint_attempts": 1,
+    "failure_window_s": 2.125,
+    "heartbeat_statuses": {
+      "200": 62
+    },
+    "heartbeats_during_failure_window": 60,
+    "journal_bytes_after_recovery": 0,
+    "recovery_wait_s": 0.074,
+    "scenario": "checkpoint_failure_and_backoff",
+    "successful_checkpoints_after_recovery": 1,
+    "unexpected_non200_heartbeats_during_failure": 0
+  },
+  "meta": {
+    "cpus": 20,
+    "hostname": "nick-NUC12SNKi72",
+    "platform": "linux",
+    "python": "3.14.4",
+    "timestamp": "2027-01-02T04:30:19Z"
+  },
+  "scales": [
+    {
+      "active_lease_samples_checked": 10,
+      "active_lease_samples_ok": 10,
+      "active_workers": 10,
+      "checkpoint_count": 4,
+      "checkpoint_duration_s": {
+        "max_ms": 21.876,
+        "mean_ms": 14.788,
+        "median_ms": 13.807,
+        "n": 4,
+        "p95_ms": 21.876,
+        "p99_ms": 21.876
+      },
+      "checkpoint_events": 500,
+      "checkpoint_fail_count": 0,
+      "checkpoint_ok_count": 4,
+      "cpu_s_used": 1.48,
+      "cycles": 200,
+      "disk_read_bytes": 0,
+      "disk_write_bytes": 11915264,
+      "heartbeat_elapsed_s": 3.7661,
+      "heartbeat_failure_count": 0,
+      "heartbeat_failures": [],
+      "heartbeat_latency": {
+        "max_ms": 48.91,
+        "mean_ms": 8.888,
+        "median_ms": 5.814,
+        "n": 2000,
+        "p95_ms": 27.353,
+        "p99_ms": 34.034
+      },
+      "heartbeat_statuses": {
+        "200": 2000
+      },
+      "heartbeat_throughput_per_s": 531.06,
+      "heartbeats": 2000,
+      "historical_jobs": 1000,
+      "journal_bytes_after_run": 12992,
+      "journal_bytes_peak_during_run": 343863,
+      "journal_records_after_run": 20,
+      "load_s": 0.0824,
+      "peak_rss_kib": 30416,
+      "recovery_s": 0.0815,
+      "recovery_sample_jobs_checked": 10,
+      "recovery_sample_jobs_ok": 10,
+      "rss_after_kib": 30416,
+      "rss_start_kib": 27452,
+      "setup_checkpoints": 0,
+      "setup_poll_latency": {
+        "max_ms": 6.418,
+        "mean_ms": 4.325,
+        "median_ms": 4.061,
+        "n": 10,
+        "p95_ms": 6.418,
+        "p99_ms": 6.418
+      }
+    },
+    {
+      "active_lease_samples_checked": 50,
+      "active_lease_samples_ok": 50,
+      "active_workers": 100,
+      "checkpoint_count": 4,
+      "checkpoint_duration_s": {
+        "max_ms": 91.928,
+        "mean_ms": 69.341,
+        "median_ms": 62.228,
+        "n": 4,
+        "p95_ms": 91.928,
+        "p99_ms": 91.928
+      },
+      "checkpoint_events": 2500,
+      "checkpoint_fail_count": 0,
+      "checkpoint_ok_count": 4,
+      "cpu_s_used": 8.27,
+      "cycles": 100,
+      "disk_read_bytes": 0,
+      "disk_write_bytes": 71426048,
+      "heartbeat_elapsed_s": 18.7312,
+      "heartbeat_failure_count": 0,
+      "heartbeat_failures": [],
+      "heartbeat_latency": {
+        "max_ms": 1075.906,
+        "mean_ms": 44.544,
+        "median_ms": 28.748,
+        "n": 10000,
+        "p95_ms": 165.555,
+        "p99_ms": 204.291
+      },
+      "heartbeat_statuses": {
+        "200": 10000
+      },
+      "heartbeat_throughput_per_s": 533.87,
+      "heartbeats": 10000,
+      "historical_jobs": 10000,
+      "journal_bytes_after_run": 129990,
+      "journal_bytes_peak_during_run": 1721890,
+      "journal_records_after_run": 200,
+      "load_s": 0.1221,
+      "peak_rss_kib": 54452,
+      "recovery_s": 0.1224,
+      "recovery_sample_jobs_checked": 10,
+      "recovery_sample_jobs_ok": 10,
+      "rss_after_kib": 54452,
+      "rss_start_kib": 44640,
+      "setup_checkpoints": 0,
+      "setup_poll_latency": {
+        "max_ms": 2.692,
+        "mean_ms": 0.882,
+        "median_ms": 0.846,
+        "n": 100,
+        "p95_ms": 1.271,
+        "p99_ms": 2.692
+      }
+    },
+    {
+      "active_lease_samples_checked": 50,
+      "active_lease_samples_ok": 50,
+      "active_workers": 100,
+      "checkpoint_count": 4,
+      "checkpoint_duration_s": {
+        "max_ms": 519.4,
+        "mean_ms": 486.813,
+        "median_ms": 496.758,
+        "n": 4,
+        "p95_ms": 519.4,
+        "p99_ms": 519.4
+      },
+      "checkpoint_events": 2500,
+      "checkpoint_fail_count": 0,
+      "checkpoint_ok_count": 4,
+      "cpu_s_used": 10.06,
+      "cycles": 100,
+      "disk_read_bytes": 4096,
+      "disk_write_bytes": 281309184,
+      "heartbeat_elapsed_s": 22.1101,
+      "heartbeat_failure_count": 0,
+      "heartbeat_failures": [],
+      "heartbeat_latency": {
+        "max_ms": 650.127,
+        "mean_ms": 51.879,
+        "median_ms": 34.41,
+        "n": 10000,
+        "p95_ms": 147.218,
+        "p99_ms": 158.37
+      },
+      "heartbeat_statuses": {
+        "200": 10000
+      },
+      "heartbeat_throughput_per_s": 452.28,
+      "heartbeats": 10000,
+      "historical_jobs": 100000,
+      "journal_bytes_after_run": 130204,
+      "journal_bytes_peak_during_run": 1724400,
+      "journal_records_after_run": 200,
+      "load_s": 0.7147,
+      "peak_rss_kib": 277852,
+      "recovery_s": 0.7127,
+      "recovery_sample_jobs_checked": 10,
+      "recovery_sample_jobs_ok": 10,
+      "rss_after_kib": 242288,
+      "rss_start_kib": 218072,
+      "setup_checkpoints": 0,
+      "setup_poll_latency": {
+        "max_ms": 47.069,
+        "mean_ms": 5.938,
+        "median_ms": 5.328,
+        "n": 100,
+        "p95_ms": 8.247,
+        "p99_ms": 47.069
+      }
+    },
+    {
+      "active_lease_samples_checked": 50,
+      "active_lease_samples_ok": 50,
+      "active_workers": 1000,
+      "checkpoint_count": 4,
+      "checkpoint_duration_s": {
+        "max_ms": 724.382,
+        "mean_ms": 578.727,
+        "median_ms": 532.425,
+        "n": 4,
+        "p95_ms": 724.382,
+        "p99_ms": 724.382
+      },
+      "checkpoint_events": 5000,
+      "checkpoint_fail_count": 0,
+      "checkpoint_ok_count": 4,
+      "cpu_s_used": 18.86,
+      "cycles": 20,
+      "disk_read_bytes": 8192,
+      "disk_write_bytes": 332386304,
+      "heartbeat_elapsed_s": 46.6123,
+      "heartbeat_failure_count": 0,
+      "heartbeat_failures": [],
+      "heartbeat_latency": {
+        "max_ms": 1068.71,
+        "mean_ms": 69.139,
+        "median_ms": 38.231,
+        "n": 20000,
+        "p95_ms": 143.594,
+        "p99_ms": 164.769
+      },
+      "heartbeat_statuses": {
+        "200": 20000
+      },
+      "heartbeat_throughput_per_s": 429.07,
+      "heartbeats": 20000,
+      "historical_jobs": 100000,
+      "journal_bytes_after_run": 1301764,
+      "journal_bytes_peak_during_run": 3453744,
+      "journal_records_after_run": 2000,
+      "load_s": 0.7122,
+      "peak_rss_kib": 285288,
+      "recovery_s": 0.7531,
+      "recovery_sample_jobs_checked": 10,
+      "recovery_sample_jobs_ok": 10,
+      "rss_after_kib": 234588,
+      "rss_start_kib": 220684,
+      "setup_checkpoints": 0,
+      "setup_poll_latency": {
+        "max_ms": 43.206,
+        "mean_ms": 1.527,
+        "median_ms": 1.497,
+        "n": 1000,
+        "p95_ms": 2.19,
+        "p99_ms": 2.516
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+=== exclusions and sets
+=== external inputs and toolchains
+=== dependsOnContent
+=== workspaces and JS adapter
+=== affected selection
+=== worktree auto cache
+=== resources and profiling
+=== restore selective and parallel
+=== remote cache and security
+=== remote namespace security and batching
+=== website isolation
+=== round2 workflows
+=== round3 orchestration
+=== round4 distributed
+=== round5 mcp
+=== round7 distributed security and secrets
+=== round7 fingerprints observed splitting
+=== round7 lockfiles adapters html
+=== round9 lockfile slices
+=== round9 adapters boundaries pruning
+=== round10 distributed advanced
+=== round10 persistent http pooling
+=== round11 test orchestration
+=== round12 watch persistent services
+=== legacy cache compatibility
+=== manifest validation differential
+
+v426 task runner: 890 checks passed, 0 failures
+rc=0

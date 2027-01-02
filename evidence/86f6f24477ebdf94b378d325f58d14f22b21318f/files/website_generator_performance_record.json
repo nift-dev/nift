@@ -1,0 +1,146 @@
+{
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "website_generator_performance",
+  "host": "Debian 13 (trixie) AMD EPYC 7713 g6-dedicated-4 us-sea",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "summary": {
+    "budget_ratio": 1.03,
+    "max_ci95_half_pct": 1.344,
+    "max_cpu_ratio": 1.018272,
+    "max_rss_ratio": 1.017894,
+    "max_wall_ratio": 0.997402,
+    "min_cpu_ratio": 0.608961,
+    "min_rss_ratio": 0.990918,
+    "min_wall_ratio": 0.61526,
+    "modes": {
+      "hash": {
+        "full_build": {
+          "cpu": 0.608961,
+          "max_ci_half_pct": 0.76,
+          "rss": 1.007714,
+          "wall": 0.61526
+        },
+        "missing_output_recovery": {
+          "cpu": 1.007579,
+          "max_ci_half_pct": 0.537,
+          "rss": 0.992948,
+          "wall": 0.955384
+        },
+        "noop": {
+          "cpu": 1.018272,
+          "max_ci_half_pct": 0.395,
+          "rss": 0.996024,
+          "wall": 0.980749
+        },
+        "single_edit_incremental": {
+          "cpu": 1.0152,
+          "max_ci_half_pct": 0.477,
+          "rss": 0.990918,
+          "wall": 0.974894
+        },
+        "targeted": {
+          "cpu": 0.988256,
+          "max_ci_half_pct": 1.344,
+          "rss": 1.017894,
+          "wall": 0.984827
+        },
+        "template_edit": {
+          "cpu": 0.789167,
+          "max_ci_half_pct": 0.869,
+          "rss": 0.995482,
+          "wall": 0.792682
+        }
+      },
+      "hybrid": {
+        "full_build": {
+          "cpu": 0.62935,
+          "max_ci_half_pct": 0.732,
+          "rss": 1.008049,
+          "wall": 0.625088
+        },
+        "missing_output_recovery": {
+          "cpu": 0.746676,
+          "max_ci_half_pct": 0.821,
+          "rss": 0.998632,
+          "wall": 0.807563
+        },
+        "noop": {
+          "cpu": 0.747048,
+          "max_ci_half_pct": 0.587,
+          "rss": 0.998312,
+          "wall": 0.826289
+        },
+        "single_edit_incremental": {
+          "cpu": 0.759767,
+          "max_ci_half_pct": 0.71,
+          "rss": 1.001461,
+          "wall": 0.839528
+        },
+        "targeted": {
+          "cpu": 0.985723,
+          "max_ci_half_pct": 0.95,
+          "rss": 1.008235,
+          "wall": 0.989776
+        },
+        "template_edit": {
+          "cpu": 0.795375,
+          "max_ci_half_pct": 0.751,
+          "rss": 1.000642,
+          "wall": 0.80024
+        }
+      },
+      "modified": {
+        "full_build": {
+          "cpu": 0.945943,
+          "max_ci_half_pct": 0.687,
+          "rss": 1.008443,
+          "wall": 0.954628
+        },
+        "missing_output_recovery": {
+          "cpu": 0.982692,
+          "max_ci_half_pct": 0.509,
+          "rss": 1.006716,
+          "wall": 0.990989
+        },
+        "noop": {
+          "cpu": 0.977806,
+          "max_ci_half_pct": 0.573,
+          "rss": 1.000226,
+          "wall": 0.991939
+        },
+        "single_edit_incremental": {
+          "cpu": 0.977848,
+          "max_ci_half_pct": 0.499,
+          "rss": 1.005852,
+          "wall": 0.985087
+        },
+        "targeted": {
+          "cpu": 0.996478,
+          "max_ci_half_pct": 0.88,
+          "rss": 1.012491,
+          "wall": 0.997402
+        },
+        "template_edit": {
+          "cpu": 0.950918,
+          "max_ci_half_pct": 0.788,
+          "rss": 1.00566,
+          "wall": 0.959371
+        }
+      }
+    },
+    "samples": 3960
+  },
+  "verification": {
+    "all_samples_verified": true,
+    "dedicated_host_authoritative": true,
+    "exact_artifact_bound": true,
+    "no_cpu_regression_over_3pct": true,
+    "no_wall_regression_over_3pct": true,
+    "output_equivalence_all_modes": true,
+    "paired_median_ratios_within_3pct": true
+  }
+}

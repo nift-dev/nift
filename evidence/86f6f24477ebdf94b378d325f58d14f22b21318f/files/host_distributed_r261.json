@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "nift": "/root/nift/nift",
+    "timestamp": "2027-01-02T06:55:22Z"
+  },
+  "scaling": {
+    "1": {
+      "busy_span_seconds": 19.7273,
+      "distributed_reports": 120,
+      "report_status": "ok",
+      "report_task_count": 120,
+      "restored_outputs": 120,
+      "sleep_s": 0.1,
+      "speedup_vs_one": 1.0,
+      "tasks": 120,
+      "utilization_approx": 0.6219,
+      "wall_seconds": 19.81,
+      "worker_busy_seconds_approx": 12.3201,
+      "worker_task_counts": [
+        120
+      ],
+      "workers": 1
+    },
+    "2": {
+      "busy_span_seconds": 9.9234,
+      "distributed_reports": 120,
+      "report_status": "ok",
+      "report_task_count": 120,
+      "restored_outputs": 120,
+      "sleep_s": 0.1,
+      "speedup_vs_one": 1.976,
+      "tasks": 120,
+      "utilization_approx": 0.6152,
+      "wall_seconds": 10.0265,
+      "worker_busy_seconds_approx": 12.3364,
+      "worker_task_counts": [
+        60,
+        60
+      ],
+      "workers": 2
+    },
+    "3": {
+      "busy_span_seconds": 6.7376,
+      "distributed_reports": 120,
+      "report_status": "ok",
+      "report_task_count": 120,
+      "restored_outputs": 120,
+      "sleep_s": 0.1,
+      "speedup_vs_one": 2.894,
+      "tasks": 120,
+      "utilization_approx": 0.6016,
+      "wall_seconds": 6.8442,
+      "worker_busy_seconds_approx": 12.3516,
+      "worker_task_counts": [
+        40,
+        40,
+        40
+      ],
+      "workers": 3
+    }
+  },
+  "worker_failure_recovery": {
+    "ok": true,
+    "recovery_wall_seconds": 2.3246,
+    "restored_outputs": 20,
+    "status": "ok",
+    "surviving_worker": "w-1",
+    "tasks": 20,
+    "worker0_killed": true
+  }
+}

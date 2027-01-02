@@ -1,0 +1,398 @@
+{
+  "concurrent": [
+    {
+      "constraint_violations": [],
+      "duplicate_leases": 0,
+      "errors": [],
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 50.0988,
+        "mean_ms": 36.2925,
+        "median_ms": 38.2802,
+        "n": 200,
+        "p95_ms": 46.6173,
+        "p99_ms": 48.7033
+      },
+      "leased": 200,
+      "requests": 200,
+      "scenario": "concurrent_http_drain-subset",
+      "workers": 8
+    },
+    {
+      "constraint_violations": [],
+      "duplicate_leases": 0,
+      "errors": [],
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 50.2253,
+        "mean_ms": 39.2465,
+        "median_ms": 38.8913,
+        "n": 200,
+        "p95_ms": 47.6653,
+        "p99_ms": 50.1862
+      },
+      "leased": 200,
+      "requests": 200,
+      "scenario": "concurrent_http_drain-subset",
+      "workers": 8
+    },
+    {
+      "errors": [],
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 39.0656,
+        "mean_ms": 9.9932,
+        "median_ms": 2.6196,
+        "n": 296,
+        "p95_ms": 37.4758,
+        "p99_ms": 38.046
+      },
+      "leased": 65,
+      "requests": 296,
+      "scenario": "concurrent_http_empty_or_subset",
+      "workers": 8
+    }
+  ],
+  "coordinator": "/home/nick/Repositories/nift/v426-work/dev/tools/distributed_coordinator.py",
+  "coordinator_commit": "1cf151e1e385562f5eabfac958c0cacfd935c00f",
+  "coordinator_sha256": "322433b1df0bbd97cbdf432ac2059b74a07f473a3e04fe955103add0f9c97ad1",
+  "meta": {
+    "cpus": 20,
+    "hostname": "nick-NUC12SNKi72",
+    "platform": "linux",
+    "python": "3.14.4",
+    "timestamp": "2027-01-02T04:40:27Z"
+  },
+  "scenarios": [
+    {
+      "build_s": 0.0118,
+      "constraint_violations": [],
+      "eligible_jobs": 500,
+      "groups": 24,
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 0.1315,
+        "mean_ms": 0.0116,
+        "median_ms": 0.01,
+        "n": 200,
+        "p95_ms": 0.0159,
+        "p99_ms": 0.0681
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 30124,
+      "scenario": "few_profiles_all_eligible"
+    },
+    {
+      "build_s": 0.0043,
+      "constraint_violations": [],
+      "eligible_jobs": 228,
+      "groups": 23,
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 0.0384,
+        "mean_ms": 0.0056,
+        "median_ms": 0.0055,
+        "n": 300,
+        "p95_ms": 0.0108,
+        "p99_ms": 0.0169
+      },
+      "leased": 228,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 20,
+      "rss_kib": 31996,
+      "scenario": "few_profiles_ineligible_worker"
+    },
+    {
+      "build_s": 0.006,
+      "constraint_violations": [],
+      "eligible_jobs": 500,
+      "groups": 800,
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 0.3822,
+        "mean_ms": 0.0917,
+        "median_ms": 0.0893,
+        "n": 200,
+        "p95_ms": 0.1605,
+        "p99_ms": 0.1682
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 34484,
+      "scenario": "many_profiles_all_eligible"
+    },
+    {
+      "build_s": 0.0085,
+      "constraint_violations": [],
+      "eligible_jobs": 0,
+      "groups": 1000,
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 0.1289,
+        "mean_ms": 0.0018,
+        "median_ms": 0.0013,
+        "n": 300,
+        "p95_ms": 0.0015,
+        "p99_ms": 0.003
+      },
+      "leased": 0,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 0,
+      "rss_kib": 36624,
+      "scenario": "many_profiles_mostly_ineligible"
+    },
+    {
+      "build_s": 0.0046,
+      "constraint_violations": [],
+      "eligible_jobs": 417,
+      "groups": 194,
+      "jobs": 1000,
+      "latency": {
+        "max_ms": 0.4112,
+        "mean_ms": 0.0457,
+        "median_ms": 0.043,
+        "n": 200,
+        "p95_ms": 0.057,
+        "p99_ms": 0.0683
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 38936,
+      "scenario": "mixed_projects_namespaces"
+    },
+    {
+      "build_s": 0.0539,
+      "constraint_violations": [],
+      "eligible_jobs": 5000,
+      "groups": 24,
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 0.1048,
+        "mean_ms": 0.0177,
+        "median_ms": 0.0129,
+        "n": 200,
+        "p95_ms": 0.0563,
+        "p99_ms": 0.0942
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 54472,
+      "scenario": "few_profiles_all_eligible"
+    },
+    {
+      "build_s": 0.0552,
+      "constraint_violations": [],
+      "eligible_jobs": 2285,
+      "groups": 24,
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 0.1018,
+        "mean_ms": 0.011,
+        "median_ms": 0.009,
+        "n": 300,
+        "p95_ms": 0.0255,
+        "p99_ms": 0.0491
+      },
+      "leased": 300,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 20,
+      "rss_kib": 67028,
+      "scenario": "few_profiles_ineligible_worker"
+    },
+    {
+      "build_s": 0.0916,
+      "constraint_violations": [],
+      "eligible_jobs": 5000,
+      "groups": 2048,
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 0.8957,
+        "mean_ms": 0.1361,
+        "median_ms": 0.1257,
+        "n": 200,
+        "p95_ms": 0.2405,
+        "p99_ms": 0.2741
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 79664,
+      "scenario": "many_profiles_all_eligible"
+    },
+    {
+      "build_s": 0.0759,
+      "constraint_violations": [],
+      "eligible_jobs": 6,
+      "groups": 2047,
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 0.3585,
+        "mean_ms": 0.0033,
+        "median_ms": 0.0016,
+        "n": 300,
+        "p95_ms": 0.002,
+        "p99_ms": 0.039
+      },
+      "leased": 6,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 6,
+      "rss_kib": 91872,
+      "scenario": "many_profiles_mostly_ineligible"
+    },
+    {
+      "build_s": 0.0691,
+      "constraint_violations": [],
+      "eligible_jobs": 4167,
+      "groups": 240,
+      "jobs": 10000,
+      "latency": {
+        "max_ms": 0.4301,
+        "mean_ms": 0.0711,
+        "median_ms": 0.0547,
+        "n": 200,
+        "p95_ms": 0.1912,
+        "p99_ms": 0.3093
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 98644,
+      "scenario": "mixed_projects_namespaces"
+    },
+    {
+      "build_s": 0.8014,
+      "constraint_violations": [],
+      "eligible_jobs": 50000,
+      "groups": 24,
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 0.1899,
+        "mean_ms": 0.0253,
+        "median_ms": 0.0152,
+        "n": 200,
+        "p95_ms": 0.1008,
+        "p99_ms": 0.162
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 223932,
+      "scenario": "few_profiles_all_eligible"
+    },
+    {
+      "build_s": 0.6584,
+      "constraint_violations": [],
+      "eligible_jobs": 22857,
+      "groups": 24,
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 0.1622,
+        "mean_ms": 0.017,
+        "median_ms": 0.0116,
+        "n": 300,
+        "p95_ms": 0.0743,
+        "p99_ms": 0.0952
+      },
+      "leased": 300,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 20,
+      "rss_kib": 407656,
+      "scenario": "few_profiles_ineligible_worker"
+    },
+    {
+      "build_s": 1.4071,
+      "constraint_violations": [],
+      "eligible_jobs": 50000,
+      "groups": 2048,
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 1.4937,
+        "mean_ms": 0.1608,
+        "median_ms": 0.1497,
+        "n": 200,
+        "p95_ms": 0.26,
+        "p99_ms": 0.3119
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 458152,
+      "scenario": "many_profiles_all_eligible"
+    },
+    {
+      "build_s": 1.3506,
+      "constraint_violations": [],
+      "eligible_jobs": 65,
+      "groups": 2047,
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 0.6802,
+        "mean_ms": 0.0099,
+        "median_ms": 0.0014,
+        "n": 300,
+        "p95_ms": 0.0695,
+        "p99_ms": 0.0901
+      },
+      "leased": 65,
+      "mode": "empty_or_subset",
+      "order_mismatches": [],
+      "polls": 300,
+      "reference_checks": 20,
+      "rss_kib": 503028,
+      "scenario": "many_profiles_mostly_ineligible"
+    },
+    {
+      "build_s": 1.8525,
+      "constraint_violations": [],
+      "eligible_jobs": 41667,
+      "groups": 240,
+      "jobs": 100000,
+      "latency": {
+        "max_ms": 0.7442,
+        "mean_ms": 0.1089,
+        "median_ms": 0.0641,
+        "n": 200,
+        "p95_ms": 0.4738,
+        "p99_ms": 0.5722
+      },
+      "leased": 200,
+      "mode": "leases",
+      "order_mismatches": [],
+      "polls": 200,
+      "reference_checks": 20,
+      "rss_kib": 437780,
+      "scenario": "mixed_projects_namespaces"
+    }
+  ]
+}

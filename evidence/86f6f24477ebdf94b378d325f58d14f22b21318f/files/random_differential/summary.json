@@ -1,0 +1,395 @@
+{
+  "coordinator": "/home/nick/Repositories/nift/v426-work/dev/tools/distributed_coordinator.py",
+  "coordinator_commit": "1cf151e1e385562f5eabfac958c0cacfd935c00f",
+  "coordinator_sha256": "322433b1df0bbd97cbdf432ac2059b74a07f473a3e04fe955103add0f9c97ad1",
+  "meta": {
+    "cpus": 20,
+    "hostname": "nick-NUC12SNKi72",
+    "platform": "linux",
+    "python": "3.14.4",
+    "timestamp": "2027-01-02T04:33:22Z"
+  },
+  "passed": 22,
+  "results": [
+    {
+      "elapsed_s": 3.166,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 389,
+        "journal_bytes": 1279,
+        "journal_seq": 1140,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270101
+      },
+      "rc": 0,
+      "seed": 20270101,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270101, \"ops\": 3000, \"ok\": true, \"final_jobs\": 389, \"journal_seq\": 1140, \"journal_bytes\": 1279}"
+    },
+    {
+      "elapsed_s": 3.139,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 390,
+        "journal_bytes": 2122,
+        "journal_seq": 1105,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270102
+      },
+      "rc": 0,
+      "seed": 20270102,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270102, \"ops\": 3000, \"ok\": true, \"final_jobs\": 390, \"journal_seq\": 1105, \"journal_bytes\": 2122}"
+    },
+    {
+      "elapsed_s": 3.213,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 384,
+        "journal_bytes": 3632,
+        "journal_seq": 1114,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270103
+      },
+      "rc": 0,
+      "seed": 20270103,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270103, \"ops\": 3000, \"ok\": true, \"final_jobs\": 384, \"journal_seq\": 1114, \"journal_bytes\": 3632}"
+    },
+    {
+      "elapsed_s": 3.116,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 386,
+        "journal_bytes": 639,
+        "journal_seq": 1136,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270104
+      },
+      "rc": 0,
+      "seed": 20270104,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270104, \"ops\": 3000, \"ok\": true, \"final_jobs\": 386, \"journal_seq\": 1136, \"journal_bytes\": 639}"
+    },
+    {
+      "elapsed_s": 3.117,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 391,
+        "journal_bytes": 581,
+        "journal_seq": 1210,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270105
+      },
+      "rc": 0,
+      "seed": 20270105,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270105, \"ops\": 3000, \"ok\": true, \"final_jobs\": 391, \"journal_seq\": 1210, \"journal_bytes\": 581}"
+    },
+    {
+      "elapsed_s": 3.236,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 383,
+        "journal_bytes": 642,
+        "journal_seq": 1107,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270106
+      },
+      "rc": 0,
+      "seed": 20270106,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270106, \"ops\": 3000, \"ok\": true, \"final_jobs\": 383, \"journal_seq\": 1107, \"journal_bytes\": 642}"
+    },
+    {
+      "elapsed_s": 3.385,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 393,
+        "journal_bytes": 3036,
+        "journal_seq": 1231,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270107
+      },
+      "rc": 0,
+      "seed": 20270107,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270107, \"ops\": 3000, \"ok\": true, \"final_jobs\": 393, \"journal_seq\": 1231, \"journal_bytes\": 3036}"
+    },
+    {
+      "elapsed_s": 3.166,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 392,
+        "journal_bytes": 1898,
+        "journal_seq": 1106,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270108
+      },
+      "rc": 0,
+      "seed": 20270108,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270108, \"ops\": 3000, \"ok\": true, \"final_jobs\": 392, \"journal_seq\": 1106, \"journal_bytes\": 1898}"
+    },
+    {
+      "elapsed_s": 3.234,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 381,
+        "journal_bytes": 588,
+        "journal_seq": 1128,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270109
+      },
+      "rc": 0,
+      "seed": 20270109,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270109, \"ops\": 3000, \"ok\": true, \"final_jobs\": 381, \"journal_seq\": 1128, \"journal_bytes\": 588}"
+    },
+    {
+      "elapsed_s": 2.945,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 359,
+        "journal_bytes": 4408,
+        "journal_seq": 1127,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270110
+      },
+      "rc": 0,
+      "seed": 20270110,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270110, \"ops\": 3000, \"ok\": true, \"final_jobs\": 359, \"journal_seq\": 1127, \"journal_bytes\": 4408}"
+    },
+    {
+      "elapsed_s": 3.366,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 396,
+        "journal_bytes": 2308,
+        "journal_seq": 1267,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270111
+      },
+      "rc": 0,
+      "seed": 20270111,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270111, \"ops\": 3000, \"ok\": true, \"final_jobs\": 396, \"journal_seq\": 1267, \"journal_bytes\": 2308}"
+    },
+    {
+      "elapsed_s": 2.997,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 382,
+        "journal_bytes": 2671,
+        "journal_seq": 1159,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270112
+      },
+      "rc": 0,
+      "seed": 20270112,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270112, \"ops\": 3000, \"ok\": true, \"final_jobs\": 382, \"journal_seq\": 1159, \"journal_bytes\": 2671}"
+    },
+    {
+      "elapsed_s": 3.314,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 398,
+        "journal_bytes": 2449,
+        "journal_seq": 1133,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270113
+      },
+      "rc": 0,
+      "seed": 20270113,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270113, \"ops\": 3000, \"ok\": true, \"final_jobs\": 398, \"journal_seq\": 1133, \"journal_bytes\": 2449}"
+    },
+    {
+      "elapsed_s": 3.202,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 391,
+        "journal_bytes": 3705,
+        "journal_seq": 1171,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270114
+      },
+      "rc": 0,
+      "seed": 20270114,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270114, \"ops\": 3000, \"ok\": true, \"final_jobs\": 391, \"journal_seq\": 1171, \"journal_bytes\": 3705}"
+    },
+    {
+      "elapsed_s": 3.409,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 401,
+        "journal_bytes": 283,
+        "journal_seq": 1228,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270115
+      },
+      "rc": 0,
+      "seed": 20270115,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270115, \"ops\": 3000, \"ok\": true, \"final_jobs\": 401, \"journal_seq\": 1228, \"journal_bytes\": 283}"
+    },
+    {
+      "elapsed_s": 3.385,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 401,
+        "journal_bytes": 6093,
+        "journal_seq": 1116,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270116
+      },
+      "rc": 0,
+      "seed": 20270116,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270116, \"ops\": 3000, \"ok\": true, \"final_jobs\": 401, \"journal_seq\": 1116, \"journal_bytes\": 6093}"
+    },
+    {
+      "elapsed_s": 3.061,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 353,
+        "journal_bytes": 1224,
+        "journal_seq": 1055,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270117
+      },
+      "rc": 0,
+      "seed": 20270117,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270117, \"ops\": 3000, \"ok\": true, \"final_jobs\": 353, \"journal_seq\": 1055, \"journal_bytes\": 1224}"
+    },
+    {
+      "elapsed_s": 3.237,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 376,
+        "journal_bytes": 2329,
+        "journal_seq": 1143,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270118
+      },
+      "rc": 0,
+      "seed": 20270118,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270118, \"ops\": 3000, \"ok\": true, \"final_jobs\": 376, \"journal_seq\": 1143, \"journal_bytes\": 2329}"
+    },
+    {
+      "elapsed_s": 3.744,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 400,
+        "journal_bytes": 638,
+        "journal_seq": 1154,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270119
+      },
+      "rc": 0,
+      "seed": 20270119,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270119, \"ops\": 3000, \"ok\": true, \"final_jobs\": 400, \"journal_seq\": 1154, \"journal_bytes\": 638}"
+    },
+    {
+      "elapsed_s": 3.498,
+      "ops": 3000,
+      "parsed": {
+        "final_jobs": 384,
+        "journal_bytes": 3815,
+        "journal_seq": 1131,
+        "ok": true,
+        "ops": 3000,
+        "seed": 20270120
+      },
+      "rc": 0,
+      "seed": 20270120,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270120, \"ops\": 3000, \"ok\": true, \"final_jobs\": 384, \"journal_seq\": 1131, \"journal_bytes\": 3815}"
+    },
+    {
+      "elapsed_s": 38.208,
+      "ops": 10000,
+      "parsed": {
+        "final_jobs": 1275,
+        "journal_bytes": 586,
+        "journal_seq": 4181,
+        "ok": true,
+        "ops": 10000,
+        "seed": 20270201
+      },
+      "rc": 0,
+      "seed": 20270201,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270201, \"ops\": 10000, \"ok\": true, \"final_jobs\": 1275, \"journal_seq\": 4181, \"journal_bytes\": 586}"
+    },
+    {
+      "elapsed_s": 33.25,
+      "ops": 10000,
+      "parsed": {
+        "final_jobs": 1265,
+        "journal_bytes": 0,
+        "journal_seq": 4024,
+        "ok": true,
+        "ops": 10000,
+        "seed": 20270202
+      },
+      "rc": 0,
+      "seed": 20270202,
+      "stderr": "",
+      "stdout": "{\"seed\": 20270202, \"ops\": 10000, \"ok\": true, \"final_jobs\": 1265, \"journal_seq\": 4024, \"journal_bytes\": 0}"
+    }
+  ],
+  "runs": 22,
+  "seeds_10k": [
+    20270201,
+    20270202
+  ],
+  "seeds_3k": [
+    20270101,
+    20270102,
+    20270103,
+    20270104,
+    20270105,
+    20270106,
+    20270107,
+    20270108,
+    20270109,
+    20270110,
+    20270111,
+    20270112,
+    20270113,
+    20270114,
+    20270115,
+    20270116,
+    20270117,
+    20270118,
+    20270119,
+    20270120
+  ],
+  "total_ops": 80000
+}

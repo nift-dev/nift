@@ -1,0 +1,56 @@
+[
+  {
+    "files": 1000,
+    "inputs": "src/**",
+    "layout": "wide",
+    "rc": 0,
+    "rss_kib": 10092,
+    "stderr": "",
+    "wall_s": 0.078
+  },
+  {
+    "files": 10000,
+    "inputs": "src/**",
+    "layout": "wide",
+    "rc": 0,
+    "rss_kib": 39712,
+    "stderr": "",
+    "wall_s": 0.5987
+  },
+  {
+    "files": 20000,
+    "inputs": "src/**",
+    "layout": "wide",
+    "rc": 0,
+    "rss_kib": 71692,
+    "stderr": "",
+    "wall_s": 1.1601
+  },
+  {
+    "files": 100000,
+    "inputs": "src/**",
+    "layout": "wide",
+    "rc": 0,
+    "rss_kib": 325264,
+    "stderr": "",
+    "wall_s": 14.2161
+  },
+  {
+    "files": 20000,
+    "inputs": "src/**",
+    "layout": "deep",
+    "rc": 0,
+    "rss_kib": 74564,
+    "stderr": "",
+    "wall_s": 1.376
+  },
+  {
+    "files": 100000,
+    "inputs": "none",
+    "layout": "wide",
+    "rc": 0,
+    "rss_kib": 7408,
+    "stderr": "",
+    "wall_s": 0.1135
+  }
+]

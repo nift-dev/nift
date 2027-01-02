@@ -1,0 +1,26 @@
+{
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "task_runner_performance",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "summary": {
+    "cases": [
+      "deep_chain:1000",
+      "deep_chain:10000",
+      "independent:1000",
+      "independent:10000",
+      "wide_layered:1000",
+      "wide_layered:10000"
+    ],
+    "source": "task_runner_perf_r261.json"
+  },
+  "verification": {
+    "all_runs_passed": true,
+    "commands_verified": true,
+    "exact_artifact_bound": true,
+    "scaling_targets_preserved": true
+  }
+}

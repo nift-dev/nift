@@ -1,0 +1,4 @@
+hierarchy no-op: 2000=0.0123s 8000=0.0385s ratio=3.12x (limit 8.0x)
+dirty lifecycle (8000 pages): noop=0.0383s forced=0.1294s dirty=0.1582s ratio=0.943 (limit 1.35) equal=True
+single update: 0.0372s noop=0.0383s equal=True
+PASS: large-site incremental scaling gates

@@ -1,0 +1,37 @@
+{
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "distributed_execution_certification",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "summary": {
+    "scaling": {
+      "1": {
+        "restored_outputs": 120,
+        "speedup_vs_one": 1.0,
+        "wall_seconds": 19.81
+      },
+      "2": {
+        "restored_outputs": 120,
+        "speedup_vs_one": 1.976,
+        "wall_seconds": 10.0265
+      },
+      "3": {
+        "restored_outputs": 120,
+        "speedup_vs_one": 2.894,
+        "wall_seconds": 6.8442
+      }
+    },
+    "worker_failure_recovery": {
+      "ok": true,
+      "recovery_wall_seconds": 2.3246,
+      "restored_outputs": 20,
+      "status": "ok",
+      "surviving_worker": "w-1",
+      "tasks": 20,
+      "worker0_killed": true
+    }
+  }
+}

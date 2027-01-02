@@ -1,0 +1,13 @@
+=== scheduler resource reconsideration bounds
+=== shared input fingerprints and invalidation
+=== lockfile parsing cache and invalidation
+=== incremental pruning against historical cache
+=== cache namespace isolation
+=== cache fault injection and global accounting
+=== heterogeneous coordinator ordering and constraints
+=== coordinator concurrent polling and slow consumer
+=== coordinator checkpoint outside lock and journal retention
+=== sustained heartbeats multi-worker checkpoint cycles
+
+v426 scalability guards: 10 passed, 0 failed
+rc=0

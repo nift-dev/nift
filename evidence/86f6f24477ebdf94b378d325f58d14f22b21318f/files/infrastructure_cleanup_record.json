@@ -1,0 +1,37 @@
+{
+  "api_get_status_after_delete": {
+    "115535437": 404,
+    "115535617": 404,
+    "115541868": 404
+  },
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "deleted_instances": [
+    {
+      "id": 115535437,
+      "label": "nift-v426-r26111-cert",
+      "note": "superseded provisioning attempt; deleted before certification"
+    },
+    {
+      "id": 115535617,
+      "label": "nift-v426-r261-cert",
+      "note": "first R26.1 certification host; deleted after evidence retrieval"
+    },
+    {
+      "id": 115541868,
+      "label": "nift-v426-r261b-cert",
+      "note": "final R26.1 certification host; deleted after evidence retrieval"
+    }
+  ],
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "gate": "infrastructure_cleanup",
+  "other_campaign_instances_untouched": true,
+  "platform": "linux-x86_64",
+  "remaining_r261_instances": [],
+  "status": "passed",
+  "verification": {
+    "api_404_after_delete": true,
+    "no_remaining_r261_instances": true
+  }
+}

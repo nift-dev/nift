@@ -1,0 +1,5 @@
+{"tasks": 120, "sleep_s": 0.1, "workers": 1, "wall_seconds": 19.81, "speedup_vs_one": null, "restored_outputs": 120, "distributed_reports": 120, "worker_task_counts": [120], "worker_busy_seconds_approx": 12.3201, "busy_span_seconds": 19.7273, "utilization_approx": 0.6219, "report_status": "ok", "report_task_count": 120}
+{"tasks": 120, "sleep_s": 0.1, "workers": 2, "wall_seconds": 10.0265, "speedup_vs_one": null, "restored_outputs": 120, "distributed_reports": 120, "worker_task_counts": [60, 60], "worker_busy_seconds_approx": 12.3364, "busy_span_seconds": 9.9234, "utilization_approx": 0.6152, "report_status": "ok", "report_task_count": 120}
+{"tasks": 120, "sleep_s": 0.1, "workers": 3, "wall_seconds": 6.8442, "speedup_vs_one": null, "restored_outputs": 120, "distributed_reports": 120, "worker_task_counts": [40, 40, 40], "worker_busy_seconds_approx": 12.3516, "busy_span_seconds": 6.7376, "utilization_approx": 0.6016, "report_status": "ok", "report_task_count": 120}
+{"ok": true, "recovery_wall_seconds": 2.3246, "restored_outputs": 20, "tasks": 20, "surviving_worker": "w-1", "worker0_killed": true, "status": "ok"}
+wrote /root/bench/results/distributed_r261.json

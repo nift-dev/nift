@@ -1,0 +1,12 @@
+{
+  "archive": "nift-4.26.0-linux-x86_64.tar.gz",
+  "archive_sha256": "cfa310694ed8c0c8a7f6c2913db82e11071123990b751d58538d72ec27f2b326",
+  "binary_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "commit": "86f6f24477ebdf94b378d325f58d14f22b21318f",
+  "executable": "nift",
+  "executable_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "platform": "linux-x86_64",
+  "schema": "nift-r261-artifact-binding-v1",
+  "tree": "d1bd515048f3dd1a31697ac8f107aa37dc9bcb51",
+  "version": "4.26.0"
+}

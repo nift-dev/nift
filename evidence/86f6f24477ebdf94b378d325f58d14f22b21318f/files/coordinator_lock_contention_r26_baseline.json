@@ -1,0 +1,145 @@
+{
+  "checkpoint_trials": [
+    {
+      "checkpoint_events": 5,
+      "concurrent_requests": 10,
+      "errors": [],
+      "historical_jobs": 100000,
+      "latency": {
+        "max_ms": 651.782,
+        "mean_ms": 65.397,
+        "median_ms": 0.211,
+        "n": 10,
+        "p95_ms": 651.782
+      },
+      "scenario": "checkpoint_large_state_concurrent_reads",
+      "trigger_checkpoint_still_running_during_reads": false,
+      "trigger_checkpoint_submit_s": 0.702,
+      "trigger_errors": []
+    },
+    {
+      "checkpoint_events": 5,
+      "concurrent_requests": 10,
+      "errors": [],
+      "historical_jobs": 100000,
+      "latency": {
+        "max_ms": 575.523,
+        "mean_ms": 57.72,
+        "median_ms": 0.111,
+        "n": 10,
+        "p95_ms": 575.523
+      },
+      "scenario": "checkpoint_large_state_concurrent_reads",
+      "trigger_checkpoint_still_running_during_reads": false,
+      "trigger_checkpoint_submit_s": 0.6259,
+      "trigger_errors": []
+    },
+    {
+      "checkpoint_events": 5,
+      "concurrent_requests": 10,
+      "errors": [],
+      "historical_jobs": 100000,
+      "latency": {
+        "max_ms": 356.392,
+        "mean_ms": 35.99,
+        "median_ms": 0.34,
+        "n": 10,
+        "p95_ms": 356.392
+      },
+      "scenario": "checkpoint_large_state_concurrent_reads",
+      "trigger_checkpoint_still_running_during_reads": false,
+      "trigger_checkpoint_submit_s": 0.4065,
+      "trigger_errors": []
+    }
+  ],
+  "coordinator": "/home/nick/Repositories/nift/v426-work/final-candidate-r26/tools/distributed_coordinator.py",
+  "coordinator_commit": "fee56f760110f9fa8a3c9dac9e21994d2f0bd8ac",
+  "coordinator_sha256": "e75d395d45049f8e1d340f9dd76ebebecc0c14a78aeeadbd9b02f13afb5f7b09",
+  "meta": {
+    "cpus": 20,
+    "hostname": "nick-NUC12SNKi72",
+    "platform": "linux",
+    "python": "3.14.4",
+    "timestamp": "2027-01-02T04:32:13Z"
+  },
+  "slow_consumer_trials": [
+    [
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1503.05,
+          "mean_ms": 302.071,
+          "median_ms": 2.391,
+          "n": 5,
+          "p95_ms": 1503.05
+        },
+        "scenario": "large_job_response"
+      },
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1505.714,
+          "mean_ms": 302.079,
+          "median_ms": 1.094,
+          "n": 5,
+          "p95_ms": 1505.714
+        },
+        "scenario": "large_workers_response"
+      }
+    ],
+    [
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1501.555,
+          "mean_ms": 301.132,
+          "median_ms": 0.959,
+          "n": 5,
+          "p95_ms": 1501.555
+        },
+        "scenario": "large_job_response"
+      },
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1504.072,
+          "mean_ms": 301.454,
+          "median_ms": 0.838,
+          "n": 5,
+          "p95_ms": 1504.072
+        },
+        "scenario": "large_workers_response"
+      }
+    ],
+    [
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1503.819,
+          "mean_ms": 302.624,
+          "median_ms": 3.236,
+          "n": 5,
+          "p95_ms": 1503.819
+        },
+        "scenario": "large_job_response"
+      },
+      {
+        "concurrent_requests": 5,
+        "errors": [],
+        "latency": {
+          "max_ms": 1504.288,
+          "mean_ms": 301.585,
+          "median_ms": 0.917,
+          "n": 5,
+          "p95_ms": 1504.288
+        },
+        "scenario": "large_workers_response"
+      }
+    ]
+  ]
+}

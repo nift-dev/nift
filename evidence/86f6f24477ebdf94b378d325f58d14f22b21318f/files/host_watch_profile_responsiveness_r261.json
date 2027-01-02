@@ -1,0 +1,190 @@
+{
+  "commit": "",
+  "files": 100000,
+  "measure": "/root/bench/nift_measure",
+  "measure_sha256": "c83158b44bc129b45399a820b322a77366ad464934b3a36b3f14fc54c74a3d06",
+  "meta": {
+    "cpus": 4,
+    "hostname": "localhost",
+    "platform": "linux",
+    "python": "3.13.5",
+    "timestamp": "2027-01-02T06:51:57Z"
+  },
+  "nift": "/root/nift/nift",
+  "nift_sha256": "27d2530f4a462866eeee7a99652aba7cbfe24e44e4373c0658887d915aedb426",
+  "settled_inotify_runs": [
+    {
+      "change_latency_s": 4.6159,
+      "files": 100000,
+      "idle": {
+        "cpu_pct": 0.0,
+        "cpu_s": 0.0,
+        "rss_kib": 260404,
+        "window_s": 2.0
+      },
+      "inotify_active": true,
+      "mode": "inotify",
+      "polling_fallback_active": false,
+      "rebuilt_correctly": true
+    },
+    {
+      "change_latency_s": 4.6468,
+      "files": 100000,
+      "idle": {
+        "cpu_pct": 0.0,
+        "cpu_s": 0.0,
+        "rss_kib": 260432,
+        "window_s": 2.0
+      },
+      "inotify_active": true,
+      "mode": "inotify",
+      "polling_fallback_active": false,
+      "rebuilt_correctly": true
+    }
+  ],
+  "settled_poll_runs": [
+    {
+      "change_latency_s": 5.5436,
+      "files": 100000,
+      "idle": {
+        "cpu_pct": 94.479,
+        "cpu_s": 1.89,
+        "rss_kib": 260568,
+        "window_s": 2.0
+      },
+      "inotify_active": false,
+      "mode": "poll",
+      "polling_fallback_active": false,
+      "rebuilt_correctly": true
+    },
+    {
+      "change_latency_s": 5.3512,
+      "files": 100000,
+      "idle": {
+        "cpu_pct": 94.979,
+        "cpu_s": 1.9,
+        "rss_kib": 260364,
+        "window_s": 2.0
+      },
+      "inotify_active": false,
+      "mode": "poll",
+      "polling_fallback_active": false,
+      "rebuilt_correctly": true
+    }
+  ],
+  "startup": {
+    "derived_stage_s": {
+      "config_graph_scan_fingerprint": 3.2751,
+      "initial_execution_and_state_save": 2.2504,
+      "inotify_registration_signed_difference": -0.3263,
+      "method": "whole-process median subtraction (approximate, not instrumented)",
+      "watch_snapshot_and_parent_overhead": 1.4834,
+      "watch_total_inotify_startup": 6.6826
+    },
+    "dry_run_fingerprint": {
+      "median": {
+        "rss_kib": 106062.0,
+        "sys_s": 1.7154,
+        "user_s": 1.3776,
+        "wall_s": 3.2751
+      },
+      "runs": [
+        {
+          "rc": 0,
+          "rss_kib": 106308,
+          "stderr": "",
+          "sys_s": 1.8748,
+          "user_s": 1.375,
+          "wall_s": 3.6142
+        },
+        {
+          "rc": 0,
+          "rss_kib": 105816,
+          "stderr": "",
+          "sys_s": 1.556,
+          "user_s": 1.3802,
+          "wall_s": 2.936
+        }
+      ]
+    },
+    "files": 100000,
+    "run_initial_execution": {
+      "median": {
+        "rss_kib": 302624.0,
+        "sys_s": 2.6151,
+        "user_s": 2.9121,
+        "wall_s": 5.5255
+      },
+      "runs": [
+        {
+          "rc": 0,
+          "rss_kib": 302748,
+          "stderr": "",
+          "sys_s": 2.6459,
+          "user_s": 2.8729,
+          "wall_s": 5.5174
+        },
+        {
+          "rc": 0,
+          "rss_kib": 302500,
+          "stderr": "",
+          "sys_s": 2.5842,
+          "user_s": 2.9513,
+          "wall_s": 5.5335
+        }
+      ]
+    },
+    "watch_inotify_startup": {
+      "median": {
+        "rss_kib": 326614.0,
+        "sys_s": 3.0926,
+        "user_s": 3.582,
+        "wall_s": 6.6826
+      },
+      "runs": [
+        {
+          "rc": 0,
+          "rss_kib": 326800,
+          "stderr": "",
+          "sys_s": 3.1469,
+          "user_s": 3.5644,
+          "wall_s": 6.7075
+        },
+        {
+          "rc": 0,
+          "rss_kib": 326428,
+          "stderr": "",
+          "sys_s": 3.0382,
+          "user_s": 3.5996,
+          "wall_s": 6.6578
+        }
+      ]
+    },
+    "watch_poll_snapshot": {
+      "median": {
+        "rss_kib": 326702.0,
+        "sys_s": 3.2581,
+        "user_s": 3.7538,
+        "wall_s": 7.0089
+      },
+      "runs": [
+        {
+          "rc": 0,
+          "rss_kib": 326344,
+          "stderr": "",
+          "sys_s": 3.4088,
+          "user_s": 3.903,
+          "wall_s": 7.3094
+        },
+        {
+          "rc": 0,
+          "rss_kib": 327060,
+          "stderr": "",
+          "sys_s": 3.1074,
+          "user_s": 3.6045,
+          "wall_s": 6.7084
+        }
+      ]
+    }
+  }
+}

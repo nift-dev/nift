@@ -1,0 +1,19 @@
+=== coordinator persistence and corruption
+=== coordinator platform and capacity
+=== worker HTTP timeout env lease
+=== coordinator journal restart lease fencing
+=== coordinator checkpoint order and running index
+=== coordinator durability fault injection
+=== watch change during execution
+=== coordinator torn tail and worker unsafe cwd
+=== coordinator ownership and stale lease
+=== coordinator sustained heartbeat and clocks
+coordinator checkpoint failed (journal retained): injected checkpoint failure
+=== coordinator slow persistence and deferred checkpoint
+=== watch polling fallback and new directory
+=== watch external and root-level paths
+=== watch internal state writes ignored
+=== watch nested workspace metadata change
+
+v426 adversarial guards: 15 passed, 0 failed
+rc=0
